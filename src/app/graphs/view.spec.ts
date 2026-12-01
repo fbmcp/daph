@@ -3,7 +3,19 @@
 
 import { describe, expect, it } from 'vitest';
 import { Histogram } from '../core/data';
-import { DAY, dailyChart, histogramChart, isoParam, resolveRange, widthLabel } from './view';
+import {
+  DAY,
+  dailyChart,
+  dateParam,
+  histogramChart,
+  isoParam,
+  latestWindow,
+  mergeHistograms,
+  parseWorkflows,
+  resolveRange,
+  toggleWorkflow,
+  widthLabel,
+} from './view';
 
 const NOW = Date.parse('2026-12-01T10:07:00Z') / 1000;
 
@@ -100,5 +112,53 @@ describe('widthLabel', () => {
     expect(widthLabel(7200)).toBe('2 h');
     expect(widthLabel(DAY)).toBe('1 day');
     expect(widthLabel(7 * DAY)).toBe('7 days');
+  });
+});
+
+describe('multi-workflow helpers', () => {
+  const all = ['errors', 'exceptions', 'warnings'];
+
+  it('parses and deduplicates comma-separated workflows', () => {
+    expect(parseWorkflows(undefined)).toEqual([]);
+    expect(parseWorkflows('errors, warnings , errors')).toEqual(['errors', 'warnings']);
+  });
+
+  it('toggles workflows on and off, collapsing to null when all are active', () => {
+    expect(toggleWorkflow([], all, 'warnings')).toEqual(['errors', 'exceptions']);
+    expect(toggleWorkflow(['errors', 'exceptions'], all, 'warnings')).toBeNull();
+    expect(toggleWorkflow(['errors', 'exceptions'], all, 'errors')).toEqual(['exceptions']);
+    expect(toggleWorkflow(['exceptions'], all, 'exceptions')).toBeNull();
+  });
+
+  it('merges per-workflow histograms into one multi-series histogram sorted by total', () => {
+    const mk = (counts: number[]): Histogram => ({
+      x: new Float64Array([0, 60]),
+      bucketSeconds: 60,
+      total: counts.reduce((a, b) => a + b, 0),
+      series: [{ key: null, total: counts.reduce((a, b) => a + b, 0), counts: new Float64Array(counts) }],
+    });
+    const merged = mergeHistograms([
+      { label: 'warnings', histogram: mk([1, 2]) },
+      { label: 'errors', histogram: mk([5, 5]) },
+    ]);
+    expect(merged.total).toBe(13);
+    expect(merged.series.map((s) => s.key)).toEqual(['errors', 'warnings']);
+    expect(Array.from(merged.series[0].counts)).toEqual([5, 5]);
+  });
+});
+
+describe('latestWindow & dateParam', () => {
+  it('formats UTC dates for date inputs', () => {
+    expect(dateParam(Date.parse('2025-05-15T23:00:06Z') / 1000)).toBe('2025-05-15');
+  });
+
+  it('picks latest 24h ending at lastTs when summaries have no day', () => {
+    const win = latestWindow(
+      [{ day: null, terminal: null, matched: 100, runs: 1, firstTs: '2025-04-29T23:00:01Z', lastTs: '2025-05-15T23:00:06Z' }],
+      30 * DAY,
+    );
+    expect(win).not.toBeNull();
+    expect(isoParam(win!.to)).toBe('2025-05-15T23:01:00Z');
+    expect(win!.to - win!.from).toBe(DAY);
   });
 });

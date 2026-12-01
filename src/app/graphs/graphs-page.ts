@@ -17,7 +17,7 @@ import { Router } from '@angular/router';
 import { formatRange } from '../charts/format';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
 import { ValueChart } from '../charts/value-chart';
-import { seriesVar } from '../charts/palette';
+import { seriesColor, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
 import { LiveService } from '../core/live';
 import { NavHistory } from '../core/nav-history';
@@ -27,10 +27,15 @@ import {
   DAILY_FROM,
   DAY,
   dailyChart,
+  dateParam,
   histogramChart,
   isoParam,
+  latestWindow,
+  mergeHistograms,
+  parseWorkflows,
   PRESETS,
   resolveRange,
+  toggleWorkflow,
   widthLabel,
 } from './view';
 
@@ -140,9 +145,14 @@ const numberFormat = new Intl.NumberFormat();
           aria-label="Workflow"
           (change)="setWorkflow($any($event.target).value)"
         >
-          <option value="" [selected]="!wf()">All workflows</option>
-          @for (w of workflows.value() ?? []; track w.id) {
-            <option [value]="w.id" [selected]="w.id === wf()">{{ w.id }}</option>
+          <option value="" [selected]="selectedWorkflows().length === 0">All workflows</option>
+          @if (selectedWorkflows().length > 1) {
+            <option [value]="wf()" selected>
+              {{ selectedWorkflows().length }} workflows
+            </option>
+          }
+          @for (w of allWorkflowIds(); track w) {
+            <option [value]="w" [selected]="singleWorkflow() === w">{{ w }}</option>
           }
         </select>
         <div class="seg" role="group" aria-label="Time range">
@@ -152,20 +162,37 @@ const numberFormat = new Intl.NumberFormat();
             </button>
           }
         </div>
+        <div class="dates" role="group" aria-label="Custom UTC date range">
+          <input
+            type="date"
+            class="input date mono"
+            aria-label="From date (UTC)"
+            [value]="fromDate()"
+            (change)="setDateRange($any($event.target).value, toDate())"
+          />
+          <span class="faint">–</span>
+          <input
+            type="date"
+            class="input date mono"
+            aria-label="To date (UTC)"
+            [value]="toDate()"
+            (change)="setDateRange(fromDate(), $any($event.target).value)"
+          />
+        </div>
       </div>
     </div>
 
-    @if (wf() || t() || zoomed()) {
+    @if (selectedWorkflows().length || t() || zoomed()) {
       <div class="crumbs fade-in">
-        @if (wf(); as w) {
+        @for (w of selectedWorkflows(); track w) {
           <span class="chip"
-            >Workflow <b>{{ w }}</b><button
-              aria-label="Remove workflow filter"
-              (click)="setWorkflow('')"
-            >
-              ×
-            </button></span
+            ><span class="chip-dot" [style.background]="workflowVar(w)"></span>Workflow
+            <b>{{ w }}</b
+            ><button [attr.aria-label]="'Hide ' + w" (click)="toggleWf(w)">×</button></span
           >
+        }
+        @if (selectedWorkflows().length > 0) {
+          <button class="btn ghost small" (click)="setWorkflow('')">All workflows</button>
         }
         @if (t(); as term) {
           <span class="chip"
@@ -229,19 +256,24 @@ const numberFormat = new Intl.NumberFormat();
               (rangeSelect)="zoom($event)"
             />
             <div class="legend">
-              @for (s of c.series; track s.label; let i = $index) {
+              @for (id of legendWorkflows(); track id) {
                 <button
                   class="item"
-                  [disabled]="!!wf() || s.other"
-                  (click)="setWorkflow(s.label)"
-                  [title]="s.other || wf() ? '' : 'Show ' + s.label + ' only'"
+                  [class.off]="!isWorkflowActive(id)"
+                  (click)="toggleWf(id)"
+                  [title]="
+                    isWorkflowActive(id)
+                      ? 'Click to hide ' + id + ' from the graph'
+                      : 'Click to add ' + id + ' to the graph'
+                  "
                 >
-                  <span
-                    class="dot"
-                    [style.background]="s.other ? 'var(--s-other)' : color(i, c.series.length)"
-                  ></span
-                  >{{ s.label }}
+                  <span class="dot" [style.background]="workflowVar(id)"></span>{{ id }}
                 </button>
+              }
+              @if (hasOtherSeries()) {
+                <span class="item muted"
+                  ><span class="dot" style="background: var(--s-other)"></span>Other</span
+                >
               }
             </div>
           } @else {
@@ -336,7 +368,7 @@ const numberFormat = new Intl.NumberFormat();
     </section>
 
     <app-rows-table
-      [workflow]="wf()"
+      [workflow]="singleWorkflow()"
       [terminal]="t()"
       [from]="range().from"
       [to]="range().to"
@@ -401,7 +433,19 @@ const numberFormat = new Intl.NumberFormat();
     .controls {
       display: flex;
       gap: 8px;
+      align-items: center;
       flex-wrap: wrap;
+    }
+    .dates {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .input.date {
+      width: auto;
+      height: 32px;
+      padding: 0 8px;
+      font-size: 12px;
     }
     .seg {
       display: inline-flex;
@@ -551,6 +595,15 @@ const numberFormat = new Intl.NumberFormat();
       margin: 0;
       padding: 18px 16px;
     }
+    .chip-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .legend .item.off {
+      opacity: 0.42;
+      text-decoration: line-through;
+    }
     .chart-body {
       padding: 12px 16px 16px;
     }
@@ -671,15 +724,52 @@ export class GraphsPage {
   );
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
+  protected readonly fromDate = computed(() => dateParam(this.range().from));
+  protected readonly toDate = computed(() => dateParam(Math.max(this.range().from, this.range().to - 1)));
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  protected readonly allWorkflowIds = computed(() =>
+    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
+  );
+  protected readonly selectedWorkflows = computed(() => parseWorkflows(this.wf()));
+  protected readonly singleWorkflow = computed(() =>
+    this.selectedWorkflows().length === 1 ? this.selectedWorkflows()[0] : undefined,
+  );
 
-  /** The workflows on the chart: the picked one, or all of them, one series each. */
+  /** The workflows on the chart: the picked subset, or all of them, one colored series each. */
   private readonly shownWorkflows = computed(() => {
-    const wf = this.wf();
-    if (wf) return [wf];
-    return this.workflows.hasValue() ? this.workflows.value().map((w) => w.id) : undefined;
+    const sel = this.selectedWorkflows();
+    if (sel.length) return sel;
+    return this.workflows.hasValue() ? this.allWorkflowIds() : undefined;
   });
+
+  /** Stable color index per workflow so hiding/adding a workflow never shifts other workflows' colors. */
+  protected workflowVar(id: string): string {
+    const all = this.allWorkflowIds();
+    const idx = all.indexOf(id);
+    return seriesVar(idx >= 0 ? idx : 0, Math.max(2, all.length));
+  }
+
+  private workflowColor(id: string): string {
+    const all = this.allWorkflowIds();
+    const idx = all.indexOf(id);
+    return seriesColor(idx >= 0 ? idx : 0, Math.max(2, all.length));
+  }
+
+  protected isWorkflowActive(id: string): boolean {
+    const sel = this.selectedWorkflows();
+    return sel.length === 0 || sel.includes(id);
+  }
+
+  protected readonly legendWorkflows = computed(() => {
+    const all = this.allWorkflowIds();
+    if (all.length) return all;
+    return (this.chart()?.series ?? []).filter((s) => !s.other).map((s) => s.label);
+  });
+
+  protected readonly hasOtherSeries = computed(
+    () => this.chart()?.series.some((s) => s.other) ?? false,
+  );
 
   /** Per workflow and day, from the summaries (long ranges). */
   private readonly totals = resource({
@@ -708,16 +798,38 @@ export class GraphsPage {
   private readonly terminalTotals = resource({
     params: () =>
       this.daily()
-        ? { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() }
+        ? { wfs: this.selectedWorkflows(), t: this.t(), v: this.data.version(), ...this.range() }
         : undefined,
-    loader: ({ params }) =>
-      this.data.totals({
-        Workflow: params.wf,
-        Terminal: params.t,
-        From: isoParam(params.from),
-        To: isoParam(params.to),
-        By: 'terminal',
-      }),
+    loader: async ({ params }) => {
+      if (params.wfs.length <= 1) {
+        return this.data.totals({
+          Workflow: params.wfs[0],
+          Terminal: params.t,
+          From: isoParam(params.from),
+          To: isoParam(params.to),
+          By: 'terminal',
+        });
+      }
+      const lists = await Promise.all(
+        params.wfs.map((wf) =>
+          this.data.totals({
+            Workflow: wf,
+            Terminal: params.t,
+            From: isoParam(params.from),
+            To: isoParam(params.to),
+            By: 'terminal',
+          }),
+        ),
+      );
+      const byTerminal = new Map<string, number>();
+      for (const list of lists) {
+        for (const r of list) {
+          const key = r.terminal ?? '';
+          byTerminal.set(key, (byTerminal.get(key) ?? 0) + Number(r.matched));
+        }
+      }
+      return Array.from(byTerminal, ([terminal, matched]) => ({ terminal, matched, runs: 0 }));
+    },
   });
 
   /** Per bucket and workflow, from the rows (short ranges). */
@@ -725,17 +837,25 @@ export class GraphsPage {
     params: () =>
       this.daily()
         ? undefined
-        : { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() },
-    loader: ({ params }) =>
-      this.data.histogram({
-        Workflow: params.wf,
+        : { wfs: this.selectedWorkflows(), t: this.t(), v: this.data.version(), ...this.range() },
+    loader: async ({ params }) => {
+      const base = {
         Terminal: params.t,
         From: isoParam(params.from),
         To: isoParam(params.to),
         Buckets: bucketsFor(window.innerWidth),
-        By: params.wf ? '' : 'workflow',
-        MaxSeries: 8,
-      }),
+      };
+      if (params.wfs.length === 0) {
+        return this.data.histogram({ ...base, By: 'workflow', MaxSeries: 8 });
+      }
+      const parts = await Promise.all(
+        params.wfs.map(async (wf) => ({
+          label: wf,
+          histogram: await this.data.histogram({ ...base, Workflow: wf, By: '', MaxSeries: 1 }),
+        })),
+      );
+      return mergeHistograms(parts);
+    },
   });
 
   /** Every terminal's total for the side list (short ranges): the histogram can only hold a few series. */
@@ -745,7 +865,7 @@ export class GraphsPage {
       const field = this.field();
       return field
         ? {
-            wf: this.wf(),
+            wf: this.singleWorkflow(),
             t: this.t(),
             field,
             src: this.src(),
@@ -770,17 +890,40 @@ export class GraphsPage {
     params: () =>
       this.daily()
         ? undefined
-        : { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() },
-    loader: ({ params }) =>
-      this.data.histogram({
-        Workflow: params.wf,
+        : { wfs: this.selectedWorkflows(), t: this.t(), v: this.data.version(), ...this.range() },
+    loader: async ({ params }) => {
+      const base = {
         Terminal: params.t,
         From: isoParam(params.from),
         To: isoParam(params.to),
         Buckets: 1,
-        By: 'terminal',
+        By: 'terminal' as const,
         MaxSeries: 20,
-      }),
+      };
+      if (params.wfs.length <= 1) {
+        return this.data.histogram({ ...base, Workflow: params.wfs[0] });
+      }
+      const parts = await Promise.all(
+        params.wfs.map((wf) => this.data.histogram({ ...base, Workflow: wf })),
+      );
+      const totals = new Map<string | null, number>();
+      for (const h of parts) {
+        for (const s of h.series) {
+          totals.set(s.key, (totals.get(s.key) ?? 0) + s.total);
+        }
+      }
+      const series = Array.from(totals, ([key, total]) => ({
+        key,
+        total,
+        counts: new Float64Array([total]),
+      }));
+      return {
+        x: parts[0].x,
+        bucketSeconds: parts[0].bucketSeconds,
+        total: series.reduce((a, s) => a + s.total, 0),
+        series,
+      };
+    },
   });
 
   protected readonly error = computed(() => {
@@ -791,10 +934,19 @@ export class GraphsPage {
   });
 
   protected readonly chart = computed<ChartData | undefined>(() => {
+    let c: ChartData | undefined;
     if (this.daily()) {
-      return this.totals.hasValue() ? dailyChart(this.totals.value(), this.range()) : undefined;
+      c = this.totals.hasValue() ? dailyChart(this.totals.value(), this.range()) : undefined;
+    } else {
+      c = this.histogram.hasValue() ? histogramChart(this.histogram.value()) : undefined;
     }
-    return this.histogram.hasValue() ? histogramChart(this.histogram.value()) : undefined;
+    if (!c) return undefined;
+    return {
+      ...c,
+      series: c.series.map((s) =>
+        s.other ? s : { ...s, color: this.workflowColor(s.label) },
+      ),
+    };
   });
 
   protected readonly total = computed(() => {
@@ -876,6 +1028,35 @@ export class GraphsPage {
     effect(() => {
       if (this.isLive()) untracked(() => this.stamp());
     });
+    // When a preset ending now has no data (e.g. historical logs), jump once to the latest available data.
+    let jumpedKey = '';
+    effect(() => {
+      const zoomed = this.zoomed();
+      const total = this.total();
+      const wf = this.wf() ?? '';
+      const preset = this.preset();
+      if (zoomed || total !== 0) return;
+      const key = `${wf}|${preset}`;
+      if (jumpedKey === key) return;
+      jumpedKey = key;
+      const presetSec = PRESETS.find((p) => p.id === preset)?.seconds ?? 30 * DAY;
+      const wfs = parseWorkflows(wf);
+      const req =
+        wfs.length <= 1
+          ? this.data.totals({ Workflow: wfs[0], By: 'day' })
+          : Promise.all(wfs.map((id) => this.data.totals({ Workflow: id, By: 'day' }))).then((a) =>
+              a.flat(),
+            );
+      void req
+        .then((rows) => {
+          if (this.zoomed() || (this.wf() ?? '') !== wf) return;
+          const win = latestWindow(rows, presetSec);
+          if (win) {
+            this.navigate({ from: isoParam(win.from), to: isoParam(win.to), row: null });
+          }
+        })
+        .catch(() => {});
+    });
   }
 
   /** Read the view again: a preset slides to now; a fixed range is read again as it is. */
@@ -914,7 +1095,13 @@ export class GraphsPage {
   }
 
   protected setWorkflow(wf: string): void {
-    this.navigate({ wf: wf || null, row: null });
+    this.navigate({ wf: wf || null, from: null, to: null, row: null });
+  }
+
+  /** Toggles one workflow on or off in the graph without losing the current time range. */
+  protected toggleWf(id: string): void {
+    const next = toggleWorkflow(this.selectedWorkflows(), this.allWorkflowIds(), id);
+    this.navigate({ wf: next ? next.join(',') : null, row: null });
   }
 
   protected setTerminal(t: string | undefined): void {
@@ -925,6 +1112,15 @@ export class GraphsPage {
   protected setPreset(id: string): void {
     this.now.set(Math.floor(Date.now() / 1000));
     this.navigate({ range: id === '30d' ? null : id, from: null, to: null, row: null });
+  }
+
+  protected setDateRange(fromDay: string, toDay: string): void {
+    const f = Date.parse(`${fromDay}T00:00:00Z`) / 1000;
+    const t = Date.parse(`${toDay}T00:00:00Z`) / 1000;
+    if (Number.isNaN(f) || Number.isNaN(t)) return;
+    const start = Math.min(f, t);
+    const end = Math.max(f, t) + DAY;
+    this.navigate({ from: isoParam(start), to: isoParam(end), row: null });
   }
 
   /** One level down: the clicked bucket becomes the range. A day opens its hours; an hour its minutes. */
@@ -948,7 +1144,7 @@ export class GraphsPage {
     const now = Math.floor(Date.now() / 1000);
     let next = { from: Math.floor(mid - width * 1.5), to: Math.ceil(mid + width * 1.5) };
     if (next.to > now) next = { from: next.from - (next.to - now), to: now };
-    if (next.to - next.from >= 90 * DAY) {
+    if (next.to >= now - DAY && next.to - next.from >= 90 * DAY) {
       this.setPreset('90d');
       return;
     }

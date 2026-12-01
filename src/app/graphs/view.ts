@@ -96,3 +96,96 @@ export function widthLabel(seconds: number): string {
 export function isoParam(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace('.000Z', 'Z');
 }
+
+/** Parses comma-separated workflow IDs from the `wf` query parameter. Empty = all workflows. */
+export function parseWorkflows(wf: string | undefined): string[] {
+  if (!wf) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of wf.split(',')) {
+    const id = raw.trim();
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Toggles a workflow in/out of the active graph selection.
+ * Returns null to mean "all workflows" (clears the `wf` query param).
+ */
+export function toggleWorkflow(selected: string[], all: string[], id: string): string[] | null {
+  if (all.length <= 1) return null;
+  const active = selected.length ? new Set(selected) : new Set(all);
+  if (active.has(id)) {
+    if (active.size <= 1) return null; // Closing the last one resets to all.
+    active.delete(id);
+  } else {
+    active.add(id);
+  }
+  if (all.every((w) => active.has(w))) return null;
+  return all.filter((w) => active.has(w));
+}
+
+/** Merges per-workflow single-series histograms (same bucket grid) into one multi-series histogram. */
+export function mergeHistograms(items: { label: string; histogram: Histogram }[]): Histogram {
+  if (!items.length) {
+    return { x: new Float64Array(0), bucketSeconds: 60, total: 0, series: [] };
+  }
+  const first = items[0].histogram;
+  const series = items
+    .map(({ label, histogram }) => {
+      const counts = new Float64Array(first.x.length);
+      for (const s of histogram.series) {
+        for (let i = 0; i < counts.length && i < s.counts.length; i++) counts[i] += s.counts[i];
+      }
+      const total = counts.reduce((a, b) => a + b, 0);
+      return { key: label, total, counts };
+    })
+    .sort((a, b) => b.total - a.total);
+  return {
+    x: first.x,
+    bucketSeconds: first.bucketSeconds,
+    total: series.reduce((a, s) => a + s.total, 0),
+    series,
+  };
+}
+
+/** UTC YYYY-MM-DD for <input type="date">. */
+export function dateParam(seconds: number): string {
+  return new Date(seconds * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Picks a window showing the latest available data from unbounded summary totals.
+ * - When daily summaries exist (`day` set), returns a window of `presetSeconds` ending on the last day.
+ * - When summaries have `lastTs` but no `day` (workflow didn't group by event_date), returns the
+ *   latest 24 hours ending at `lastTs` so the row histogram renders immediately.
+ */
+export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): Range | null {
+  let latestDay = -Infinity;
+  let latestTs = -Infinity;
+  for (const row of totals) {
+    if (Number(row.matched) <= 0) continue;
+    if (row.day) {
+      const d = Date.parse(row.day + 'T00:00:00Z') / 1000;
+      if (!Number.isNaN(d) && d > latestDay) latestDay = d;
+    }
+    if (row.lastTs) {
+      const ts = Date.parse(row.lastTs) / 1000;
+      if (!Number.isNaN(ts) && ts > latestTs) latestTs = ts;
+    }
+  }
+  if (latestDay > -Infinity) {
+    const end = latestDay + DAY;
+    const span = Math.max(DAY, presetSeconds);
+    return { from: end - span, to: end };
+  }
+  if (latestTs > -Infinity) {
+    const end = Math.ceil(latestTs / 60) * 60;
+    return { from: end - DAY, to: end };
+  }
+  return null;
+}

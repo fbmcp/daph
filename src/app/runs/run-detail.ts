@@ -339,7 +339,10 @@ export class RunDetail {
     const ev = this.events();
     const w = this.work();
     const files = ev.filter((e) => e.type === 'file.finished');
-    const matched = files.reduce((s, e) => s + Number(data(e)['matched'] ?? 0), 0);
+    const matched = files.reduce(
+      (s, e) => s + Number(data(e)['recordsMatched'] ?? data(e)['matched'] ?? 0),
+      0,
+    );
     const done = ev.some((e) => e.type === 'run.result') || (w && !active(w));
     const archives = w?.archives.length || 1;
     // Archive checks are the first tenth; files the rest (their total is unknown until the run ends).
@@ -502,7 +505,7 @@ export class RunDetail {
           .filter(Boolean)
           .join(' · ');
       case 'file.finished':
-        return `${d['file'] ?? ''} · ${numberFormat.format(Number(d['matched'] ?? 0))} matched`;
+        return `${d['path'] ?? d['file'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? d['matched'] ?? 0))} matched`;
       case 'run.finished':
       case 'run.result':
         return String(d['status'] ?? '');
