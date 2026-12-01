@@ -1,0 +1,7 @@
+.git
+.github
+.angular
+.claude
+.vscode
+node_modules
+dist

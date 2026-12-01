@@ -1,0 +1,40 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import { InjectionToken } from '@angular/core';
+
+/**
+ * Settings read at startup from `config.json`, so one build serves every deployment.
+ * fbmcp-c can serve the portal from the same origin (`apiUrl` empty) or from another one.
+ */
+export interface PortalConfig {
+  /** fbmcp-c's base URL, without `/api/v1`. Empty: the same origin as the portal. */
+  apiUrl: string;
+
+  /** Serve generated data from the browser instead of fbmcp-c. For development and demos only. */
+  mock: boolean;
+
+  /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
+  auth: {
+    authority: string;
+    clientId: string;
+  };
+}
+
+export const PORTAL_CONFIG = new InjectionToken<PortalConfig>('PORTAL_CONFIG');
+
+export async function loadConfig(): Promise<PortalConfig> {
+  const response = await fetch('config.json', { cache: 'no-cache' });
+  if (!response.ok) {
+    throw new Error(`config.json: ${response.status}`);
+  }
+  const c = (await response.json()) as Partial<PortalConfig>;
+  return {
+    apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
+    mock: c.mock === true,
+    auth: {
+      authority: c.auth?.authority ?? '',
+      clientId: c.auth?.clientId ?? 'fbmcp-portal',
+    },
+  };
+}

@@ -1,0 +1,8 @@
+{
+  "apiUrl": "",
+  "mock": true,
+  "auth": {
+    "authority": "https://keycloak.example/realms/fbmcp",
+    "clientId": "fbmcp-portal"
+  }
+}

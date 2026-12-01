@@ -1,0 +1,66 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+
+@Component({
+  selector: 'app-settings-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  template: `
+    <h1>Settings</h1>
+    <div class="layout">
+      <nav aria-label="Settings">
+        <a routerLink="workflows" routerLinkActive="active">Workflows</a>
+        <a routerLink="agents" routerLinkActive="active">Agents</a>
+        <a routerLink="appearance" routerLinkActive="active">Appearance</a>
+      </nav>
+      <div class="content fade-in">
+        <router-outlet />
+      </div>
+    </div>
+  `,
+  styles: `
+    .layout {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: 32px;
+      margin-top: 24px;
+    }
+    nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    nav a {
+      padding: 7px 10px;
+      border-radius: var(--r-sm);
+      text-decoration: none;
+      color: var(--fg-2);
+      transition:
+        background var(--t-fast) var(--ease),
+        color var(--t-fast) var(--ease);
+    }
+    nav a:hover {
+      background: var(--hover);
+      color: var(--fg);
+    }
+    nav a.active {
+      background: var(--hover);
+      color: var(--fg);
+      font-weight: 500;
+    }
+    @media (max-width: 760px) {
+      .layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+      }
+      nav {
+        flex-direction: row;
+        overflow-x: auto;
+      }
+    }
+  `,
+})
+export class SettingsPage {}

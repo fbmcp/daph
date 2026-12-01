@@ -1,0 +1,981 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Router } from '@angular/router';
+import { formatRange } from '../charts/format';
+import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
+import { ValueChart } from '../charts/value-chart';
+import { seriesVar } from '../charts/palette';
+import { DataService } from '../core/data';
+import { LiveService } from '../core/live';
+import { NavHistory } from '../core/nav-history';
+import { RowDrawer } from './row-drawer';
+import { RowsTable } from './rows-table';
+import {
+  DAILY_FROM,
+  DAY,
+  dailyChart,
+  histogramChart,
+  isoParam,
+  PRESETS,
+  resolveRange,
+  widthLabel,
+} from './view';
+
+interface Ranked {
+  label: string;
+  total: number;
+  share: number;
+  color: string;
+}
+
+const numberFormat = new Intl.NumberFormat();
+
+/**
+ * The drill-down. Everything on screen follows the URL (workflow, terminal, time range, open row),
+ * so the browser's back button steps back up a level and every view can be shared as a link.
+ *
+ * Long ranges come from the summaries (one number per terminal and day); shorter ones from the row
+ * histogram (a few hundred buckets). Neither ever sends the rows themselves to the chart.
+ */
+@Component({
+  selector: 'app-graphs-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TimeChart, ValueChart, RowsTable, RowDrawer],
+  template: `
+    <div class="head">
+      <div>
+        <h1>Matches</h1>
+        <p class="muted sub">
+          {{ rangeText() }}
+          @if (followsNow()) {
+            <button
+              class="live"
+              [class.on]="isLive()"
+              [attr.data-state]="live.state()"
+              (click)="toggleLive()"
+              [title]="
+                isLive()
+                  ? 'Live: refreshes when runs finish and every 30 s. Click to pause.'
+                  : 'Paused. Click to follow new data.'
+              "
+            >
+              <span class="pulse"></span>{{ isLive() ? 'Live' : 'Paused' }}
+              @if (isLive() && updatedAt(); as u) {
+                <span class="faint">· {{ u }}</span>
+              }
+            </button>
+          }
+        </p>
+      </div>
+      <div class="controls">
+        <div class="seg nav" role="group" aria-label="View history">
+          <button
+            [disabled]="!history.canBack()"
+            (click)="history.back()"
+            title="Back"
+            aria-label="Back"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <button
+            [disabled]="!history.canForward()"
+            (click)="history.forward()"
+            title="Forward"
+            aria-label="Forward"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+          <button
+            [disabled]="!filtered()"
+            (click)="reset()"
+            title="Reset: all workflows, 30 days"
+            aria-label="Reset"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7" />
+              <path d="M3 4v5h5" />
+            </svg>
+          </button>
+        </div>
+        <select
+          class="input"
+          aria-label="Workflow"
+          (change)="setWorkflow($any($event.target).value)"
+        >
+          <option value="" [selected]="!wf()">All workflows</option>
+          @for (w of workflows.value() ?? []; track w.id) {
+            <option [value]="w.id" [selected]="w.id === wf()">{{ w.id }}</option>
+          }
+        </select>
+        <div class="seg" role="group" aria-label="Time range">
+          @for (p of presets; track p.id) {
+            <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
+              {{ p.id }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (wf() || t() || zoomed()) {
+      <div class="crumbs fade-in">
+        @if (wf(); as w) {
+          <span class="chip"
+            >Workflow <b>{{ w }}</b><button
+              aria-label="Remove workflow filter"
+              (click)="setWorkflow('')"
+            >
+              ×
+            </button></span
+          >
+        }
+        @if (t(); as term) {
+          <span class="chip"
+            >Terminal <b>{{ term }}</b><button
+              aria-label="Remove terminal filter"
+              (click)="setTerminal(undefined)"
+            >
+              ×
+            </button></span
+          >
+        }
+        @if (zoomed()) {
+          <span class="chip mono"
+            >{{ rangeText()
+            }}<button aria-label="Reset time range" (click)="setPreset(preset())">×</button></span
+          >
+          <button class="btn ghost small" (click)="zoomOut()">Zoom out</button>
+        }
+      </div>
+    }
+
+    <section class="kpis">
+      <div class="kpi">
+        <span class="label">Matches</span>
+        <span class="value">{{ fmt(total()) }}</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Terminals with matches</span>
+        <span class="value">{{ terminalsWithMatches() ?? '—' }}</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Peak per {{ bucketLabel() }}</span>
+        <span class="value">{{ fmt(peak().value) }}</span>
+        @if (peak().at; as at) {
+          <span class="hint mono">{{ at }}</span>
+        }
+      </div>
+      <div class="kpi">
+        <span class="label">Source</span>
+        <span class="value small">{{ daily() ? 'Summaries' : 'Row histogram' }}</span>
+        <span class="hint">{{
+          daily() ? 'per workflow and day' : bucketLabel() + ' buckets'
+        }}</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel chart-panel">
+        <div class="panel-head">
+          <h2>Over time</h2>
+          <span class="faint hint">Click a bar to drill in · drag to zoom</span>
+        </div>
+        <div class="chart-body">
+          @if (error(); as e) {
+            <div class="error-box">{{ e }}</div>
+          } @else if (chart(); as c) {
+            <app-time-chart
+              [data]="c"
+              [height]="300"
+              (bucketClick)="drill($event)"
+              (rangeSelect)="zoom($event)"
+            />
+            <div class="legend">
+              @for (s of c.series; track s.label; let i = $index) {
+                <button
+                  class="item"
+                  [disabled]="!!wf() || s.other"
+                  (click)="setWorkflow(s.label)"
+                  [title]="s.other || wf() ? '' : 'Show ' + s.label + ' only'"
+                >
+                  <span
+                    class="dot"
+                    [style.background]="s.other ? 'var(--s-other)' : color(i, c.series.length)"
+                  ></span
+                  >{{ s.label }}
+                </button>
+              }
+            </div>
+          } @else {
+            <div class="skeleton" style="height: 300px"></div>
+          }
+        </div>
+      </section>
+
+      <section class="panel side">
+        <div class="panel-head">
+          <h2>Terminals</h2>
+          <span class="faint hint">{{ ranked().length ? 'by matches' : '' }}</span>
+        </div>
+        <ol class="rank">
+          @for (r of ranked(); track r.label) {
+            <li>
+              <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
+                <span class="name">{{ r.label }}</span>
+                <span class="mono">{{ fmt(r.total) }}</span>
+                <span class="bar"
+                  ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
+                ></span>
+              </button>
+            </li>
+          } @empty {
+            @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+              <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
+            }
+          }
+        </ol>
+      </section>
+    </div>
+
+    <section class="panel values">
+      <div class="panel-head">
+        @if (field(); as f) {
+          <h2>
+            <span class="mono">{{ f }}</span>
+            <span class="faint src">{{ src() === 'attrs' ? 'attribute' : 'field' }}</span>
+          </h2>
+          <div class="value-legend">
+            <span><span class="swatch line"></span>Average</span>
+            <span><span class="swatch band"></span>Min – max</span>
+            <button class="btn ghost small" (click)="setField(undefined)">Remove</button>
+          </div>
+        } @else {
+          <h2>Values</h2>
+          <form class="pick" (submit)="pickField($event, fieldInput.value, srcSelect.value)">
+            <input
+              #fieldInput
+              class="input small mono"
+              placeholder="numeric field, e.g. duration_ms"
+              aria-label="Numeric field to chart"
+              pattern="[A-Za-z0-9_.-]{1,128}"
+            />
+            <select #srcSelect class="input small" aria-label="Where the value is">
+              <option value="fields">field</option>
+              <option value="attrs">attribute</option>
+            </select>
+            <button class="btn small">Chart</button>
+          </form>
+        }
+      </div>
+      @if (field()) {
+        <div class="chart-body">
+          @if (values.error()) {
+            <div class="error-box">The values could not be loaded.</div>
+          } @else if (values.hasValue()) {
+            @if (values.value().total === 0) {
+              <p class="muted empty">
+                No numeric values of this {{ src() === 'attrs' ? 'attribute' : 'field' }} in this
+                view.
+              </p>
+            } @else {
+              <app-value-chart
+                [data]="values.value()"
+                [label]="field()!"
+                (bucketClick)="drill($event)"
+                (rangeSelect)="zoom($event)"
+              />
+            }
+          } @else {
+            <div class="skeleton" style="height: 220px"></div>
+          }
+        </div>
+      } @else {
+        <p class="muted empty">
+          Chart a number from the rows over time (an average with its min – max band), or open a row
+          and pick one of its numeric values.
+        </p>
+      }
+    </section>
+
+    <app-rows-table
+      [workflow]="wf()"
+      [terminal]="t()"
+      [from]="range().from"
+      [to]="range().to"
+      [selected]="row()"
+      (open)="openRow($event)"
+    />
+
+    @if (row(); as id) {
+      <app-row-drawer
+        [rowId]="id"
+        (closed)="openRow(undefined)"
+        (showTerminal)="setTerminal($event)"
+        (chartField)="setField($event.name, $event.source)"
+      />
+    }
+  `,
+  styles: `
+    .head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .sub {
+      margin: 4px 0 0;
+      font-family: var(--ub-mono);
+      font-size: 12.5px;
+    }
+    .live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 10px;
+      padding: 1px 8px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: transparent;
+      font-family: var(--ub-font);
+      font-size: 11.5px;
+      color: var(--fg-2);
+      cursor: pointer;
+    }
+    .live .pulse {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--fg-3);
+    }
+    .live.on .pulse {
+      background: var(--ok);
+      animation: pulse 2s var(--ease) infinite;
+    }
+    .live.on[data-state='retrying'] .pulse {
+      background: var(--s4);
+    }
+    @keyframes pulse {
+      50% {
+        opacity: 0.35;
+      }
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-sm);
+      background: var(--surface);
+    }
+    .seg button {
+      height: 26px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--fg-2);
+      cursor: pointer;
+      font-family: var(--ub-mono);
+      font-size: 12px;
+      transition:
+        background var(--t-fast) var(--ease),
+        color var(--t-fast) var(--ease);
+    }
+    .seg button:hover {
+      color: var(--fg);
+    }
+    .seg.nav button {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      padding: 0;
+    }
+    .seg button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .seg button.on {
+      background: var(--fg);
+      color: var(--bg);
+    }
+    .crumbs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .crumbs b {
+      font-weight: 500;
+    }
+    .small {
+      height: 26px;
+      font-size: 12.5px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin: 24px 0;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
+    }
+    .kpi {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 16px 20px;
+      min-width: 0;
+    }
+    .kpi + .kpi {
+      border-left: 1px solid var(--line);
+    }
+    .label {
+      color: var(--fg-2);
+      font-size: 12.5px;
+    }
+    .value {
+      font-size: 30px;
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .value.small {
+      font-size: 20px;
+      font-weight: 400;
+      line-height: 45px;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--fg-3);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 16px;
+      align-items: start;
+    }
+    .values {
+      margin-top: 16px;
+    }
+    .values h2 {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .src {
+      font-size: 12px;
+      font-weight: 400;
+    }
+    .value-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12.5px;
+      color: var(--fg-2);
+    }
+    .value-legend > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      display: inline-block;
+      width: 14px;
+    }
+    .swatch.line {
+      height: 2px;
+      background: var(--fg);
+    }
+    .swatch.band {
+      height: 10px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--s1) 22%, transparent);
+    }
+    .pick {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pick .input {
+      height: 28px;
+    }
+    .pick input {
+      width: 230px;
+    }
+    .empty {
+      margin: 0;
+      padding: 18px 16px;
+    }
+    .chart-body {
+      padding: 12px 16px 16px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 4px;
+      margin-top: 10px;
+    }
+    .legend .item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border: 0;
+      border-radius: var(--r-sm);
+      background: transparent;
+      font-size: 12.5px;
+      color: var(--fg-2);
+      cursor: pointer;
+    }
+    .legend .item:hover:not(:disabled) {
+      background: var(--hover);
+      color: var(--fg);
+    }
+    .legend .item:disabled {
+      cursor: default;
+    }
+    .rank {
+      list-style: none;
+      margin: 0;
+      padding: 6px 0;
+      max-height: 384px;
+      overflow: auto;
+    }
+    .rank button {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 12px;
+      width: 100%;
+      padding: 7px 16px;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+    }
+    .rank button:hover:not(:disabled) {
+      background: var(--hover);
+    }
+    .rank button:disabled {
+      cursor: default;
+    }
+    .name {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar {
+      grid-column: 1 / -1;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--hover);
+      overflow: hidden;
+    }
+    .bar span {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      transition: width var(--t-med) var(--ease);
+    }
+    @media (max-width: 1080px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .kpi:nth-child(3) {
+        border-left: 0;
+      }
+      .kpi:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+      }
+    }
+  `,
+})
+export class GraphsPage {
+  // Bound from the URL's query parameters.
+  readonly wf = input<string>();
+  readonly t = input<string>();
+  readonly from = input<string>();
+  readonly to = input<string>();
+  readonly range_ = input<string>(undefined, { alias: 'range' });
+  readonly row = input<string>();
+  readonly field = input<string>();
+  readonly src = input<string>();
+
+  private readonly data = inject(DataService);
+  protected readonly history = inject(NavHistory);
+  private readonly router = inject(Router);
+  protected readonly presets = PRESETS;
+  protected readonly color = seriesVar;
+
+  /** Now, fixed per navigation, so a view doesn't shift while it loads. */
+  private readonly now = signal(Math.floor(Date.now() / 1000));
+
+  protected readonly live = inject(LiveService);
+  readonly liveParam = input<string>(undefined, { alias: 'live' });
+  /** The view reaches the present, so new data can appear in it. */
+  protected readonly followsNow = computed(() => this.range().to >= this.now() - 120);
+  protected readonly isLive = computed(() => this.followsNow() && this.liveParam() !== 'off');
+  protected readonly updatedAt = signal<string | null>(null);
+
+  protected readonly preset = computed(() => this.range_() ?? '30d');
+  protected readonly zoomed = computed(() => !!this.from() && !!this.to());
+  protected readonly range = computed(() =>
+    resolveRange(this.from(), this.to(), this.preset(), this.now()),
+  );
+  protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
+  protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
+
+  protected readonly workflows = resource({ loader: () => this.data.workflows() });
+
+  /** The workflows on the chart: the picked one, or all of them, one series each. */
+  private readonly shownWorkflows = computed(() => {
+    const wf = this.wf();
+    if (wf) return [wf];
+    return this.workflows.hasValue() ? this.workflows.value().map((w) => w.id) : undefined;
+  });
+
+  /** Per workflow and day, from the summaries (long ranges). */
+  private readonly totals = resource({
+    params: () => {
+      const wfs = this.shownWorkflows();
+      return this.daily() && wfs
+        ? { wfs, t: this.t(), v: this.data.version(), ...this.range() }
+        : undefined;
+    },
+    loader: ({ params }) =>
+      Promise.all(
+        params.wfs.map(async (wf) => ({
+          label: wf,
+          totals: await this.data.totals({
+            Workflow: wf,
+            Terminal: params.t,
+            From: isoParam(params.from),
+            To: isoParam(params.to),
+            By: 'day',
+          }),
+        })),
+      ),
+  });
+
+  /** Per terminal, from the summaries (long ranges), for the side list. */
+  private readonly terminalTotals = resource({
+    params: () =>
+      this.daily()
+        ? { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() }
+        : undefined,
+    loader: ({ params }) =>
+      this.data.totals({
+        Workflow: params.wf,
+        Terminal: params.t,
+        From: isoParam(params.from),
+        To: isoParam(params.to),
+        By: 'terminal',
+      }),
+  });
+
+  /** Per bucket and workflow, from the rows (short ranges). */
+  private readonly histogram = resource({
+    params: () =>
+      this.daily()
+        ? undefined
+        : { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() },
+    loader: ({ params }) =>
+      this.data.histogram({
+        Workflow: params.wf,
+        Terminal: params.t,
+        From: isoParam(params.from),
+        To: isoParam(params.to),
+        Buckets: bucketsFor(window.innerWidth),
+        By: params.wf ? '' : 'workflow',
+        MaxSeries: 8,
+      }),
+  });
+
+  /** Every terminal's total for the side list (short ranges): the histogram can only hold a few series. */
+  /** The numeric field's average and min – max per bucket, about one bucket per 2 pixels. */
+  protected readonly values = resource({
+    params: () => {
+      const field = this.field();
+      return field
+        ? {
+            wf: this.wf(),
+            t: this.t(),
+            field,
+            src: this.src(),
+            v: this.data.version(),
+            ...this.range(),
+          }
+        : undefined;
+    },
+    loader: ({ params }) =>
+      this.data.series({
+        Workflow: params.wf,
+        Terminal: params.t,
+        From: isoParam(params.from),
+        To: isoParam(params.to),
+        Field: params.field,
+        Source: params.src === 'attrs' ? 'attrs' : 'fields',
+        Buckets: Math.max(100, Math.min(2000, Math.round((window.innerWidth - 120) / 2))),
+      }),
+  });
+
+  private readonly ranking = resource({
+    params: () =>
+      this.daily()
+        ? undefined
+        : { wf: this.wf(), t: this.t(), v: this.data.version(), ...this.range() },
+    loader: ({ params }) =>
+      this.data.histogram({
+        Workflow: params.wf,
+        Terminal: params.t,
+        From: isoParam(params.from),
+        To: isoParam(params.to),
+        Buckets: 1,
+        By: 'terminal',
+        MaxSeries: 20,
+      }),
+  });
+
+  protected readonly error = computed(() => {
+    const e = this.daily() ? this.totals.error() : this.histogram.error();
+    return e
+      ? 'The data could not be loaded. ' + ((e as { message?: string }).message ?? '')
+      : null;
+  });
+
+  protected readonly chart = computed<ChartData | undefined>(() => {
+    if (this.daily()) {
+      return this.totals.hasValue() ? dailyChart(this.totals.value(), this.range()) : undefined;
+    }
+    return this.histogram.hasValue() ? histogramChart(this.histogram.value()) : undefined;
+  });
+
+  protected readonly total = computed(() => {
+    const c = this.chart();
+    return c ? c.series.reduce((sum, s) => sum + s.counts.reduce((a, b) => a + b, 0), 0) : null;
+  });
+
+  protected readonly ranked = computed<Ranked[]>(() => {
+    let list: { label: string; total: number }[] = [];
+    if (this.daily() && this.terminalTotals.hasValue()) {
+      list = this.terminalTotals
+        .value()
+        .map((r) => ({ label: r.terminal ?? '', total: Number(r.matched) }));
+    } else if (!this.daily() && this.ranking.hasValue()) {
+      list = this.ranking.value().series.map((s) => ({ label: s.key ?? 'Other', total: s.total }));
+    }
+    // Biggest first; "Other" (terminals past the histogram's series limit) always last.
+    list = list
+      .filter((x) => x.total > 0)
+      .sort(
+        (a, b) =>
+          Number(a.label === 'Other') - Number(b.label === 'Other') ||
+          b.total - a.total ||
+          a.label.localeCompare(b.label),
+      );
+    const max = Math.max(1, ...list.map((x) => x.total));
+    return list.map((x) => ({
+      ...x,
+      share: x.total / max,
+      color: x.label === 'Other' ? 'var(--s-other)' : 'var(--fg)',
+    }));
+  });
+
+  /** With "Other" in the list (the histogram's series limit), the count is a lower bound. */
+  protected readonly terminalsWithMatches = computed(() => {
+    const list = this.ranked();
+    if (!list.length) return null;
+    const named = list.filter((r) => r.label !== 'Other').length;
+    return named === list.length ? numberFormat.format(named) : `${named}+`;
+  });
+
+  protected readonly peak = computed(() => {
+    const c = this.chart();
+    if (!c) return { value: null, at: null };
+    let best = -1;
+    let at = 0;
+    for (let i = 0; i < c.x.length; i++) {
+      let sum = 0;
+      for (const s of c.series) sum += s.counts[i];
+      if (sum > best) {
+        best = sum;
+        at = i;
+      }
+    }
+    return { value: best, at: best > 0 ? formatRange(c.x[at], c.x[at] + c.bucketSeconds) : null };
+  });
+
+  protected readonly bucketLabel = computed(() => {
+    if (this.daily()) return 'day';
+    return this.histogram.hasValue() ? widthLabel(this.histogram.value().bucketSeconds) : '…';
+  });
+
+  protected fmt(n: number | null): string {
+    return n === null ? '—' : numberFormat.format(n);
+  }
+
+  constructor() {
+    // Refresh when a run finishes, and every 30 s for data that arrives without a work item (cycles).
+    let seen = this.live.finished();
+    effect(() => {
+      const n = this.live.finished();
+      if (n !== seen && untracked(() => this.isLive())) untracked(() => this.refresh());
+      seen = n;
+    });
+    const timer = setInterval(() => {
+      if (this.isLive() && document.visibilityState === 'visible') this.refresh();
+    }, 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    effect(() => {
+      if (this.isLive()) untracked(() => this.stamp());
+    });
+  }
+
+  /** Read the view again: a preset slides to now; a fixed range is read again as it is. */
+  private refresh(): void {
+    if (!this.zoomed()) this.now.set(Math.floor(Date.now() / 1000));
+    this.data.invalidate();
+    this.stamp();
+  }
+
+  private stamp(): void {
+    this.updatedAt.set(
+      new Date().toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'UTC',
+      }),
+    );
+  }
+
+  protected toggleLive(): void {
+    this.navigate({ live: this.isLive() ? 'off' : null });
+    if (!this.isLive()) this.refresh();
+  }
+
+  /** Anything picked beyond the default view. */
+  protected readonly filtered = computed(
+    () => !!(this.wf() || this.t() || this.zoomed() || this.row() || this.range_()),
+  );
+
+  /** Back to the default view: all workflows, the last 30 days. Kept in history, so Back undoes it. */
+  protected reset(): void {
+    this.now.set(Math.floor(Date.now() / 1000));
+    void this.router.navigate([], { queryParams: {} });
+  }
+
+  protected setWorkflow(wf: string): void {
+    this.navigate({ wf: wf || null, row: null });
+  }
+
+  protected setTerminal(t: string | undefined): void {
+    if (t === 'Other') return;
+    this.navigate({ t: t ?? null, row: null });
+  }
+
+  protected setPreset(id: string): void {
+    this.now.set(Math.floor(Date.now() / 1000));
+    this.navigate({ range: id === '30d' ? null : id, from: null, to: null, row: null });
+  }
+
+  /** One level down: the clicked bucket becomes the range. A day opens its hours; an hour its minutes. */
+  protected drill(r: TimeRange): void {
+    if (r.to - r.from <= 1) return;
+    this.zoom(r);
+  }
+
+  protected zoom(r: TimeRange): void {
+    const from = Math.max(r.from, this.range().from);
+    const to = Math.min(r.to, this.range().to);
+    if (to - from < 1) return;
+    this.navigate({ from: isoParam(from), to: isoParam(to), row: null });
+  }
+
+  /** Back up: the range three times as wide, around the same middle. */
+  protected zoomOut(): void {
+    const { from, to } = this.range();
+    const width = to - from;
+    const mid = (from + to) / 2;
+    const now = Math.floor(Date.now() / 1000);
+    let next = { from: Math.floor(mid - width * 1.5), to: Math.ceil(mid + width * 1.5) };
+    if (next.to > now) next = { from: next.from - (next.to - now), to: now };
+    if (next.to - next.from >= 90 * DAY) {
+      this.setPreset('90d');
+      return;
+    }
+    this.navigate({ from: isoParam(next.from), to: isoParam(next.to), row: null });
+  }
+
+  protected setField(name: string | undefined, source?: 'fields' | 'attrs'): void {
+    this.navigate({ field: name ?? null, src: name && source === 'attrs' ? 'attrs' : null });
+  }
+
+  protected pickField(e: Event, name: string, source: string): void {
+    e.preventDefault();
+    const n = name.trim();
+    if (/^[A-Za-z0-9_.-]{1,128}$/.test(n))
+      this.setField(n, source === 'attrs' ? 'attrs' : 'fields');
+  }
+
+  protected openRow(id: string | undefined): void {
+    this.navigate({ row: id ?? null });
+  }
+
+  private navigate(queryParams: Record<string, string | null>): void {
+    void this.router.navigate([], { queryParams, queryParamsHandling: 'merge' });
+  }
+}
+
+/** About one bucket per 6 pixels of chart. */
+function bucketsFor(viewport: number): number {
+  return Math.max(48, Math.min(400, Math.round((viewport - 420) / 6)));
+}

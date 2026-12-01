@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: daph-dist
+          path: stage/daph
+      - name: Package
+        run: |
+          version="${TAG#v}"
+          mkdir -p dist
+          tar -C stage -czf "dist/daph-$version.tar.gz" daph
+          (cd dist && sha256sum -- * > "daph-$version-SHA256SUMS.txt")
+      - name: Create release
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "daph ${TAG#v}" \
+            --generate-notes \
+            --verify-tag

@@ -1,0 +1,420 @@
+/* Copyright (c) 2026 Ioannis Brant-Ioannidis */
+/* SPDX-License-Identifier: MIT */
+
+@import '@fontsource-variable/outfit';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'uplot/dist/uPlot.min.css';
+
+/* Design tokens. Black and white carry the interface; color is reserved for data. */
+:root {
+  --ub-font: 'Outfit Variable', 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ub-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --fg: #0a0a0a;
+  --fg-2: #525252;
+  --fg-3: #8a8a8a;
+  --line: #e7e7e7;
+  --line-strong: #cfcfcf;
+  --hover: #f2f2f2;
+  --accent: #0a0a0a;
+  --accent-fg: #fafafa;
+  --focus: #2563eb;
+  --danger: #dc2626;
+  --ok: #16a34a;
+
+  /* Data series: distinguishable for common color blindness, in both themes. */
+  --s1: #2563eb;
+  --s2: #dc2626;
+  --s3: #16a34a;
+  --s4: #d97706;
+  --s5: #7c3aed;
+  --s6: #0891b2;
+  --s7: #db2777;
+  --s8: #65a30d;
+  --s-other: #a3a3a3;
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 150ms;
+  --t-med: 220ms;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --fg: #f5f5f5;
+    --fg-2: #a3a3a3;
+    --fg-3: #6b6b6b;
+    --line: #1f1f1f;
+    --line-strong: #333333;
+    --hover: #171717;
+    --accent: #f5f5f5;
+    --accent-fg: #0a0a0a;
+    --focus: #60a5fa;
+    --s1: #60a5fa;
+    --s2: #f87171;
+    --s3: #4ade80;
+    --s4: #fbbf24;
+    --s5: #a78bfa;
+    --s6: #22d3ee;
+    --s7: #f472b6;
+    --s8: #a3e635;
+    --s-other: #525252;
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a0a0a;
+  --surface: #111111;
+  --fg: #f5f5f5;
+  --fg-2: #a3a3a3;
+  --fg-3: #6b6b6b;
+  --line: #1f1f1f;
+  --line-strong: #333333;
+  --hover: #171717;
+  --accent: #f5f5f5;
+  --accent-fg: #0a0a0a;
+  --focus: #60a5fa;
+  --s1: #60a5fa;
+  --s2: #f87171;
+  --s3: #4ade80;
+  --s4: #fbbf24;
+  --s5: #a78bfa;
+  --s6: #22d3ee;
+  --s7: #f472b6;
+  --s8: #a3e635;
+  --s-other: #525252;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--ub-font);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+h2 {
+  font-size: 15px;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.mono {
+  font-family: var(--ub-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+
+.muted {
+  color: var(--fg-2);
+}
+
+.faint {
+  color: var(--fg-3);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  opacity: 0.88;
+}
+
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--fg-2);
+}
+
+/* Panels */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Skeletons instead of spinners */
+.skeleton {
+  background: linear-gradient(90deg, var(--hover) 0%, var(--line) 50%, var(--hover) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+  border-radius: var(--r-sm);
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.fade-in {
+  animation: fade-in var(--t-med) var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tables */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--fg-2);
+  font-size: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.table tr.clickable {
+  cursor: pointer;
+}
+
+.table tr.clickable:hover td {
+  background: var(--hover);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
+
+.chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+
+.chip button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.error-box {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--r-sm);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+/* Chart tooltips (time and value charts) */
+.chart-tip {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  min-width: 160px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.chart-tip.on {
+  opacity: 1;
+}
+
+.chart-tip .t {
+  color: var(--fg-2);
+  margin-bottom: 6px;
+  font-family: var(--ub-mono);
+  font-size: 11.5px;
+}
+
+.chart-tip .r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.7;
+}
+
+.chart-tip .r .v {
+  margin-left: auto;
+  padding-left: 16px;
+  font-family: var(--ub-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tip .sum {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.u-select {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.u-cursor-x {
+  border-right: 1px dashed var(--line-strong) !important;
+}
+
+/* Selects: our own chevron, with the same inner spacing as the text side. */
+select.input {
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px 14px;
+  cursor: pointer;
+}

@@ -1,0 +1,660 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import { HttpErrorResponse, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
+import { delay, Observable, of, throwError } from 'rxjs';
+import * as work from './mock-work';
+import type {
+  AgentDto,
+  CreateWorkRequest,
+  ConfigChange,
+  HistogramSeriesDto,
+  MeDto,
+  PageOfOfRowDto,
+  PageOfOfWorkflowDto,
+  RevisionDto,
+  RowDto,
+  RowHistogramDto,
+  RowSeriesDto,
+  SimilarRowsDto,
+  SummaryTotalDto,
+} from '../api/generated/models';
+
+/*
+ * A stand-in for fbmcp-c's operator API, answering in the browser. Counts come from a rate model
+ * (per workflow and terminal, with a daily rhythm and a few incidents), so every drill-down level
+ * agrees with the one above it. Over a million matched rows a day across all workflows.
+ */
+
+const DAY = 86_400;
+const WIDTHS = [
+  1,
+  2,
+  5,
+  10,
+  15,
+  30,
+  60,
+  120,
+  300,
+  600,
+  900,
+  1800,
+  3600,
+  7200,
+  10800,
+  21600,
+  43200,
+  86400,
+  2 * 86400,
+  7 * 86400,
+];
+
+const WORKFLOWS = [
+  { id: 'atm-errors', description: 'Errors and faults reported by ATM terminals', rate: 9 },
+  { id: 'printer-faults', description: 'Receipt and journal printer faults', rate: 4 },
+  { id: 'network-timeouts', description: 'Host and network timeouts', rate: 12 },
+];
+
+const TERMINALS = Array.from({ length: 48 }, (_, i) => `T-${String(i + 1).padStart(3, '0')}`);
+
+const MESSAGES: Record<string, string[]> = {
+  'atm-errors': [
+    'CDM dispense failure code 0x1F',
+    'Card reader jam detected',
+    'Cassette 2 low',
+    'Shutter fault on close',
+    'EPP key timeout',
+  ],
+  'printer-faults': [
+    'Receipt paper out',
+    'Journal printer head overheat',
+    'Paper jam at cutter',
+    'Printer offline',
+  ],
+  'network-timeouts': [
+    'Host response timeout after 30s',
+    'TLS handshake failed',
+    'Socket reset by peer',
+    'DNS lookup timeout',
+    'Retry 3/3 failed',
+  ],
+};
+
+/** A stable pseudo-random number in [0, 1) for a key. */
+function hash(...parts: (string | number)[]): number {
+  let h = 2166136261;
+  for (const p of parts) {
+    const s = String(p);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    h ^= 0x9e3779b9;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Matches per second of one terminal, at time t (epoch seconds). */
+function rate(workflow: string, terminal: string, t: number): number {
+  const wf = WORKFLOWS.find((w) => w.id === workflow);
+  if (!wf) return 0;
+  const ti = TERMINALS.indexOf(terminal);
+  // A few terminals find nothing at all: "checked, nothing found".
+  if (hash('quiet', workflow, terminal) < 0.08) return 0;
+  const weight = 0.25 + 1.75 * hash('weight', workflow, terminal) ** 2;
+  const hour = (((t % DAY) + DAY) % DAY) / 3600;
+  const daily = 0.35 + 0.65 * Math.max(0, Math.sin(((hour - 6) / 24) * 2 * Math.PI)) + 0.15;
+  // Incidents: a burst on one terminal for an hour or two, a few times a week.
+  const day = Math.floor(t / DAY);
+  let burst = 1;
+  for (let k = 0; k < 2; k++) {
+    if (hash('burst', workflow, day, k) < 0.5) {
+      const bt = TERMINALS[Math.floor(hash('bt', workflow, day, k) * TERMINALS.length)];
+      const start = day * DAY + hash('bs', workflow, day, k) * (DAY - 7200);
+      if (bt === terminal && t >= start && t < start + 3600 + hash('bl', day, k) * 3600) burst = 14;
+    }
+  }
+  return (wf.rate / TERMINALS.length) * weight * daily * burst * (ti >= 0 ? 1 : 0);
+}
+
+/** The expected matches of one terminal in [a, b), with stable noise. */
+function count(workflow: string, terminal: string, a: number, b: number): number {
+  const width = b - a;
+  const steps = Math.min(24, Math.max(1, Math.ceil(width / 3600)));
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const mid = a + ((i + 0.5) * width) / steps;
+    sum += rate(workflow, terminal, mid) * (width / steps);
+  }
+  const noise = 0.85 + 0.3 * hash('n', workflow, terminal, a, width);
+  return Math.round(sum * noise);
+}
+
+function q(req: HttpRequest<unknown>, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  for (const key of req.params.keys()) {
+    if (key.toLowerCase() === lower) {
+      const v = req.params.get(key);
+      return v === null || v === '' ? undefined : v;
+    }
+  }
+  return undefined;
+}
+
+function seconds(iso: string | undefined, fallback: number): number {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? fallback : Math.floor(t / 1000);
+}
+
+function workflowsFor(req: HttpRequest<unknown>): string[] {
+  const w = q(req, 'Workflow');
+  return w ? WORKFLOWS.filter((x) => x.id === w).map((x) => x.id) : WORKFLOWS.map((x) => x.id);
+}
+
+function terminalsFor(req: HttpRequest<unknown>): string[] {
+  const t = q(req, 'Terminal');
+  return t ? TERMINALS.filter((x) => x === t) : TERMINALS;
+}
+
+function ok<T>(body: T, ms = 60 + Math.random() * 120): Observable<HttpEvent<T>> {
+  return of(new HttpResponse<T>({ status: 200, body })).pipe(delay(ms));
+}
+
+function fail(status: number, url: string, error: unknown = null): Observable<never> {
+  return throwError(() => new HttpErrorResponse({ status, url, error })).pipe(delay(80));
+}
+
+const iso = (s: number) => new Date(s * 1000).toISOString();
+const dayOf = (s: number) => iso(s).slice(0, 10);
+
+/** A typical duration (ms) at time t: a daily rhythm, slower during a terminal's incident. */
+function duration(workflow: string, terminal: string, t: number): number {
+  const hour = (((t % DAY) + DAY) % DAY) / 3600;
+  const base = 60 + 90 * hash('dur', workflow) + 25 * Math.sin(((hour - 9) / 24) * 2 * Math.PI);
+  const busy =
+    rate(workflow, terminal, t) / Math.max(1e-9, rate(workflow, terminal, t - 6 * 3600) || 1e-9);
+  return base * (busy > 5 ? 3.5 : 1);
+}
+
+// ---------- Series ----------
+
+function series(req: HttpRequest<unknown>): RowSeriesDto | null {
+  const from = seconds(q(req, 'From'), NaN);
+  const to = seconds(q(req, 'To'), NaN);
+  const field = q(req, 'Field');
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || !field) return null;
+  const known =
+    (field === 'duration_ms' && q(req, 'Source') !== 'attrs') ||
+    (field === 'latency' && q(req, 'Source') === 'attrs');
+  const factor = field === 'latency' ? 0.4 : 1;
+  const buckets = Number(q(req, 'Buckets') ?? 400);
+  const range = to - from;
+  const width =
+    WIDTHS.find((w) => range / w <= buckets) ?? Math.ceil(range / buckets / (7 * DAY)) * 7 * DAY;
+  const start = Math.floor(from / width) * width;
+  const n = Math.max(1, Math.ceil((to - start) / width));
+  const now = Math.floor(Date.now() / 1000);
+  const out: RowSeriesDto = {
+    start: iso(start),
+    bucketSeconds: width,
+    buckets: n,
+    total: 0,
+    counts: [],
+    min: [],
+    max: [],
+    avg: [],
+    first: [],
+    last: [],
+  };
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(start + i * width, from);
+    const b = Math.min(start + (i + 1) * width, to, now);
+    let c = 0;
+    let sum = 0;
+    let worst = 0;
+    if (known && b > a) {
+      for (const w of workflowsFor(req)) {
+        for (const t of terminalsFor(req)) {
+          const k = count(w, t, a, b);
+          if (k === 0) continue;
+          const d = duration(w, t, (a + b) / 2) * factor;
+          c += k;
+          sum += k * d;
+          worst = Math.max(worst, d);
+        }
+      }
+    }
+    out.counts.push(c);
+    if (c === 0) {
+      out.min.push(null);
+      out.max.push(null);
+      out.avg.push(null);
+      out.first.push(null);
+      out.last.push(null);
+      continue;
+    }
+    const avg = sum / c;
+    const spread = 1 + Math.min(1, Math.log10(1 + c) / 3);
+    const noise = 0.9 + 0.2 * hash('v', field, a, width);
+    out.avg.push(+(avg * noise).toFixed(1));
+    out.min.push(+((avg * noise) / (1 + spread)).toFixed(1));
+    out.max.push(+(Math.max(worst, avg) * noise * (1 + spread * 0.8)).toFixed(1));
+    out.first.push(out.avg.at(-1)!);
+    out.last.push(out.avg.at(-1)!);
+    out.total = Number(out.total) + c;
+  }
+  return out;
+}
+
+// ---------- Summaries ----------
+
+function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
+  const now = Math.floor(Date.now() / 1000);
+  const from = seconds(q(req, 'From'), now - 30 * DAY);
+  const to = Math.min(seconds(q(req, 'To'), now), now);
+  const by = q(req, 'By') ?? 'terminal';
+  const byDay = by.includes('day');
+  const byTerminal = by.includes('terminal');
+  const groups = new Map<string, SummaryTotalDto>();
+  const firstDay = Math.floor(from / DAY) * DAY;
+  for (const w of workflowsFor(req)) {
+    for (const t of terminalsFor(req)) {
+      for (let d = firstDay; d < to; d += DAY) {
+        const n = count(w, t, Math.max(d, from), Math.min(d + DAY, to));
+        const day = n > 0 && byDay ? dayOf(d) : null;
+        const terminal = byTerminal ? t : null;
+        const key = `${terminal}|${day}`;
+        const g = groups.get(key) ?? {
+          terminal,
+          day,
+          matched: 0,
+          runs: 0,
+          firstTs: null,
+          lastTs: null,
+        };
+        g.matched = Number(g.matched) + n;
+        g.runs = Number(g.runs) + 1;
+        if (n > 0) {
+          g.firstTs = g.firstTs && g.firstTs < iso(d) ? g.firstTs : iso(Math.max(d, from) + 60);
+          g.lastTs = g.lastTs && g.lastTs > iso(d) ? g.lastTs : iso(Math.min(d + DAY, to) - 60);
+        }
+        groups.set(key, g);
+      }
+    }
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      (a.day ?? '').localeCompare(b.day ?? '') ||
+      (a.terminal ?? '').localeCompare(b.terminal ?? ''),
+  );
+}
+
+// ---------- Histogram ----------
+
+function histogram(req: HttpRequest<unknown>): RowHistogramDto | null {
+  const from = seconds(q(req, 'From'), NaN);
+  const to = seconds(q(req, 'To'), NaN);
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return null;
+  const buckets = Number(q(req, 'Buckets') ?? 200);
+  const maxSeries = Number(q(req, 'MaxSeries') ?? 8);
+  const by = q(req, 'By');
+  const range = to - from;
+  const width =
+    WIDTHS.find((w) => range / w <= buckets) ?? Math.ceil(range / buckets / (7 * DAY)) * 7 * DAY;
+  const start = Math.floor(from / width) * width;
+  const n = Math.max(1, Math.ceil((to - start) / width));
+  const now = Math.floor(Date.now() / 1000);
+
+  const series = new Map<string, number[]>();
+  for (const w of workflowsFor(req)) {
+    for (const t of terminalsFor(req)) {
+      const key = by === 'terminal' ? t : by === 'workflow' ? w : '';
+      const values = series.get(key) ?? new Array<number>(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(start + i * width, from);
+        const b = Math.min(start + (i + 1) * width, to, now);
+        if (b > a) values[i] += count(w, t, a, b);
+      }
+      series.set(key, values);
+    }
+  }
+  let list: HistogramSeriesDto[] = [...series.entries()]
+    .map(([key, counts]) => ({
+      key: by ? key : null,
+      counts,
+      total: counts.reduce((s, c) => s + c, 0),
+    }))
+    .filter((s) => s.total > 0 || !by)
+    .sort((a, b) => Number(b.total) - Number(a.total));
+  if (list.length > maxSeries) {
+    const rest = list.slice(maxSeries - 1);
+    const counts = new Array<number>(n).fill(0);
+    for (const s of rest) s.counts.forEach((c, i) => (counts[i] += Number(c)));
+    list = [
+      ...list.slice(0, maxSeries - 1),
+      { key: null, counts, total: counts.reduce((s, c) => s + c, 0) },
+    ];
+  }
+  return {
+    start: iso(start),
+    bucketSeconds: width,
+    buckets: n,
+    total: list.reduce((s, x) => s + Number(x.total), 0),
+    series: list,
+  };
+}
+
+// ---------- Rows ----------
+
+function makeRow(id: number, workflow: string, terminal: string, ts: number): RowDto {
+  const msgs = MESSAGES[workflow] ?? ['event'];
+  const msg = msgs[Math.floor(hash('m', id) * msgs.length)];
+  const level = hash('l', id) < 0.7 ? 'ERROR' : 'WARN';
+  const date = iso(ts);
+  const runDay = dayOf(ts).replaceAll('-', '');
+  const rowHash = Array.from({ length: 8 }, (_, i) =>
+    Math.floor(hash('h', workflow, msg, i) * 2 ** 32)
+      .toString(16)
+      .padStart(8, '0'),
+  ).join('');
+  return {
+    id,
+    receivedAt: iso(ts + 600),
+    runId: `01JD${runDay}${terminal.replace('-', '')}`.padEnd(26, '0').slice(0, 26),
+    instance: `agent-${(TERMINALS.indexOf(terminal) % 6) + 1}`,
+    cycleId: `C${runDay}`,
+    backupDir: '/backups',
+    workflow,
+    workflowRevision: 3,
+    configHash: 'sha256:' + rowHash.slice(0, 16),
+    terminal,
+    archive: `/data/in/${terminal}_${runDay}.zip`,
+    innerArchive: '',
+    file: `logs/${workflow.split('-')[0]}.log`,
+    line: 1 + Math.floor(hash('line', id) * 90_000),
+    raw: `${date} [${level}] ${terminal} ${workflow.split('-')[0]}: ${msg}`,
+    ts: date,
+    eventTs: String(ts) + '000000000',
+    eventDate: date.slice(0, 10),
+    eventTime: date.slice(11, 23),
+    attrs: { level, msg, latency: String(Math.round(duration(workflow, terminal, ts) * 0.4)) },
+    fields: {
+      level,
+      msg,
+      duration_ms: Math.round(duration(workflow, terminal, ts) * (0.6 + hash('d', id) * 0.8)),
+    },
+    rowHash,
+    rowSimhash: rowHash.slice(0, 16),
+    hashVersion: 1,
+    hashOk: hash('ok', id) > 0.002,
+    indexed: true,
+    distance: null,
+  };
+}
+
+/** Rows already listed, so a row can be opened by its id. */
+const seen = new Map<number, RowDto>();
+
+function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
+  const now = Math.floor(Date.now() / 1000);
+  const to = Math.min(seconds(q(req, 'To'), now), now);
+  const from = seconds(q(req, 'From'), to - 3600);
+  const page = Math.max(1, Number(q(req, 'Page') ?? 1));
+  const pageSize = Math.min(500, Math.max(1, Number(q(req, 'PageSize') ?? 50)));
+  const text = q(req, 'Text')?.toLowerCase();
+
+  const sources: { w: string; t: string; n: number }[] = [];
+  for (const w of workflowsFor(req)) {
+    for (const t of terminalsFor(req)) {
+      const n = count(w, t, from, to);
+      if (n > 0) sources.push({ w, t, n });
+    }
+  }
+  let total = sources.reduce((s, x) => s + x.n, 0);
+  if (text) total = Math.round(total * 0.2);
+  const items: RowDto[] = [];
+  const span = Math.max(1, to - from);
+  for (let i = (page - 1) * pageSize; i < Math.min(total, page * pageSize); i++) {
+    // Newest first, spread over the range; the source is picked by its share of the matches.
+    const ts = to - 1 - Math.floor(((i + 0.5) / total) * (span - 1));
+    let pick = hash('pick', i, from) * sources.reduce((s, x) => s + x.n, 0);
+    const src = sources.find((x) => (pick -= x.n) < 0) ?? sources[0];
+    const row = makeRow(from * 1000 + i, src.w, src.t, ts);
+    if (text && !row.raw.toLowerCase().includes(text)) row.raw += ` (${text})`;
+    items.push(row);
+    seen.set(Number(row.id), row);
+  }
+  return { items, page, pageSize, total };
+}
+
+function similar(id: number): SimilarRowsDto {
+  const base =
+    seen.get(id) ??
+    makeRow(
+      id,
+      WORKFLOWS[id % 3].id,
+      TERMINALS[id % TERMINALS.length],
+      Math.floor(Date.now() / 1000) - 3600,
+    );
+  const items = Array.from({ length: 6 }, (_, i) => {
+    const r = makeRow(
+      id + 1000 + i,
+      base.workflow,
+      TERMINALS[(id + i * 7) % TERMINALS.length],
+      Math.floor(Date.now() / 1000) - i * 5400,
+    );
+    r.raw = base.raw.replace(base.terminal, r.terminal);
+    r.distance = i;
+    return r;
+  });
+  return { outcome: 'found', rows: items };
+}
+
+// ---------- Settings ----------
+
+const revisions = new Map<string, RevisionDto[]>(
+  WORKFLOWS.map((w) => [
+    w.id,
+    [1, 2, 3].map((rev) => ({
+      workflowId: w.id,
+      revision: rev,
+      eTag: `"${rev}"`,
+      hash: 'sha256:' + Math.floor(hash(w.id, rev) * 2 ** 48).toString(16),
+      source: rev === 1 ? 'agent' : 'portal',
+      agentId: rev === 1 ? 'agent-1' : null,
+      updatedAt: iso(Math.floor(Date.now() / 1000) - (4 - rev) * 9 * DAY),
+      updatedBy: rev === 1 ? 'agent:agent-1/svc' : 'ops.maria',
+      warnings: [],
+      config: {
+        $schema: 'https://fbmcp/schema/workflow.schema.json',
+        id: w.id,
+        description: w.description,
+        extract: { strategy: 'stream', include: ['logs/**/*.log'] },
+        parse: {
+          parser: 'pattern',
+          settings: { pattern: '%{ts:iso8601} [%{level}] %{terminal} %{logger}: %{msg}' },
+          filter: { attribute: 'level', in: rev >= 2 ? ['ERROR', 'WARN'] : ['ERROR'] },
+        },
+        terminal: { source: 'archiveName', pattern: '^(T-\\d+)_' },
+        summary: {
+          groupBy: ['terminal', 'day'],
+          reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/summaries' }],
+        },
+        report: { reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/rows' }] },
+      },
+    })),
+  ]),
+);
+
+function diff(a: unknown, b: unknown, path = '$'): ConfigChange[] {
+  if (JSON.stringify(a) === JSON.stringify(b)) return [];
+  if (
+    a &&
+    b &&
+    typeof a === 'object' &&
+    typeof b === 'object' &&
+    !Array.isArray(a) &&
+    !Array.isArray(b)
+  ) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].flatMap((k) =>
+      diff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`),
+    );
+  }
+  return [
+    { path, from: (a ?? null) as ConfigChange['from'], to: (b ?? null) as ConfigChange['to'] },
+  ];
+}
+
+const agents: AgentDto[] = Array.from({ length: 6 }, (_, i) => ({
+  id: `agent-${i + 1}`,
+  displayName: ['Athens DC', 'Thessaloniki', 'Patras', 'Heraklion', 'Larissa', 'Volos'][i],
+  host: `fbm-w${String(i + 1).padStart(2, '0')}.corp.local`,
+  fbmcpVersion: i === 4 ? '1.3.2' : '1.4.0',
+  native: null,
+  online: i !== 3,
+  disabled: i === 5,
+  lastSeenAt: iso(Math.floor(Date.now() / 1000) - (i === 3 ? 7200 : 20 + i * 7)),
+  registeredAt: iso(Math.floor(Date.now() / 1000) - 40 * DAY),
+  createdAt: iso(Math.floor(Date.now() / 1000) - 41 * DAY),
+  maxConcurrentRuns: 2,
+  workflows: WORKFLOWS.map((w) => w.id),
+}));
+
+// ---------- Router ----------
+
+export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
+  const path = new URL(req.url, window.location.origin).pathname.replace(/^\/api\/v1/, '');
+  const m = (re: RegExp) => path.match(re);
+  let r: RegExpMatchArray | null;
+
+  if (req.method === 'GET' && path === '/me') {
+    return ok<MeDto>({
+      id: 'mock-user',
+      name: 'ops.maria',
+      roles: ['viewer', 'operator', 'admin'],
+    });
+  }
+  if (req.method === 'GET' && path === '/summaries/totals') return ok(totals(req));
+  if (req.method === 'GET' && path === '/rows/histogram') {
+    const h = histogram(req);
+    return h ? ok(h) : fail(400, req.url, { errors: { from: ['required'] } });
+  }
+  if (req.method === 'GET' && path === '/rows/series') {
+    const sr = series(req);
+    return sr ? ok(sr) : fail(400, req.url, { errors: { field: ['required'] } });
+  }
+  if (req.method === 'GET' && path === '/rows') return ok(rows(req));
+  if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)$/))) {
+    const row = seen.get(Number(r[1]));
+    return row ? ok(row) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)\/(same-event|similar-text|similar-meaning)$/)))
+    return ok(similar(Number(r[1])));
+
+  if (req.method === 'GET' && path === '/workflows') {
+    const items = WORKFLOWS.map((w) => {
+      const last = revisions.get(w.id)!.at(-1)!;
+      return {
+        id: w.id,
+        description: w.description,
+        latestRevision: last.revision,
+        updatedAt: last.updatedAt,
+      };
+    });
+    return ok<PageOfOfWorkflowDto>({ items, page: 1, pageSize: 50, total: items.length });
+  }
+  if (req.method === 'GET' && (r = m(/^\/workflows\/([^/]+)$/))) {
+    const list = revisions.get(decodeURIComponent(r[1]));
+    return list ? ok(list.at(-1)!) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && (r = m(/^\/workflows\/([^/]+)\/revisions$/))) {
+    const list = revisions.get(decodeURIComponent(r[1]));
+    return list ? ok([...list].reverse()) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && (r = m(/^\/workflows\/([^/]+)\/diff$/))) {
+    const list = revisions.get(decodeURIComponent(r[1]));
+    if (!list) return fail(404, req.url);
+    const a = list.find((x) => String(x.revision) === q(req, 'from'))?.config;
+    const b = list.find((x) => String(x.revision) === q(req, 'to'))?.config;
+    return ok(diff(a, b));
+  }
+  if (req.method === 'PUT' && (r = m(/^\/workflows\/([^/]+)\/config$/))) {
+    const list = revisions.get(decodeURIComponent(r[1]));
+    if (!list) return fail(404, req.url);
+    const last = list.at(-1)!;
+    if (req.headers.get('If-Match') !== last.eTag) return fail(412, req.url);
+    const config = (req.body as { config: RevisionDto['config'] }).config;
+    const rev = Number(last.revision) + 1;
+    const next: RevisionDto = {
+      ...last,
+      revision: rev,
+      eTag: `"${rev}"`,
+      config,
+      source: 'portal',
+      agentId: null,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'ops.maria',
+      hash: 'sha256:' + Math.floor(hash(JSON.stringify(config)) * 2 ** 48).toString(16),
+      warnings: JSON.stringify(config).includes('/ingest/rows')
+        ? []
+        : ['report.reporters: no http reporter sends rows to fbmcp-c'],
+    };
+    list.push(next);
+    return ok(next, 250);
+  }
+
+  // Work and runs (simulated over time in mock-work.ts).
+  if (req.method === 'GET' && path === '/work') {
+    const all = work.listWork(q(req, 'Status'), q(req, 'WorkflowId'));
+    const page = Math.max(1, Number(q(req, 'Page') ?? 1));
+    const size = Math.min(500, Number(q(req, 'PageSize') ?? 50));
+    return ok({
+      items: all.slice((page - 1) * size, page * size),
+      page,
+      pageSize: size,
+      total: all.length,
+    });
+  }
+  if (req.method === 'POST' && path === '/work') {
+    const body = req.body as CreateWorkRequest;
+    if (!body?.workflowId || !body.archives?.length) {
+      return fail(400, req.url, { errors: { archives: ['at least one archive'] } });
+    }
+    return ok(work.createWork(body), 200);
+  }
+  if (req.method === 'GET' && (r = m(/^\/work\/([^/]+)$/))) {
+    const w = work.getWork(decodeURIComponent(r[1]));
+    return w ? ok(w) : fail(404, req.url);
+  }
+  if (req.method === 'POST' && (r = m(/^\/work\/([^/]+)\/cancel$/))) {
+    const w = work.cancelWork(decodeURIComponent(r[1]));
+    return w ? ok(w, 150) : fail(404, req.url);
+  }
+  if (req.method === 'POST' && (r = m(/^\/work\/([^/]+)\/retry$/))) {
+    const w = work.retryWork(decodeURIComponent(r[1]));
+    return w ? ok(w, 150) : fail(409, req.url);
+  }
+  if (req.method === 'GET' && (r = m(/^\/runs\/([^/]+)$/))) {
+    const run = work.getRun(decodeURIComponent(r[1]));
+    return run ? ok({ run, result: null }) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && (r = m(/^\/runs\/([^/]+)\/events$/))) {
+    const ev = work.eventsOf(decodeURIComponent(r[1]), Number(q(req, 'afterSeq') ?? 0));
+    return ev ? ok(ev) : fail(404, req.url);
+  }
+
+  if (req.method === 'GET' && path === '/agents') return ok(agents);
+  if (req.method === 'POST' && (r = m(/^\/agents\/([^/]+)\/(enable|disable)$/))) {
+    const a = agents.find((x) => x.id === decodeURIComponent(r![1]));
+    if (!a) return fail(404, req.url);
+    a.disabled = r[2] === 'disable';
+    return ok(null, 150);
+  }
+
+  return fail(404, req.url);
+}
