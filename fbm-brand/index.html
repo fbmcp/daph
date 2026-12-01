@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fbm brand — Logo Animations</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <div class="bar">
+      <div class="tabs" role="tablist" aria-label="Logo animation concepts">
+        <button class="tab-btn" role="tab" data-id="squash" aria-selected="true">1. Socket Squash</button>
+        <button class="tab-btn" role="tab" data-id="hopper" aria-selected="false">2. Letter-Hopper</button>
+        <button class="tab-btn" role="tab" data-id="pinwalk" aria-selected="false">3. Pin-Walk &amp; Snap</button>
+        <button class="tab-btn" role="tab" data-id="peer" aria-selected="false">4. Curious Peer</button>
+      </div>
+      <div class="actions">
+        <button id="scaleBtn">Zoom 1.75×</button>
+        <button id="speedBtn">1×</button>
+        <button id="themeBtn">Dark</button>
+        <button id="replayBtn">Replay</button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div id="navbar" class="navbar-mock zoomed">
+        <div id="brand" class="brand" title="Click to replay"></div>
+        <div class="nav-links" aria-hidden="true">
+          <span class="active">Graphs</span>
+          <span>Runs</span>
+          <span>Settings</span>
+        </div>
+      </div>
+    </div>
+
+    <p id="caption" class="caption"></p>
+  </main>
+
+  <script src="./animations.js"></script>
+  <script>
+    const { CAPTIONS, createController, brandMarkup } = window.FbmBrandAnimations;
+    const brand = document.getElementById('brand');
+    const navbar = document.getElementById('navbar');
+    const caption = document.getElementById('caption');
+    const tabs = [...document.querySelectorAll('.tab-btn')];
+    const scaleBtn = document.getElementById('scaleBtn');
+    const speedBtn = document.getElementById('speedBtn');
+    const themeBtn = document.getElementById('themeBtn');
+    const replayBtn = document.getElementById('replayBtn');
+
+    brand.innerHTML = brandMarkup();
+    const ctrl = createController(brand);
+
+    let current = 'squash';
+    let slow = false;
+    let zoomed = true;
+    let dark = false;
+
+    function run(id = current) {
+      current = id;
+      caption.textContent = CAPTIONS[id];
+      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.id === id)));
+      ctrl.play(id, { slow });
+    }
+
+    tabs.forEach((t) => t.addEventListener('click', () => run(t.dataset.id)));
+    brand.addEventListener('click', () => run(current));
+    replayBtn.addEventListener('click', () => run(current));
+    speedBtn.addEventListener('click', () => {
+      slow = !slow;
+      speedBtn.textContent = slow ? '0.5×' : '1×';
+      run(current);
+    });
+    scaleBtn.addEventListener('click', () => {
+      zoomed = !zoomed;
+      navbar.classList.toggle('zoomed', zoomed);
+      scaleBtn.textContent = zoomed ? 'Zoom 1.75×' : 'Actual 22px';
+    });
+    themeBtn.addEventListener('click', () => {
+      dark = !dark;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      themeBtn.textContent = dark ? 'Light' : 'Dark';
+    });
+
+    run('squash');
+  </script>
+</body>
+</html>

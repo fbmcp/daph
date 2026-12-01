@@ -17,21 +17,17 @@ import { PORTAL_CONFIG } from './core/config';
 import { LiveService } from './core/live';
 import { NavHistory } from './core/nav-history';
 import { ThemeService } from './core/theme';
+import { BrandLogo } from './ui/brand-logo';
+import { TelemetryTotem } from './ui/telemetry-totem';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, TelemetryTotem],
   template: `
     <header class="top">
       <a class="brand" routerLink="/graphs" aria-label="daph home">
-        <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
-          <rect width="32" height="32" rx="7" fill="currentColor" />
-          <rect x="7" y="17" width="4" height="8" rx="1" class="bar" />
-          <rect x="14" y="11" width="4" height="14" rx="1" class="bar" />
-          <rect x="21" y="7" width="4" height="18" rx="1" class="bar" />
-        </svg>
-        <span>daph</span>
+        <app-brand-logo />
       </a>
       <nav>
         <a routerLink="/graphs" routerLinkActive="active">Graphs</a>
@@ -44,8 +40,10 @@ import { ThemeService } from './core/theme';
             >Demo data</span
           >
         }
+        <app-telemetry-totem />
         <button
-          class="btn ghost icon"
+          class="btn ghost icon theme-btn"
+          [attr.data-theme-choice]="theme.choice()"
           (click)="theme.cycle()"
           [attr.aria-label]="'Theme: ' + theme.choice()"
           [title]="'Theme: ' + theme.choice()"
@@ -53,6 +51,7 @@ import { ThemeService } from './core/theme';
           @switch (theme.choice()) {
             @case ('light') {
               <svg
+                class="theme-icon"
                 viewBox="0 0 24 24"
                 width="16"
                 height="16"
@@ -68,6 +67,7 @@ import { ThemeService } from './core/theme';
             }
             @case ('dark') {
               <svg
+                class="theme-icon"
                 viewBox="0 0 24 24"
                 width="16"
                 height="16"
@@ -80,6 +80,7 @@ import { ThemeService } from './core/theme';
             }
             @default {
               <svg
+                class="theme-icon"
                 viewBox="0 0 24 24"
                 width="16"
                 height="16"
@@ -133,9 +134,6 @@ import { ThemeService } from './core/theme';
       letter-spacing: -0.02em;
       color: var(--fg);
     }
-    .brand .bar {
-      fill: var(--bg);
-    }
     nav {
       display: flex;
       gap: 4px;
@@ -167,6 +165,19 @@ import { ThemeService } from './core/theme';
       width: 32px;
       padding: 0;
       justify-content: center;
+    }
+    .theme-btn .theme-icon {
+      animation: theme-pop 320ms cubic-bezier(0.34, 1.45, 0.64, 1);
+    }
+    @keyframes theme-pop {
+      from {
+        opacity: 0;
+        transform: rotate(-40deg) scale(0.65);
+      }
+      to {
+        opacity: 1;
+        transform: rotate(0deg) scale(1);
+      }
     }
     .badge {
       font-size: 12px;
@@ -204,7 +215,6 @@ import { ThemeService } from './core/theme';
         gap: 12px;
         padding: 0 16px;
       }
-      .brand span,
       .badge {
         display: none;
       }

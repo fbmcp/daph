@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { SummaryTotalDto } from '../api/generated/models';
+import { RowDto, SummaryTotalDto } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
 import { Histogram } from '../core/data';
 
@@ -202,4 +202,231 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
     return { from: end - DAY, to: end };
   }
   return null;
+}
+
+const NUMERIC_VALUE = /^\s*-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\s*$/;
+const VALID_FIELD_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+
+export interface NumericFieldOption {
+  name: string;
+  source: 'fields' | 'attrs';
+  /** True when both fields and attrs carry the same name with different values. */
+  showSource: boolean;
+  count: number;
+  min: number;
+  max: number;
+}
+
+function parseNumeric(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && NUMERIC_VALUE.test(v)) {
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+/**
+ * Extracts chartable numeric fields and attributes from a sample of rows, sorted by frequency.
+ * Skips an attribute when a field of the same name already has identical values.
+ */
+export function discoverNumericFields(
+  rows: readonly RowDto[],
+  limit = 12,
+): NumericFieldOption[] {
+  const buckets = new Map<
+    string,
+    { name: string; source: 'fields' | 'attrs'; count: number; min: number; max: number }
+  >();
+
+  const record = (name: string, source: 'fields' | 'attrs', n: number) => {
+    const key = `${source}:${name}`;
+    const prev = buckets.get(key);
+    if (prev) {
+      prev.count++;
+      if (n < prev.min) prev.min = n;
+      if (n > prev.max) prev.max = n;
+    } else {
+      buckets.set(key, { name, source, count: 1, min: n, max: n });
+    }
+  };
+
+  for (const r of rows) {
+    const fields = (r.fields ?? {}) as Record<string, unknown>;
+    const attrs = (r.attrs ?? {}) as Record<string, unknown>;
+    for (const [name, v] of Object.entries(fields)) {
+      if (!VALID_FIELD_NAME.test(name)) continue;
+      const n = parseNumeric(v);
+      if (n !== null) record(name, 'fields', n);
+    }
+    for (const [name, v] of Object.entries(attrs)) {
+      if (!VALID_FIELD_NAME.test(name)) continue;
+      const n = parseNumeric(v);
+      if (n === null) continue;
+      if (name in fields && parseNumeric(fields[name]) === n) continue;
+      record(name, 'attrs', n);
+    }
+  }
+
+  const nameCounts = new Map<string, number>();
+  for (const b of buckets.values()) {
+    nameCounts.set(b.name, (nameCounts.get(b.name) ?? 0) + 1);
+  }
+
+  return Array.from(buckets.values())
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        (a.source === b.source ? 0 : a.source === 'fields' ? -1 : 1) ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, limit)
+    .map((b) => ({
+      ...b,
+      showSource: (nameCounts.get(b.name) ?? 0) > 1,
+    }));
+}
+
+export interface FormattedRowTime {
+  date: string;
+  clock: string;
+  ms: string;
+  full: string;
+}
+
+/** Splits an ISO UTC timestamp into date, HH:MM:SS, and optional .mmm so it never clips. */
+export function formatRowTime(ts: string | null | undefined): FormattedRowTime {
+  if (!ts) return { date: '—', clock: '', ms: '', full: '—' };
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?/.exec(ts);
+  if (!m) return { date: ts, clock: '', ms: '', full: ts };
+  const ms = m[3] ? '.' + m[3].slice(0, 3).padEnd(3, '0') : '';
+  return {
+    date: m[1],
+    clock: m[2],
+    ms,
+    full: `${m[1]} ${m[2]}${ms} UTC`,
+  };
+}
+
+export interface RowSummary {
+  level: string;
+  levelKind: 'error' | 'warn' | 'info' | 'other';
+  message: string;
+  pairs: { key: string; value: string }[];
+  hasStructured: boolean;
+}
+
+const MESSAGE_KEYS = [
+  'msg',
+  'message',
+  'text',
+  'error',
+  'err',
+  'reason',
+  'summary',
+  'description',
+  'detail',
+];
+const LEVEL_KEYS = ['level', 'severity', 'lvl'];
+const SKIP_PAIR_KEYS = new Set(['ts', 'timestamp', 'time', 'date', 'datetime', 'event_time']);
+
+function classifyLevel(lvl: string): RowSummary['levelKind'] {
+  if (!lvl) return 'other';
+  if (/^(ERR|ERROR|FATAL|CRIT|CRITICAL|ALERT|EMERG)/.test(lvl)) return 'error';
+  if (/^(WARN|WARNING)/.test(lvl)) return 'warn';
+  if (/^(INFO|NOTICE|DEBUG|TRACE)/.test(lvl)) return 'info';
+  return 'other';
+}
+
+function scalarText(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') return v.trim() || null;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return null;
+}
+
+/** Extracts a scannable level, primary message, and key=value preview chips from a row. */
+export function summarizeRow(r: RowDto): RowSummary {
+  const fields = (r.fields ?? {}) as Record<string, unknown>;
+  const attrs = (r.attrs ?? {}) as Record<string, unknown>;
+
+  let level = '';
+  let levelKey = '';
+  for (const k of LEVEL_KEYS) {
+    const v = scalarText(attrs[k]) ?? scalarText(fields[k]);
+    if (v) {
+      level = v.toUpperCase();
+      levelKey = k;
+      break;
+    }
+  }
+
+  let message = '';
+  let messageKey = '';
+  for (const k of MESSAGE_KEYS) {
+    const v = scalarText(fields[k]) ?? scalarText(attrs[k]);
+    if (v) {
+      message = v;
+      messageKey = k;
+      break;
+    }
+  }
+
+  const pairs: { key: string; value: string }[] = [];
+  const seen = new Set<string>();
+  const addFrom = (obj: Record<string, unknown>) => {
+    for (const [k, rawVal] of Object.entries(obj)) {
+      if (pairs.length >= 6) break;
+      const lower = k.toLowerCase();
+      if (seen.has(k) || lower === levelKey || lower === messageKey || SKIP_PAIR_KEYS.has(lower)) {
+        continue;
+      }
+      const val = scalarText(rawVal);
+      if (!val || (r.ts && val === r.ts)) continue;
+      seen.add(k);
+      pairs.push({ key: k, value: val });
+    }
+  };
+  addFrom(fields);
+  addFrom(attrs);
+
+  return {
+    level,
+    levelKind: classifyLevel(level),
+    message,
+    pairs,
+    hasStructured: Boolean(message || pairs.length),
+  };
+}
+
+/** Resolves an optional UTC YYYY-MM-DD table filter into a 24h range, or falls back to the view range. */
+export function resolveRowDateRange(
+  dateYmd: string,
+  fallbackFrom: number,
+  fallbackTo: number,
+): Range {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
+    const start = Date.parse(`${dateYmd}T00:00:00Z`) / 1000;
+    if (!Number.isNaN(start)) return { from: start, to: start + DAY };
+  }
+  return { from: fallbackFrom, to: fallbackTo };
+}
+
+export interface PageBounds {
+  page: number;
+  pages: number;
+  start: number;
+  end: number;
+}
+
+/** Computes clamped page index, total pages, and 1-based item range for a paginated table. */
+export function pageBounds(page: number, pageSize: number, total: number): PageBounds {
+  const size = Math.max(1, Math.floor(pageSize));
+  const safeTotal = Math.max(0, Math.floor(total));
+  const pages = Math.max(1, Math.ceil(safeTotal / size));
+  const clamped = Math.min(pages, Math.max(1, Math.floor(page)));
+  if (safeTotal === 0) return { page: 1, pages: 1, start: 0, end: 0 };
+  const start = (clamped - 1) * size + 1;
+  const end = Math.min(safeTotal, clamped * size);
+  return { page: clamped, pages, start, end };
 }

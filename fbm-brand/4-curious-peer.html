@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4. Curious Peer — fbm brand</title>
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <div class="bar">
+      <h1 class="title">4. Curious Peer</h1>
+      <div class="actions">
+        <button id="speedBtn">1×</button>
+        <button id="themeBtn">Dark</button>
+        <button id="replayBtn">Replay</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="navbar-mock zoomed">
+        <div id="brand" class="brand" title="Click to replay"></div>
+      </div>
+    </div>
+    <p id="caption" class="caption"></p>
+  </main>
+  <script src="./animations.js"></script>
+  <script>
+    const { CAPTIONS, createController, brandMarkup } = window.FbmBrandAnimations;
+    const brand = document.getElementById('brand');
+    brand.innerHTML = brandMarkup();
+    document.getElementById('caption').textContent = CAPTIONS.peer;
+    const ctrl = createController(brand);
+    let slow = false, dark = false;
+    const play = () => ctrl.play('peer', { slow });
+    brand.addEventListener('click', play);
+    document.getElementById('replayBtn').addEventListener('click', play);
+    document.getElementById('speedBtn').addEventListener('click', (e) => {
+      slow = !slow;
+      e.target.textContent = slow ? '0.5×' : '1×';
+      play();
+    });
+    document.getElementById('themeBtn').addEventListener('click', (e) => {
+      dark = !dark;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      e.target.textContent = dark ? 'Light' : 'Dark';
+    });
+    play();
+  </script>
+</body>
+</html>

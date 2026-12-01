@@ -25,15 +25,15 @@
   --danger: #dc2626;
   --ok: #16a34a;
 
-  /* Data series: distinguishable for common color blindness, in both themes. */
-  --s1: #2563eb;
-  --s2: #dc2626;
-  --s3: #16a34a;
-  --s4: #d97706;
-  --s5: #7c3aed;
-  --s6: #0891b2;
-  --s7: #db2777;
-  --s8: #65a30d;
+  /* Data series: muted, low-glare editorial tones with ink black, distinguishable in both themes. */
+  --s1: #1c1c1e;
+  --s2: #4b6b8a;
+  --s3: #b06258;
+  --s4: #567d6a;
+  --s5: #b88c4a;
+  --s6: #76688e;
+  --s7: #4e8085;
+  --s8: #9e6b7b;
   --s-other: #a3a3a3;
 
   --r-sm: 6px;
@@ -59,14 +59,14 @@
     --accent: #f5f5f5;
     --accent-fg: #0a0a0a;
     --focus: #60a5fa;
-    --s1: #60a5fa;
-    --s2: #f87171;
-    --s3: #4ade80;
-    --s4: #fbbf24;
-    --s5: #a78bfa;
-    --s6: #22d3ee;
-    --s7: #f472b6;
-    --s8: #a3e635;
+    --s1: #d4d4d8;
+    --s2: #7c9cb8;
+    --s3: #c9857c;
+    --s4: #7da692;
+    --s5: #cfa96e;
+    --s6: #9e91b5;
+    --s7: #76a6ab;
+    --s8: #bd8f9d;
     --s-other: #525252;
     --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
     color-scheme: dark;
@@ -213,6 +213,12 @@ textarea {
 
 .btn.ghost:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.btn.small {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
 
 .input {
@@ -417,4 +423,128 @@ select.input {
   background-position: right 12px center;
   background-size: 14px 14px;
   cursor: pointer;
+}
+
+/* Segmented controls */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.seg button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+  font-family: var(--ub-mono);
+  font-size: 12px;
+  transition:
+    background var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.seg button:hover {
+  color: var(--fg);
+}
+
+.seg button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.seg button.on {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* Spring-detent sliding pill for segmented controls */
+.seg-animated {
+  position: relative;
+}
+
+.seg-animated .seg-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: 4px;
+  background: var(--fg);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    width 300ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    opacity var(--t-fast) var(--ease);
+}
+
+.seg-animated button {
+  position: relative;
+  z-index: 1;
+  transition:
+    color var(--t-fast) var(--ease),
+    transform 120ms var(--ease);
+}
+
+.seg-animated button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.seg-animated button.on {
+  background: transparent;
+  color: var(--bg);
+}
+
+/* Clamped 3D micro-tilt + cursor-tracking monochrome hairline sheen */
+.tilt-sheen-host {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition:
+    transform 200ms var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+
+.tilt-sheen-host::before,
+.tilt-sheen-host::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--ease);
+}
+
+.tilt-sheen-host::before {
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--fg) 7%, transparent),
+    transparent 70%
+  );
+}
+
+.tilt-sheen-host::after {
+  inset: -1px;
+  padding: 1px;
+  background: radial-gradient(
+    140px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--fg) 48%, transparent),
+    transparent 65%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.tilt-sheen-host:hover::before,
+.tilt-sheen-host:hover::after {
+  opacity: 1;
 }

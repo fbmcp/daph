@@ -2,18 +2,24 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
+import { RowDto } from '../api/generated/models';
 import { Histogram } from '../core/data';
 import {
   collectWorkflowIds,
   DAY,
   dailyChart,
   dateParam,
+  discoverNumericFields,
+  formatRowTime,
   histogramChart,
   isoParam,
   latestWindow,
   mergeHistograms,
+  pageBounds,
   parseWorkflows,
   resolveRange,
+  resolveRowDateRange,
+  summarizeRow,
   toggleWorkflow,
   widthLabel,
 } from './view';
@@ -166,5 +172,150 @@ describe('latestWindow & dateParam', () => {
     expect(win).not.toBeNull();
     expect(isoParam(win!.to)).toBe('2025-05-15T23:01:00Z');
     expect(win!.to - win!.from).toBe(DAY);
+  });
+});
+
+function rowFixture(partial: Partial<RowDto>): RowDto {
+  return {
+    id: 1,
+    receivedAt: '2025-05-15T23:00:02Z',
+    runId: 'run-1',
+    instance: 'agent-1',
+    cycleId: 'C1',
+    backupDir: '/b',
+    workflow: 'always-on-errors',
+    workflowRevision: 1,
+    configHash: 'sha256:abc',
+    terminal: '0891',
+    archive: 'a.zip',
+    innerArchive: '',
+    file: 'a.log',
+    line: 1,
+    raw: '<Z><Q>2025-05-15T23:00:01.194</Q></Z>',
+    ts: '2025-05-15T23:00:01.194Z',
+    eventTs: null,
+    eventDate: null,
+    eventTime: null,
+    attrs: {},
+    fields: {},
+    rowHash: 'abc',
+    rowSimhash: 'abc',
+    hashVersion: 1,
+    hashOk: true,
+    indexed: true,
+    distance: null,
+    ...partial,
+  };
+}
+
+describe('discoverNumericFields', () => {
+  it('discovers numeric fields and attributes with ranges, deduplicating identical ones', () => {
+    const rows = [
+      rowFixture({
+        fields: { duration_ms: 120, level: 'ERROR', code: 12 },
+        attrs: { latency: '45.5', code: '12', note: 'hello' },
+      }),
+      rowFixture({
+        fields: { duration_ms: 340, code: 12 },
+        attrs: { latency: '90', code: '12' },
+      }),
+    ];
+    const discovered = discoverNumericFields(rows);
+    expect(discovered.map((d) => [d.name, d.source, d.min, d.max, d.showSource])).toEqual([
+      ['code', 'fields', 12, 12, false],
+      ['duration_ms', 'fields', 120, 340, false],
+      ['latency', 'attrs', 45.5, 90, false],
+    ]);
+  });
+
+  it('marks showSource when field and attribute share a name with different values', () => {
+    const rows = [
+      rowFixture({
+        fields: { score: 10 },
+        attrs: { score: '99' },
+      }),
+    ];
+    const discovered = discoverNumericFields(rows);
+    expect(discovered.map((d) => [d.name, d.source, d.showSource])).toEqual([
+      ['score', 'fields', true],
+      ['score', 'attrs', true],
+    ]);
+  });
+});
+
+describe('formatRowTime', () => {
+  it('splits ISO timestamps with variable fractional digits cleanly', () => {
+    expect(formatRowTime('2025-05-15T23:00:01.194Z')).toEqual({
+      date: '2025-05-15',
+      clock: '23:00:01',
+      ms: '.194',
+      full: '2025-05-15 23:00:01.194 UTC',
+    });
+    expect(formatRowTime('2025-05-15T23:00:01.194000+00:00')).toEqual({
+      date: '2025-05-15',
+      clock: '23:00:01',
+      ms: '.194',
+      full: '2025-05-15 23:00:01.194 UTC',
+    });
+    expect(formatRowTime('2025-05-15T23:00:01Z')).toEqual({
+      date: '2025-05-15',
+      clock: '23:00:01',
+      ms: '',
+      full: '2025-05-15 23:00:01 UTC',
+    });
+    expect(formatRowTime(null)).toEqual({ date: '—', clock: '', ms: '', full: '—' });
+  });
+});
+
+describe('summarizeRow', () => {
+  it('extracts level, message, and extra key-value pairs without duplicates', () => {
+    const s = summarizeRow(
+      rowFixture({
+        fields: { msg: 'Card reader jam', duration_ms: 210 },
+        attrs: { level: 'error', msg: 'Card reader jam', component: 'CDM' },
+      }),
+    );
+    expect(s.level).toBe('ERROR');
+    expect(s.levelKind).toBe('error');
+    expect(s.message).toBe('Card reader jam');
+    expect(s.pairs).toEqual([
+      { key: 'duration_ms', value: '210' },
+      { key: 'component', value: 'CDM' },
+    ]);
+    expect(s.hasStructured).toBe(true);
+  });
+
+  it('handles numeric levels and XML-parsed attributes without a msg field', () => {
+    const s = summarizeRow(
+      rowFixture({
+        attrs: { level: '12', source: 'NCR.APTRA', component: 'ArchiveMan' },
+      }),
+    );
+    expect(s.level).toBe('12');
+    expect(s.levelKind).toBe('other');
+    expect(s.message).toBe('');
+    expect(s.pairs).toEqual([
+      { key: 'source', value: 'NCR.APTRA' },
+      { key: 'component', value: 'ArchiveMan' },
+    ]);
+    expect(s.hasStructured).toBe(true);
+  });
+});
+
+describe('resolveRowDateRange & pageBounds', () => {
+  it('resolves a YYYY-MM-DD filter to a full UTC day and falls back otherwise', () => {
+    const r = resolveRowDateRange('2025-05-15', 100, 200);
+    expect(isoParam(r.from)).toBe('2025-05-15T00:00:00Z');
+    expect(isoParam(r.to)).toBe('2025-05-16T00:00:00Z');
+    expect(resolveRowDateRange('', 100, 200)).toEqual({ from: 100, to: 200 });
+    expect(resolveRowDateRange('bad', 100, 200)).toEqual({ from: 100, to: 200 });
+  });
+
+  it('clamps page numbers and computes 1-based item bounds', () => {
+    expect(pageBounds(1, 50, 0)).toEqual({ page: 1, pages: 1, start: 0, end: 0 });
+    expect(pageBounds(1, 50, 125)).toEqual({ page: 1, pages: 3, start: 1, end: 50 });
+    expect(pageBounds(3, 50, 125)).toEqual({ page: 3, pages: 3, start: 101, end: 125 });
+    expect(pageBounds(99, 50, 125)).toEqual({ page: 3, pages: 3, start: 101, end: 125 });
+    expect(pageBounds(0, 50, 125)).toEqual({ page: 1, pages: 3, start: 1, end: 50 });
   });
 });

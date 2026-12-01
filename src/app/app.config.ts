@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { ViewportScroller } from '@angular/common';
 import {
   provideHttpClient,
   withFetch,
@@ -10,10 +11,12 @@ import {
 import {
   ApplicationConfig,
   EnvironmentProviders,
+  inject,
   Provider,
   provideBrowserGlobalErrorListeners,
+  provideEnvironmentInitializer,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { NavigationEnd, provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import {
   authInterceptor,
   LogLevel,
@@ -53,11 +56,19 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
   return {
     providers: [
       provideBrowserGlobalErrorListeners(),
-      provideRouter(
-        routes,
-        withComponentInputBinding(),
-        withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
-      ),
+      provideRouter(routes, withComponentInputBinding()),
+      // Scroll to top only when switching routes; query-param changes on the same page keep scroll position.
+      provideEnvironmentInitializer(() => {
+        const router = inject(Router);
+        const scroller = inject(ViewportScroller);
+        let lastPath: string | null = null;
+        router.events.subscribe((e) => {
+          if (!(e instanceof NavigationEnd)) return;
+          const path = e.urlAfterRedirects.split(/[?#]/)[0];
+          if (lastPath !== null && path !== lastPath) scroller.scrollToPosition([0, 0]);
+          lastPath = path;
+        });
+      }),
       provideHttpClient(withFetch(), withInterceptors(interceptors)),
       { provide: PORTAL_CONFIG, useValue: config },
       provideApiConfiguration(config.apiUrl),

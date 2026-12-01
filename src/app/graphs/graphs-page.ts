@@ -9,11 +9,13 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   resource,
   signal,
   untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { RowDto } from '../api/generated/models';
 import { formatRange } from '../charts/format';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
 import { ValueChart } from '../charts/value-chart';
@@ -21,6 +23,10 @@ import { seriesToken, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
 import { LiveService } from '../core/live';
 import { NavHistory } from '../core/nav-history';
+import { DrillStrata, StrataLayer } from '../ui/drill-strata';
+import { LiveScope } from '../ui/live-scope';
+import { SegPill } from '../ui/seg-pill';
+import { TiltSheen } from '../ui/tilt-sheen';
 import { RowDrawer } from './row-drawer';
 import { RowsTable } from './rows-table';
 import {
@@ -29,10 +35,12 @@ import {
   DAY,
   dailyChart,
   dateParam,
+  discoverNumericFields,
   histogramChart,
   isoParam,
   latestWindow,
   mergeHistograms,
+  NumericFieldOption,
   parseWorkflows,
   PRESETS,
   resolveRange,
@@ -59,11 +67,23 @@ const numberFormat = new Intl.NumberFormat();
 @Component({
   selector: 'app-graphs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimeChart, ValueChart, RowsTable, RowDrawer],
+  imports: [
+    TimeChart,
+    ValueChart,
+    RowsTable,
+    RowDrawer,
+    SegPill,
+    TiltSheen,
+    DrillStrata,
+    LiveScope,
+  ],
   template: `
     <div class="head">
       <div>
-        <h1>Matches</h1>
+        <div class="title-row">
+          <h1>Matches</h1>
+          <app-drill-strata [layers]="strataLayers()" (selectLayer)="jumpStrata($event)" />
+        </div>
         <p class="muted sub">
           {{ rangeText() }}
           @if (followsNow()) {
@@ -78,7 +98,9 @@ const numberFormat = new Intl.NumberFormat();
                   : 'Paused. Click to follow new data.'
               "
             >
-              <span class="pulse"></span>{{ isLive() ? 'Live' : 'Paused' }}
+              <app-live-scope [active]="isLive()" [colorToken]="liveScopeToken()" />{{
+                isLive() ? 'Live' : 'Paused'
+              }}
               @if (isLive() && updatedAt(); as u) {
                 <span class="faint">· {{ u }}</span>
               }
@@ -129,6 +151,8 @@ const numberFormat = new Intl.NumberFormat();
             aria-label="Reset"
           >
             <svg
+              class="reset-icon"
+              [style.transform]="'rotate(' + resetDeg() + 'deg)'"
               viewBox="0 0 24 24"
               width="15"
               height="15"
@@ -156,7 +180,7 @@ const numberFormat = new Intl.NumberFormat();
             <option [value]="w" [selected]="singleWorkflow() === w">{{ w }}</option>
           }
         </select>
-        <div class="seg" role="group" aria-label="Time range">
+        <div class="seg" appSegPill role="group" aria-label="Time range">
           @for (p of presets; track p.id) {
             <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
               {{ p.id }}
@@ -216,22 +240,22 @@ const numberFormat = new Intl.NumberFormat();
     }
 
     <section class="kpis">
-      <div class="kpi">
+      <div class="kpi" appTiltSheen>
         <span class="label">Matches</span>
         <span class="value">{{ fmt(total()) }}</span>
       </div>
-      <div class="kpi">
+      <div class="kpi" appTiltSheen>
         <span class="label">Terminals with matches</span>
         <span class="value">{{ terminalsWithMatches() ?? '—' }}</span>
       </div>
-      <div class="kpi">
+      <div class="kpi" appTiltSheen>
         <span class="label">Peak per {{ bucketLabel() }}</span>
         <span class="value">{{ fmt(peak().value) }}</span>
         @if (peak().at; as at) {
           <span class="hint mono">{{ at }}</span>
         }
       </div>
-      <div class="kpi">
+      <div class="kpi" appTiltSheen>
         <span class="label">Source</span>
         <span class="value small">{{ daily() ? 'Summaries' : 'Row histogram' }}</span>
         <span class="hint">{{
@@ -246,7 +270,7 @@ const numberFormat = new Intl.NumberFormat();
           <h2>Over time</h2>
           <div class="controls">
             <span class="faint hint">Click a bar to drill in · drag to zoom</span>
-            <div class="seg" role="group" aria-label="Y-axis scale">
+            <div class="seg" appSegPill role="group" aria-label="Y-axis scale">
               <button [class.on]="!logScale()" (click)="setScale('linear')">Linear</button>
               <button [class.on]="logScale()" (click)="setScale('log')">Log</button>
             </div>
@@ -325,26 +349,69 @@ const numberFormat = new Intl.NumberFormat();
           <div class="value-legend">
             <span><span class="swatch line"></span>Average</span>
             <span><span class="swatch band"></span>Min – max</span>
-            <button class="btn ghost small" (click)="setField(undefined)">Remove</button>
+            <button class="btn ghost small" (click)="setField(undefined)">Clear</button>
           </div>
         } @else {
-          <h2>Values</h2>
-          <form class="pick" (submit)="pickField($event, fieldInput.value, srcSelect.value)">
-            <input
-              #fieldInput
-              class="input small mono"
-              placeholder="numeric field, e.g. duration_ms"
-              aria-label="Numeric field to chart"
-              pattern="[A-Za-z0-9_.-]{1,128}"
-            />
-            <select #srcSelect class="input small" aria-label="Where the value is">
-              <option value="fields">field</option>
-              <option value="attrs">attribute</option>
-            </select>
-            <button class="btn small">Chart</button>
-          </form>
+          <div class="values-title">
+            <h2>Values</h2>
+            <span class="faint hint">Average and min – max over time</span>
+          </div>
+          @if (discoveredFields().length > 0 && !showCustomField()) {
+            <button
+              type="button"
+              class="btn ghost small"
+              (click)="showCustomField.set(true)"
+            >
+              Custom field…
+            </button>
+          } @else {
+            <form class="pick" (submit)="pickField($event, fieldInput.value, srcSelect.value)">
+              <input
+                #fieldInput
+                class="input small mono"
+                placeholder="e.g. duration_ms"
+                aria-label="Numeric field to chart"
+                pattern="[A-Za-z0-9_.-]{1,128}"
+              />
+              <select #srcSelect class="input small" aria-label="Where the value is">
+                <option value="fields">field</option>
+                <option value="attrs">attribute</option>
+              </select>
+              <button class="btn small primary">Chart</button>
+              @if (discoveredFields().length > 0) {
+                <button
+                  type="button"
+                  class="btn ghost small"
+                  (click)="showCustomField.set(false)"
+                >
+                  Cancel
+                </button>
+              }
+            </form>
+          }
         }
       </div>
+
+      @if (discoveredFields().length > 0) {
+        <div class="field-strip" role="group" aria-label="Numeric fields found in rows">
+          @for (opt of discoveredFields(); track opt.source + ':' + opt.name) {
+            <button
+              type="button"
+              class="field-pill"
+              [class.on]="isActiveField(opt)"
+              (click)="toggleField(opt)"
+              [title]="'Chart ' + opt.name + ' (' + (opt.source === 'attrs' ? 'attribute' : 'field') + ')'"
+            >
+              <span class="mono">{{ opt.name }}</span>
+              @if (opt.showSource) {
+                <span class="pill-src">{{ opt.source === 'attrs' ? 'attr' : 'field' }}</span>
+              }
+              <span class="pill-range mono">{{ formatFieldRange(opt) }}</span>
+            </button>
+          }
+        </div>
+      }
+
       @if (field()) {
         <div class="chart-body">
           @if (values.error()) {
@@ -367,10 +434,9 @@ const numberFormat = new Intl.NumberFormat();
             <div class="skeleton" style="height: 220px"></div>
           }
         </div>
-      } @else {
+      } @else if (discoveredFields().length === 0) {
         <p class="muted empty">
-          Chart a number from the rows over time (an average with its min – max band), or open a row
-          and pick one of its numeric values.
+          Enter a numeric field name above, or open any row below and click Chart next to a number.
         </p>
       }
     </section>
@@ -381,7 +447,10 @@ const numberFormat = new Intl.NumberFormat();
       [from]="range().from"
       [to]="range().to"
       [selected]="row()"
+      [workflows]="legendWorkflows()"
+      [terminals]="knownTerminals()"
       (open)="openRow($event)"
+      (sampleChange)="sampleRows.set($event)"
     />
 
     @if (row(); as id) {
@@ -401,10 +470,19 @@ const numberFormat = new Intl.NumberFormat();
       gap: 16px;
       flex-wrap: wrap;
     }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
     .sub {
       margin: 4px 0 0;
       font-family: var(--ub-mono);
       font-size: 12.5px;
+    }
+    .reset-icon {
+      transition: transform 500ms cubic-bezier(0.34, 1.45, 0.64, 1);
     }
     .live {
       display: inline-flex;
@@ -419,24 +497,6 @@ const numberFormat = new Intl.NumberFormat();
       font-size: 11.5px;
       color: var(--fg-2);
       cursor: pointer;
-    }
-    .live .pulse {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--fg-3);
-    }
-    .live.on .pulse {
-      background: var(--ok);
-      animation: pulse 2s var(--ease) infinite;
-    }
-    .live.on[data-state='retrying'] .pulse {
-      background: var(--s4);
-    }
-    @keyframes pulse {
-      50% {
-        opacity: 0.35;
-      }
     }
     .controls {
       display: flex;
@@ -455,43 +515,11 @@ const numberFormat = new Intl.NumberFormat();
       padding: 0 8px;
       font-size: 12px;
     }
-    .seg {
-      display: inline-flex;
-      padding: 2px;
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-sm);
-      background: var(--surface);
-    }
-    .seg button {
-      height: 26px;
-      padding: 0 10px;
-      border: 0;
-      border-radius: 4px;
-      background: transparent;
-      color: var(--fg-2);
-      cursor: pointer;
-      font-family: var(--ub-mono);
-      font-size: 12px;
-      transition:
-        background var(--t-fast) var(--ease),
-        color var(--t-fast) var(--ease);
-    }
-    .seg button:hover {
-      color: var(--fg);
-    }
     .seg.nav button {
       display: grid;
       place-items: center;
       width: 30px;
       padding: 0;
-    }
-    .seg button:disabled {
-      opacity: 0.35;
-      cursor: default;
-    }
-    .seg button.on {
-      background: var(--fg);
-      color: var(--bg);
     }
     .crumbs {
       display: flex;
@@ -503,17 +531,11 @@ const numberFormat = new Intl.NumberFormat();
     .crumbs b {
       font-weight: 500;
     }
-    .small {
-      height: 26px;
-      font-size: 12.5px;
-    }
     .kpis {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
       margin: 24px 0;
-      border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      background: var(--surface);
     }
     .kpi {
       display: flex;
@@ -521,9 +543,9 @@ const numberFormat = new Intl.NumberFormat();
       gap: 2px;
       padding: 16px 20px;
       min-width: 0;
-    }
-    .kpi + .kpi {
-      border-left: 1px solid var(--line);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
     }
     .label {
       color: var(--fg-2);
@@ -588,8 +610,15 @@ const numberFormat = new Intl.NumberFormat();
       border-radius: 2px;
       background: color-mix(in srgb, var(--s1) 22%, transparent);
     }
+    .values-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
     .pick {
       display: flex;
+      align-items: center;
       gap: 6px;
       flex-wrap: wrap;
     }
@@ -597,11 +626,52 @@ const numberFormat = new Intl.NumberFormat();
       height: 28px;
     }
     .pick input {
-      width: 230px;
+      width: 220px;
+    }
+    .field-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px 16px;
+    }
+    .field-strip + .chart-body {
+      border-top: 1px solid var(--line);
+    }
+    .field-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--surface);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+    }
+    .field-pill:hover:not(.on) {
+      background: var(--hover);
+      border-color: var(--fg-3);
+    }
+    .field-pill.on {
+      background: var(--fg);
+      border-color: var(--fg);
+      color: var(--bg);
+    }
+    .pill-src,
+    .pill-range {
+      font-size: 11px;
+      color: var(--fg-3);
+    }
+    .field-pill.on .pill-src,
+    .field-pill.on .pill-range {
+      color: color-mix(in srgb, var(--bg) 72%, transparent);
     }
     .empty {
       margin: 0;
-      padding: 18px 16px;
+      padding: 16px;
     }
     .chip-dot {
       width: 7px;
@@ -688,12 +758,6 @@ const numberFormat = new Intl.NumberFormat();
       }
       .kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .kpi:nth-child(3) {
-        border-left: 0;
-      }
-      .kpi:nth-child(n + 3) {
-        border-top: 1px solid var(--line);
       }
     }
   `,
@@ -952,7 +1016,7 @@ export class GraphsPage {
       : null;
   });
 
-  protected readonly chart = computed<ChartData | undefined>(() => {
+  private readonly freshChart = computed<ChartData | undefined>(() => {
     let c: ChartData | undefined;
     if (this.daily()) {
       c = this.totals.hasValue() ? dailyChart(this.totals.value(), this.range()) : undefined;
@@ -966,6 +1030,12 @@ export class GraphsPage {
         s.other ? s : { ...s, colorToken: this.workflowToken(s.label) },
       ),
     };
+  });
+
+  /** Keep the previous chart visible while the next view loads so toggling workflows never flashes a skeleton or unmounts the legend. */
+  protected readonly chart = linkedSignal<ChartData | undefined, ChartData | undefined>({
+    source: this.freshChart,
+    computation: (next, prev) => next ?? prev?.value,
   });
 
   protected readonly total = computed(() => {
@@ -998,6 +1068,12 @@ export class GraphsPage {
       color: x.label === 'Other' ? 'var(--s-other)' : 'var(--fg)',
     }));
   });
+
+  protected readonly knownTerminals = computed(() =>
+    this.ranked()
+      .map((r) => r.label)
+      .filter((l) => l && l !== 'Other'),
+  );
 
   /** With "Other" in the list (the histogram's series limit), the count is a lower bound. */
   protected readonly terminalsWithMatches = computed(() => {
@@ -1051,10 +1127,11 @@ export class GraphsPage {
     let jumpedKey = '';
     effect(() => {
       const zoomed = this.zoomed();
+      const fresh = this.freshChart();
       const total = this.total();
       const wf = this.wf() ?? '';
       const preset = this.preset();
-      if (zoomed || total !== 0) return;
+      if (zoomed || !fresh || total !== 0) return;
       const key = `${wf}|${preset}`;
       if (jumpedKey === key) return;
       jumpedKey = key;
@@ -1107,8 +1184,49 @@ export class GraphsPage {
     () => !!(this.wf() || this.t() || this.zoomed() || this.row() || this.range_()),
   );
 
+  protected readonly resetDeg = signal(0);
+
+  /** Workflow series token of the latest SSE event, used to tint the live oscilloscope ripple. */
+  protected readonly liveScopeToken = computed(() => {
+    const wf = this.live.work()?.workflowId;
+    return wf ? this.workflowToken(wf) : null;
+  });
+
+  /** Isometric 3D strata layers reflecting the current URL drill-down depth. */
+  protected readonly strataLayers = computed<readonly StrataLayer[]>(() => {
+    const layers: StrataLayer[] = [
+      { id: 'overview', label: `${this.preset()} overview`, dot: 'var(--fg)' },
+    ];
+    if (this.zoomed()) {
+      const span = this.range().to - this.range().from;
+      if (this.daily()) {
+        layers.push({ id: 'range', label: 'Custom range', dot: 'var(--s1)' });
+      } else if (span <= 3 * 3600) {
+        layers.push({ id: 'day', label: 'Day view', dot: 'var(--s1)' });
+        layers.push({ id: 'window', label: `${this.bucketLabel()} buckets`, dot: 'var(--s3)' });
+      } else {
+        layers.push({ id: 'range', label: `${this.bucketLabel()} buckets`, dot: 'var(--s1)' });
+      }
+    }
+    if (this.row()) {
+      layers.push({ id: 'row', label: 'Row detail', dot: 'var(--s2)' });
+    }
+    return layers;
+  });
+
+  protected jumpStrata(id: string): void {
+    if (id === 'overview') {
+      this.setPreset(this.preset());
+    } else if (id === 'day') {
+      this.zoomOut();
+    } else if (id === 'range' || id === 'window') {
+      this.openRow(undefined);
+    }
+  }
+
   /** Back to the default view: all workflows, the last 30 days. Kept in history, so Back undoes it. */
   protected reset(): void {
+    this.resetDeg.update((d) => d - 360);
     this.now.set(Math.floor(Date.now() / 1000));
     void this.router.navigate([], { queryParams: {} });
   }
@@ -1174,6 +1292,30 @@ export class GraphsPage {
     this.navigate({ from: isoParam(next.from), to: isoParam(next.to), row: null });
   }
 
+  protected readonly sampleRows = signal<readonly RowDto[]>([]);
+  protected readonly discoveredFields = computed(() => discoverNumericFields(this.sampleRows()));
+  protected readonly showCustomField = signal(false);
+
+  protected isActiveField(opt: NumericFieldOption): boolean {
+    const activeSrc = this.src() === 'attrs' ? 'attrs' : 'fields';
+    return this.field() === opt.name && activeSrc === opt.source;
+  }
+
+  protected toggleField(opt: NumericFieldOption): void {
+    if (this.isActiveField(opt)) {
+      this.setField(undefined);
+    } else {
+      this.showCustomField.set(false);
+      this.setField(opt.name, opt.source);
+    }
+  }
+
+  protected formatFieldRange(opt: NumericFieldOption): string {
+    const f = (n: number) =>
+      Number.isInteger(n) ? numberFormat.format(n) : numberFormat.format(Number(n.toFixed(2)));
+    return opt.min === opt.max ? f(opt.min) : `${f(opt.min)}–${f(opt.max)}`;
+  }
+
   protected setField(name: string | undefined, source?: 'fields' | 'attrs'): void {
     this.navigate({ field: name ?? null, src: name && source === 'attrs' ? 'attrs' : null });
   }
@@ -1181,8 +1323,10 @@ export class GraphsPage {
   protected pickField(e: Event, name: string, source: string): void {
     e.preventDefault();
     const n = name.trim();
-    if (/^[A-Za-z0-9_.-]{1,128}$/.test(n))
+    if (/^[A-Za-z0-9_.-]{1,128}$/.test(n)) {
+      this.showCustomField.set(false);
       this.setField(n, source === 'attrs' ? 'attrs' : 'fields');
+    }
   }
 
   protected openRow(id: string | undefined): void {

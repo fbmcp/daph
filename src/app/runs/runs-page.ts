@@ -20,6 +20,8 @@ import { createWork, listAgents, listWork, listWorkflows } from '../api/generate
 import { WorkItemDto } from '../api/generated/models';
 import { LiveService } from '../core/live';
 import { relativeTime } from '../settings/format';
+import { LiveScope } from '../ui/live-scope';
+import { SegPill } from '../ui/seg-pill';
 import { duration, WorkStatus } from './status';
 
 const FILTERS = [
@@ -35,12 +37,15 @@ const FILTERS = [
 @Component({
   selector: 'app-runs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, WorkStatus],
+  imports: [RouterLink, WorkStatus, SegPill, LiveScope],
   template: `
     <div class="head">
       <div>
         <h1>Runs</h1>
-        <p class="muted sub">Work for the agents. The list follows changes live.</p>
+        <p class="muted sub">
+          Work for the agents. The list follows changes live.
+          <span class="scope-wrap"><app-live-scope /></span>
+        </p>
       </div>
       @if (!formOpen()) {
         <button class="btn primary" (click)="openForm()">New run</button>
@@ -132,7 +137,7 @@ const FILTERS = [
       </section>
     }
 
-    <div class="filters seg" role="group" aria-label="Filter by state">
+    <div class="filters seg" appSegPill role="group" aria-label="Filter by state">
       @for (f of filters; track f.id) {
         <button [class.on]="(status() ?? '') === f.id" (click)="setStatus(f.id)">
           {{ f.label }}
@@ -263,8 +268,12 @@ const FILTERS = [
       font-size: 12.5px;
     }
     .seg button.on {
-      background: var(--fg);
       color: var(--bg);
+    }
+    .scope-wrap {
+      display: inline-flex;
+      vertical-align: middle;
+      margin-left: 8px;
     }
     @media (max-width: 860px) {
       .fields {
