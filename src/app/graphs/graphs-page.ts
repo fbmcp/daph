@@ -17,13 +17,14 @@ import { Router } from '@angular/router';
 import { formatRange } from '../charts/format';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
 import { ValueChart } from '../charts/value-chart';
-import { seriesColor, seriesVar } from '../charts/palette';
+import { seriesToken, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
 import { LiveService } from '../core/live';
 import { NavHistory } from '../core/nav-history';
 import { RowDrawer } from './row-drawer';
 import { RowsTable } from './rows-table';
 import {
+  collectWorkflowIds,
   DAILY_FROM,
   DAY,
   dailyChart,
@@ -243,7 +244,13 @@ const numberFormat = new Intl.NumberFormat();
       <section class="panel chart-panel">
         <div class="panel-head">
           <h2>Over time</h2>
-          <span class="faint hint">Click a bar to drill in · drag to zoom</span>
+          <div class="controls">
+            <span class="faint hint">Click a bar to drill in · drag to zoom</span>
+            <div class="seg" role="group" aria-label="Y-axis scale">
+              <button [class.on]="!logScale()" (click)="setScale('linear')">Linear</button>
+              <button [class.on]="logScale()" (click)="setScale('log')">Log</button>
+            </div>
+          </div>
         </div>
         <div class="chart-body">
           @if (error(); as e) {
@@ -252,6 +259,7 @@ const numberFormat = new Intl.NumberFormat();
             <app-time-chart
               [data]="c"
               [height]="300"
+              [scale]="logScale() ? 'log' : 'linear'"
               (bucketClick)="drill($event)"
               (rangeSelect)="zoom($event)"
             />
@@ -700,6 +708,9 @@ export class GraphsPage {
   readonly row = input<string>();
   readonly field = input<string>();
   readonly src = input<string>();
+  readonly scale = input<string>();
+
+  protected readonly logScale = computed(() => this.scale() === 'log');
 
   private readonly data = inject(DataService);
   protected readonly history = inject(NavHistory);
@@ -743,17 +754,29 @@ export class GraphsPage {
     return this.workflows.hasValue() ? this.allWorkflowIds() : undefined;
   });
 
-  /** Stable color index per workflow so hiding/adding a workflow never shifts other workflows' colors. */
-  protected workflowVar(id: string): string {
-    const all = this.allWorkflowIds();
+  /** All known workflows (configured, selected, or seen in the histogram), in stable sorted order. */
+  private readonly knownWorkflowIds = computed(() =>
+    collectWorkflowIds(
+      this.allWorkflowIds(),
+      this.selectedWorkflows(),
+      !this.daily() && this.histogram.hasValue()
+        ? this.histogram
+            .value()
+            .series.map((s) => s.key)
+            .filter((k): k is string => !!k)
+        : [],
+    ),
+  );
+
+  /** Stable color token per workflow so hiding/adding a workflow never shifts other workflows' colors. */
+  private workflowToken(id: string): string {
+    const all = this.knownWorkflowIds();
     const idx = all.indexOf(id);
-    return seriesVar(idx >= 0 ? idx : 0, Math.max(2, all.length));
+    return seriesToken(idx >= 0 ? idx : 0, Math.max(2, all.length));
   }
 
-  private workflowColor(id: string): string {
-    const all = this.allWorkflowIds();
-    const idx = all.indexOf(id);
-    return seriesColor(idx >= 0 ? idx : 0, Math.max(2, all.length));
+  protected workflowVar(id: string): string {
+    return `var(${this.workflowToken(id)})`;
   }
 
   protected isWorkflowActive(id: string): boolean {
@@ -761,11 +784,7 @@ export class GraphsPage {
     return sel.length === 0 || sel.includes(id);
   }
 
-  protected readonly legendWorkflows = computed(() => {
-    const all = this.allWorkflowIds();
-    if (all.length) return all;
-    return (this.chart()?.series ?? []).filter((s) => !s.other).map((s) => s.label);
-  });
+  protected readonly legendWorkflows = computed(() => this.knownWorkflowIds());
 
   protected readonly hasOtherSeries = computed(
     () => this.chart()?.series.some((s) => s.other) ?? false,
@@ -944,7 +963,7 @@ export class GraphsPage {
     return {
       ...c,
       series: c.series.map((s) =>
-        s.other ? s : { ...s, color: this.workflowColor(s.label) },
+        s.other ? s : { ...s, colorToken: this.workflowToken(s.label) },
       ),
     };
   });
@@ -1094,13 +1113,17 @@ export class GraphsPage {
     void this.router.navigate([], { queryParams: {} });
   }
 
+  protected setScale(s: 'linear' | 'log'): void {
+    this.navigate({ scale: s === 'log' ? 'log' : null });
+  }
+
   protected setWorkflow(wf: string): void {
     this.navigate({ wf: wf || null, from: null, to: null, row: null });
   }
 
   /** Toggles one workflow on or off in the graph without losing the current time range. */
   protected toggleWf(id: string): void {
-    const next = toggleWorkflow(this.selectedWorkflows(), this.allWorkflowIds(), id);
+    const next = toggleWorkflow(this.selectedWorkflows(), this.knownWorkflowIds(), id);
     this.navigate({ wf: next ? next.join(',') : null, row: null });
   }
 

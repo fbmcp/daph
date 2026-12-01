@@ -113,6 +113,20 @@ export function parseWorkflows(wf: string | undefined): string[] {
 }
 
 /**
+ * Deterministic, deduplicated sorted list of workflow IDs across configured workflows and any
+ * extra IDs seen in the URL or histogram, so every workflow gets a distinct, stable color slot.
+ */
+export function collectWorkflowIds(...lists: readonly (readonly string[])[]): string[] {
+  const seen = new Set<string>();
+  for (const list of lists) {
+    for (const id of list) {
+      if (id) seen.add(id);
+    }
+  }
+  return Array.from(seen).sort((a, b) => a.localeCompare(b));
+}
+
+/**
  * Toggles a workflow in/out of the active graph selection.
  * Returns null to mean "all workflows" (clears the `wf` query param).
  */

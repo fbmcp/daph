@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import uPlot from 'uplot';
 import { ThemeService, token } from '../core/theme';
+import { groupedBarSlot, stackedSegments } from './bars';
 import { compact, formatRange } from './format';
 import { otherColor, seriesColor } from './palette';
 
@@ -23,7 +24,13 @@ import { otherColor, seriesColor } from './palette';
 export interface ChartData {
   x: Float64Array;
   bucketSeconds: number;
-  series: { label: string; counts: Float64Array; color?: string; other?: boolean }[];
+  series: {
+    label: string;
+    counts: Float64Array;
+    color?: string;
+    colorToken?: string;
+    other?: boolean;
+  }[];
 }
 
 export interface TimeRange {
@@ -65,6 +72,8 @@ const numberFormat = new Intl.NumberFormat();
 export class TimeChart {
   readonly data = input.required<ChartData>();
   readonly height = input(260);
+  /** Linear uses stacked bars (with a minimum visible band per workflow); log uses grouped bars. */
+  readonly scale = input<'linear' | 'log'>('linear');
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -75,6 +84,7 @@ export class TimeChart {
   private readonly theme = inject(ThemeService);
   private readonly destroyRef = inject(DestroyRef);
   private plot?: uPlot;
+  private builtKey = '';
   private downX = 0;
   private ready = false;
 
@@ -89,13 +99,14 @@ export class TimeChart {
       this.destroyRef.onDestroy(() => ro.disconnect());
     });
 
-    // New data: swap it in without rebuilding when the series are the same; otherwise rebuild.
+    // New data: swap it in without rebuilding only when series labels, colors, scale and bucket width match.
     effect(() => {
       const d = this.data();
+      const scale = this.scale();
       if (!this.ready) return;
       untracked(() => {
-        if (this.plot && this.plot.series.length - 1 === d.series.length) {
-          this.plot.setData(this.stack(d));
+        if (this.plot && this.builtKey === structureKey(d, scale)) {
+          this.plot.setData(this.toAlignedData(d, scale));
         } else {
           this.build();
         }
@@ -116,19 +127,35 @@ export class TimeChart {
   }
 
   /**
-   * Stacked bars: each series is drawn at the height of itself plus every series after it, the
-   * tallest first, so the shorter ones paint over its lower part. The tooltip shows the real counts.
+   * Builds uPlot's aligned data.
+   * - Linear: cumulative sums so uPlot's y-axis scales to the stacked bucket totals.
+   * - Log: raw positive counts (zeros as null) for side-by-side grouped bars.
    */
-  private stack(d: ChartData): uPlot.AlignedData {
+  private toAlignedData(d: ChartData, scale: 'linear' | 'log'): uPlot.AlignedData {
     const n = d.x.length;
-    const out: Float64Array[] = [];
-    let acc = new Float64Array(n);
-    for (let s = d.series.length - 1; s >= 0; s--) {
-      const next = new Float64Array(n);
-      const c = d.series[s].counts;
-      for (let i = 0; i < n; i++) next[i] = acc[i] + c[i];
-      out[s] = next;
-      acc = next;
+    const out: (number | null)[][] = [];
+    if (scale === 'log') {
+      for (let s = 0; s < d.series.length; s++) {
+        const c = d.series[s].counts;
+        const next: (number | null)[] = new Array(n);
+        for (let i = 0; i < n; i++) next[i] = c[i] > 0 ? c[i] : null;
+        out[s] = next;
+      }
+    } else {
+      const acc = new Float64Array(n);
+      for (let s = d.series.length - 1; s >= 0; s--) {
+        const next: (number | null)[] = new Array(n);
+        const c = d.series[s].counts;
+        for (let i = 0; i < n; i++) {
+          if (c[i] > 0) {
+            acc[i] += c[i];
+            next[i] = acc[i];
+          } else {
+            next[i] = null;
+          }
+        }
+        out[s] = next;
+      }
     }
     // Bars are centered on their x; place them at the middle of each bucket.
     const half = d.bucketSeconds / 2;
@@ -140,10 +167,13 @@ export class TimeChart {
   private build(): void {
     this.plot?.destroy();
     const d = this.data();
+    const scale = this.scale();
+    this.builtKey = structureKey(d, scale);
     const fg3 = token('--fg-3');
     const line = token('--line');
     const font = `11px ${token('--ub-mono') || 'monospace'}`;
-    const bars = uPlot.paths.bars!({ size: [0.86, 64, 1], gap: 1 });
+    const bars =
+      scale === 'log' ? groupedBarPaths(() => this.data()) : stackedBarPaths(() => this.data());
     const axis: uPlot.Axis = {
       stroke: fg3,
       font,
@@ -170,13 +200,28 @@ export class TimeChart {
           time: true,
           range: (_u, min, max) => [min - d.bucketSeconds / 2, max + d.bucketSeconds / 2],
         },
-        y: { range: (_u, _min, max) => [0, max > 0 ? max * 1.08 : 1] },
+        y:
+          scale === 'log'
+            ? {
+                distr: 3,
+                log: 10,
+                range: (_u, _min, max) => [
+                  0.5,
+                  max > 1 ? Math.pow(10, Math.ceil(Math.log10(max * 1.3))) : 10,
+                ],
+              }
+            : { range: (_u, _min, max) => [0, max > 0 ? max * 1.08 : 1] },
       },
       axes: [
         d.bucketSeconds >= 86400
           ? { ...axis, grid: { show: false }, ...dayTicks(d) }
           : { ...axis, grid: { show: false } },
-        { ...axis, size: 56, values: (_u, vals) => vals.map((v) => compact(v)) },
+        {
+          ...axis,
+          size: 56,
+          values: (_u, vals) =>
+            vals.map((v) => (scale === 'log' && v < 1 ? '' : compact(v))),
+        },
       ],
       series: [
         {},
@@ -220,7 +265,7 @@ export class TimeChart {
         ],
       },
     };
-    this.plot = new uPlot(opts, this.stack(d), this.plotEl().nativeElement);
+    this.plot = new uPlot(opts, this.toAlignedData(d, scale), this.plotEl().nativeElement);
   }
 
   private tooltip(u: uPlot): void {
@@ -281,7 +326,94 @@ function dayTicks(d: ChartData): Pick<uPlot.Axis, 'splits' | 'values'> {
 }
 
 function colorOf(s: ChartData['series'][number], i: number, count: number): string {
-  return s.color ?? (s.other ? otherColor() : seriesColor(i, count));
+  if (s.color) return s.color;
+  if (s.colorToken) return token(s.colorToken);
+  return s.other ? otherColor() : seriesColor(i, count);
+}
+
+function structureKey(d: ChartData, scale: 'linear' | 'log'): string {
+  return (
+    `${scale}|${d.bucketSeconds}|` +
+    d.series
+      .map((s, i) => `${s.label}:${colorOf(s, i, d.series.length)}`)
+      .join('|')
+  );
+}
+
+function bucketWidthPx(u: uPlot, dataX: ArrayLike<number>, dpr: number): number {
+  const step =
+    dataX.length > 1
+      ? Math.abs(u.valToPos(dataX[1], 'x', true) - u.valToPos(dataX[0], 'x', true))
+      : u.bbox.width;
+  return Math.max(dpr, Math.min(64 * dpr, Math.floor(step * 0.86) - dpr));
+}
+
+/** Stacked bars where every non-zero workflow is at least 4 CSS px tall so small series stay visible. */
+function stackedBarPaths(getData: () => ChartData): uPlot.Series.PathBuilder {
+  return (u, seriesIdx, idx0, idx1) => {
+    const d = getData();
+    const sIdx = seriesIdx - 1;
+    const dataX = u.data[0];
+    const dpr = devicePixelRatio || 1;
+    const barW = bucketWidthPx(u, dataX, dpr);
+    const minSegPx = 4 * dpr;
+    const y0 = u.valToPos(0, 'y', true);
+    const fill = new Path2D();
+    const bucketCounts = new Array<number>(d.series.length);
+
+    for (let i = idx0; i <= idx1; i++) {
+      let total = 0;
+      for (let s = 0; s < d.series.length; s++) {
+        const v = d.series[s].counts[i] ?? 0;
+        bucketCounts[s] = v;
+        total += v;
+      }
+      if (total <= 0 || bucketCounts[sIdx] <= 0) continue;
+
+      const barHeight = y0 - u.valToPos(total, 'y', true);
+      const segs = stackedSegments(bucketCounts, barHeight, minSegPx);
+      const seg = segs.find((x) => x.seriesIndex === sIdx);
+      if (!seg) continue;
+
+      const cx = u.valToPos(dataX[i], 'x', true);
+      const xLeft = Math.round(cx - barW / 2);
+      const yTop = Math.round(y0 - seg.bottom - seg.height);
+      const yBot = Math.round(y0 - seg.bottom);
+      fill.rect(xLeft, yTop, Math.max(1, Math.round(barW)), Math.max(1, yBot - yTop));
+    }
+    return { fill };
+  };
+}
+
+/** Side-by-side grouped bars for log scale so orders-of-magnitude differences compare directly. */
+function groupedBarPaths(getData: () => ChartData): uPlot.Series.PathBuilder {
+  return (u, seriesIdx, idx0, idx1) => {
+    const d = getData();
+    const sIdx = seriesIdx - 1;
+    const dataX = u.data[0];
+    const dpr = devicePixelRatio || 1;
+    const groupW = Math.max(d.series.length * dpr, bucketWidthPx(u, dataX, dpr));
+    const slot = groupedBarSlot(sIdx, d.series.length, groupW, dpr);
+    const minBarPx = 3 * dpr;
+    const yBot = u.bbox.top + u.bbox.height;
+    const counts = d.series[sIdx].counts;
+    const fill = new Path2D();
+
+    for (let i = idx0; i <= idx1; i++) {
+      const v = counts[i] ?? 0;
+      if (v <= 0) continue;
+      const cx = u.valToPos(dataX[i], 'x', true);
+      const yTop = u.valToPos(v, 'y', true);
+      const h = Math.max(minBarPx, yBot - yTop);
+      fill.rect(
+        Math.round(cx + slot.offsetLeft),
+        Math.round(yBot - h),
+        Math.max(1, Math.round(slot.width)),
+        Math.max(1, Math.round(h)),
+      );
+    }
+    return { fill };
+  };
 }
 
 function escapeHtml(s: string): string {

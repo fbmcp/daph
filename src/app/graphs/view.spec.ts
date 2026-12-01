@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { Histogram } from '../core/data';
 import {
+  collectWorkflowIds,
   DAY,
   dailyChart,
   dateParam,
@@ -144,6 +145,11 @@ describe('multi-workflow helpers', () => {
     expect(merged.total).toBe(13);
     expect(merged.series.map((s) => s.key)).toEqual(['errors', 'warnings']);
     expect(Array.from(merged.series[0].counts)).toEqual([5, 5]);
+  });
+
+  it('collects deduplicated sorted workflow IDs across configured and observed lists', () => {
+    expect(collectWorkflowIds(['b', 'a'], ['c', 'a'], ['d', ''])).toEqual(['a', 'b', 'c', 'd']);
+    expect(collectWorkflowIds([], ['wf-2', 'wf-1'])).toEqual(['wf-1', 'wf-2']);
   });
 });
 
