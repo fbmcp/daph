@@ -241,14 +241,14 @@ function runEvents(s: Sim, now: number): RunEventDto[] {
   all.push({
     at: start,
     type: 'run.started',
-    data: { workflow: s.workflowId, archives: s.archives.length, agent: s.agent },
+    data: { workflowId: s.workflowId, archives: s.archives, instanceId: s.agent },
   });
   s.archives.forEach((a, i) => {
     const t = start + 400 + i * 300;
     all.push({
       at: t,
       type: 'archive.checked',
-      data: { archive: a, sha256: 'b1946ac9…', size: 18_400_000 + i * 913_000 },
+      data: { path: a, sha256: 'b1946ac9…', size: 18_400_000 + i * 913_000 },
     });
     all.push({
       at: t + 100,

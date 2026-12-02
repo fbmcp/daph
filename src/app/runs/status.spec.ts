@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { WorkItemDto } from '../api/generated/models';
+import { RunEventDto, WorkItemDto } from '../api/generated/models';
+import { checkedArchives, eventDetail } from './run-detail';
 import { active, duration, workState } from './status';
 
 const work = (over: Partial<WorkItemDto>): WorkItemDto =>
@@ -42,5 +43,35 @@ describe('duration', () => {
 
   it('counts to now while running', () => {
     expect(duration('2026-12-01T10:00:00Z', null, Date.parse('2026-12-01T10:00:09Z'))).toBe('9 s');
+  });
+});
+
+const ev = (type: string, data: Record<string, unknown>): RunEventDto =>
+  ({ seq: 1, type, time: '2026-12-02T04:29:16Z', data }) as RunEventDto;
+
+describe('run-detail event parsing', () => {
+  it('counts distinct checked archives from path (fbmcp-w) and archive (legacy)', () => {
+    const set = checkedArchives([
+      ev('archive.checked', { path: '/data/input/a.cab', size: 10 }),
+      ev('archive.checked', { path: '/data/input/b.cab', size: 20 }),
+      ev('archive.checked', { archive: '/data/input/c.cab' }),
+      ev('archive.checked', {}),
+      ev('file.finished', { path: '/data/input/d.cab' }),
+    ]);
+    expect([...set]).toEqual(['/data/input/a.cab', '/data/input/b.cab', '/data/input/c.cab']);
+  });
+
+  it('formats run.started and archive.checked details from fbmcp-w payloads', () => {
+    expect(
+      eventDetail(
+        ev('run.started', {
+          instanceId: 'docker-agent-01',
+          archives: ['/data/input/a.cab', '/data/input/b.cab'],
+        }),
+      ),
+    ).toBe('2 archives on docker-agent-01');
+    expect(eventDetail(ev('archive.checked', { path: '/data/input/a.cab', size: 10 }))).toBe(
+      '/data/input/a.cab',
+    );
   });
 });

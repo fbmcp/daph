@@ -326,14 +326,7 @@ export class RunDetail {
     return !!w && active(w) && !w.cancelRequested;
   });
 
-  protected readonly checked = computed(
-    () =>
-      new Set(
-        this.events()
-          .filter((e) => e.type === 'archive.checked')
-          .map((e) => String(data(e)['archive'])),
-      ),
-  );
+  protected readonly checked = computed(() => checkedArchives(this.events()));
 
   protected readonly progress = computed(() => {
     const ev = this.events();
@@ -488,35 +481,53 @@ export class RunDetail {
   }
 
   protected detail(e: RunEventDto): string {
+    return eventDetail(e);
+  }
+}
+
+export function checkedArchives(events: readonly RunEventDto[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of events) {
+    if (e.type !== 'archive.checked') continue;
     const d = data(e);
-    switch (e.type) {
-      case 'run.started':
-        return `${d['archives'] ?? ''} archives on ${d['agent'] ?? 'agent'}`;
-      case 'archive.checked':
-        return String(d['archive'] ?? '');
-      case 'terminal.resolved':
-        return `${d['terminal'] || '—'} · ${base(String(d['archive'] ?? ''))}`;
-      case 'stage.started':
-      case 'stage.finished':
-        return [
-          d['stage'],
-          d['rowsOut'] !== undefined ? `${numberFormat.format(Number(d['rowsOut']))} rows` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-      case 'file.finished':
-        return `${d['path'] ?? d['file'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? d['matched'] ?? 0))} matched`;
-      case 'run.finished':
-      case 'run.result':
-        return String(d['status'] ?? '');
-      default:
-        return JSON.stringify(d).slice(0, 160);
+    const path = d['path'] ?? d['archive'];
+    if (typeof path === 'string' && path.length > 0) out.add(path);
+  }
+  return out;
+}
+
+export function eventDetail(e: RunEventDto): string {
+  const d = data(e);
+  switch (e.type) {
+    case 'run.started': {
+      const archives = Array.isArray(d['archives']) ? d['archives'].length : (d['archives'] ?? '');
+      const agent = d['instanceId'] ?? d['agent'] ?? 'agent';
+      return `${archives} archives on ${agent}`;
     }
+    case 'archive.checked':
+      return String(d['path'] ?? d['archive'] ?? '');
+    case 'terminal.resolved':
+      return `${d['terminal'] || '—'} · ${base(String(d['archive'] ?? ''))}`;
+    case 'stage.started':
+    case 'stage.finished':
+      return [
+        d['stage'],
+        d['rowsOut'] !== undefined ? `${numberFormat.format(Number(d['rowsOut']))} rows` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    case 'file.finished':
+      return `${d['path'] ?? d['file'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? d['matched'] ?? 0))} matched`;
+    case 'run.finished':
+    case 'run.result':
+      return String(d['status'] ?? '');
+    default:
+      return JSON.stringify(d).slice(0, 160);
   }
 }
 
 function data(e: RunEventDto): Record<string, unknown> {
-  return e.data as Record<string, unknown>;
+  return (e.data ?? {}) as Record<string, unknown>;
 }
 
 function base(path: string): string {
