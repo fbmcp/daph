@@ -19,8 +19,6 @@ export interface GetRowHistogram$Params {
   To?: string;
   Text?: string;
   Attrs?: string;
-  Fields?: string;
-  HashFailed?: boolean;
   Buckets?: (number | string);
   By?: string;
   MaxSeries?: (number | string);
@@ -38,8 +36,6 @@ export function getRowHistogram(http: HttpClient, rootUrl: string, params?: GetR
     rb.query('To', params.To, {});
     rb.query('Text', params.Text, {});
     rb.query('Attrs', params.Attrs, {});
-    rb.query('Fields', params.Fields, {});
-    rb.query('HashFailed', params.HashFailed, {});
     rb.query('Buckets', params.Buckets, {});
     rb.query('By', params.By, {});
     rb.query('MaxSeries', params.MaxSeries, {});

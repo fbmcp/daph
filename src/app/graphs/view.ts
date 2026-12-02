@@ -205,13 +205,10 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
 }
 
 const NUMERIC_VALUE = /^\s*-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\s*$/;
-const VALID_FIELD_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+const VALID_ATTR_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 
-export interface NumericFieldOption {
+export interface NumericAttrOption {
   name: string;
-  source: 'fields' | 'attrs';
-  /** True when both fields and attrs carry the same name with different values. */
-  showSource: boolean;
   count: number;
   min: number;
   max: number;
@@ -226,65 +223,27 @@ function parseNumeric(v: unknown): number | null {
   return null;
 }
 
-/**
- * Extracts chartable numeric fields and attributes from a sample of rows, sorted by frequency.
- * Skips an attribute when a field of the same name already has identical values.
- */
-export function discoverNumericFields(
-  rows: readonly RowDto[],
-  limit = 12,
-): NumericFieldOption[] {
-  const buckets = new Map<
-    string,
-    { name: string; source: 'fields' | 'attrs'; count: number; min: number; max: number }
-  >();
-
-  const record = (name: string, source: 'fields' | 'attrs', n: number) => {
-    const key = `${source}:${name}`;
-    const prev = buckets.get(key);
-    if (prev) {
-      prev.count++;
-      if (n < prev.min) prev.min = n;
-      if (n > prev.max) prev.max = n;
-    } else {
-      buckets.set(key, { name, source, count: 1, min: n, max: n });
-    }
-  };
-
+/** Extracts chartable numeric attributes from a sample of rows, most frequent first. */
+export function discoverNumericAttrs(rows: readonly RowDto[], limit = 12): NumericAttrOption[] {
+  const found = new Map<string, NumericAttrOption>();
   for (const r of rows) {
-    const fields = (r.fields ?? {}) as Record<string, unknown>;
-    const attrs = (r.attrs ?? {}) as Record<string, unknown>;
-    for (const [name, v] of Object.entries(fields)) {
-      if (!VALID_FIELD_NAME.test(name)) continue;
-      const n = parseNumeric(v);
-      if (n !== null) record(name, 'fields', n);
-    }
-    for (const [name, v] of Object.entries(attrs)) {
-      if (!VALID_FIELD_NAME.test(name)) continue;
+    for (const [name, v] of Object.entries((r.attrs ?? {}) as Record<string, unknown>)) {
+      if (!VALID_ATTR_NAME.test(name)) continue;
       const n = parseNumeric(v);
       if (n === null) continue;
-      if (name in fields && parseNumeric(fields[name]) === n) continue;
-      record(name, 'attrs', n);
+      const prev = found.get(name);
+      if (prev) {
+        prev.count++;
+        if (n < prev.min) prev.min = n;
+        if (n > prev.max) prev.max = n;
+      } else {
+        found.set(name, { name, count: 1, min: n, max: n });
+      }
     }
   }
-
-  const nameCounts = new Map<string, number>();
-  for (const b of buckets.values()) {
-    nameCounts.set(b.name, (nameCounts.get(b.name) ?? 0) + 1);
-  }
-
-  return Array.from(buckets.values())
-    .sort(
-      (a, b) =>
-        b.count - a.count ||
-        (a.source === b.source ? 0 : a.source === 'fields' ? -1 : 1) ||
-        a.name.localeCompare(b.name),
-    )
-    .slice(0, limit)
-    .map((b) => ({
-      ...b,
-      showSource: (nameCounts.get(b.name) ?? 0) > 1,
-    }));
+  return Array.from(found.values())
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, limit);
 }
 
 export interface FormattedRowTime {
@@ -347,13 +306,12 @@ function scalarText(v: unknown): string | null {
 
 /** Extracts a scannable level, primary message, and key=value preview chips from a row. */
 export function summarizeRow(r: RowDto): RowSummary {
-  const fields = (r.fields ?? {}) as Record<string, unknown>;
   const attrs = (r.attrs ?? {}) as Record<string, unknown>;
 
   let level = '';
   let levelKey = '';
   for (const k of LEVEL_KEYS) {
-    const v = scalarText(attrs[k]) ?? scalarText(fields[k]);
+    const v = scalarText(attrs[k]);
     if (v) {
       level = v.toUpperCase();
       levelKey = k;
@@ -364,7 +322,7 @@ export function summarizeRow(r: RowDto): RowSummary {
   let message = '';
   let messageKey = '';
   for (const k of MESSAGE_KEYS) {
-    const v = scalarText(fields[k]) ?? scalarText(attrs[k]);
+    const v = scalarText(attrs[k]);
     if (v) {
       message = v;
       messageKey = k;
@@ -387,7 +345,6 @@ export function summarizeRow(r: RowDto): RowSummary {
       pairs.push({ key: k, value: val });
     }
   };
-  addFrom(fields);
   addFrom(attrs);
 
   return {

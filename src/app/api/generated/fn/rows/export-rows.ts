@@ -18,8 +18,6 @@ export interface ExportRows$Params {
   To?: string;
   Text?: string;
   Attrs?: string;
-  Fields?: string;
-  HashFailed?: boolean;
   Page?: (number | string);
   PageSize?: (number | string);
 }
@@ -36,8 +34,6 @@ export function exportRows(http: HttpClient, rootUrl: string, params?: ExportRow
     rb.query('To', params.To, {});
     rb.query('Text', params.Text, {});
     rb.query('Attrs', params.Attrs, {});
-    rb.query('Fields', params.Fields, {});
-    rb.query('HashFailed', params.HashFailed, {});
     rb.query('Page', params.Page, {});
     rb.query('PageSize', params.PageSize, {});
   }

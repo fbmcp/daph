@@ -35,12 +35,12 @@ import {
   DAY,
   dailyChart,
   dateParam,
-  discoverNumericFields,
+  discoverNumericAttrs,
   histogramChart,
   isoParam,
   latestWindow,
   mergeHistograms,
-  NumericFieldOption,
+  NumericAttrOption,
   parseWorkflows,
   PRESETS,
   resolveRange,
@@ -172,9 +172,7 @@ const numberFormat = new Intl.NumberFormat();
         >
           <option value="" [selected]="selectedWorkflows().length === 0">All workflows</option>
           @if (selectedWorkflows().length > 1) {
-            <option [value]="wf()" selected>
-              {{ selectedWorkflows().length }} workflows
-            </option>
+            <option [value]="wf()" selected>{{ selectedWorkflows().length }} workflows</option>
           }
           @for (w of allWorkflowIds(); track w) {
             <option [value]="w" [selected]="singleWorkflow() === w">{{ w }}</option>
@@ -212,8 +210,9 @@ const numberFormat = new Intl.NumberFormat();
         @for (w of selectedWorkflows(); track w) {
           <span class="chip"
             ><span class="chip-dot" [style.background]="workflowVar(w)"></span>Workflow
-            <b>{{ w }}</b
-            ><button [attr.aria-label]="'Hide ' + w" (click)="toggleWf(w)">×</button></span
+            <b>{{ w }}</b><button [attr.aria-label]="'Hide ' + w" (click)="toggleWf(w)">
+              ×
+            </button></span
           >
         }
         @if (selectedWorkflows().length > 0) {
@@ -341,49 +340,36 @@ const numberFormat = new Intl.NumberFormat();
 
     <section class="panel values">
       <div class="panel-head">
-        @if (field(); as f) {
+        @if (attr(); as a) {
           <h2>
-            <span class="mono">{{ f }}</span>
-            <span class="faint src">{{ src() === 'attrs' ? 'attribute' : 'field' }}</span>
+            <span class="mono">{{ a }}</span>
           </h2>
           <div class="value-legend">
             <span><span class="swatch line"></span>Average</span>
             <span><span class="swatch band"></span>Min – max</span>
-            <button class="btn ghost small" (click)="setField(undefined)">Clear</button>
+            <button class="btn ghost small" (click)="setAttr(undefined)">Clear</button>
           </div>
         } @else {
           <div class="values-title">
             <h2>Values</h2>
             <span class="faint hint">Average and min – max over time</span>
           </div>
-          @if (discoveredFields().length > 0 && !showCustomField()) {
-            <button
-              type="button"
-              class="btn ghost small"
-              (click)="showCustomField.set(true)"
-            >
-              Custom field…
+          @if (discoveredAttrs().length > 0 && !showCustomAttr()) {
+            <button type="button" class="btn ghost small" (click)="showCustomAttr.set(true)">
+              Custom attribute…
             </button>
           } @else {
-            <form class="pick" (submit)="pickField($event, fieldInput.value, srcSelect.value)">
+            <form class="pick" (submit)="pickAttr($event, attrInput.value)">
               <input
-                #fieldInput
+                #attrInput
                 class="input small mono"
                 placeholder="e.g. duration_ms"
-                aria-label="Numeric field to chart"
+                aria-label="Numeric attribute to chart"
                 pattern="[A-Za-z0-9_.-]{1,128}"
               />
-              <select #srcSelect class="input small" aria-label="Where the value is">
-                <option value="fields">field</option>
-                <option value="attrs">attribute</option>
-              </select>
               <button class="btn small primary">Chart</button>
-              @if (discoveredFields().length > 0) {
-                <button
-                  type="button"
-                  class="btn ghost small"
-                  (click)="showCustomField.set(false)"
-                >
+              @if (discoveredAttrs().length > 0) {
+                <button type="button" class="btn ghost small" (click)="showCustomAttr.set(false)">
                   Cancel
                 </button>
               }
@@ -392,40 +378,34 @@ const numberFormat = new Intl.NumberFormat();
         }
       </div>
 
-      @if (discoveredFields().length > 0) {
-        <div class="field-strip" role="group" aria-label="Numeric fields found in rows">
-          @for (opt of discoveredFields(); track opt.source + ':' + opt.name) {
+      @if (discoveredAttrs().length > 0) {
+        <div class="field-strip" role="group" aria-label="Numeric attributes found in rows">
+          @for (opt of discoveredAttrs(); track opt.name) {
             <button
               type="button"
               class="field-pill"
-              [class.on]="isActiveField(opt)"
-              (click)="toggleField(opt)"
-              [title]="'Chart ' + opt.name + ' (' + (opt.source === 'attrs' ? 'attribute' : 'field') + ')'"
+              [class.on]="attr() === opt.name"
+              (click)="toggleAttr(opt)"
+              [title]="'Chart ' + opt.name"
             >
               <span class="mono">{{ opt.name }}</span>
-              @if (opt.showSource) {
-                <span class="pill-src">{{ opt.source === 'attrs' ? 'attr' : 'field' }}</span>
-              }
-              <span class="pill-range mono">{{ formatFieldRange(opt) }}</span>
+              <span class="pill-range mono">{{ formatAttrRange(opt) }}</span>
             </button>
           }
         </div>
       }
 
-      @if (field()) {
+      @if (attr()) {
         <div class="chart-body">
           @if (values.error()) {
             <div class="error-box">The values could not be loaded.</div>
           } @else if (values.hasValue()) {
             @if (values.value().total === 0) {
-              <p class="muted empty">
-                No numeric values of this {{ src() === 'attrs' ? 'attribute' : 'field' }} in this
-                view.
-              </p>
+              <p class="muted empty">No numeric values of this attribute in this view.</p>
             } @else {
               <app-value-chart
                 [data]="values.value()"
-                [label]="field()!"
+                [label]="attr()!"
                 (bucketClick)="drill($event)"
                 (rangeSelect)="zoom($event)"
               />
@@ -434,9 +414,10 @@ const numberFormat = new Intl.NumberFormat();
             <div class="skeleton" style="height: 220px"></div>
           }
         </div>
-      } @else if (discoveredFields().length === 0) {
+      } @else if (discoveredAttrs().length === 0) {
         <p class="muted empty">
-          Enter a numeric field name above, or open any row below and click Chart next to a number.
+          Enter a numeric attribute name above, or open any row below and click Chart next to a
+          number.
         </p>
       }
     </section>
@@ -458,7 +439,7 @@ const numberFormat = new Intl.NumberFormat();
         [rowId]="id"
         (closed)="openRow(undefined)"
         (showTerminal)="setTerminal($event)"
-        (chartField)="setField($event.name, $event.source)"
+        (chartAttr)="setAttr($event)"
       />
     }
   `,
@@ -581,10 +562,6 @@ const numberFormat = new Intl.NumberFormat();
       align-items: baseline;
       gap: 8px;
     }
-    .src {
-      font-size: 12px;
-      font-weight: 400;
-    }
     .value-legend {
       display: flex;
       align-items: center;
@@ -649,7 +626,9 @@ const numberFormat = new Intl.NumberFormat();
       background: var(--surface);
       font-size: 12.5px;
       cursor: pointer;
-      transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+      transition:
+        background var(--t-fast) var(--ease),
+        border-color var(--t-fast) var(--ease);
     }
     .field-pill:hover:not(.on) {
       background: var(--hover);
@@ -660,12 +639,10 @@ const numberFormat = new Intl.NumberFormat();
       border-color: var(--fg);
       color: var(--bg);
     }
-    .pill-src,
     .pill-range {
       font-size: 11px;
       color: var(--fg-3);
     }
-    .field-pill.on .pill-src,
     .field-pill.on .pill-range {
       color: color-mix(in srgb, var(--bg) 72%, transparent);
     }
@@ -770,8 +747,7 @@ export class GraphsPage {
   readonly to = input<string>();
   readonly range_ = input<string>(undefined, { alias: 'range' });
   readonly row = input<string>();
-  readonly field = input<string>();
-  readonly src = input<string>();
+  readonly attr = input<string>();
   readonly scale = input<string>();
 
   protected readonly logScale = computed(() => this.scale() === 'log');
@@ -800,7 +776,9 @@ export class GraphsPage {
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
   protected readonly fromDate = computed(() => dateParam(this.range().from));
-  protected readonly toDate = computed(() => dateParam(Math.max(this.range().from, this.range().to - 1)));
+  protected readonly toDate = computed(() =>
+    dateParam(Math.max(this.range().from, this.range().to - 1)),
+  );
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
   protected readonly allWorkflowIds = computed(() =>
@@ -942,16 +920,15 @@ export class GraphsPage {
   });
 
   /** Every terminal's total for the side list (short ranges): the histogram can only hold a few series. */
-  /** The numeric field's average and min – max per bucket, about one bucket per 2 pixels. */
+  /** The numeric attribute's average and min – max per bucket, about one bucket per 2 pixels. */
   protected readonly values = resource({
     params: () => {
-      const field = this.field();
-      return field
+      const attr = this.attr();
+      return attr
         ? {
             wf: this.singleWorkflow(),
             t: this.t(),
-            field,
-            src: this.src(),
+            attr,
             v: this.data.version(),
             ...this.range(),
           }
@@ -963,8 +940,7 @@ export class GraphsPage {
         Terminal: params.t,
         From: isoParam(params.from),
         To: isoParam(params.to),
-        Field: params.field,
-        Source: params.src === 'attrs' ? 'attrs' : 'fields',
+        Attr: params.attr,
         Buckets: Math.max(100, Math.min(2000, Math.round((window.innerWidth - 120) / 2))),
       }),
   });
@@ -1293,39 +1269,34 @@ export class GraphsPage {
   }
 
   protected readonly sampleRows = signal<readonly RowDto[]>([]);
-  protected readonly discoveredFields = computed(() => discoverNumericFields(this.sampleRows()));
-  protected readonly showCustomField = signal(false);
+  protected readonly discoveredAttrs = computed(() => discoverNumericAttrs(this.sampleRows()));
+  protected readonly showCustomAttr = signal(false);
 
-  protected isActiveField(opt: NumericFieldOption): boolean {
-    const activeSrc = this.src() === 'attrs' ? 'attrs' : 'fields';
-    return this.field() === opt.name && activeSrc === opt.source;
-  }
-
-  protected toggleField(opt: NumericFieldOption): void {
-    if (this.isActiveField(opt)) {
-      this.setField(undefined);
+  protected toggleAttr(opt: NumericAttrOption): void {
+    if (this.attr() === opt.name) {
+      this.setAttr(undefined);
     } else {
-      this.showCustomField.set(false);
-      this.setField(opt.name, opt.source);
+      this.showCustomAttr.set(false);
+      this.setAttr(opt.name);
     }
   }
 
-  protected formatFieldRange(opt: NumericFieldOption): string {
+  protected formatAttrRange(opt: NumericAttrOption): string {
     const f = (n: number) =>
       Number.isInteger(n) ? numberFormat.format(n) : numberFormat.format(Number(n.toFixed(2)));
     return opt.min === opt.max ? f(opt.min) : `${f(opt.min)}–${f(opt.max)}`;
   }
 
-  protected setField(name: string | undefined, source?: 'fields' | 'attrs'): void {
-    this.navigate({ field: name ?? null, src: name && source === 'attrs' ? 'attrs' : null });
+  protected setAttr(name: string | undefined): void {
+    this.navigate({ attr: name ?? null });
   }
 
-  protected pickField(e: Event, name: string, source: string): void {
+  protected pickAttr(e: Event, name: string): void {
     e.preventDefault();
     const n = name.trim();
     if (/^[A-Za-z0-9_.-]{1,128}$/.test(n)) {
-      this.showCustomField.set(false);
-      this.setField(n, source === 'attrs' ? 'attrs' : 'fields');
+      this.showCustomAttr.set(false);
+      this.setAttr(n);
     }
   }
 

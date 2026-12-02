@@ -9,7 +9,7 @@ import {
   DAY,
   dailyChart,
   dateParam,
-  discoverNumericFields,
+  discoverNumericAttrs,
   formatRowTime,
   histogramChart,
   isoParam,
@@ -197,49 +197,25 @@ function rowFixture(partial: Partial<RowDto>): RowDto {
     eventDate: null,
     eventTime: null,
     attrs: {},
-    fields: {},
-    rowHash: 'abc',
-    rowSimhash: 'abc',
-    hashVersion: 1,
-    hashOk: true,
-    indexed: true,
-    distance: null,
     ...partial,
   };
 }
 
-describe('discoverNumericFields', () => {
-  it('discovers numeric fields and attributes with ranges, deduplicating identical ones', () => {
+describe('discoverNumericAttrs', () => {
+  it('finds numeric attributes with their ranges, most frequent first', () => {
     const rows = [
-      rowFixture({
-        fields: { duration_ms: 120, level: 'ERROR', code: 12 },
-        attrs: { latency: '45.5', code: '12', note: 'hello' },
-      }),
-      rowFixture({
-        fields: { duration_ms: 340, code: 12 },
-        attrs: { latency: '90', code: '12' },
-      }),
+      rowFixture({ attrs: { latency: '45.5', code: '12', note: 'hello', duration_ms: 120 } }),
+      rowFixture({ attrs: { latency: '90', code: '12' } }),
     ];
-    const discovered = discoverNumericFields(rows);
-    expect(discovered.map((d) => [d.name, d.source, d.min, d.max, d.showSource])).toEqual([
-      ['code', 'fields', 12, 12, false],
-      ['duration_ms', 'fields', 120, 340, false],
-      ['latency', 'attrs', 45.5, 90, false],
+    expect(discoverNumericAttrs(rows).map((d) => [d.name, d.count, d.min, d.max])).toEqual([
+      ['code', 2, 12, 12],
+      ['latency', 2, 45.5, 90],
+      ['duration_ms', 1, 120, 120],
     ]);
   });
 
-  it('marks showSource when field and attribute share a name with different values', () => {
-    const rows = [
-      rowFixture({
-        fields: { score: 10 },
-        attrs: { score: '99' },
-      }),
-    ];
-    const discovered = discoverNumericFields(rows);
-    expect(discovered.map((d) => [d.name, d.source, d.showSource])).toEqual([
-      ['score', 'fields', true],
-      ['score', 'attrs', true],
-    ]);
+  it('skips names that cannot be charted', () => {
+    expect(discoverNumericAttrs([rowFixture({ attrs: { 'a b': '1', ok: '2' } })]).map((d) => d.name)).toEqual(['ok']);
   });
 });
 
@@ -271,16 +247,15 @@ describe('summarizeRow', () => {
   it('extracts level, message, and extra key-value pairs without duplicates', () => {
     const s = summarizeRow(
       rowFixture({
-        fields: { msg: 'Card reader jam', duration_ms: 210 },
-        attrs: { level: 'error', msg: 'Card reader jam', component: 'CDM' },
+        attrs: { level: 'error', msg: 'Card reader jam', component: 'CDM', duration_ms: 210 },
       }),
     );
     expect(s.level).toBe('ERROR');
     expect(s.levelKind).toBe('error');
     expect(s.message).toBe('Card reader jam');
     expect(s.pairs).toEqual([
-      { key: 'duration_ms', value: '210' },
       { key: 'component', value: 'CDM' },
+      { key: 'duration_ms', value: '210' },
     ]);
     expect(s.hasStructured).toBe(true);
   });

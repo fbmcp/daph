@@ -11,8 +11,6 @@ import {
   GetRowSeries$Params,
   getSummaryTotals,
   GetSummaryTotals$Params,
-  listSameEventRows,
-  listSimilarTextRows,
   listWorkflows,
   searchRows,
   SearchRows$Params,
@@ -22,7 +20,6 @@ import {
   RowDto,
   RowHistogramDto,
   RowSeriesDto,
-  SimilarRowsDto,
   SummaryTotalDto,
   WorkflowDto,
 } from '../api/generated/models';
@@ -96,14 +93,6 @@ export class DataService {
 
   row(id: number | string): Promise<RowDto> {
     return this.api.invoke(getRow, { id: Number(id) });
-  }
-
-  sameEvent(id: number | string): Promise<SimilarRowsDto> {
-    return this.api.invoke(listSameEventRows, { id: Number(id) });
-  }
-
-  similarText(id: number | string): Promise<SimilarRowsDto> {
-    return this.api.invoke(listSimilarTextRows, { id: Number(id) });
   }
 
   private cached<T>(key: string, load: () => Promise<T>): Promise<T> {

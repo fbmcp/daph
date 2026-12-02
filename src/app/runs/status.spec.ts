@@ -50,15 +50,15 @@ const ev = (type: string, data: Record<string, unknown>): RunEventDto =>
   ({ seq: 1, type, time: '2026-12-02T04:29:16Z', data }) as RunEventDto;
 
 describe('run-detail event parsing', () => {
-  it('counts distinct checked archives from path (fbmcp-w) and archive (legacy)', () => {
+  it('counts distinct checked archives by path', () => {
     const set = checkedArchives([
       ev('archive.checked', { path: '/data/input/a.cab', size: 10 }),
       ev('archive.checked', { path: '/data/input/b.cab', size: 20 }),
-      ev('archive.checked', { archive: '/data/input/c.cab' }),
+      ev('archive.checked', { path: '/data/input/a.cab', size: 10 }),
       ev('archive.checked', {}),
       ev('file.finished', { path: '/data/input/d.cab' }),
     ]);
-    expect([...set]).toEqual(['/data/input/a.cab', '/data/input/b.cab', '/data/input/c.cab']);
+    expect([...set]).toEqual(['/data/input/a.cab', '/data/input/b.cab']);
   });
 
   it('formats run.started and archive.checked details from fbmcp-w payloads', () => {

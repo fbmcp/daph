@@ -19,10 +19,7 @@ export interface GetRowSeries$Params {
   To?: string;
   Text?: string;
   Attrs?: string;
-  Fields?: string;
-  HashFailed?: boolean;
-  Field?: string;
-  Source?: string;
+  Attr?: string;
   Buckets?: (number | string);
 }
 
@@ -38,10 +35,7 @@ export function getRowSeries(http: HttpClient, rootUrl: string, params?: GetRowS
     rb.query('To', params.To, {});
     rb.query('Text', params.Text, {});
     rb.query('Attrs', params.Attrs, {});
-    rb.query('Fields', params.Fields, {});
-    rb.query('HashFailed', params.HashFailed, {});
-    rb.query('Field', params.Field, {});
-    rb.query('Source', params.Source, {});
+    rb.query('Attr', params.Attr, {});
     rb.query('Buckets', params.Buckets, {});
   }
 

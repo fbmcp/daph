@@ -16,7 +16,6 @@ import type {
   RowDto,
   RowHistogramDto,
   RowSeriesDto,
-  SimilarRowsDto,
   SummaryTotalDto,
 } from '../api/generated/models';
 
@@ -356,7 +355,7 @@ function makeRow(id: number, workflow: string, terminal: string, ts: number): Ro
   const level = hash('l', id) < 0.7 ? 'ERROR' : 'WARN';
   const date = iso(ts);
   const runDay = dayOf(ts).replaceAll('-', '');
-  const rowHash = Array.from({ length: 8 }, (_, i) =>
+  const sig = Array.from({ length: 8 }, (_, i) =>
     Math.floor(hash('h', workflow, msg, i) * 2 ** 32)
       .toString(16)
       .padStart(8, '0'),
@@ -370,7 +369,7 @@ function makeRow(id: number, workflow: string, terminal: string, ts: number): Ro
     backupDir: '/backups',
     workflow,
     workflowRevision: 3,
-    configHash: 'sha256:' + rowHash.slice(0, 16),
+    configHash: 'sha256:' + sig.slice(0, 16),
     terminal,
     archive: `/data/in/${terminal}_${runDay}.zip`,
     innerArchive: '',
@@ -381,18 +380,14 @@ function makeRow(id: number, workflow: string, terminal: string, ts: number): Ro
     eventTs: String(ts) + '000000000',
     eventDate: date.slice(0, 10),
     eventTime: date.slice(11, 23),
-    attrs: { level, msg, latency: String(Math.round(duration(workflow, terminal, ts) * 0.4)) },
-    fields: {
+    attrs: {
       level,
       msg,
-      duration_ms: Math.round(duration(workflow, terminal, ts) * (0.6 + hash('d', id) * 0.8)),
+      latency: String(Math.round(duration(workflow, terminal, ts) * 0.4)),
+      duration_ms: String(
+        Math.round(duration(workflow, terminal, ts) * (0.6 + hash('d', id) * 0.8)),
+      ),
     },
-    rowHash,
-    rowSimhash: rowHash.slice(0, 16),
-    hashVersion: 1,
-    hashOk: hash('ok', id) > 0.002,
-    indexed: true,
-    distance: null,
   };
 }
 
@@ -429,29 +424,6 @@ function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
     seen.set(Number(row.id), row);
   }
   return { items, page, pageSize, total };
-}
-
-function similar(id: number): SimilarRowsDto {
-  const base =
-    seen.get(id) ??
-    makeRow(
-      id,
-      WORKFLOWS[id % 3].id,
-      TERMINALS[id % TERMINALS.length],
-      Math.floor(Date.now() / 1000) - 3600,
-    );
-  const items = Array.from({ length: 6 }, (_, i) => {
-    const r = makeRow(
-      id + 1000 + i,
-      base.workflow,
-      TERMINALS[(id + i * 7) % TERMINALS.length],
-      Math.floor(Date.now() / 1000) - i * 5400,
-    );
-    r.raw = base.raw.replace(base.terminal, r.terminal);
-    r.distance = i;
-    return r;
-  });
-  return { outcome: 'found', rows: items };
 }
 
 // ---------- Settings ----------
@@ -553,8 +525,6 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     const row = seen.get(Number(r[1]));
     return row ? ok(row) : fail(404, req.url);
   }
-  if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)\/(same-event|similar-text|similar-meaning)$/)))
-    return ok(similar(Number(r[1])));
 
   if (req.method === 'GET' && path === '/workflows') {
     const items = WORKFLOWS.map((w) => {

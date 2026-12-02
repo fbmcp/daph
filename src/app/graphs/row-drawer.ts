@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, inject, input, output, resource } f
 import { RowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
 
-/** One row in full, with the same event elsewhere and rows with similar text. The bottom of the drill-down. */
+/** One row in full. The bottom of the drill-down. */
 @Component({
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,29 +62,20 @@ import { DataService } from '../core/data';
           <dd>{{ r.instance }}</dd>
           <dt>Run</dt>
           <dd class="mono wrap">{{ r.runId }}</dd>
-          <dt>Row hash</dt>
-          <dd class="mono wrap">
-            {{ r.rowHash.slice(0, 16) }}…
-            @if (r.hashOk === false) {
-              <span class="bad">mismatch</span>
-            } @else if (r.hashOk) {
-              <span class="good">verified</span>
-            }
-          </dd>
         </dl>
 
-        <h3>Fields and attributes</h3>
+        <h3>Attributes</h3>
         <dl class="facts">
-          @for (a of entries(r); track a.source + a.name) {
+          @for (a of entries(r); track a.name) {
             <dt class="mono">
-              {{ a.name }}<span class="kind">{{ a.source === 'attrs' ? 'attr' : '' }}</span>
+              {{ a.name }}
             </dt>
             <dd class="mono wrap">
               {{ a.value }}
               @if (a.numeric) {
                 <button
                   class="chart-link"
-                  (click)="chartField.emit({ name: a.name, source: a.source }); closed.emit()"
+                  (click)="chartAttr.emit(a.name); closed.emit()"
                   [title]="'Chart ' + a.name + ' over time'"
                 >
                   Chart
@@ -93,34 +84,6 @@ import { DataService } from '../core/data';
             </dd>
           }
         </dl>
-
-        <h3>Same event elsewhere</h3>
-        @if (same.hasValue()) {
-          @for (s of same.value().rows.slice(0, 8); track s.id) {
-            <div class="mini">
-              <span class="mono faint">{{ short(s) }}</span><span>{{ s.terminal }}</span
-              ><span class="faint">{{ s.workflow }}</span>
-            </div>
-          } @empty {
-            <p class="faint">Only here.</p>
-          }
-        } @else {
-          <div class="skeleton" style="height: 60px"></div>
-        }
-
-        <h3>Similar text</h3>
-        @if (similar.hasValue()) {
-          @for (s of similar.value().rows.slice(0, 8); track s.id) {
-            <div class="mini">
-              <span class="mono faint">{{ short(s) }}</span><span>{{ s.terminal }}</span
-              ><span class="mono msg">{{ s.raw }}</span>
-            </div>
-          } @empty {
-            <p class="faint">Nothing similar.</p>
-          }
-        } @else {
-          <div class="skeleton" style="height: 60px"></div>
-        }
       } @else {
         <div class="skeleton" style="height: 80px"></div>
         <div class="skeleton" style="height: 220px; margin-top: 16px"></div>
@@ -210,24 +173,6 @@ import { DataService } from '../core/data';
       text-underline-offset: 3px;
       cursor: pointer;
     }
-    .good,
-    .bad {
-      margin-left: 6px;
-      font-family: var(--ub-font);
-      font-size: 11.5px;
-    }
-    .good {
-      color: var(--ok);
-    }
-    .bad {
-      color: var(--danger);
-    }
-    .kind {
-      margin-left: 6px;
-      font-family: var(--ub-font);
-      font-size: 11px;
-      color: var(--fg-3);
-    }
     .chart-link {
       margin-left: 8px;
       padding: 1px 8px;
@@ -241,58 +186,22 @@ import { DataService } from '../core/data';
     .chart-link:hover {
       background: var(--hover);
     }
-    .mini {
-      display: grid;
-      grid-template-columns: 150px 80px minmax(0, 1fr);
-      gap: 10px;
-      padding: 6px 0;
-      border-bottom: 1px solid var(--line);
-      white-space: nowrap;
-    }
-    .mini > span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .msg {
-      color: var(--fg-2);
-    }
   `,
 })
 export class RowDrawer {
   readonly rowId = input.required<string>();
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
-  readonly chartField = output<{ name: string; source: 'fields' | 'attrs' }>();
+  readonly chartAttr = output<string>();
 
   private readonly data = inject(DataService);
   protected readonly row = resource({
     params: () => this.rowId(),
     loader: ({ params }) => this.data.row(params),
   });
-  protected readonly same = resource({
-    params: () => this.rowId(),
-    loader: ({ params }) => this.data.sameEvent(params),
-  });
-  protected readonly similar = resource({
-    params: () => this.rowId(),
-    loader: ({ params }) => this.data.similarText(params),
-  });
 
-  /** The workflow's fields first, then attributes not already shown as a field. */
   protected entries(r: RowDto): Entry[] {
-    const fields = r.fields as Record<string, unknown>;
-    const attrs = r.attrs as Record<string, unknown>;
-    const out: Entry[] = Object.entries(fields).map(([name, v]) => entry(name, 'fields', v));
-    for (const [name, v] of Object.entries(attrs)) {
-      if (!(name in fields) || JSON.stringify(fields[name]) !== JSON.stringify(v)) {
-        out.push(entry(name, 'attrs', v));
-      }
-    }
-    return out;
-  }
-
-  protected short(r: RowDto): string {
-    return r.ts ? r.ts.replace('T', ' ').slice(0, 19) : '—';
+    return Object.entries(r.attrs as Record<string, unknown>).map(([name, v]) => entry(name, v));
   }
 }
 
@@ -301,15 +210,14 @@ const NUMERIC = /^\s*-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\s*$/;
 
 interface Entry {
   name: string;
-  source: 'fields' | 'attrs';
   value: string;
   numeric: boolean;
 }
 
-function entry(name: string, source: Entry['source'], v: unknown): Entry {
+function entry(name: string, v: unknown): Entry {
   const value = typeof v === 'string' ? v : JSON.stringify(v);
   const numeric =
     (typeof v === 'number' || (typeof v === 'string' && NUMERIC.test(v))) &&
     /^[A-Za-z0-9_.-]{1,128}$/.test(name);
-  return { name, source, value, numeric };
+  return { name, value, numeric };
 }

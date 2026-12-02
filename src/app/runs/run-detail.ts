@@ -332,10 +332,7 @@ export class RunDetail {
     const ev = this.events();
     const w = this.work();
     const files = ev.filter((e) => e.type === 'file.finished');
-    const matched = files.reduce(
-      (s, e) => s + Number(data(e)['recordsMatched'] ?? data(e)['matched'] ?? 0),
-      0,
-    );
+    const matched = files.reduce((s, e) => s + Number(data(e)['recordsMatched'] ?? 0), 0);
     const done = ev.some((e) => e.type === 'run.result') || (w && !active(w));
     const archives = w?.archives.length || 1;
     // Archive checks are the first tenth; files the rest (their total is unknown until the run ends).
@@ -490,7 +487,7 @@ export function checkedArchives(events: readonly RunEventDto[]): Set<string> {
   for (const e of events) {
     if (e.type !== 'archive.checked') continue;
     const d = data(e);
-    const path = d['path'] ?? d['archive'];
+    const path = d['path'];
     if (typeof path === 'string' && path.length > 0) out.add(path);
   }
   return out;
@@ -500,12 +497,12 @@ export function eventDetail(e: RunEventDto): string {
   const d = data(e);
   switch (e.type) {
     case 'run.started': {
-      const archives = Array.isArray(d['archives']) ? d['archives'].length : (d['archives'] ?? '');
-      const agent = d['instanceId'] ?? d['agent'] ?? 'agent';
+      const archives = Array.isArray(d['archives']) ? d['archives'].length : 0;
+      const agent = d['instanceId'] ?? 'agent';
       return `${archives} archives on ${agent}`;
     }
     case 'archive.checked':
-      return String(d['path'] ?? d['archive'] ?? '');
+      return String(d['path'] ?? '');
     case 'terminal.resolved':
       return `${d['terminal'] || '—'} · ${base(String(d['archive'] ?? ''))}`;
     case 'stage.started':
@@ -517,7 +514,7 @@ export function eventDetail(e: RunEventDto): string {
         .filter(Boolean)
         .join(' · ');
     case 'file.finished':
-      return `${d['path'] ?? d['file'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? d['matched'] ?? 0))} matched`;
+      return `${d['path'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? 0))} matched`;
     case 'run.finished':
     case 'run.result':
       return String(d['status'] ?? '');

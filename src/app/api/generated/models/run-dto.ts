@@ -8,7 +8,6 @@ export interface RunDto {
   cycleId: (string | null);
   finishedAt: (string | null);
   firstEventAt: (string | null);
-  hashMismatchCount: (number | string);
   lastEventAt: (string | null);
   lastSeq: (number | string);
   origin: string;

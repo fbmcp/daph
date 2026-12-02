@@ -39,14 +39,6 @@ export type { ExportRows$Params as ExportRows$Params } from './fn/rows/export-ro
 export { exportRows as exportRows } from './fn/rows/export-rows';
 export type { GetRow$Params as GetRow$Params } from './fn/rows/get-row';
 export { getRow as getRow } from './fn/rows/get-row';
-export type { ListSameEventRows$Params as ListSameEventRows$Params } from './fn/rows/list-same-event-rows';
-export { listSameEventRows as listSameEventRows } from './fn/rows/list-same-event-rows';
-export type { ListSimilarTextRows$Params as ListSimilarTextRows$Params } from './fn/rows/list-similar-text-rows';
-export { listSimilarTextRows as listSimilarTextRows } from './fn/rows/list-similar-text-rows';
-export type { ListSimilarMeaningRows$Params as ListSimilarMeaningRows$Params } from './fn/rows/list-similar-meaning-rows';
-export { listSimilarMeaningRows as listSimilarMeaningRows } from './fn/rows/list-similar-meaning-rows';
-export type { AskRows$Params as AskRows$Params } from './fn/rows/ask-rows';
-export { askRows as askRows } from './fn/rows/ask-rows';
 export type { ListSummaries$Params as ListSummaries$Params } from './fn/summaries/list-summaries';
 export { listSummaries as listSummaries } from './fn/summaries/list-summaries';
 export type { GetSummaryTotals$Params as GetSummaryTotals$Params } from './fn/summaries/get-summary-totals';
@@ -77,10 +69,6 @@ export type { ListAuditEntries$Params as ListAuditEntries$Params } from './fn/au
 export { listAuditEntries as listAuditEntries } from './fn/audit/list-audit-entries';
 export type { ResolveAuditChain$Params as ResolveAuditChain$Params } from './fn/audit/resolve-audit-chain';
 export { resolveAuditChain as resolveAuditChain } from './fn/audit/resolve-audit-chain';
-export type { ListEmbeddingModels$Params as ListEmbeddingModels$Params } from './fn/embeddings/list-embedding-models';
-export { listEmbeddingModels as listEmbeddingModels } from './fn/embeddings/list-embedding-models';
-export type { RetireEmbeddingModel$Params as RetireEmbeddingModel$Params } from './fn/embeddings/retire-embedding-model';
-export { retireEmbeddingModel as retireEmbeddingModel } from './fn/embeddings/retire-embedding-model';
 export type { StreamRunEvents$Params as StreamRunEvents$Params } from './fn/live-updates/stream-run-events';
 export { streamRunEvents as streamRunEvents } from './fn/live-updates/stream-run-events';
 export type { StreamWork$Params as StreamWork$Params } from './fn/live-updates/stream-work';

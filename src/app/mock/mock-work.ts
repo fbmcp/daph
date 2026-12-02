@@ -168,7 +168,6 @@ export function getRun(runId: string): RunDto | null {
     lastSeq: last.seq,
     finishedAt: result?.time ?? null,
     rowCount: s.archives.length * 1840,
-    hashMismatchCount: 0,
   };
 }
 
@@ -266,9 +265,9 @@ function runEvents(s: Sim, now: number): RunEventDto[] {
       type: 'file.finished',
       data: {
         archive: s.archives[Math.floor(i / 4)],
-        file: `logs/app.${i % 4}.log`,
-        records: 22_000 + i * 731,
-        matched: 380 + ((i * 97) % 220),
+        path: `logs/app.${i % 4}.log`,
+        recordsSeen: 22_000 + i * 731,
+        recordsMatched: 380 + ((i * 97) % 220),
       },
     });
   }

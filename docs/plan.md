@@ -17,13 +17,13 @@ The most important requirement: stay fast while the data grows to millions of ro
 | D8 | Config editor | CodeMirror 6 (lazy, ~120 kB), not Monaco (~3 MB). |
 | D9 | Look | Minimal black and white, color only for data; Outfit and JetBrains Mono, self-hosted (no Google Fonts call; the server may be offline). Light, dark, or the system's. Subtle motion, skeletons instead of spinners, all times in UTC. |
 | D11 | Live updates | fbmcp-c's Server-Sent Events, read with `fetch` (so the token goes in a header, never a URL), one work stream for the app, reconnecting with backoff and resuming with `Last-Event-ID`. The graphs refresh when a run finishes and every 30 s while the view reaches the present (data from cycles arrives without a work item). |
-| D12 | Numeric values | `GET /api/v1/rows/series`: per bucket (about one per pixel) the count, min, max, average, first and last of a numeric field or attribute, computed in PostgreSQL. Drawn as an average line in a min–max band, so spikes stay visible at any zoom. |
+| D12 | Numeric values | `GET /api/v1/rows/series`: per bucket (about one per pixel) the count, min, max, average, first and last of a numeric attribute, computed in PostgreSQL. Drawn as an average line in a min–max band, so spikes stay visible at any zoom. |
 | D10 | Hosting | A static build. fbmcp-c serves it (`Portal:Path`, same origin), or it is served elsewhere with fbmcp-c's CORS set. Settings come from `config.json` at startup, so one build serves every deployment. |
 
 ## 2. Screens
 
 - **Graphs.** Matches over time, stacked by workflow (one color each; black when one workflow is picked),
-  four headline numbers, terminals ranked by matches, a numeric field over time, and the rows of the
+  four headline numbers, terminals ranked by matches, a numeric attribute over time, and the rows of the
   current view. Back, forward and reset buttons; a Live switch.
 - **Runs.** Work for the agents, following changes live. Start a run (workflow, revision, archives, agent,
   settings for this run), follow its events as they happen, cancel it, or run an abandoned or cancelled one again.
@@ -37,8 +37,8 @@ The most important requirement: stay fast while the data grows to millions of ro
 | Overview | ≥ 3 days (presets 7d, 30d, 90d) | `GET /api/v1/summaries/totals?by=day` per workflow; `by=terminal` for the ranking | days × workflows |
 | Day and below | < 3 days | `GET /api/v1/rows/histogram` (bucket width from a fixed ladder, epoch-aligned) | ≤ 400 per series |
 | Rows | the current view | `GET /api/v1/rows`, 100 per page, virtual scrolling | 100 per page |
-| Row | one row | `GET /api/v1/rows/{id}`, same event, similar text | 1 + neighbors |
-| Values | the current view | `GET /api/v1/rows/series` (a field or attribute picked in the page or the row) | ≤ 2000 buckets × 3 |
+| Row | one row | `GET /api/v1/rows/{id}` | 1 |
+| Values | the current view | `GET /api/v1/rows/series` (an attribute picked in the page or the row) | ≤ 2000 buckets × 3 |
 
 - Click a bar: its bucket becomes the range (a day opens its 15-minute buckets, and so on).
 - Drag across the chart: that range. Zoom out: three times as wide. Back: the browser's back button.
@@ -62,7 +62,7 @@ src/app/
   api/generated/  ng-openapi-gen output
 ```
 
-The URL is the state: `?wf=…&t=…&from=…&to=…&range=…&row=…&field=…&src=…&live=off`.
+The URL is the state: `?wf=…&t=…&from=…&to=…&range=…&row=…&attr=…&live=off`.
 
 ## 5. Performance budgets
 
