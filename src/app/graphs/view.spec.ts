@@ -142,7 +142,9 @@ describe('multi-workflow helpers', () => {
       x: new Float64Array([0, 60]),
       bucketSeconds: 60,
       total: counts.reduce((a, b) => a + b, 0),
-      series: [{ key: null, total: counts.reduce((a, b) => a + b, 0), counts: new Float64Array(counts) }],
+      series: [
+        { key: null, total: counts.reduce((a, b) => a + b, 0), counts: new Float64Array(counts) },
+      ],
     });
     const merged = mergeHistograms([
       { label: 'warnings', histogram: mk([1, 2]) },
@@ -166,7 +168,16 @@ describe('latestWindow & dateParam', () => {
 
   it('picks latest 24h ending at lastTs when summaries have no day', () => {
     const win = latestWindow(
-      [{ day: null, terminal: null, matched: 100, runs: 1, firstTs: '2025-04-29T23:00:01Z', lastTs: '2025-05-15T23:00:06Z' }],
+      [
+        {
+          day: null,
+          terminal: null,
+          matched: 100,
+          runs: 1,
+          firstTs: '2025-04-29T23:00:01Z',
+          lastTs: '2025-05-15T23:00:06Z',
+        },
+      ],
       30 * DAY,
     );
     expect(win).not.toBeNull();
@@ -215,7 +226,9 @@ describe('discoverNumericAttrs', () => {
   });
 
   it('skips names that cannot be charted', () => {
-    expect(discoverNumericAttrs([rowFixture({ attrs: { 'a b': '1', ok: '2' } })]).map((d) => d.name)).toEqual(['ok']);
+    expect(
+      discoverNumericAttrs([rowFixture({ attrs: { 'a b': '1', ok: '2' } })]).map((d) => d.name),
+    ).toEqual(['ok']);
   });
 });
 

@@ -66,8 +66,7 @@ export class LiveScope {
     });
 
     afterNextRender(() => {
-      this.reducedMotion =
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       this.ready = true;
       this.draw();
       this.destroyRef.onDestroy(() => {

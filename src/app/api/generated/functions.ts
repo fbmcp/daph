@@ -35,8 +35,6 @@ export type { GetRowHistogram$Params as GetRowHistogram$Params } from './fn/rows
 export { getRowHistogram as getRowHistogram } from './fn/rows/get-row-histogram';
 export type { GetRowSeries$Params as GetRowSeries$Params } from './fn/rows/get-row-series';
 export { getRowSeries as getRowSeries } from './fn/rows/get-row-series';
-export type { ExportRows$Params as ExportRows$Params } from './fn/rows/export-rows';
-export { exportRows as exportRows } from './fn/rows/export-rows';
 export type { GetRow$Params as GetRow$Params } from './fn/rows/get-row';
 export { getRow as getRow } from './fn/rows/get-row';
 export type { ListSummaries$Params as ListSummaries$Params } from './fn/summaries/list-summaries';

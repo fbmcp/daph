@@ -114,24 +114,72 @@ export class BrandLogo {
     this.activeAnims.push(
       chip.animate(
         [
-          { opacity: 0, transform: `translate(${(xH + 34).toFixed(1)}px, -12px) scale(0.88, 1.12) rotate(-10deg)`, offset: 0 },
-          { opacity: 1, transform: `translate(${(xH + 16).toFixed(1)}px, -15px) scale(0.88, 1.14) rotate(-8deg)`, offset: 0.08 },
+          {
+            opacity: 0,
+            transform: `translate(${(xH + 34).toFixed(1)}px, -12px) scale(0.88, 1.12) rotate(-10deg)`,
+            offset: 0,
+          },
+          {
+            opacity: 1,
+            transform: `translate(${(xH + 16).toFixed(1)}px, -15px) scale(0.88, 1.14) rotate(-8deg)`,
+            offset: 0.08,
+          },
           // Bounce on h
-          { opacity: 1, transform: `translate(${xH.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`, offset: 0.16 },
-          { opacity: 1, transform: `translate(${((xH + xP) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`, offset: 0.24 },
+          {
+            opacity: 1,
+            transform: `translate(${xH.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`,
+            offset: 0.16,
+          },
+          {
+            opacity: 1,
+            transform: `translate(${((xH + xP) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
+            offset: 0.24,
+          },
           // Bounce on p
-          { opacity: 1, transform: `translate(${xP.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`, offset: 0.32 },
-          { opacity: 1, transform: `translate(${((xP + xA) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`, offset: 0.4 },
+          {
+            opacity: 1,
+            transform: `translate(${xP.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`,
+            offset: 0.32,
+          },
+          {
+            opacity: 1,
+            transform: `translate(${((xP + xA) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
+            offset: 0.4,
+          },
           // Bounce on a
-          { opacity: 1, transform: `translate(${xA.toFixed(1)}px, -7px) scale(1.2, 0.76) rotate(0deg)`, offset: 0.48 },
-          { opacity: 1, transform: `translate(${((xA + xD) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`, offset: 0.56 },
+          {
+            opacity: 1,
+            transform: `translate(${xA.toFixed(1)}px, -7px) scale(1.2, 0.76) rotate(0deg)`,
+            offset: 0.48,
+          },
+          {
+            opacity: 1,
+            transform: `translate(${((xA + xD) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
+            offset: 0.56,
+          },
           // Bounce on d
-          { opacity: 1, transform: `translate(${xD.toFixed(1)}px, -9px) scale(1.22, 0.74) rotate(0deg)`, offset: 0.64 },
+          {
+            opacity: 1,
+            transform: `translate(${xD.toFixed(1)}px, -9px) scale(1.22, 0.74) rotate(0deg)`,
+            offset: 0.64,
+          },
           // Arc into resting slot
-          { opacity: 1, transform: `translate(${(xD * 0.45).toFixed(1)}px, -17px) scale(0.86, 1.16) rotate(-14deg)`, offset: 0.75 },
+          {
+            opacity: 1,
+            transform: `translate(${(xD * 0.45).toFixed(1)}px, -17px) scale(0.86, 1.16) rotate(-14deg)`,
+            offset: 0.75,
+          },
           // Heavy rubbery landing
-          { opacity: 1, transform: 'translate(0px, 1px) scale(1.26, 0.72) rotate(0deg)', offset: 0.85 },
-          { opacity: 1, transform: 'translate(0px, -2px) scale(0.92, 1.08) rotate(3deg)', offset: 0.92 },
+          {
+            opacity: 1,
+            transform: 'translate(0px, 1px) scale(1.26, 0.72) rotate(0deg)',
+            offset: 0.85,
+          },
+          {
+            opacity: 1,
+            transform: 'translate(0px, -2px) scale(0.92, 1.08) rotate(3deg)',
+            offset: 0.92,
+          },
           { opacity: 1, transform: 'translate(0px, 0px) scale(1, 1) rotate(0deg)', offset: 1 },
         ],
         { duration, fill: 'forwards', easing: 'linear' },

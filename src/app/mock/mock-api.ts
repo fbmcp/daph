@@ -184,12 +184,10 @@ function duration(workflow: string, terminal: string, t: number): number {
 function series(req: HttpRequest<unknown>): RowSeriesDto | null {
   const from = seconds(q(req, 'From'), NaN);
   const to = seconds(q(req, 'To'), NaN);
-  const field = q(req, 'Field');
-  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || !field) return null;
-  const known =
-    (field === 'duration_ms' && q(req, 'Source') !== 'attrs') ||
-    (field === 'latency' && q(req, 'Source') === 'attrs');
-  const factor = field === 'latency' ? 0.4 : 1;
+  const attr = q(req, 'Attr');
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || !attr) return null;
+  const known = attr === 'duration_ms' || attr === 'latency';
+  const factor = attr === 'latency' ? 0.4 : 1;
   const buckets = Number(q(req, 'Buckets') ?? 400);
   const range = to - from;
   const width =
@@ -238,7 +236,7 @@ function series(req: HttpRequest<unknown>): RowSeriesDto | null {
     }
     const avg = sum / c;
     const spread = 1 + Math.min(1, Math.log10(1 + c) / 3);
-    const noise = 0.9 + 0.2 * hash('v', field, a, width);
+    const noise = 0.9 + 0.2 * hash('v', attr, a, width);
     out.avg.push(+(avg * noise).toFixed(1));
     out.min.push(+((avg * noise) / (1 + spread)).toFixed(1));
     out.max.push(+(Math.max(worst, avg) * noise * (1 + spread * 0.8)).toFixed(1));

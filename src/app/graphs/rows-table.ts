@@ -623,7 +623,7 @@ export class RowsTable {
   readonly workflows = input<readonly string[]>([]);
   readonly terminals = input<readonly string[]>([]);
   readonly open = output<string>();
-  /** Emits the first page of rows whenever the view reloads, so Values can discover numeric fields. */
+  /** Emits the first page of rows whenever the view reloads, so Values can discover numeric attributes. */
   readonly sampleChange = output<readonly RowDto[]>();
 
   private readonly data = inject(DataService);

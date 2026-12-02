@@ -219,8 +219,7 @@ export class TimeChart {
         {
           ...axis,
           size: 56,
-          values: (_u, vals) =>
-            vals.map((v) => (scale === 'log' && v < 1 ? '' : compact(v))),
+          values: (_u, vals) => vals.map((v) => (scale === 'log' && v < 1 ? '' : compact(v))),
         },
       ],
       series: [
@@ -334,9 +333,7 @@ function colorOf(s: ChartData['series'][number], i: number, count: number): stri
 function structureKey(d: ChartData, scale: 'linear' | 'log'): string {
   return (
     `${scale}|${d.bucketSeconds}|` +
-    d.series
-      .map((s, i) => `${s.label}:${colorOf(s, i, d.series.length)}`)
-      .join('|')
+    d.series.map((s, i) => `${s.label}:${colorOf(s, i, d.series.length)}`).join('|')
   );
 }
 
