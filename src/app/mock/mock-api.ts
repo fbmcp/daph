@@ -6,6 +6,8 @@ import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
 import type {
   AgentDto,
+  CategorySeriesDto,
+  CategoryTotalDto,
   AgentLicenses,
   LicensesDto,
   ProductLicenseDto,
@@ -16,6 +18,7 @@ import type {
   PageOfOfRowDto,
   PageOfOfWorkflowDto,
   RevisionDto,
+  RowAttrDto,
   RowDto,
   RowHistogramDto,
   RowSeriesDto,
@@ -82,6 +85,27 @@ const MESSAGES: Record<string, string[]> = {
     'Retry 3/3 failed',
   ],
 };
+
+/** The one category every mock workflow counts: its message, as is (`categories.entries[0]`). */
+const CATEGORY = 'fault';
+
+/** Each message's share of a workflow's matches, so a few faults dominate like in real logs. */
+function messageShares(workflow: string): number[] {
+  const msgs = MESSAGES[workflow] ?? [];
+  const w = msgs.map((_, i) => 0.15 + hash('mw', workflow, i) ** 2);
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => x / sum);
+}
+
+/** The message at position u in [0, 1) of a workflow's weighted messages. */
+function pickMessage(workflow: string, u: number): string {
+  const msgs = MESSAGES[workflow] ?? ['event'];
+  const shares = messageShares(workflow);
+  for (let i = 0; i < shares.length; i++) {
+    if ((u -= shares[i]) < 0) return msgs[i];
+  }
+  return msgs[msgs.length - 1];
+}
 
 /** A stable pseudo-random number in [0, 1) for a key. */
 function hash(...parts: (string | number)[]): number {
@@ -250,6 +274,39 @@ function series(req: HttpRequest<unknown>): RowSeriesDto | null {
   return out;
 }
 
+// ---------- Attributes ----------
+
+/** The numeric attributes the mock rows carry, with counts and ranges from the same rate model. */
+function attrs(req: HttpRequest<unknown>): RowAttrDto[] | null {
+  const from = seconds(q(req, 'From'), NaN);
+  const to = seconds(q(req, 'To'), NaN);
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return null;
+  const end = Math.min(to, Math.floor(Date.now() / 1000));
+  const out: RowAttrDto[] = [];
+  for (const [attr, factor] of [
+    ['duration_ms', 1],
+    ['latency', 0.4],
+  ] as const) {
+    let total = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const w of workflowsFor(req)) {
+      for (const t of terminalsFor(req)) {
+        const k = end > from ? count(w, t, from, end) : 0;
+        if (k === 0) continue;
+        total += k;
+        for (let i = 0; i < 8; i++) {
+          const d = duration(w, t, from + ((end - from) * (i + 0.5)) / 8) * factor;
+          min = Math.min(min, d);
+          max = Math.max(max, d);
+        }
+      }
+    }
+    if (total > 0) out.push({ attr, count: total, min: +min.toFixed(1), max: +max.toFixed(1) });
+  }
+  return out.sort((a, b) => Number(b.count) - Number(a.count));
+}
+
 // ---------- Summaries ----------
 
 function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
@@ -350,9 +407,14 @@ function histogram(req: HttpRequest<unknown>): RowHistogramDto | null {
 
 // ---------- Rows ----------
 
-function makeRow(id: number, workflow: string, terminal: string, ts: number): RowDto {
-  const msgs = MESSAGES[workflow] ?? ['event'];
-  const msg = msgs[Math.floor(hash('m', id) * msgs.length)];
+function makeRow(
+  id: number,
+  workflow: string,
+  terminal: string,
+  ts: number,
+  fault?: string,
+): RowDto {
+  const msg = fault ?? pickMessage(workflow, hash('m', id));
   const level = hash('l', id) < 0.7 ? 'ERROR' : 'WARN';
   const date = iso(ts);
   const runDay = dayOf(ts).replaceAll('-', '');
@@ -384,6 +446,7 @@ function makeRow(id: number, workflow: string, terminal: string, ts: number): Ro
     attrs: {
       level,
       msg,
+      [CATEGORY]: msg,
       latency: String(Math.round(duration(workflow, terminal, ts) * 0.4)),
       duration_ms: String(
         Math.round(duration(workflow, terminal, ts) * (0.6 + hash('d', id) * 0.8)),
@@ -402,11 +465,15 @@ function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
   const page = Math.max(1, Number(q(req, 'Page') ?? 1));
   const pageSize = Math.min(500, Math.max(1, Number(q(req, 'PageSize') ?? 50)));
   const text = q(req, 'Text')?.toLowerCase();
+  // An Attrs filter on the category keeps the workflows that have that message, at its share.
+  const fault = attrFilter(q(req, 'Attrs'), CATEGORY);
 
   const sources: { w: string; t: string; n: number }[] = [];
   for (const w of workflowsFor(req)) {
+    const share = fault === undefined ? 1 : shareOf(w, fault);
+    if (share === 0) continue;
     for (const t of terminalsFor(req)) {
-      const n = count(w, t, from, to);
+      const n = Math.round(count(w, t, from, to) * share);
       if (n > 0) sources.push({ w, t, n });
     }
   }
@@ -419,12 +486,126 @@ function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
     const ts = to - 1 - Math.floor(((i + 0.5) / total) * (span - 1));
     let pick = hash('pick', i, from) * sources.reduce((s, x) => s + x.n, 0);
     const src = sources.find((x) => (pick -= x.n) < 0) ?? sources[0];
-    const row = makeRow(from * 1000 + i, src.w, src.t, ts);
+    const row = makeRow(from * 1000 + i, src.w, src.t, ts, fault);
     if (text && !row.raw.toLowerCase().includes(text)) row.raw += ` (${text})`;
     items.push(row);
     seen.set(Number(row.id), row);
   }
   return { items, page, pageSize, total };
+}
+
+// ---------- Categories ----------
+
+/** The value a JSON `Attrs` filter asks of one attribute; undefined when it does not filter it. */
+function attrFilter(attrs: string | undefined, name: string): string | undefined {
+  if (!attrs) return undefined;
+  try {
+    const v = (JSON.parse(attrs) as Record<string, unknown>)[name];
+    return typeof v === 'string' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A message's share of a workflow's matches; 0 when the workflow never logs it. */
+function shareOf(workflow: string, msg: string): number {
+  const i = (MESSAGES[workflow] ?? []).indexOf(msg);
+  return i < 0 ? 0 : messageShares(workflow)[i];
+}
+
+/**
+ * Category rows like fbmcp-c's `run_categories`, added up per value and UTC day: every terminal's
+ * matches of the day, split by the messages' shares. Categories have no terminal filter, like the server.
+ */
+function categoryDays(req: HttpRequest<unknown>) {
+  const now = Math.floor(Date.now() / 1000);
+  const from = seconds(q(req, 'From'), now - 30 * DAY);
+  const to = Math.min(seconds(q(req, 'To'), now), now);
+  const name = q(req, 'Name');
+  const out: { day: string; value: string; matched: number; runs: number; a: number; b: number }[] =
+    [];
+  if (name && name !== CATEGORY) return out;
+  // A category row covers its whole UTC day: a range touching a day counts all of it.
+  for (let d = Math.floor(from / DAY) * DAY; d < to; d += DAY) {
+    const end = Math.min(d + DAY, now);
+    if (end <= d) continue;
+    for (const w of workflowsFor(req)) {
+      let n = 0;
+      let runs = 0;
+      for (const t of TERMINALS) {
+        const k = count(w, t, d, end);
+        n += k;
+        if (k > 0) runs++;
+      }
+      const shares = messageShares(w);
+      (MESSAGES[w] ?? []).forEach((value, i) => {
+        const matched = Math.round(n * shares[i]);
+        if (matched > 0) out.push({ day: dayOf(d), value, matched, runs, a: d, b: end });
+      });
+    }
+  }
+  return out;
+}
+
+function categoryTop(req: HttpRequest<unknown>): CategoryTotalDto[] | null {
+  const max = Number(q(req, 'Max') ?? 20);
+  if (!(max >= 1 && max <= 100)) return null;
+  const found = new Map<string, CategoryTotalDto>();
+  for (const r of categoryDays(req)) {
+    const c = found.get(r.value) ?? {
+      name: CATEGORY,
+      value: r.value,
+      matched: 0,
+      runs: 0,
+      firstTs: iso(r.a + 60),
+      lastTs: null,
+    };
+    c.matched = Number(c.matched) + r.matched;
+    c.runs = Number(c.runs) + r.runs;
+    c.lastTs = iso(r.b - 60);
+    found.set(r.value, c);
+  }
+  return [...found.values()]
+    .sort((a, b) => Number(b.matched) - Number(a.matched) || a.value.localeCompare(b.value))
+    .slice(0, max);
+}
+
+/** Per value (and day), the top `MaxSeries` values over the range and one null-value "other" row. */
+function categoryTotals(req: HttpRequest<unknown>): CategorySeriesDto[] | null {
+  const maxSeries = Number(q(req, 'MaxSeries') ?? 8);
+  const by = q(req, 'By') ?? '';
+  if (!(maxSeries >= 1 && maxSeries <= 20) || (by !== '' && by !== 'day')) return null;
+  const rows = categoryDays(req);
+  const totals = new Map<string, number>();
+  for (const r of rows) totals.set(r.value, (totals.get(r.value) ?? 0) + r.matched);
+  const top = new Set(
+    [...totals.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, maxSeries)
+      .map(([v]) => v),
+  );
+  const groups = new Map<string, CategorySeriesDto>();
+  for (const r of rows) {
+    const named = top.has(r.value);
+    const day = by === 'day' ? r.day : null;
+    const key = `${day}|${named ? r.value : ''}`;
+    const g = groups.get(key) ?? {
+      day,
+      name: named ? CATEGORY : null,
+      value: named ? r.value : null,
+      matched: 0,
+      runs: 0,
+    };
+    g.matched = Number(g.matched) + r.matched;
+    g.runs = Math.max(Number(g.runs), r.runs);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      (a.day ?? '').localeCompare(b.day ?? '') ||
+      Number(a.value === null) - Number(b.value === null) ||
+      (a.value ?? '').localeCompare(b.value ?? ''),
+  );
 }
 
 // ---------- Settings ----------
@@ -457,7 +638,14 @@ const revisions = new Map<string, RevisionDto[]>(
           groupBy: ['terminal', 'day'],
           reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/summaries' }],
         },
-        report: { reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/rows' }] },
+        report: {
+          attributes: ['level', 'msg', 'latency', 'duration_ms'],
+          reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/rows' }],
+        },
+        categories: {
+          entries: [{ name: CATEGORY, attr: 'msg', fallback: 'unknown' }],
+          reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/categories' }],
+        },
       },
     })),
   ]),
@@ -490,7 +678,7 @@ function diff(a: unknown, b: unknown, path = '$'): ConfigChange[] {
  * The portal checks it in the browser like a real one.
  */
 const DEMO_DAPH_TOKEN =
-  'FBM1.eyJ2IjoxLCJraWQiOiJ0ZXN0LTAxIiwianRpIjoibGljX3ZhbGlkX3BlcnBldHVhbCIsInByb2R1Y3QiOiJkYXBoIiwiY3VzdG9tZXIiOiJHb2xkZW4gVGVzdCBDdXN0b21lciIsImlhdCI6MTc2OTAwMDEwMCwibmJmIjoxNzY5MDAwMTAwLCJleHAiOjAsIndhcm5fZGF5cyI6MzAsImdyYWNlX2RheXMiOjE0LCJtYXhfbWFqb3IiOjF9.th9ja_otLX6sLJ5hKz5wj0zwaOLAWYE_H53bHER2WwfLsy1na3fpfZhaltkE4Cu7oG6uWKVy-MesMcm-WM8xDQ';
+  'FBM1.eyJ2IjoxLCJraWQiOiJ0ZXN0LTAxIiwianRpIjoibGljX3ZhbGlkX3BlcnBldHVhbCIsInByb2R1Y3QiOiJkYXBoIiwiY3VzdG9tZXIiOiJHb2xkZW4gVGVzdCBDdXN0b21lciIsImlhdCI6MTc2OTAwMDEwMCwibmJmIjoxNzY5MDAwMTAwLCJleHAiOjAsIndhcm5fZGF5cyI6MzAsImdyYWNlX2RheXMiOjE0LCJtYXhfbWFqb3IiOjJ9.Zd2oy7CyTGBHxf6M3SGh3qi9pPZKbyVR1c6He3blJoTBKlsQnocYlXPO1R9qqGdhi7zC3tSvP4b9ozSdJWIUBQ';
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -643,6 +831,18 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   if (req.method === 'GET' && path === '/rows/series') {
     const sr = series(req);
     return sr ? ok(sr) : fail(400, req.url, { errors: { field: ['required'] } });
+  }
+  if (req.method === 'GET' && path === '/rows/attrs') {
+    const list = attrs(req);
+    return list ? ok(list) : fail(400, req.url, { errors: { from: ['required'] } });
+  }
+  if (req.method === 'GET' && path === '/categories') {
+    const list = categoryTop(req);
+    return list ? ok(list) : fail(400, req.url, { errors: { max: ['1-100'] } });
+  }
+  if (req.method === 'GET' && path === '/categories/totals') {
+    const list = categoryTotals(req);
+    return list ? ok(list) : fail(400, req.url, { errors: { maxSeries: ['1-20'] } });
   }
   if (req.method === 'GET' && path === '/rows') return ok(rows(req));
   if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)$/))) {

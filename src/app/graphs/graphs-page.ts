@@ -15,7 +15,6 @@ import {
   untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { RowDto } from '../api/generated/models';
 import { formatRange } from '../charts/format';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
 import { ValueChart } from '../charts/value-chart';
@@ -27,20 +26,22 @@ import { DrillStrata, StrataLayer } from '../ui/drill-strata';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
 import { TiltSheen } from '../ui/tilt-sheen';
+import { CategoryPanel } from './category-panel';
 import { RowDrawer } from './row-drawer';
 import { RowsTable } from './rows-table';
 import {
+  categoryParam,
   collectWorkflowIds,
   DAILY_FROM,
   DAY,
   dailyChart,
   dateParam,
-  discoverNumericAttrs,
   histogramChart,
   isoParam,
   latestWindow,
   mergeHistograms,
-  NumericAttrOption,
+  mergeSeries,
+  parseCategory,
   parseWorkflows,
   PRESETS,
   resolveRange,
@@ -53,6 +54,15 @@ interface Ranked {
   total: number;
   share: number;
   color: string;
+}
+
+/** A chartable numeric attribute of the shown workflows, with the workflows that have it (empty: all). */
+interface AttrOption {
+  name: string;
+  count: number;
+  min: number;
+  max: number;
+  workflows: string[];
 }
 
 const numberFormat = new Intl.NumberFormat();
@@ -76,6 +86,7 @@ const numberFormat = new Intl.NumberFormat();
     TiltSheen,
     DrillStrata,
     LiveScope,
+    CategoryPanel,
   ],
   template: `
     <div class="head">
@@ -205,7 +216,7 @@ const numberFormat = new Intl.NumberFormat();
       </div>
     </div>
 
-    @if (selectedWorkflows().length || t() || zoomed()) {
+    @if (selectedWorkflows().length || t() || zoomed() || category()) {
       <div class="crumbs fade-in">
         @for (w of selectedWorkflows(); track w) {
           <span class="chip"
@@ -224,6 +235,17 @@ const numberFormat = new Intl.NumberFormat();
               aria-label="Remove terminal filter"
               (click)="setTerminal(undefined)"
             >
+              ×
+            </button></span
+          >
+        }
+        @if (category(); as c) {
+          <span class="chip"
+            >Category <b>{{ c.name }}</b>
+            @if (c.value) {
+              <span class="mono cat-value" [title]="c.value">{{ c.value }}</span>
+            }
+            <button aria-label="Remove category filter" (click)="setCategory(undefined)">
               ×
             </button></span
           >
@@ -338,6 +360,18 @@ const numberFormat = new Intl.NumberFormat();
       </section>
     </div>
 
+    <app-category-panel
+      [workflows]="selectedWorkflows()"
+      [range]="range()"
+      [daily]="daily()"
+      [category]="category()"
+      [terminalFiltered]="!!t()"
+      [scale]="logScale() ? 'log' : 'linear'"
+      (pick)="setCategory($event.name, $event.value)"
+      (drill)="drill($event)"
+      (zoom)="zoom($event)"
+    />
+
     <section class="panel values">
       <div class="panel-head">
         @if (attr(); as a) {
@@ -358,7 +392,7 @@ const numberFormat = new Intl.NumberFormat();
             <button type="button" class="btn ghost small" (click)="showCustomAttr.set(true)">
               Custom attribute…
             </button>
-          } @else {
+          } @else if (attrLists.hasValue() || showCustomAttr()) {
             <form class="pick" (submit)="pickAttr($event, attrInput.value)">
               <input
                 #attrInput
@@ -366,7 +400,13 @@ const numberFormat = new Intl.NumberFormat();
                 placeholder="e.g. duration_ms"
                 aria-label="Numeric attribute to chart"
                 pattern="[A-Za-z0-9_.-]{1,128}"
+                list="attr-suggestions"
               />
+              <datalist id="attr-suggestions">
+                @for (opt of discoveredAttrs(); track opt.name) {
+                  <option [attr.value]="opt.name"></option>
+                }
+              </datalist>
               <button class="btn small primary">Chart</button>
               @if (discoveredAttrs().length > 0) {
                 <button type="button" class="btn ghost small" (click)="showCustomAttr.set(false)">
@@ -386,7 +426,7 @@ const numberFormat = new Intl.NumberFormat();
               class="field-pill"
               [class.on]="attr() === opt.name"
               (click)="toggleAttr(opt)"
-              [title]="'Chart ' + opt.name"
+              [title]="attrTitle(opt)"
             >
               <span class="mono">{{ opt.name }}</span>
               <span class="pill-range mono">{{ formatAttrRange(opt) }}</span>
@@ -414,10 +454,10 @@ const numberFormat = new Intl.NumberFormat();
             <div class="skeleton" style="height: 220px"></div>
           }
         </div>
-      } @else if (discoveredAttrs().length === 0) {
+      } @else if (attrLists.hasValue() && discoveredAttrs().length === 0) {
         <p class="muted empty">
-          Enter a numeric attribute name above, or open any row below and click Chart next to a
-          number.
+          These workflows report no numeric attributes in this range. You can still enter an
+          attribute name above.
         </p>
       }
     </section>
@@ -430,8 +470,8 @@ const numberFormat = new Intl.NumberFormat();
       [selected]="row()"
       [workflows]="legendWorkflows()"
       [terminals]="knownTerminals()"
+      [attrs]="rowAttrs()"
       (open)="openRow($event)"
-      (sampleChange)="sampleRows.set($event)"
     />
 
     @if (row(); as id) {
@@ -655,79 +695,17 @@ const numberFormat = new Intl.NumberFormat();
       height: 7px;
       border-radius: 50%;
     }
-    .legend .item.off {
-      opacity: 0.42;
-      text-decoration: line-through;
-    }
     .chart-body {
       padding: 12px 16px 16px;
     }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 2px 4px;
-      margin-top: 10px;
+    .legend .item.off {
+      text-decoration: line-through;
     }
-    .legend .item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 2px 8px;
-      border: 0;
-      border-radius: var(--r-sm);
-      background: transparent;
-      font-size: 12.5px;
-      color: var(--fg-2);
-      cursor: pointer;
-    }
-    .legend .item:hover:not(:disabled) {
-      background: var(--hover);
-      color: var(--fg);
-    }
-    .legend .item:disabled {
-      cursor: default;
-    }
-    .rank {
-      list-style: none;
-      margin: 0;
-      padding: 6px 0;
-      max-height: 384px;
-      overflow: auto;
-    }
-    .rank button {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 4px 12px;
-      width: 100%;
-      padding: 7px 16px;
-      border: 0;
-      background: transparent;
-      text-align: left;
-      cursor: pointer;
-    }
-    .rank button:hover:not(:disabled) {
-      background: var(--hover);
-    }
-    .rank button:disabled {
-      cursor: default;
-    }
-    .name {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .bar {
-      grid-column: 1 / -1;
-      height: 3px;
-      border-radius: 2px;
-      background: var(--hover);
+    .cat-value {
+      max-width: 280px;
       overflow: hidden;
-    }
-    .bar span {
-      display: block;
-      height: 100%;
-      border-radius: 2px;
-      transition: width var(--t-med) var(--ease);
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     @media (max-width: 1080px) {
       .grid {
@@ -748,9 +726,17 @@ export class GraphsPage {
   readonly range_ = input<string>(undefined, { alias: 'range' });
   readonly row = input<string>();
   readonly attr = input<string>();
+  readonly cat = input<string>();
   readonly scale = input<string>();
 
   protected readonly logScale = computed(() => this.scale() === 'log');
+  /** The category filter: a name narrows the Categories panel; a value also filters the rows. */
+  protected readonly category = computed(() => parseCategory(this.cat()));
+  /** The rows' attribute filter for a picked category value. */
+  protected readonly rowAttrs = computed(() => {
+    const c = this.category();
+    return c?.value ? { [c.name]: c.value } : undefined;
+  });
 
   private readonly data = inject(DataService);
   protected readonly history = inject(NavHistory);
@@ -926,7 +912,7 @@ export class GraphsPage {
       const attr = this.attr();
       return attr
         ? {
-            wf: this.singleWorkflow(),
+            wfs: this.selectedWorkflows(),
             t: this.t(),
             attr,
             v: this.data.version(),
@@ -934,15 +920,22 @@ export class GraphsPage {
           }
         : undefined;
     },
-    loader: ({ params }) =>
-      this.data.series({
-        Workflow: params.wf,
+    loader: async ({ params }) => {
+      const base = {
         Terminal: params.t,
         From: isoParam(params.from),
         To: isoParam(params.to),
         Attr: params.attr,
         Buckets: Math.max(100, Math.min(2000, Math.round((window.innerWidth - 120) / 2))),
-      }),
+      };
+      if (params.wfs.length <= 1) {
+        return this.data.series({ ...base, Workflow: params.wfs[0] });
+      }
+      const parts = await Promise.all(
+        params.wfs.map((wf) => this.data.series({ ...base, Workflow: wf })),
+      );
+      return mergeSeries(parts);
+    },
   });
 
   private readonly ranking = resource({
@@ -1107,7 +1100,13 @@ export class GraphsPage {
       const total = this.total();
       const wf = this.wf() ?? '';
       const preset = this.preset();
-      if (zoomed || !fresh || total !== 0) return;
+      // The component stays alive when the logo or Reset clears the URL, so forget the last jump once
+      // the view leaves the preset. Otherwise returning to the same empty preset would never jump again.
+      if (zoomed) {
+        jumpedKey = '';
+        return;
+      }
+      if (!fresh || total !== 0) return;
       const key = `${wf}|${preset}`;
       if (jumpedKey === key) return;
       jumpedKey = key;
@@ -1157,7 +1156,7 @@ export class GraphsPage {
 
   /** Anything picked beyond the default view. */
   protected readonly filtered = computed(
-    () => !!(this.wf() || this.t() || this.zoomed() || this.row() || this.range_()),
+    () => !!(this.wf() || this.t() || this.zoomed() || this.row() || this.range_() || this.cat()),
   );
 
   protected readonly resetDeg = signal(0);
@@ -1268,11 +1267,63 @@ export class GraphsPage {
     this.navigate({ from: isoParam(next.from), to: isoParam(next.to), row: null });
   }
 
-  protected readonly sampleRows = signal<readonly RowDto[]>([]);
-  protected readonly discoveredAttrs = computed(() => discoverNumericAttrs(this.sampleRows()));
+  protected setCategory(name: string | undefined, value?: string): void {
+    this.navigate({ cat: name ? categoryParam(name, value) : null, row: null });
+  }
+
+  /** The numeric attributes of the shown workflows in this range, from the server's per-minute rollups. */
+  private readonly attrLists = resource({
+    params: () => ({
+      wfs: this.selectedWorkflows(),
+      t: this.t(),
+      v: this.data.version(),
+      ...this.range(),
+    }),
+    loader: async ({ params }) => {
+      const base = { Terminal: params.t, From: isoParam(params.from), To: isoParam(params.to) };
+      if (params.wfs.length === 0) {
+        return [{ wf: undefined as string | undefined, attrs: await this.data.attrs(base) }];
+      }
+      return Promise.all(
+        params.wfs.map(async (wf) => ({
+          wf,
+          attrs: await this.data.attrs({ ...base, Workflow: wf }),
+        })),
+      );
+    },
+  });
+
+  /** One pill per attribute: counts add up across the shown workflows, the range spans them all. */
+  protected readonly discoveredAttrs = computed<AttrOption[]>(() => {
+    if (!this.attrLists.hasValue()) return [];
+    const found = new Map<string, AttrOption>();
+    for (const { wf, attrs } of this.attrLists.value()) {
+      for (const a of attrs) {
+        const prev = found.get(a.attr);
+        if (prev) {
+          prev.count += a.count;
+          prev.min = Math.min(prev.min, a.min);
+          prev.max = Math.max(prev.max, a.max);
+          if (wf) prev.workflows.push(wf);
+        } else {
+          found.set(a.attr, {
+            name: a.attr,
+            count: a.count,
+            min: a.min,
+            max: a.max,
+            workflows: wf ? [wf] : [],
+          });
+        }
+      }
+    }
+    return Array.from(found.values()).sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+  });
+
   protected readonly showCustomAttr = signal(false);
 
-  protected toggleAttr(opt: NumericAttrOption): void {
+  protected toggleAttr(opt: AttrOption): void {
     if (this.attr() === opt.name) {
       this.setAttr(undefined);
     } else {
@@ -1281,10 +1332,15 @@ export class GraphsPage {
     }
   }
 
-  protected formatAttrRange(opt: NumericAttrOption): string {
+  protected formatAttrRange(opt: AttrOption): string {
     const f = (n: number) =>
       Number.isInteger(n) ? numberFormat.format(n) : numberFormat.format(Number(n.toFixed(2)));
     return opt.min === opt.max ? f(opt.min) : `${f(opt.min)}–${f(opt.max)}`;
+  }
+
+  protected attrTitle(opt: AttrOption): string {
+    const where = opt.workflows.length ? opt.workflows.join(', ') : 'all workflows';
+    return `Chart ${opt.name}: ${numberFormat.format(opt.count)} values in ${where}`;
   }
 
   protected setAttr(name: string | undefined): void {

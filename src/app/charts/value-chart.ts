@@ -112,7 +112,10 @@ export class ValueChart {
       scales: {
         x: {
           time: true,
-          range: (_u, min, max) => [min - d.bucketSeconds / 2, max + d.bucketSeconds / 2],
+          range: (_u, min, max) => {
+            const half = this.data().bucketSeconds / 2;
+            return [min - half, max + half];
+          },
         },
         y: {
           range: (_u, min, max) => {
@@ -122,7 +125,7 @@ export class ValueChart {
         },
       },
       axes: [
-        { ...axis, grid: { show: false } },
+        { ...axis, space: 64, grid: { show: false } },
         { ...axis, size: 56, values: (_u, vals) => vals.map((v) => compact(v)) },
       ],
       series: [

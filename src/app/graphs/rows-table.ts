@@ -622,9 +622,9 @@ export class RowsTable {
   readonly selected = input<string>();
   readonly workflows = input<readonly string[]>([]);
   readonly terminals = input<readonly string[]>([]);
+  /** Attribute values every row must have, such as a picked category value (sent as `Attrs`). */
+  readonly attrs = input<Record<string, string>>();
   readonly open = output<string>();
-  /** Emits the first page of rows whenever the view reloads, so Values can discover numeric attributes. */
-  readonly sampleChange = output<readonly RowDto[]>();
 
   private readonly data = inject(DataService);
   private readonly listEl = viewChild<ElementRef<HTMLElement>>('listEl');
@@ -665,6 +665,7 @@ export class RowsTable {
       from: range.from,
       to: range.to,
       text: this.text(),
+      attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
     };
   });
 
@@ -807,7 +808,7 @@ export class RowsTable {
   }
 
   private async load(
-    f: { wf?: string; t?: string; from: number; to: number; text: string },
+    f: { wf?: string; t?: string; from: number; to: number; text: string; attrs?: string },
     pageNum: number,
     pageSize: number,
   ): Promise<void> {
@@ -821,6 +822,7 @@ export class RowsTable {
         From: isoParam(f.from),
         To: isoParam(f.to),
         Text: f.text || undefined,
+        Attrs: f.attrs,
         Page: pageNum,
         PageSize: pageSize,
       });
@@ -828,9 +830,6 @@ export class RowsTable {
       this.items.set(res.items);
       this.total.set(Number(res.total));
       this.listEl()?.nativeElement.scrollTo({ top: 0 });
-      if (pageNum === 1 && !this.hasLocalFilters()) {
-        this.sampleChange.emit(res.items);
-      }
     } catch (e) {
       if (generation === this.generation)
         this.error.set('The rows could not be loaded. ' + ((e as Error).message ?? ''));

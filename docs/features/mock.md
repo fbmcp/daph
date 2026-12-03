@@ -19,6 +19,10 @@ that find nothing, and bursts on one terminal for an hour or two a few times a w
 The noise comes from a hash of the inputs, so the same question always gets the same answer, and every drill-down
 level adds up to the level above it. It produces more than a million matched rows a day.
 
+Every workflow counts one category, `fault`: the row's message as is. Each message has a fixed share of its workflow's
+matches (`messageShares`), so the category ranking, the daily category bars and the rows filtered by
+`Attrs={"fault":"…"}` agree with the other levels (`mock-api.ts:520`).
+
 The histogram uses the same bucket-width ladder as fbmcp-c, and lumps series past `MaxSeries` into one "Other"
 series with key `null`, like the server.
 

@@ -4,18 +4,26 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Api } from '../api/generated/api';
 import {
+  getCategoryTotals,
+  GetCategoryTotals$Params,
   getRow,
+  getRowAttrs,
+  GetRowAttrs$Params,
   getRowHistogram,
   GetRowHistogram$Params,
   getRowSeries,
   GetRowSeries$Params,
   getSummaryTotals,
   GetSummaryTotals$Params,
+  listCategoryTotals,
+  ListCategoryTotals$Params,
   listWorkflows,
   searchRows,
   SearchRows$Params,
 } from '../api/generated/functions';
 import {
+  CategorySeriesDto,
+  CategoryTotalDto,
   PageOfOfRowDto,
   RowDto,
   RowHistogramDto,
@@ -31,6 +39,14 @@ export interface Histogram {
   bucketSeconds: number;
   total: number;
   series: { key: string | null; total: number; counts: Float64Array }[];
+}
+
+/** A numeric attribute of the rows in a range: how many numeric values it has, and their span. */
+export interface RowAttr {
+  attr: string;
+  count: number;
+  min: number;
+  max: number;
 }
 
 /** A numeric field per bucket; null where a bucket has no value. */
@@ -84,6 +100,33 @@ export class DataService {
   series(params: GetRowSeries$Params): Promise<Series> {
     return this.cached('series:' + JSON.stringify(params), () =>
       this.api.invoke(getRowSeries, params).then(toSeries),
+    );
+  }
+
+  attrs(params: GetRowAttrs$Params): Promise<RowAttr[]> {
+    return this.cached('attrs:' + JSON.stringify(params), () =>
+      this.api.invoke(getRowAttrs, params).then((list) =>
+        list.map((a) => ({
+          attr: a.attr,
+          count: Number(a.count),
+          min: Number(a.min),
+          max: Number(a.max),
+        })),
+      ),
+    );
+  }
+
+  /** The top category values of a range, most matches first. */
+  categories(params: ListCategoryTotals$Params): Promise<CategoryTotalDto[]> {
+    return this.cached('cats:' + JSON.stringify(params), () =>
+      this.api.invoke(listCategoryTotals, params),
+    );
+  }
+
+  /** Category matches per value and UTC day: the top series, and one null-value row per day for the rest. */
+  categoryTotals(params: GetCategoryTotals$Params): Promise<CategorySeriesDto[]> {
+    return this.cached('catTotals:' + JSON.stringify(params), () =>
+      this.api.invoke(getCategoryTotals, params),
     );
   }
 

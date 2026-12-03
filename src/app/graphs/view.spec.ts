@@ -5,16 +5,20 @@ import { describe, expect, it } from 'vitest';
 import { RowDto } from '../api/generated/models';
 import { Histogram } from '../core/data';
 import {
+  categoryChart,
+  categoryParam,
   collectWorkflowIds,
   DAY,
   dailyChart,
   dateParam,
-  discoverNumericAttrs,
   formatRowTime,
   histogramChart,
   isoParam,
   latestWindow,
+  mergeCategoryTops,
   mergeHistograms,
+  mergeSeries,
+  parseCategory,
   pageBounds,
   parseWorkflows,
   resolveRange,
@@ -212,23 +216,44 @@ function rowFixture(partial: Partial<RowDto>): RowDto {
   };
 }
 
-describe('discoverNumericAttrs', () => {
-  it('finds numeric attributes with their ranges, most frequent first', () => {
-    const rows = [
-      rowFixture({ attrs: { latency: '45.5', code: '12', note: 'hello', duration_ms: 120 } }),
-      rowFixture({ attrs: { latency: '90', code: '12' } }),
-    ];
-    expect(discoverNumericAttrs(rows).map((d) => [d.name, d.count, d.min, d.max])).toEqual([
-      ['code', 2, 12, 12],
-      ['latency', 2, 45.5, 90],
-      ['duration_ms', 1, 120, 120],
-    ]);
+describe('mergeSeries', () => {
+  const part = (
+    counts: number[],
+    avg: (number | null)[],
+    min: (number | null)[],
+    max: (number | null)[],
+  ) => ({
+    x: Float64Array.from(counts.map((_, i) => i * 60)),
+    bucketSeconds: 60,
+    total: counts.reduce((a, c) => a + c, 0),
+    counts: Float64Array.from(counts),
+    min,
+    max,
+    avg,
   });
 
-  it('skips names that cannot be charted', () => {
-    expect(
-      discoverNumericAttrs([rowFixture({ attrs: { 'a b': '1', ok: '2' } })]).map((d) => d.name),
-    ).toEqual(['ok']);
+  it('sums counts, spans the band and weights the average', () => {
+    const merged = mergeSeries([
+      part([2, 0], [10, null], [8, null], [12, null]),
+      part([1, 3], [20, 30], [20, 25], [20, 35]),
+    ]);
+    expect(Array.from(merged.counts)).toEqual([3, 3]);
+    expect(merged.total).toBe(6);
+    expect(merged.avg[0]).toBeCloseTo((2 * 10 + 1 * 20) / 3);
+    expect(merged.min).toEqual([8, 25]);
+    expect(merged.max).toEqual([20, 35]);
+    expect(merged.x.length).toBe(2);
+  });
+
+  it('keeps empty buckets null', () => {
+    const merged = mergeSeries([
+      part([0], [null], [null], [null]),
+      part([0], [null], [null], [null]),
+    ]);
+    expect(merged.total).toBe(0);
+    expect(merged.avg).toEqual([null]);
+    expect(merged.min).toEqual([null]);
+    expect(merged.max).toEqual([null]);
   });
 });
 
@@ -305,5 +330,88 @@ describe('resolveRowDateRange & pageBounds', () => {
     expect(pageBounds(3, 50, 125)).toEqual({ page: 3, pages: 3, start: 101, end: 125 });
     expect(pageBounds(99, 50, 125)).toEqual({ page: 3, pages: 3, start: 101, end: 125 });
     expect(pageBounds(0, 50, 125)).toEqual({ page: 1, pages: 3, start: 1, end: 50 });
+  });
+});
+
+describe('categories', () => {
+  it('parses cat as a name, or a name and a value split at the first colon', () => {
+    expect(parseCategory(undefined)).toBeUndefined();
+    expect(parseCategory('exception')).toEqual({ name: 'exception' });
+    expect(parseCategory('exception:a:b')).toEqual({ name: 'exception', value: 'a:b' });
+    expect(parseCategory('exception:')).toEqual({ name: 'exception' });
+    expect(parseCategory('bad name:x')).toBeUndefined();
+    expect(categoryParam('exception', 'a:b')).toBe('exception:a:b');
+    expect(categoryParam('exception')).toBe('exception');
+  });
+
+  it('adds up per-workflow top lists, biggest first, and caps them', () => {
+    const t = (value: string, matched: number) => ({
+      name: 'exception',
+      value,
+      matched,
+      runs: 1,
+      firstTs: null,
+      lastTs: null,
+    });
+    expect(
+      mergeCategoryTops(
+        [
+          [t('A', 5), t('B', 3)],
+          [t('B', 4), t('C', 0)],
+        ],
+        5,
+      ).map((c) => [c.value, c.matched]),
+    ).toEqual([
+      ['B', 7],
+      ['A', 5],
+    ]);
+    expect(mergeCategoryTops([[t('A', 5), t('B', 3)]], 1)).toHaveLength(1);
+  });
+
+  it('charts the top values per day and folds the rest, server "other" rows included, into Other', () => {
+    const range = {
+      from: Date.parse('2026-11-29T00:00:00Z') / 1000,
+      to: Date.parse('2026-12-01T00:00:00Z') / 1000,
+    };
+    const r = (day: string, value: string | null, matched: number) => ({
+      day,
+      name: value === null ? null : 'exception',
+      value,
+      matched,
+      runs: 1,
+    });
+    const c = categoryChart(
+      [
+        [r('2026-11-29', 'A', 5), r('2026-11-30', 'B', 2), r('2026-11-30', null, 1)],
+        [r('2026-11-30', 'A', 1), r('2026-11-30', 'C', 1), r('2026-12-05', 'A', 9)],
+      ],
+      range,
+      2,
+    );
+    expect(c.bucketSeconds).toBe(DAY);
+    expect(c.series.map((s) => s.label)).toEqual(['A', 'B', 'Other']);
+    expect(Array.from(c.series[0].counts)).toEqual([5, 1]);
+    expect(Array.from(c.series[2].counts)).toEqual([0, 2]);
+    expect(c.series[2].other).toBe(true);
+    expect(c.keys).toEqual([
+      { name: 'exception', value: 'A' },
+      { name: 'exception', value: 'B' },
+      null,
+    ]);
+  });
+
+  it('names the category in labels only when several are on the chart', () => {
+    const range = { from: 0, to: DAY };
+    const c = categoryChart(
+      [
+        [
+          { day: '1970-01-01', name: 'exception', value: 'A', matched: 2, runs: 1 },
+          { day: '1970-01-01', name: 'code', value: 'E1', matched: 1, runs: 1 },
+        ],
+      ],
+      range,
+      8,
+    );
+    expect(c.series.map((s) => s.label)).toEqual(['exception: A', 'code: E1']);
   });
 });

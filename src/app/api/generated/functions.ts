@@ -35,12 +35,18 @@ export type { GetRowHistogram$Params as GetRowHistogram$Params } from './fn/rows
 export { getRowHistogram as getRowHistogram } from './fn/rows/get-row-histogram';
 export type { GetRowSeries$Params as GetRowSeries$Params } from './fn/rows/get-row-series';
 export { getRowSeries as getRowSeries } from './fn/rows/get-row-series';
+export type { GetRowAttrs$Params as GetRowAttrs$Params } from './fn/rows/get-row-attrs';
+export { getRowAttrs as getRowAttrs } from './fn/rows/get-row-attrs';
 export type { GetRow$Params as GetRow$Params } from './fn/rows/get-row';
 export { getRow as getRow } from './fn/rows/get-row';
 export type { ListSummaries$Params as ListSummaries$Params } from './fn/summaries/list-summaries';
 export { listSummaries as listSummaries } from './fn/summaries/list-summaries';
 export type { GetSummaryTotals$Params as GetSummaryTotals$Params } from './fn/summaries/get-summary-totals';
 export { getSummaryTotals as getSummaryTotals } from './fn/summaries/get-summary-totals';
+export type { ListCategoryTotals$Params as ListCategoryTotals$Params } from './fn/categories/list-category-totals';
+export { listCategoryTotals as listCategoryTotals } from './fn/categories/list-category-totals';
+export type { GetCategoryTotals$Params as GetCategoryTotals$Params } from './fn/categories/get-category-totals';
+export { getCategoryTotals as getCategoryTotals } from './fn/categories/get-category-totals';
 export type { GetMe$Params as GetMe$Params } from './fn/me/get-me';
 export { getMe as getMe } from './fn/me/get-me';
 export type { RevokeCredential$Params as RevokeCredential$Params } from './fn/credentials/revoke-credential';

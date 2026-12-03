@@ -79,6 +79,36 @@ import { relativeTime } from './format';
             parseError() ?? (dirty() ? 'Edited' : 'Saved')
           }}</span>
         </div>
+        @if (current() && !parseError()) {
+          <div class="attrs">
+            <span class="muted label">Reported attributes</span>
+            @for (name of reportedAttrs(); track name) {
+              <a
+                class="attr mono"
+                [routerLink]="['/graphs']"
+                [queryParams]="{ wf: workflowId(), attr: name }"
+                [title]="'Chart ' + name + ' in Graphs (numeric values only)'"
+                >{{ name }}</a
+              >
+            } @empty {
+              <span class="faint">none — only the standard columns are stored</span>
+            }
+          </div>
+          @if (categoryNames().length) {
+            <div class="attrs">
+              <span class="muted label">Categories</span>
+              @for (name of categoryNames(); track name) {
+                <a
+                  class="attr mono"
+                  [routerLink]="['/graphs']"
+                  [queryParams]="{ wf: workflowId(), cat: name }"
+                  [title]="'Rank and chart the ' + name + ' values in Graphs'"
+                  >{{ name }}</a
+                >
+              }
+            </div>
+          }
+        }
         <div class="editor" #editor></div>
         @if (!current()) {
           <div style="padding: 16px"><div class="skeleton" style="height: 360px"></div></div>
@@ -175,6 +205,29 @@ import { relativeTime } from './format';
     .status.bad {
       color: var(--danger);
     }
+    .attrs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .attrs .label {
+      margin-right: 4px;
+    }
+    .attr {
+      padding: 2px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      text-decoration: none;
+      color: var(--fg-2);
+    }
+    .attr:hover {
+      background: var(--hover);
+      color: var(--fg);
+    }
     .editor :is(.cm-editor) {
       height: 560px;
       font-size: 12.5px;
@@ -262,6 +315,14 @@ export class WorkflowEditor {
   protected readonly compareTo = signal<number | string | null>(null);
 
   protected readonly dirty = computed(() => this.current() !== null && this.text() !== this.saved);
+  /** The columns this config stores, live from the editor text, so edits show their effect at once. */
+  protected readonly reportedAttrs = computed(() =>
+    this.parseError() ? [] : reportedAttributes(JSON.parse(this.text() || '{}')),
+  );
+  /** The category names this config counts, live from the editor text. */
+  protected readonly categoryNames = computed(() =>
+    this.parseError() ? [] : categoryNames(JSON.parse(this.text() || '{}')),
+  );
   protected readonly parseError = computed(() => {
     try {
       const v = JSON.parse(this.text() || '{}');
@@ -397,6 +458,30 @@ export class WorkflowEditor {
   protected show(v: unknown): string {
     return v === null || v === undefined ? '∅' : JSON.stringify(v);
   }
+}
+
+/** The attribute names a config reports (`report.attributes`): the columns agents store, in order, deduped. */
+export function reportedAttributes(config: unknown): string[] {
+  const report = (config as { report?: { attributes?: unknown } } | null)?.report;
+  const list = report?.attributes;
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  for (const v of list) {
+    if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(v)) seen.add(v);
+  }
+  return [...seen];
+}
+
+/** The names of a config's categories (`categories.entries[].name`), in order, deduped. */
+export function categoryNames(config: unknown): string[] {
+  const entries = (config as { categories?: { entries?: unknown } } | null)?.categories?.entries;
+  if (!Array.isArray(entries)) return [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    const name = (e as { name?: unknown } | null)?.name;
+    if (typeof name === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(name)) seen.add(name);
+  }
+  return [...seen];
 }
 
 function problemText(error: unknown): string {

@@ -1,9 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { RowDto, SummaryTotalDto } from '../api/generated/models';
+import {
+  CategorySeriesDto,
+  CategoryTotalDto,
+  RowDto,
+  SummaryTotalDto,
+} from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
-import { Histogram } from '../core/data';
+import { Histogram, Series } from '../core/data';
 
 export const DAY = 86_400;
 
@@ -167,6 +172,119 @@ export function mergeHistograms(items: { label: string; histogram: Histogram }[]
   };
 }
 
+/** A category filter from the `cat` URL parameter: `name` alone, or `name:value`. */
+export interface CategoryPick {
+  name: string;
+  value?: string;
+}
+
+const CATEGORY_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+
+/**
+ * Parses `cat`. Category names are attribute names, which have no colon, so the first colon
+ * splits the name from the value; the value may hold anything, colons included.
+ */
+export function parseCategory(cat: string | undefined): CategoryPick | undefined {
+  if (!cat) return undefined;
+  const i = cat.indexOf(':');
+  const name = i < 0 ? cat : cat.slice(0, i);
+  if (!CATEGORY_NAME.test(name)) return undefined;
+  const value = i < 0 ? undefined : cat.slice(i + 1);
+  return value ? { name, value } : { name };
+}
+
+/** The `cat` URL parameter for a category, or one of its values. */
+export function categoryParam(name: string, value?: string): string {
+  return value ? `${name}:${value}` : name;
+}
+
+/** One category value's total over a range, summed across workflows. */
+export interface CategoryRank {
+  name: string;
+  value: string;
+  matched: number;
+}
+
+/** Adds up per-workflow top lists by (name, value), most matches first, at most `max` entries. */
+export function mergeCategoryTops(
+  lists: readonly (readonly CategoryTotalDto[])[],
+  max: number,
+): CategoryRank[] {
+  const found = new Map<string, CategoryRank>();
+  for (const list of lists) {
+    for (const c of list) {
+      const key = `${c.name}\u0000${c.value}`;
+      const prev = found.get(key);
+      if (prev) prev.matched += Number(c.matched);
+      else found.set(key, { name: c.name, value: c.value, matched: Number(c.matched) });
+    }
+  }
+  return Array.from(found.values())
+    .filter((c) => c.matched > 0)
+    .sort((a, b) => b.matched - a.matched || a.value.localeCompare(b.value))
+    .slice(0, max);
+}
+
+/** A category chart, with the category value behind each series (null for "Other"). */
+export interface CategoryChart extends ChartData {
+  keys: (CategoryPick | null)[];
+}
+
+/**
+ * Category matches per UTC day as stacked series: the top `maxSeries` values over all parts (one
+ * part per workflow), and everything else in one "Other" series, the server's null-value rows included.
+ * A value is labelled `name: value` only when more than one category name is on the chart.
+ */
+export function categoryChart(
+  parts: readonly (readonly CategorySeriesDto[])[],
+  range: Range,
+  maxSeries: number,
+): CategoryChart {
+  const start = Math.floor(range.from / DAY) * DAY;
+  const n = Math.max(1, Math.ceil((range.to - start) / DAY));
+  const x = new Float64Array(n);
+  for (let i = 0; i < n; i++) x[i] = start + i * DAY;
+
+  const totals = new Map<string, { name: string; value: string; total: number }>();
+  for (const rows of parts) {
+    for (const r of rows) {
+      if (r.name === null || r.value === null) continue;
+      const key = `${r.name}\u0000${r.value}`;
+      const t = totals.get(key) ?? { name: r.name, value: r.value, total: 0 };
+      t.total += Number(r.matched);
+      totals.set(key, t);
+    }
+  }
+  const top = Array.from(totals.entries())
+    .filter(([, t]) => t.total > 0)
+    .sort(([, a], [, b]) => b.total - a.total || a.value.localeCompare(b.value))
+    .slice(0, maxSeries);
+  const index = new Map(top.map(([key], i) => [key, i]));
+  const counts = top.map(() => new Float64Array(n));
+  const other = new Float64Array(n);
+  for (const rows of parts) {
+    for (const r of rows) {
+      if (!r.day) continue;
+      const i = Math.floor((Date.parse(r.day + 'T00:00:00Z') / 1000 - start) / DAY);
+      if (i < 0 || i >= n) continue;
+      const s =
+        r.name !== null && r.value !== null ? index.get(`${r.name}\u0000${r.value}`) : undefined;
+      (s === undefined ? other : counts[s])[i] += Number(r.matched);
+    }
+  }
+  const names = new Set(top.map(([, t]) => t.name));
+  const series: ChartData['series'] = top.map(([, t], i) => ({
+    label: names.size > 1 ? `${t.name}: ${t.value}` : t.value,
+    counts: counts[i],
+  }));
+  const keys: (CategoryPick | null)[] = top.map(([, t]) => ({ name: t.name, value: t.value }));
+  if (other.some((c) => c > 0)) {
+    series.push({ label: 'Other', counts: other, other: true });
+    keys.push(null);
+  }
+  return { x, bucketSeconds: DAY, series, keys };
+}
+
 /** UTC YYYY-MM-DD for <input type="date">. */
 export function dateParam(seconds: number): string {
   return new Date(seconds * 1000).toISOString().slice(0, 10);
@@ -204,46 +322,40 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
   return null;
 }
 
-const NUMERIC_VALUE = /^\s*-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\s*$/;
-const VALID_ATTR_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
-
-export interface NumericAttrOption {
-  name: string;
-  count: number;
-  min: number;
-  max: number;
-}
-
-function parseNumeric(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string' && NUMERIC_VALUE.test(v)) {
-    const n = Number(v);
-    if (Number.isFinite(n)) return n;
-  }
-  return null;
-}
-
-/** Extracts chartable numeric attributes from a sample of rows, most frequent first. */
-export function discoverNumericAttrs(rows: readonly RowDto[], limit = 12): NumericAttrOption[] {
-  const found = new Map<string, NumericAttrOption>();
-  for (const r of rows) {
-    for (const [name, v] of Object.entries((r.attrs ?? {}) as Record<string, unknown>)) {
-      if (!VALID_ATTR_NAME.test(name)) continue;
-      const n = parseNumeric(v);
-      if (n === null) continue;
-      const prev = found.get(name);
-      if (prev) {
-        prev.count++;
-        if (n < prev.min) prev.min = n;
-        if (n > prev.max) prev.max = n;
-      } else {
-        found.set(name, { name, count: 1, min: n, max: n });
-      }
+/**
+ * Adds up per-workflow series of the same buckets (the server aligns bucket edges to the epoch, so
+ * equal requests line up): counts sum, the band spans every workflow, the average is weighted by count.
+ */
+export function mergeSeries(parts: readonly Series[]): Series {
+  const first = parts[0];
+  const n = first.x.length;
+  const counts = new Float64Array(n);
+  const min: (number | null)[] = new Array(n).fill(null);
+  const max: (number | null)[] = new Array(n).fill(null);
+  const avg: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (const p of parts) {
+      const c = p.counts[i];
+      if (c <= 0) continue;
+      counts[i] += c;
+      sum += c * p.avg[i]!;
+      const lo = p.min[i];
+      const hi = p.max[i];
+      if (lo !== null) min[i] = min[i] === null ? lo : Math.min(min[i]!, lo);
+      if (hi !== null) max[i] = max[i] === null ? hi : Math.max(max[i]!, hi);
     }
+    if (counts[i] > 0) avg[i] = sum / counts[i];
   }
-  return Array.from(found.values())
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .slice(0, limit);
+  return {
+    x: first.x,
+    bucketSeconds: first.bucketSeconds,
+    total: counts.reduce((a, c) => a + c, 0),
+    counts,
+    min,
+    max,
+    avg,
+  };
 }
 
 export interface FormattedRowTime {

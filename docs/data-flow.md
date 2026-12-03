@@ -17,7 +17,7 @@ click ─► TimeChart ─► GraphsPage.drill ─► Router (URL) ─► input 
                         │                                                │
                   DataService (LRU cache) ──miss──► generated client ──► HttpClient(fetch) ─► OIDC interceptor ─► fbmcp-c
                         │                                                │
-                 typed arrays ─► histogramChart ─► chart signal ─► uPlot  rows ─► table + numeric attribute chips
+                 typed arrays ─► histogramChart ─► chart signal ─► uPlot  rows ─► table; /rows/attrs ─► attribute chips
 ```
 
 ## Stages
@@ -87,8 +87,9 @@ update from the same signals.
 GET /api/v1/rows?From=2026-12-01T00:00:00Z&To=2026-12-02T00:00:00Z&Page=1&PageSize=50
 ```
 
-It shows 50 rows, and passes them up as a sample. `discoverNumericAttrs` (`view.ts:227`) finds numeric attributes in
-them and offers them as chips for the value chart.
+It shows 50 rows. The value chart's attribute chips come from elsewhere: `GET /api/v1/rows/attrs?From=…&To=…`
+(per shown workflow) lists the numeric attributes of the whole range with their counts and spans, from fbmcp-c's
+per-minute rollups. The page merges the lists into one chip per attribute.
 
 ## The next steps down
 
@@ -96,6 +97,10 @@ them and offers them as chips for the value chart.
 - Click a row: `row=<id>` is added to the URL and `GET /api/v1/rows/{id}` fills the drawer.
 - Click Chart next to a number: `attr=<name>` is added and `GET /api/v1/rows/series?Attr=<name>&Buckets=…`
   draws an average line in a min–max band.
+- Click a category value: `cat=<name>:<value>` is added, and the rows reload with `Attrs={"<name>":"<value>"}`.
+  The Categories panel itself reads `GET /api/v1/categories` (the ranking) and, for 3 days or more,
+  `GET /api/v1/categories/totals?By=day` (the daily bars). Both count per UTC day, so a one-day view ranks the
+  whole of 1 December.
 
 ## What came before the click
 

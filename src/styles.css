@@ -321,6 +321,91 @@ textarea {
   flex: none;
 }
 
+/* Ranked lists and series legends (Graphs: terminals, categories). */
+.rank {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  max-height: 384px;
+  overflow: auto;
+}
+
+.rank button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 7px 16px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank button:hover:not(:disabled),
+.rank button.on {
+  background: var(--hover);
+}
+
+.rank button:disabled {
+  cursor: default;
+}
+
+.rank .name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rank .bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.rank .bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width var(--t-med) var(--ease);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-top: 10px;
+}
+
+.legend .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.legend .item:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.legend .item:disabled {
+  cursor: default;
+}
+
+.legend .item.off {
+  opacity: 0.42;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

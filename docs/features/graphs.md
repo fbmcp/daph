@@ -11,8 +11,17 @@ The Graphs page (`src/app/graphs/graphs-page.ts`) shows how many rows the workfl
 - **Headline numbers.** Total matches, peak per bucket (and when), terminals with matches, and the data source in use
   (summaries or row histogram).
 - **Terminals ranked by matches.** Click one to filter by it.
-- **Values.** A numeric attribute over time, as an average line in a min–max band. Numeric attributes found in the
-  first page of rows are offered as chips (`view.ts:227`); any name can be typed.
+- **Categories.** Shown only for workflows that count categories (a `categories` block in the workflow config,
+  see fbmcp-w's `docs/features/categories.md`), or while a category is picked. A stacked bar chart of the top 8 values
+  per UTC day, everything else as "Other", and the top 20 values ranked (`category-panel.ts`). Click a value to filter
+  the rows by it; click it again to keep only the category name. Categories are counted per UTC day and not per
+  terminal: a terminal filter does not narrow them, and below 3 days only the ranking shows (for the whole days the
+  view touches). With several workflows selected, one list per workflow is merged and ranked again
+  (`view.ts:209`, `view.ts:238`).
+- **Values.** A numeric attribute over time, as an average line in a min–max band. The numeric attributes of the shown
+  workflows in the current range come from the server (`GET /api/v1/rows/attrs`) and are offered as chips with their
+  true value counts and ranges; the custom input suggests them and still accepts any name. With several workflows
+  selected, one series per workflow is merged (`view.ts`, `mergeSeries`).
 - **Rows.** The matched rows of the current view, see below.
 
 ## Drill-down levels
@@ -24,6 +33,10 @@ The Graphs page (`src/app/graphs/graphs-page.ts`) shows how many rows the workfl
 | The current view | Rows, page by page | `GET /api/v1/rows?Page=…&PageSize=…` |
 | One row | The row | `GET /api/v1/rows/{id}` |
 | A numeric attribute | Value series | `GET /api/v1/rows/series?Attr=…&Buckets=…` |
+| The chartable attributes | Numeric rollups | `GET /api/v1/rows/attrs?From=…&To=…` per shown workflow |
+| Category ranking | Category counts | `GET /api/v1/categories?Name=…&Max=20` per shown workflow |
+| Categories over time (3 days or more) | Category counts | `GET /api/v1/categories/totals?By=day&MaxSeries=8` per shown workflow |
+| The rows of a category value | Rows | `GET /api/v1/rows?Attrs={"<name>":"<value>"}` |
 
 The 3-day threshold is `DAILY_FROM` (`view.ts:21`). Daily ranges snap to whole UTC days (`view.ts:41`).
 
@@ -36,6 +49,7 @@ The 3-day threshold is `DAILY_FROM` (`view.ts:21`). Daily ranges snap to whole U
 | Zoom out | A range three times as wide around the same middle; 90 days or more ending now becomes the 90d preset (`graphs-page.ts:1257`). |
 | Click a workflow in the legend | Hide or show it. Hiding the last one, or showing all, goes back to "all workflows" (`view.ts:133`). |
 | Click a terminal in the ranking or the row drawer | Filter by that terminal. |
+| Click a category value | Filter the rows by it (`cat`). |
 | Pick dates | A custom UTC day range. |
 | Back, Forward, Reset | Step through views; Reset goes to all workflows and 30 days, and can be undone with Back. |
 | Live switch | Shown when the view reaches the present. See [live-updates.md](live-updates.md). |
@@ -55,6 +69,7 @@ Example: `/graphs?wf=atm-errors,printer-faults&t=T-007&from=2026-12-01T00:00:00Z
 | `range` | Preset `24h`, `7d`, `90d` (30d is the default and is left out). |
 | `row` | The open row. |
 | `attr` | The numeric attribute being charted. |
+| `cat` | The category filter: `name` narrows the Categories panel to one category; `name:value` also filters the rows by that value. The first colon splits them (`view.ts:187`). |
 | `scale` | `log` for a log y axis. |
 | `live` | `off` to stop live refresh. |
 

@@ -198,7 +198,10 @@ export class TimeChart {
       scales: {
         x: {
           time: true,
-          range: (_u, min, max) => [min - d.bucketSeconds / 2, max + d.bucketSeconds / 2],
+          range: (_u, min, max) => {
+            const half = this.data().bucketSeconds / 2;
+            return [min - half, max + half];
+          },
         },
         y:
           scale === 'log'
@@ -214,8 +217,8 @@ export class TimeChart {
       },
       axes: [
         d.bucketSeconds >= 86400
-          ? { ...axis, grid: { show: false }, ...dayTicks(d) }
-          : { ...axis, grid: { show: false } },
+          ? { ...axis, grid: { show: false }, ...dayTicks(() => this.data()) }
+          : { ...axis, space: 64, grid: { show: false } },
         {
           ...axis,
           size: 56,
@@ -302,7 +305,7 @@ export class TimeChart {
 }
 
 /** Day buckets: one date under each bar (every few bars when they are narrow), not hour ticks. */
-function dayTicks(d: ChartData): Pick<uPlot.Axis, 'splits' | 'values'> {
+export function dayTicks(getData: () => ChartData): Pick<uPlot.Axis, 'splits' | 'values'> {
   const fmt = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -310,17 +313,21 @@ function dayTicks(d: ChartData): Pick<uPlot.Axis, 'splits' | 'values'> {
   });
   return {
     splits: (u) => {
-      const perLabel = 56; // pixels
+      const d = getData();
+      const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+      const perLabel = 64; // pixels
       const step = Math.max(
         1,
-        Math.ceil((perLabel * d.x.length) / Math.max(1, u.bbox.width / devicePixelRatio)),
+        Math.ceil((perLabel * d.x.length) / Math.max(1, u.bbox.width / dpr)),
       );
       const out: number[] = [];
       for (let i = d.x.length - 1; i >= 0; i -= step) out.unshift(d.x[i] + d.bucketSeconds / 2);
       return out;
     },
-    values: (_u, splits) =>
-      splits.map((v) => fmt.format(new Date((v - d.bucketSeconds / 2) * 1000))),
+    values: (_u, splits) => {
+      const half = getData().bucketSeconds / 2;
+      return splits.map((v) => fmt.format(new Date((v - half) * 1000)));
+    },
   };
 }
 
