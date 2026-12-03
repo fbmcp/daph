@@ -1,19 +1,20 @@
 # The fbmcp system
 
 fbmcp finds events in log files that sit inside archives on many machines, and shows them to people.
-It is six repositories. Three are native libraries, one is the agent that runs them, one is the server, and one
-is the portal (this repository, daph).
+It is seven repositories. Three are native libraries, one is the agent that runs them, one is the server, one
+is the portal (this repository, daph), and one gives AI assistants access (fbmcp-ai).
 
-## The six repositories
+## The seven repositories
 
 | Repository | What it is | Language |
 |---|---|---|
 | fbme | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder. | C++20 library with a C API |
 | fbmp | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Filters with combinable predicates. | C++20 library with a C API |
 | fbmdr | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API. | C++17 library with a C API |
-| fbmcp-w | The agent. A .NET 10 program that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), calls the three libraries through P/Invoke (`fbmcp-w/src/Fbmcp.Native/`) |
+| fbmcp-w | The agent. A .NET 10 program that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), calls the three libraries through their C# bindings (`bindings/csharp` in each library's repo), loaded by `fbmcp-w/src/Fbmcp.Native/` |
 | fbmcp-c | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries and a copy of every agent's audit trail. Serves the portal's API. | ASP.NET Core (.NET 10), PostgreSQL, Keycloak |
 | daph | The portal. Charts of the matched rows, the runs, and the settings. | Angular 22 single-page app |
+| fbmcp-ai | AI access. Its MCP servers: fbmcp-query answers questions such as "errors per terminal last week" from fbmcp-c's data (read-only, keeps no data); fbme-mcp, fbmp-mcp and fbmdr-mcp run fbme, fbmp and fbmdr on local archives, log files and JSON, so agents can write and test a workflow's `extract`, `parse` and `report` sections. | ASP.NET Core and .NET 10, C# MCP SDK |
 
 ## How they talk
 
@@ -32,8 +33,9 @@ is the portal (this repository, daph).
                          │ HTTPS, Keycloak user token
                          │  operator API /api/v1/... (JSON)
                          │  live updates /api/v1/stream/... (Server-Sent Events)
-                         │
-                       daph (browser)
+               ┌─────────┴─────────┐
+               │                   │ (exchanged user token, read-only)
+         daph (browser)    fbmcp-query (fbmcp-ai) ◄── MCP ── AI assistants
 ```
 
 - **Libraries to agent.** fbmcp-w loads `libfbme`, `libfbmp` and `libfbmdr` and calls their C APIs in the same process.
@@ -48,12 +50,18 @@ is the portal (this repository, daph).
 - **Server to portal.** daph talks only to fbmcp-c's operator API under `/api/v1/`. The contract is
   `fbmcp-c/docs/api/operator.openapi.json`; daph keeps a copy in `api/operator.openapi.json` and generates its client
   from it. Live updates are Server-Sent Events from `/api/v1/stream/work` and `/api/v1/stream/runs/{runId}`.
+- **AI access.** fbmcp-query, the MCP server in fbmcp-ai, reads the same operator API under `/api/v1/` for AI assistants.
+  It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
+  fbme-mcp, fbmp-mcp and fbmdr-mcp, also in fbmcp-ai, are separate from the running system: an MCP client starts them
+  on its own machine, and they call libfbme, libfbmp or libfbmdr in the same process on local files. Each is standalone:
+  it builds from its own library's repo only, not from fbmcp-w. See
+  [fbme-mcp](../../fbmcp-ai/mcp/fbme-mcp), [fbmp-mcp](../../fbmcp-ai/mcp/fbmp-mcp) and [fbmdr-mcp](../../fbmcp-ai/mcp/fbmdr-mcp).
 - **Sign-in.** People sign in to Keycloak. daph sends the access token to fbmcp-c only. Agents use their own tokens.
 
 ## Where daph fits
 
-daph is the only user interface. It never talks to agents, libraries or the database. Everything it shows or changes
-goes through fbmcp-c:
+daph is the only graphical user interface. (AI assistants ask questions through fbmcp-ai's MCP server, which also reads
+fbmcp-c.) daph never talks to agents, libraries or the database. Everything it shows or changes goes through fbmcp-c:
 
 | daph screen | fbmcp-c endpoints it uses |
 |---|---|
