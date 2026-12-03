@@ -10,7 +10,8 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AssistService } from './ai/assist';
 import { Api } from './api/generated/api';
 import { getMe } from './api/generated/functions';
 import { signOut } from './core/auth';
@@ -33,12 +34,20 @@ import { BrandLogo } from './ui/brand-logo';
       <a class="brand" routerLink="/graphs" aria-label="daph home">
         <app-brand-logo />
       </a>
-      <nav>
-        <a routerLink="/graphs" routerLinkActive="active">Graphs</a>
-        <a routerLink="/runs" routerLinkActive="active">Runs</a>
-        <a routerLink="/settings" routerLinkActive="active">Settings</a>
-      </nav>
+      @if (!aiMode()) {
+        <nav>
+          <a routerLink="/graphs" routerLinkActive="active">Graphs</a>
+          <a routerLink="/runs" routerLinkActive="active">Runs</a>
+          <a routerLink="/settings" routerLinkActive="active">Settings</a>
+        </nav>
+      }
       <div class="right">
+        @if (aiAvailable) {
+          <div class="mode" role="group" aria-label="Mode">
+            <a routerLink="/graphs" [class.on]="!aiMode()" [attr.aria-current]="aiMode() ? null : 'page'">Classic</a>
+            <a routerLink="/ai" [class.on]="aiMode()" [attr.aria-current]="aiMode() ? 'page' : null">AI</a>
+          </div>
+        }
         @if (mock) {
           <span class="badge" title="config.json: mock is true. Data is generated in the browser."
             >Demo data</span
@@ -183,6 +192,29 @@ import { BrandLogo } from './ui/brand-logo';
       align-items: center;
       gap: 8px;
     }
+    .mode {
+      display: inline-flex;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+    }
+    .mode a {
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      text-decoration: none;
+      color: var(--fg-2);
+      transition:
+        color var(--t-fast) var(--ease),
+        background var(--t-fast) var(--ease);
+    }
+    .mode a:hover {
+      color: var(--fg);
+    }
+    .mode a.on {
+      background: var(--fg);
+      color: var(--bg);
+    }
     .icon {
       width: 32px;
       padding: 0;
@@ -278,6 +310,14 @@ export class App {
     inject(LiveService).start();
   }
   protected readonly mock = inject(PORTAL_CONFIG).mock;
+
+  /** AI mode is a separate page set (/ai); the switch only shows when an assistant is configured. */
+  protected readonly aiAvailable = inject(AssistService).available;
+  private readonly router = inject(Router);
+  protected readonly aiMode = signal(false);
+  private readonly navigations = this.router.events.subscribe((e) => {
+    if (e instanceof NavigationEnd) this.aiMode.set(e.urlAfterRedirects.startsWith('/ai'));
+  });
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);
 

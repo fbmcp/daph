@@ -1,5 +1,6 @@
 {
   "apiUrl": "",
+  "assistUrl": "",
   "mock": true,
   "auth": {
     "authority": "https://keycloak.example/realms/fbmcp",

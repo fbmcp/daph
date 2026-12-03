@@ -8,6 +8,7 @@ So one build serves every deployment; only this file changes.
 ```json
 {
   "apiUrl": "https://fbmcp-c.example:5443",
+  "assistUrl": "https://fbmcp-assist.example:5100",
   "mock": false,
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
@@ -16,6 +17,7 @@ So one build serves every deployment; only this file changes.
 | Key | Meaning |
 |---|---|
 | `apiUrl` | fbmcp-c's base URL, without `/api/v1`. Empty means the same origin, which is the case when fbmcp-c serves the portal through `Portal:Path`. Trailing slashes are removed. |
+| `assistUrl` | fbmcp-assist's base URL, for AI mode. Empty means no AI mode (mock mode still has the demo assistant). Trailing slashes are removed. daph sends it the same access token; the token's audience must include `fbmcp-assist`. See [ai-mode.md](ai-mode.md). |
 | `mock` | `true` answers every API call in the browser with generated data, and nobody signs in. See [mock.md](mock.md). |
 | `auth.authority` | The Keycloak realm URL. |
 | `auth.clientId` | The public OIDC client. Defaults to `fbmcp-portal`. |

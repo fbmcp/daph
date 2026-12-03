@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AssistService } from '../ai/assist';
 
 @Component({
   selector: 'app-settings-page',
@@ -15,6 +16,9 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
         <a routerLink="workflows" routerLinkActive="active">Workflows</a>
         <a routerLink="agents" routerLinkActive="active">Agents</a>
         <a routerLink="licenses" routerLinkActive="active">Licenses</a>
+        @if (aiMode) {
+          <a routerLink="ai-model" routerLinkActive="active">AI model</a>
+        }
         <a routerLink="appearance" routerLinkActive="active">Appearance</a>
       </nav>
       <div class="content fade-in">
@@ -64,4 +68,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
     }
   `,
 })
-export class SettingsPage {}
+export class SettingsPage {
+  /** The AI model tab exists only when daph has an assistant. */
+  protected readonly aiMode = inject(AssistService).available;
+}

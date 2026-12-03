@@ -26,6 +26,10 @@ matches (`messageShares`), so the category ranking, the daily category bars and 
 The histogram uses the same bucket-width ladder as fbmcp-c, and lumps series past `MaxSeries` into one "Other"
 series with key `null`, like the server.
 
+AI mode works too: `mock-api.ts` keeps dashboards in memory (one sample, "Operations"), checks tile specs at
+`/tiles/check`, and answers `/rows/series` for attribute tiles. A scripted assistant (`ai/mock-assist.ts`) answers
+questions instead of fbmcp-assist. See [ai-mode.md](ai-mode.md).
+
 Saving a workflow checks `If-Match` and answers 412 on a mismatch, like the server. Answers are delayed by 60–180 ms
 to look like a network.
 

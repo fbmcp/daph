@@ -11,6 +11,12 @@ export interface PortalConfig {
   /** fbmcp-c's base URL, without `/api/v1`. Empty: the same origin as the portal. */
   apiUrl: string;
 
+  /**
+   * fbmcp-assist's base URL (fbmcp-ai), the backend of AI mode. Empty: no AI mode. In mock mode, AI mode answers
+   * from a scripted assistant in the browser.
+   */
+  assistUrl: string;
+
   /** Serve generated data from the browser instead of fbmcp-c. For development and demos only. */
   mock: boolean;
 
@@ -31,6 +37,7 @@ export async function loadConfig(): Promise<PortalConfig> {
   const c = (await response.json()) as Partial<PortalConfig>;
   return {
     apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
+    assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
     mock: c.mock === true,
     auth: {
       authority: c.auth?.authority ?? '',

@@ -1,9 +1,17 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, Router, Routes } from '@angular/router';
+import { AssistService } from './ai/assist';
 import { signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
+
+/** AI mode exists only when an assistant is configured (or in mock mode, with the demo assistant). */
+const assistant: CanActivateFn = () =>
+  inject(AssistService).available || inject(Router).createUrlTree(['/graphs']);
+
+const aiPage = () => import('./ai/ai-page').then((m) => m.AiPage);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'graphs' },
@@ -24,6 +32,18 @@ export const routes: Routes = [
     canActivate: [signedIn, licensed],
     title: 'Run · daph',
     loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
+  },
+  {
+    path: 'ai',
+    canActivate: [signedIn, licensed, assistant],
+    title: 'AI · daph',
+    loadComponent: aiPage,
+  },
+  {
+    path: 'ai/:dashboardId',
+    canActivate: [signedIn, licensed, assistant],
+    title: 'AI · daph',
+    loadComponent: aiPage,
   },
   {
     path: 'settings',
@@ -50,6 +70,12 @@ export const routes: Routes = [
         path: 'licenses',
         title: 'Licenses · daph',
         loadComponent: () => import('./settings/licenses').then((m) => m.LicensesSettings),
+      },
+      {
+        path: 'ai-model',
+        canActivate: [assistant],
+        title: 'AI model · daph',
+        loadComponent: () => import('./settings/ai-model').then((m) => m.AiModelSettings),
       },
       {
         path: 'appearance',

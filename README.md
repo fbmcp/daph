@@ -41,6 +41,7 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
 - [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
 - Features
   - [docs/features/graphs.md](docs/features/graphs.md): the drill-down, charts, rows table and row drawer.
+  - [docs/features/ai-mode.md](docs/features/ai-mode.md): AI mode: ask in plain words, keep the proposed tiles on your own dashboards.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events over `fetch`, reconnects, live graphs.

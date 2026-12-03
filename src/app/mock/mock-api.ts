@@ -5,6 +5,10 @@ import { HttpErrorResponse, HttpEvent, HttpRequest, HttpResponse } from '@angula
 import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
 import type {
+  DashboardDto,
+  RowSeriesDto,
+  SaveDashboardRequest,
+  TileSpec,
   AgentDto,
   CategorySeriesDto,
   CategoryTotalDto,
@@ -706,6 +710,102 @@ function putLicense(product: string, token: string, url: string): Observable<Htt
   return ok(dto, 300);
 }
 
+// ---------- AI dashboards (fbmcp-c: /dashboards, /tiles/check) ----------
+
+const dashboards: DashboardDto[] = [
+  {
+    id: '0193f000-0000-7000-8000-000000000001',
+    title: 'Operations',
+    eTag: '"d1"',
+    createdAt: iso(now() - 3 * DAY),
+    updatedAt: iso(now() - 3 * DAY),
+    tiles: [
+      { id: 'tseed000001', width: 1, spec: { kind: 'total', title: 'ATM errors', workflow: 'atm-errors', range: 'last_7d', compare: 'previousPeriod' } },
+      { id: 'tseed000002', width: 2, spec: { kind: 'timeline', title: 'Matches per workflow', range: 'last_7d', by: 'workflow', limit: 8 } },
+      { id: 'tseed000003', width: 1, spec: { kind: 'terminals', title: 'Terminals with most ATM errors', workflow: 'atm-errors', range: 'last_7d', compare: 'previousPeriod', limit: 6 } },
+      { id: 'tseed000004', width: 2, spec: { kind: 'categoryTrend', title: 'Printer faults per day', workflow: 'printer-faults', category: CATEGORY, range: 'last_14d', limit: 5 } },
+    ],
+  },
+];
+
+/** A small part of fbmcp-c's tile rules: enough for the demo; fbmcp-c checks all of them. */
+function checkTileSpec(spec: TileSpec | null): { spec?: TileSpec; errors?: Record<string, string[]> } {
+  const errors: Record<string, string[]> = {};
+  if (!spec?.kind || !spec.title) return { errors: { '': ['kind and title are required'] } };
+  if (!spec.range && !(spec.from && spec.to)) errors['range'] = ['give range, or from and to'];
+  if ((spec.kind === 'categories' || spec.kind === 'categoryTrend') && !spec.category)
+    errors['category'] = ['required for this kind'];
+  if (spec.kind === 'attribute' && !spec.attr) errors['attr'] = ['required for this kind'];
+  if (Object.keys(errors).length) return { errors };
+  const limit =
+    spec.limit ?? (spec.kind === 'terminals' || spec.kind === 'categories' ? 10 : spec.kind === 'timeline' ? 8 : null);
+  const agg = spec.kind === 'attribute' ? (spec.agg ?? 'avg') : spec.agg;
+  return { spec: { ...spec, range: spec.range?.toLowerCase() ?? null, limit, agg } };
+}
+
+function saveDashboard(req: HttpRequest<unknown>, d: DashboardDto | null): Observable<HttpEvent<unknown>> {
+  const body = req.body as SaveDashboardRequest;
+  const title = body.title?.trim();
+  if (!title) return fail(400, req.url, { errors: { title: ['required'] } });
+  const tiles = body.tiles ?? [];
+  for (const [i, t] of tiles.entries()) {
+    const c = checkTileSpec(t.spec);
+    if (c.errors) return fail(400, req.url, { errors: { [`tiles[${i}].spec`]: Object.values(c.errors)[0] } });
+  }
+  const at = iso(now());
+  if (!d) {
+    if (dashboards.length >= 50) return fail(409, req.url);
+    const id = `0193f000-0000-7000-8000-${String(Date.now()).slice(-12).padStart(12, '0')}`;
+    const created: DashboardDto = { id, title, tiles, eTag: '"d1"', createdAt: at, updatedAt: at };
+    dashboards.push(created);
+    return ok(created);
+  }
+  if (req.headers.has('If-Match') && req.headers.get('If-Match') !== d.eTag) return fail(412, req.url);
+  const version = Number(d.eTag.replace(/\D/g, '')) + 1;
+  Object.assign(d, { title, tiles, eTag: `"d${version}"`, updatedAt: at });
+  return ok({ ...d });
+}
+
+/** An attribute's values per bucket (fbmcp-c: /rows/series), from the demo's latency model. */
+function rowSeries(req: HttpRequest<unknown>): RowSeriesDto | null {
+  const from = seconds(q(req, 'From'), NaN);
+  const to = Math.min(seconds(q(req, 'To'), NaN), now());
+  const attr = q(req, 'Attr');
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || !attr) return null;
+  const buckets = Number(q(req, 'Buckets') ?? 60);
+  const width = WIDTHS.find((w) => (to - from) / w <= buckets) ?? DAY;
+  const start = Math.floor(from / width) * width;
+  const n = Math.max(1, Math.ceil((to - start) / width));
+  const scale = attr === 'latency' ? 0.4 : 1;
+  const avg: number[] = [];
+  const counts: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = start + i * width + width / 2;
+    let sum = 0;
+    let c = 0;
+    for (const w of workflowsFor(req)) {
+      for (const term of terminalsFor(req).slice(0, 8)) {
+        sum += duration(w, term, t) * scale;
+        c++;
+      }
+    }
+    avg.push(Math.round(sum / Math.max(1, c)));
+    counts.push(c);
+  }
+  return {
+    start: iso(start),
+    bucketSeconds: width,
+    buckets: n,
+    total: counts.reduce((a, b) => a + b, 0),
+    counts,
+    avg,
+    min: avg.map((v) => Math.round(v * 0.5)),
+    max: avg.map((v) => Math.round(v * 2.5)),
+    first: avg,
+    last: avg,
+  };
+}
+
 // ---------- Router ----------
 
 export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
@@ -737,6 +837,27 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)$/))) {
     const row = seen.get(Number(r[1]));
     return row ? ok(row) : fail(404, req.url);
+  }
+
+  if (req.method === 'GET' && path === '/rows/series') {
+    const series = rowSeries(req);
+    return series ? ok(series) : fail(400, req.url, { errors: { attr: ['required'] } });
+  }
+  if (req.method === 'POST' && path === '/tiles/check') {
+    const c = checkTileSpec(req.body as TileSpec);
+    return c.spec ? ok(c.spec) : fail(400, req.url, { errors: c.errors });
+  }
+  if (req.method === 'GET' && path === '/dashboards') return ok(dashboards.map((d) => ({ ...d })));
+  if (req.method === 'POST' && path === '/dashboards') return saveDashboard(req, null);
+  if ((r = m(/^\/dashboards\/([0-9a-f-]+)$/))) {
+    const d = dashboards.find((x) => x.id === r![1]);
+    if (!d) return fail(404, req.url);
+    if (req.method === 'GET') return ok({ ...d });
+    if (req.method === 'PUT') return saveDashboard(req, d);
+    if (req.method === 'DELETE') {
+      dashboards.splice(dashboards.indexOf(d), 1);
+      return ok(null);
+    }
   }
 
   if (req.method === 'GET' && path === '/workflows') {
