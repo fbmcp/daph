@@ -6,6 +6,9 @@ import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
 import type {
   AgentDto,
+  AgentLicenses,
+  LicensesDto,
+  ProductLicenseDto,
   CreateWorkRequest,
   ConfigChange,
   HistogramSeriesDto,
@@ -480,6 +483,38 @@ function diff(a: unknown, b: unknown, path = '$'): ConfigChange[] {
   ];
 }
 
+// ---------- Licenses ----------
+
+/**
+ * fbmcp-l's daph test vector "valid_perpetual", signed with daph's test key (accepted in mock mode).
+ * The portal checks it in the browser like a real one.
+ */
+const DEMO_DAPH_TOKEN =
+  'FBM1.eyJ2IjoxLCJraWQiOiJ0ZXN0LTAxIiwianRpIjoibGljX3ZhbGlkX3BlcnBldHVhbCIsInByb2R1Y3QiOiJkYXBoIiwiY3VzdG9tZXIiOiJHb2xkZW4gVGVzdCBDdXN0b21lciIsImlhdCI6MTc2OTAwMDEwMCwibmJmIjoxNzY5MDAwMTAwLCJleHAiOjAsIndhcm5fZGF5cyI6MzAsImdyYWNlX2RheXMiOjE0LCJtYXhfbWFqb3IiOjF9.th9ja_otLX6sLJ5hKz5wj0zwaOLAWYE_H53bHER2WwfLsy1na3fpfZhaltkE4Cu7oG6uWKVy-MesMcm-WM8xDQ';
+
+const now = () => Math.floor(Date.now() / 1000);
+
+/** Agents mostly valid; one expiring, one in grace, one not reporting (an older fbmcp-w). */
+function agentLicenses(i: number): AgentLicenses | null {
+  if (i === 4) return null;
+  const module = (product: string, state = 'Valid', daysLeft = 300): AgentLicenses['fbme'] => ({
+    product,
+    state,
+    usable: state !== 'Expired',
+    inGrace: state === 'GracePeriod',
+    expiringSoon: state === 'ExpiringSoon',
+    expiresAt: now() + daysLeft * DAY,
+    customer: 'Demo Bank',
+    licenseId: `lic_demo_${product}_${i + 1}`,
+  });
+  return {
+    fbmcpW: module('fbmcp-w', i === 2 ? 'ExpiringSoon' : 'Valid', i === 2 ? 12 : 300),
+    fbme: module('fbme'),
+    fbmp: module('fbmp', i === 3 ? 'GracePeriod' : 'Valid', i === 3 ? -4 : 300),
+  };
+}
+
+/** fbmcp-c runs out in three weeks, so the demo shows the banner. */
 const agents: AgentDto[] = Array.from({ length: 6 }, (_, i) => ({
   id: `agent-${i + 1}`,
   displayName: ['Athens DC', 'Thessaloniki', 'Patras', 'Heraklion', 'Larissa', 'Volos'][i],
@@ -493,7 +528,98 @@ const agents: AgentDto[] = Array.from({ length: 6 }, (_, i) => ({
   createdAt: iso(Math.floor(Date.now() / 1000) - 41 * DAY),
   maxConcurrentRuns: 2,
   workflows: WORKFLOWS.map((w) => w.id),
+  licenses: agentLicenses(i),
 }));
+
+let serverLicense: ProductLicenseDto = {
+  product: 'fbmcp-c',
+  state: 'ExpiringSoon',
+  usable: true,
+  inGrace: false,
+  expiringSoon: true,
+  expiresAt: iso(now() + 21 * DAY),
+  customer: 'Demo Bank',
+  licenseId: 'lic_demo_fbmcp_c',
+  reason: 'License expires in 21 day(s).',
+  source: 'file',
+  daysRemaining: 21,
+  graceDaysRemaining: null,
+};
+
+let daphToken = DEMO_DAPH_TOKEN;
+
+function daphLicense(): ProductLicenseDto {
+  return {
+    product: 'daph',
+    state: 'Valid',
+    usable: true,
+    inGrace: false,
+    expiringSoon: false,
+    expiresAt: null,
+    customer: 'Golden Test Customer',
+    licenseId: 'lic_valid_perpetual',
+    reason: 'Perpetual license is valid.',
+    source: 'file',
+    daysRemaining: null,
+    graceDaysRemaining: null,
+  };
+}
+
+function licenses(): LicensesDto {
+  return {
+    fbmcpC: serverLicense,
+    daph: daphLicense(),
+    agents: agents.map((a) => ({
+      agentId: a.id,
+      displayName: a.displayName,
+      online: a.online,
+      disabled: a.disabled,
+      registeredAt: a.registeredAt,
+      licenses: (a.licenses as AgentLicenses | null) ?? null,
+    })),
+  };
+}
+
+/** The mock cannot check fbmcp-c's signature; it checks the shape and the product, like a first look. */
+function putLicense(product: string, token: string, url: string): Observable<HttpEvent<unknown>> {
+  let payload: { product?: string; jti?: string; customer?: string; exp?: number } | null = null;
+  try {
+    const [prefix, body] = token.trim().split('.');
+    if (prefix === 'FBM1') payload = JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    payload = null;
+  }
+  if (!payload) {
+    return fail(400, url, {
+      title: 'The license was refused: InvalidFormat.',
+      state: 'InvalidFormat',
+      errors: { token: ['License token must be formatted as FBM1.<payload>.<signature>.'] },
+    });
+  }
+  if (payload.product !== product) {
+    return fail(400, url, {
+      title: 'The license was refused: WrongProduct.',
+      state: 'WrongProduct',
+      errors: { token: [`License is for product '${payload.product}', expected '${product}'.`] },
+    });
+  }
+  const exp = payload.exp ?? 0;
+  const dto: ProductLicenseDto = {
+    ...(product === 'daph' ? daphLicense() : serverLicense),
+    state: 'Valid',
+    usable: true,
+    expiringSoon: false,
+    expiresAt: exp > 0 ? iso(exp) : null,
+    customer: payload.customer ?? null,
+    licenseId: payload.jti ?? null,
+    reason: 'Stored (demo: the signature is not checked).',
+    source: 'database',
+    daysRemaining: exp > 0 ? Math.ceil((exp - now()) / DAY) : null,
+  };
+  if (product === 'daph') daphToken = token.trim();
+  else serverLicense = dto;
+  return ok(dto, 300);
+}
 
 // ---------- Router ----------
 
@@ -614,6 +740,14 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   if (req.method === 'GET' && (r = m(/^\/runs\/([^/]+)\/events$/))) {
     const ev = work.eventsOf(decodeURIComponent(r[1]), Number(q(req, 'afterSeq') ?? 0));
     return ev ? ok(ev) : fail(404, req.url);
+  }
+
+  if (req.method === 'GET' && path === '/licenses') return ok(licenses());
+  if (req.method === 'GET' && path === '/licenses/daph/token') return ok({ token: daphToken });
+  if (req.method === 'PUT' && (r = m(/^\/licenses\/([^/]+)$/))) {
+    const product = decodeURIComponent(r[1]);
+    if (product !== 'fbmcp-c' && product !== 'daph') return fail(404, req.url);
+    return putLicense(product, (req.body as { token?: string })?.token ?? '', req.url);
   }
 
   if (req.method === 'GET' && path === '/agents') return ok(agents);

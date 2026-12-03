@@ -17,13 +17,14 @@ import { PORTAL_CONFIG } from './core/config';
 import { LiveService } from './core/live';
 import { NavHistory } from './core/nav-history';
 import { ThemeService } from './core/theme';
+import { LicenseBanner } from './license/license-banner';
 import { BrandLogo } from './ui/brand-logo';
 import { TelemetryTotem } from './ui/telemetry-totem';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, TelemetryTotem],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, TelemetryTotem, LicenseBanner],
   template: `
     <header class="top">
       <a class="brand" routerLink="/graphs" aria-label="daph home">
@@ -101,6 +102,7 @@ import { TelemetryTotem } from './ui/telemetry-totem';
         }
       </div>
     </header>
+    <app-license-banner />
     <main>
       <router-outlet />
     </main>

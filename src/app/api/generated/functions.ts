@@ -71,3 +71,9 @@ export type { StreamRunEvents$Params as StreamRunEvents$Params } from './fn/live
 export { streamRunEvents as streamRunEvents } from './fn/live-updates/stream-run-events';
 export type { StreamWork$Params as StreamWork$Params } from './fn/live-updates/stream-work';
 export { streamWork as streamWork } from './fn/live-updates/stream-work';
+export type { ListLicenses$Params as ListLicenses$Params } from './fn/licenses/list-licenses';
+export { listLicenses as listLicenses } from './fn/licenses/list-licenses';
+export type { GetDaphLicenseToken$Params as GetDaphLicenseToken$Params } from './fn/licenses/get-daph-license-token';
+export { getDaphLicenseToken as getDaphLicenseToken } from './fn/licenses/get-daph-license-token';
+export type { PutLicense$Params as PutLicense$Params } from './fn/licenses/put-license';
+export { putLicense as putLicense } from './fn/licenses/put-license';

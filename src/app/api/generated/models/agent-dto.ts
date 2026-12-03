@@ -10,6 +10,7 @@ export interface AgentDto {
   host: (string | null);
   id: string;
   lastSeenAt: (string | null);
+  licenses?: (null | JsonObject);
   maxConcurrentRuns: (number | string | null);
   native: (null | JsonObject);
   online: boolean;

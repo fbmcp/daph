@@ -98,8 +98,8 @@ export class LiveService {
         if (work) this.state.set('live');
       } catch (e) {
         if (signal.aborted) return;
-        // Signed out or not allowed: retrying would not help.
-        if (e instanceof SseError && (e.status === 401 || e.status === 403 || e.status === 404)) {
+        // Signed out, not allowed, or not licensed (402): retrying would not help.
+        if (e instanceof SseError && [401, 402, 403, 404].includes(e.status)) {
           if (work) this.state.set('off');
           return;
         }

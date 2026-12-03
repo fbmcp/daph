@@ -14,6 +14,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
       <nav aria-label="Settings">
         <a routerLink="workflows" routerLinkActive="active">Workflows</a>
         <a routerLink="agents" routerLinkActive="active">Agents</a>
+        <a routerLink="licenses" routerLinkActive="active">Licenses</a>
         <a routerLink="appearance" routerLinkActive="active">Appearance</a>
       </nav>
       <div class="content fade-in">

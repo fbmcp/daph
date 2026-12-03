@@ -26,10 +26,15 @@ import {
 import { provideApiConfiguration } from './api/generated/api-configuration';
 import { routes } from './app.routes';
 import { PORTAL_CONFIG, PortalConfig } from './core/config';
+import { licenseInterceptor } from './license/license-guard';
 import { mockInterceptor } from './mock/mock-interceptor';
 
 export function appConfig(config: PortalConfig): ApplicationConfig {
-  const interceptors: HttpInterceptorFn[] = config.mock ? [mockInterceptor] : [authInterceptor()];
+  // licenseInterceptor first: it sees fbmcp-c's 402, and the mock's.
+  const interceptors: HttpInterceptorFn[] = [
+    licenseInterceptor,
+    ...(config.mock ? [mockInterceptor] : [authInterceptor()]),
+  ];
   const auth: (Provider | EnvironmentProviders)[] = config.mock
     ? []
     : [

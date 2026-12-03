@@ -1,0 +1,162 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { Api } from '../api/generated/api';
+import { getMe } from '../api/generated/functions';
+import { LicenseService } from '../license/license.service';
+import { LicenseUpload } from '../license/license-upload';
+import { expiryText, LicenseStatePill } from '../license/status';
+
+/** Every license of the installation: daph and fbmcp-c here, fbmcp-w, fbme and fbmp on each agent. */
+@Component({
+  selector: 'app-licenses-settings',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LicenseStatePill, LicenseUpload],
+  template: `
+    <div class="intro">
+      <h2>Licenses</h2>
+      <p class="muted">
+        Offline licenses, checked without contacting anyone. Each agent reports its own licenses
+        when it registers. Times are UTC.
+      </p>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h3>This installation</h3></div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>State</th>
+            <th>Customer</th>
+            <th>License id</th>
+            <th>Expires</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (licenses.daph(); as d) {
+            <tr>
+              <td>daph</td>
+              <td><app-license-state [state]="d.check.state" /></td>
+              <td>{{ d.check.payload?.customer ?? '—' }}</td>
+              <td class="mono muted">{{ d.check.payload?.jti ?? '—' }}</td>
+              <td class="mono">{{ expiry(d.check.payload?.exp) }}</td>
+              <td class="muted" [title]="d.check.reason">{{ d.source }}</td>
+            </tr>
+          }
+          @if (licenses.server(); as s) {
+            <tr>
+              <td>fbmcp-c</td>
+              <td><app-license-state [state]="s.fbmcpC.state" /></td>
+              <td>{{ s.fbmcpC.customer ?? '—' }}</td>
+              <td class="mono muted">{{ s.fbmcpC.licenseId ?? '—' }}</td>
+              <td class="mono">{{ expiry(s.fbmcpC.expiresAt) }}</td>
+              <td class="muted" [title]="s.fbmcpC.reason">{{ s.fbmcpC.source }}</td>
+            </tr>
+          } @else {
+            <tr>
+              <td colspan="6"><div class="skeleton" style="height: 24px"></div></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>Agents</h3></div>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Agent</th>
+            <th>fbmcp-w</th>
+            <th>fbme</th>
+            <th>fbmp</th>
+            <th>Earliest expiry</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of agents(); track a.agentId) {
+            <tr [class.off]="a.disabled">
+              <td>
+                <div>{{ a.displayName ?? a.agentId }}</div>
+                <div class="mono faint">{{ a.agentId }}</div>
+              </td>
+              <td><app-license-state [state]="a.licenses?.fbmcpW?.state" /></td>
+              <td><app-license-state [state]="a.licenses?.fbme?.state" /></td>
+              <td><app-license-state [state]="a.licenses?.fbmp?.state" /></td>
+              <td class="mono">{{ a.earliest }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="muted">No agents yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (isAdmin()) {
+      <section class="panel pad">
+        <h3>Upload a license</h3>
+        <p class="muted">
+          For fbmcp-c and daph. Agent licenses are files on each agent's machine (license.dir in
+          fbmcp.json).
+        </p>
+        <app-license-upload />
+      </section>
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .intro p {
+      margin: 4px 0 0;
+    }
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .pad {
+      padding: 16px 20px;
+    }
+    .pad p {
+      margin: 4px 0 12px;
+    }
+    tr.off {
+      opacity: 0.55;
+    }
+  `,
+})
+export class LicensesSettings {
+  protected readonly licenses = inject(LicenseService);
+  private readonly api = inject(Api);
+
+  private readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  protected readonly isAdmin = computed(
+    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
+  );
+
+  protected readonly agents = computed(() =>
+    (this.licenses.server()?.agents ?? []).map((a) => {
+      const exps = [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp]
+        .map((m) => Number(m?.expiresAt ?? 0))
+        .filter((e) => e > 0);
+      return { ...a, earliest: exps.length ? expiryText(Math.min(...exps)) : '—' };
+    }),
+  );
+
+  constructor() {
+    void this.licenses.ensureDaph();
+    void this.licenses.loadServer();
+  }
+
+  protected expiry(v: string | number | null | undefined): string {
+    return expiryText(v);
+  }
+}
