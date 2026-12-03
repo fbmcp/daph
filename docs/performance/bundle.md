@@ -11,6 +11,8 @@ loads the rest when needed.
 - **Small libraries.** uPlot draws the charts; CodeMirror 6 edits configs instead of a multi-megabyte editor.
 - **Self-hosted fonts.** Outfit and JetBrains Mono come from `@fontsource-variable` packages, imported in
   `src/styles.css`. There is no call to a font CDN, so the portal works on an offline network.
+  Outfit (`--ub-font`) is for the interface: headings, labels, buttons and sentences. JetBrains Mono (`--ub-mono`,
+  classes `.mono` and `.data`) is for data: values, names, ids, times, paths and raw lines.
 - **One build for every deployment.** Settings come from `config.json` at runtime, so there is no per-site rebuild.
 
 ## Measured sizes

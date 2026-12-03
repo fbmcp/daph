@@ -18,10 +18,8 @@ import type {
   PageOfOfRowDto,
   PageOfOfWorkflowDto,
   RevisionDto,
-  RowAttrDto,
   RowDto,
   RowHistogramDto,
-  RowSeriesDto,
   SummaryTotalDto,
 } from '../api/generated/models';
 
@@ -204,107 +202,6 @@ function duration(workflow: string, terminal: string, t: number): number {
   const busy =
     rate(workflow, terminal, t) / Math.max(1e-9, rate(workflow, terminal, t - 6 * 3600) || 1e-9);
   return base * (busy > 5 ? 3.5 : 1);
-}
-
-// ---------- Series ----------
-
-function series(req: HttpRequest<unknown>): RowSeriesDto | null {
-  const from = seconds(q(req, 'From'), NaN);
-  const to = seconds(q(req, 'To'), NaN);
-  const attr = q(req, 'Attr');
-  if (Number.isNaN(from) || Number.isNaN(to) || to <= from || !attr) return null;
-  const known = attr === 'duration_ms' || attr === 'latency';
-  const factor = attr === 'latency' ? 0.4 : 1;
-  const buckets = Number(q(req, 'Buckets') ?? 400);
-  const range = to - from;
-  const width =
-    WIDTHS.find((w) => range / w <= buckets) ?? Math.ceil(range / buckets / (7 * DAY)) * 7 * DAY;
-  const start = Math.floor(from / width) * width;
-  const n = Math.max(1, Math.ceil((to - start) / width));
-  const now = Math.floor(Date.now() / 1000);
-  const out: RowSeriesDto = {
-    start: iso(start),
-    bucketSeconds: width,
-    buckets: n,
-    total: 0,
-    counts: [],
-    min: [],
-    max: [],
-    avg: [],
-    first: [],
-    last: [],
-  };
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(start + i * width, from);
-    const b = Math.min(start + (i + 1) * width, to, now);
-    let c = 0;
-    let sum = 0;
-    let worst = 0;
-    if (known && b > a) {
-      for (const w of workflowsFor(req)) {
-        for (const t of terminalsFor(req)) {
-          const k = count(w, t, a, b);
-          if (k === 0) continue;
-          const d = duration(w, t, (a + b) / 2) * factor;
-          c += k;
-          sum += k * d;
-          worst = Math.max(worst, d);
-        }
-      }
-    }
-    out.counts.push(c);
-    if (c === 0) {
-      out.min.push(null);
-      out.max.push(null);
-      out.avg.push(null);
-      out.first.push(null);
-      out.last.push(null);
-      continue;
-    }
-    const avg = sum / c;
-    const spread = 1 + Math.min(1, Math.log10(1 + c) / 3);
-    const noise = 0.9 + 0.2 * hash('v', attr, a, width);
-    out.avg.push(+(avg * noise).toFixed(1));
-    out.min.push(+((avg * noise) / (1 + spread)).toFixed(1));
-    out.max.push(+(Math.max(worst, avg) * noise * (1 + spread * 0.8)).toFixed(1));
-    out.first.push(out.avg.at(-1)!);
-    out.last.push(out.avg.at(-1)!);
-    out.total = Number(out.total) + c;
-  }
-  return out;
-}
-
-// ---------- Attributes ----------
-
-/** The numeric attributes the mock rows carry, with counts and ranges from the same rate model. */
-function attrs(req: HttpRequest<unknown>): RowAttrDto[] | null {
-  const from = seconds(q(req, 'From'), NaN);
-  const to = seconds(q(req, 'To'), NaN);
-  if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return null;
-  const end = Math.min(to, Math.floor(Date.now() / 1000));
-  const out: RowAttrDto[] = [];
-  for (const [attr, factor] of [
-    ['duration_ms', 1],
-    ['latency', 0.4],
-  ] as const) {
-    let total = 0;
-    let min = Infinity;
-    let max = -Infinity;
-    for (const w of workflowsFor(req)) {
-      for (const t of terminalsFor(req)) {
-        const k = end > from ? count(w, t, from, end) : 0;
-        if (k === 0) continue;
-        total += k;
-        for (let i = 0; i < 8; i++) {
-          const d = duration(w, t, from + ((end - from) * (i + 0.5)) / 8) * factor;
-          min = Math.min(min, d);
-          max = Math.max(max, d);
-        }
-      }
-    }
-    if (total > 0) out.push({ attr, count: total, min: +min.toFixed(1), max: +max.toFixed(1) });
-  }
-  return out.sort((a, b) => Number(b.count) - Number(a.count));
 }
 
 // ---------- Summaries ----------
@@ -827,14 +724,6 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   if (req.method === 'GET' && path === '/rows/histogram') {
     const h = histogram(req);
     return h ? ok(h) : fail(400, req.url, { errors: { from: ['required'] } });
-  }
-  if (req.method === 'GET' && path === '/rows/series') {
-    const sr = series(req);
-    return sr ? ok(sr) : fail(400, req.url, { errors: { field: ['required'] } });
-  }
-  if (req.method === 'GET' && path === '/rows/attrs') {
-    const list = attrs(req);
-    return list ? ok(list) : fail(400, req.url, { errors: { from: ['required'] } });
   }
   if (req.method === 'GET' && path === '/categories') {
     const list = categoryTop(req);

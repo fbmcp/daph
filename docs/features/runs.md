@@ -7,7 +7,7 @@ The Runs screens let people start work, watch it, cancel it and start it again.
 
 `src/app/runs/runs-page.ts` loads up to 200 work items (`GET /api/v1/work?PageSize=200`), optionally filtered by status
 (`?status=` in the URL). Changes from the work stream are merged in as they arrive: a changed item replaces its old
-version, a new one goes on top (`runs-page.ts:306`). Running items show a ticking duration.
+version, a new one goes on top (`runs-page.ts:356`). Running items show a ticking duration. On phones each run is a card that names its fields.
 
 States read as people say them (`status.ts:8`): Waiting, Running, Cancelling, Succeeded, Partly succeeded, Failed,
 Cancelled, Abandoned.
@@ -29,7 +29,7 @@ POST /api/v1/work
 }
 ```
 
-`requestId` is made once per opened form (`runs-page.ts:364`), so pressing Start twice creates the work once.
+`requestId` is made once per opened form (`runs-page.ts:409`), so pressing Start twice creates the work once.
 A 403 says the operator role is needed; a 400 shows fbmcp-c's validation messages.
 
 ## One run

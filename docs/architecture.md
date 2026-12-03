@@ -11,7 +11,7 @@ src/main.ts               reads config.json, then starts the app
 src/app/
   app.config.ts           providers: router, HttpClient (fetch), license, OIDC or mock interceptors, API base URL
   app.routes.ts           lazy routes: /graphs, /runs, /runs/:workId, /settings/..., /license
-  app.ts                  the shell: top bar, license banner, theme button, user; starts LiveService
+  app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
   core/                   services shared by every screen
   charts/                 uPlot charts and their pure helpers
   graphs/                 the drill-down page
@@ -32,7 +32,6 @@ src/app/
 | `data.ts` | `DataService`: reads for the graphs, with an LRU cache of aggregates and a `version` signal that views watch. |
 | `live.ts` | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff. |
 | `sse.ts` | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header. |
-| `nav-history.ts` | Tracks Angular navigation ids so Back and Forward buttons know whether they can move. |
 | `theme.ts` | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing. |
 
 ### charts/
@@ -40,7 +39,6 @@ src/app/
 | File | Responsibility |
 |---|---|
 | `time-chart.ts` | Counts over time as bars. Stacked on a linear scale, side by side on a log scale. Emits `bucketClick` and `rangeSelect`. |
-| `value-chart.ts` | A numeric attribute over time: an average line inside a min–max band. |
 | `bars.ts` | Pure bar geometry: stacked segments with a minimum visible height, grouped bar slots. |
 | `palette.ts` | Series colors from CSS tokens `--s1` … `--s8` and `--s-other`. |
 | `format.ts` | Axis numbers (`1.5k`) and UTC range labels. |
@@ -49,9 +47,9 @@ src/app/
 
 | File | Responsibility |
 |---|---|
-| `graphs-page.ts` | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, ranking, values and rows. |
+| `graphs-page.ts` | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, filter bar and tabs. |
 | `view.ts` | Pure view logic: range resolution, which source to use, building chart data, workflow toggling, row summaries, paging. |
-| `rows-table.ts` | The rows of the current view, page by page, with its own filters and free-text search. |
+| `rows-table.ts` | The rows of the current view, page by page, as the page's filters say. |
 | `row-drawer.ts` | One row in full, with links to filter by its terminal or chart one of its numbers. |
 
 ### runs/
@@ -89,7 +87,7 @@ See [features/licensing.md](features/licensing.md).
 | File | Responsibility |
 |---|---|
 | `mock-interceptor.ts` | Answers `/api/v1/` requests in the browser. Loads `mock-api.ts` on first use. |
-| `mock-api.ts` | Generated workflows, rows, summaries, histograms, series, revisions, agents and demo licenses from a deterministic rate model. |
+| `mock-api.ts` | Generated workflows, rows, summaries, histograms, revisions, agents and demo licenses from a deterministic rate model. |
 | `mock-work.ts` | Simulated work items and runs that progress with wall-clock time. |
 | `mock-stream.ts` | The two event streams, checked once a second like the server. |
 
@@ -113,7 +111,7 @@ See [features/licensing.md](features/licensing.md).
   view is a shareable link.
 - **Reads go through `DataService`** for the graphs, so they share one cache. Runs and Settings call the generated
   client (`Api.invoke`) directly; their data is small and must be fresh.
-- **Live updates go through `LiveService`**, started once by the shell (`app.ts:234`). Pages read its signals.
+- **Live updates go through `LiveService`**, started once by the shell (`app.ts:278`). Pages read its signals.
 - **Mock mode swaps one interceptor.** With `"mock": true` the OIDC provider is not installed and every `/api/v1/`
   call is answered in the browser (`app.config.ts:32`). Nothing else in the app knows the difference.
 

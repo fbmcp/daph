@@ -6,6 +6,7 @@
 @import 'uplot/dist/uPlot.min.css';
 
 /* Design tokens. Black and white carry the interface; color is reserved for data. */
+/* Fonts: --ub-font for the interface, --ub-mono for data (values, names, ids, times, raw text). */
 :root {
   --ub-font: 'Outfit Variable', 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --ub-mono:
@@ -161,6 +162,17 @@ textarea {
   font-size: 12.5px;
 }
 
+/* Data in the mono font, keeping the surrounding size. */
+.data {
+  font-family: var(--ub-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A placeholder is interface text, also in inputs that hold data. */
+::placeholder {
+  font-family: var(--ub-font);
+}
+
 .muted {
   color: var(--fg-2);
 }
@@ -313,6 +325,13 @@ textarea {
   background: var(--hover);
 }
 
+/* Phones: a wide table scrolls inside its panel, not the whole page. */
+@media (max-width: 640px) {
+  .panel:has(> .table) {
+    overflow-x: auto;
+  }
+}
+
 .dot {
   display: inline-block;
   width: 8px;
@@ -356,6 +375,8 @@ textarea {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  font-family: var(--ub-mono);
+  font-size: 12.5px;
 }
 
 .rank .bar {
@@ -416,6 +437,10 @@ textarea {
   border-radius: 999px;
   background: var(--surface);
   font-size: 12.5px;
+}
+
+.chip b {
+  font-family: var(--ub-mono);
 }
 
 .chip button {
@@ -527,8 +552,7 @@ select.input {
   background: transparent;
   color: var(--fg-2);
   cursor: pointer;
-  font-family: var(--ub-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   transition:
     background var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease);
@@ -583,53 +607,4 @@ select.input {
 .seg-animated button.on {
   background: transparent;
   color: var(--bg);
-}
-
-/* Clamped 3D micro-tilt + cursor-tracking monochrome hairline sheen */
-.tilt-sheen-host {
-  position: relative;
-  overflow: hidden;
-  transform-style: preserve-3d;
-  transition:
-    transform 200ms var(--ease),
-    border-color var(--t-fast) var(--ease);
-}
-
-.tilt-sheen-host::before,
-.tilt-sheen-host::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms var(--ease);
-}
-
-.tilt-sheen-host::before {
-  background: radial-gradient(
-    180px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--fg) 7%, transparent),
-    transparent 70%
-  );
-}
-
-.tilt-sheen-host::after {
-  inset: -1px;
-  padding: 1px;
-  background: radial-gradient(
-    140px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--fg) 48%, transparent),
-    transparent 65%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.tilt-sheen-host:hover::before,
-.tilt-sheen-host:hover::after {
-  opacity: 1;
 }

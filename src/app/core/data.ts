@@ -7,12 +7,8 @@ import {
   getCategoryTotals,
   GetCategoryTotals$Params,
   getRow,
-  getRowAttrs,
-  GetRowAttrs$Params,
   getRowHistogram,
   GetRowHistogram$Params,
-  getRowSeries,
-  GetRowSeries$Params,
   getSummaryTotals,
   GetSummaryTotals$Params,
   listCategoryTotals,
@@ -27,7 +23,6 @@ import {
   PageOfOfRowDto,
   RowDto,
   RowHistogramDto,
-  RowSeriesDto,
   SummaryTotalDto,
   WorkflowDto,
 } from '../api/generated/models';
@@ -39,25 +34,6 @@ export interface Histogram {
   bucketSeconds: number;
   total: number;
   series: { key: string | null; total: number; counts: Float64Array }[];
-}
-
-/** A numeric attribute of the rows in a range: how many numeric values it has, and their span. */
-export interface RowAttr {
-  attr: string;
-  count: number;
-  min: number;
-  max: number;
-}
-
-/** A numeric field per bucket; null where a bucket has no value. */
-export interface Series {
-  x: Float64Array;
-  bucketSeconds: number;
-  total: number;
-  counts: Float64Array;
-  min: (number | null)[];
-  max: (number | null)[];
-  avg: (number | null)[];
 }
 
 /**
@@ -94,25 +70,6 @@ export class DataService {
   histogram(params: GetRowHistogram$Params): Promise<Histogram> {
     return this.cached('hist:' + JSON.stringify(params), () =>
       this.api.invoke(getRowHistogram, params).then(toHistogram),
-    );
-  }
-
-  series(params: GetRowSeries$Params): Promise<Series> {
-    return this.cached('series:' + JSON.stringify(params), () =>
-      this.api.invoke(getRowSeries, params).then(toSeries),
-    );
-  }
-
-  attrs(params: GetRowAttrs$Params): Promise<RowAttr[]> {
-    return this.cached('attrs:' + JSON.stringify(params), () =>
-      this.api.invoke(getRowAttrs, params).then((list) =>
-        list.map((a) => ({
-          attr: a.attr,
-          count: Number(a.count),
-          min: Number(a.min),
-          max: Number(a.max),
-        })),
-      ),
     );
   }
 
@@ -171,23 +128,5 @@ function toHistogram(h: RowHistogramDto): Histogram {
       total: Number(s.total),
       counts: Float64Array.from(s.counts, Number),
     })),
-  };
-}
-
-function toSeries(s: RowSeriesDto): Series {
-  const n = Number(s.buckets);
-  const width = Number(s.bucketSeconds);
-  const start = Date.parse(s.start) / 1000;
-  const x = new Float64Array(n);
-  for (let i = 0; i < n; i++) x[i] = start + i * width;
-  const nums = (a: (number | string | null)[]) => a.map((v) => (v === null ? null : Number(v)));
-  return {
-    x,
-    bucketSeconds: width,
-    total: Number(s.total),
-    counts: Float64Array.from(s.counts, Number),
-    min: nums(s.min),
-    max: nums(s.max),
-    avg: nums(s.avg),
   };
 }

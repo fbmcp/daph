@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -18,6 +19,7 @@ import {
   CategoryChart,
   categoryChart,
   CategoryPick,
+  CategoryRank,
   isoParam,
   mergeCategoryTops,
   Range,
@@ -41,7 +43,7 @@ const numberFormat = new Intl.NumberFormat();
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TimeChart],
   template: `
-    @if (visible()) {
+    @if (shown() && visible()) {
       <div class="grid fade-in">
         <section class="panel">
           <div class="panel-head">
@@ -86,7 +88,7 @@ const numberFormat = new Intl.NumberFormat();
                       "
                     >
                       <span class="dot" [style.background]="colorOf(c, i)"></span
-                      ><span class="label">{{ s.label }}</span>
+                      ><span class="label" [class.data]="c.keys[i]">{{ s.label }}</span>
                     </button>
                   }
                 </div>
@@ -175,6 +177,10 @@ export class CategoryPanel {
   readonly category = input<CategoryPick>();
   readonly terminalFiltered = input(false);
   readonly scale = input<'linear' | 'log'>('linear');
+  /** Its tab is the open one. */
+  readonly shown = input(false);
+  /** There is something to show here, so the page can offer the tab. */
+  readonly available = output<boolean>();
 
   /** A value (or, picking the picked value again, the name alone) to filter by. */
   readonly pick = output<CategoryPick>();
@@ -208,15 +214,21 @@ export class CategoryPanel {
     },
   });
 
+  /** The ranking of the view, kept while the next one loads so the tab does not come and go. */
+  private readonly topList = linkedSignal<CategoryRank[] | undefined, CategoryRank[]>({
+    source: () => (this.tops.hasValue() ? this.tops.value() : this.tops.error() ? [] : undefined),
+    computation: (next, prev) => next ?? prev?.value ?? [],
+  });
+
   /** Whether the shown workflows have category counts in this range (false while loading). */
-  private readonly hasData = computed(() => this.tops.hasValue() && this.tops.value().length > 0);
+  private readonly hasData = computed(() => this.topList().length > 0);
 
   protected readonly visible = computed(() => this.hasData() || !!this.category());
 
   /** Matches per value and UTC day: long ranges only, and only for workflows that have categories. */
   protected readonly series = resource({
     params: () =>
-      this.daily() && this.hasData()
+      this.shown() && this.daily() && this.hasData()
         ? {
             wfs: this.workflows(),
             name: this.category()?.name,
@@ -248,6 +260,10 @@ export class CategoryPanel {
     computation: (next, prev) => next ?? prev?.value,
   });
 
+  constructor() {
+    effect(() => this.available.emit(this.visible()));
+  }
+
   protected colorOf(c: CategoryChart, i: number): string {
     const named = c.keys.filter((k) => k !== null).length;
     return c.keys[i] ? seriesVar(i, Math.max(2, named)) : 'var(--s-other)';
@@ -255,7 +271,7 @@ export class CategoryPanel {
 
   /** The ranking, colored like the chart's series where the value has one. */
   protected readonly ranked = computed(() => {
-    const list = this.tops.hasValue() ? this.tops.value() : [];
+    const list = this.topList();
     const chart = this.chart();
     const names = new Set(list.map((r) => r.name));
     const max = Math.max(1, ...list.map((r) => r.matched));

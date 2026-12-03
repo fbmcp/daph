@@ -63,6 +63,7 @@ const FILTERS = [
             <span>Workflow</span>
             <select
               class="input"
+              [class.data]="wfChoice()"
               required
               [value]="wfChoice()"
               (change)="wfChoice.set($any($event.target).value)"
@@ -170,23 +171,25 @@ const FILTERS = [
                 tabindex="0"
                 (keydown.enter)="open(w.workId)"
               >
-                <td class="mono">{{ w.workId.slice(-8) }}</td>
-                <td>
-                  {{ w.workflowId }}
+                <td data-label="Run" class="mono">{{ w.workId.slice(-8) }}</td>
+                <td data-label="Workflow">
+                  <span class="mono">{{ w.workflowId }}</span>&ngsp;
                   <span class="faint mono">{{
                     w.revision === null ? 'latest' : 'r' + w.revision
                   }}</span>
                 </td>
-                <td class="mono">{{ w.archives.length }}</td>
-                <td class="muted">{{ w.claimedBy ?? w.targetAgentId ?? 'any' }}</td>
-                <td><app-work-status [work]="w" /></td>
-                <td class="muted">{{ w.requestedBy }}</td>
-                <td class="faint">{{ ago(w.createdAt) }}</td>
-                <td class="mono faint">{{ took(w) }}</td>
+                <td data-label="Archives" class="mono">{{ w.archives.length }}</td>
+                <td data-label="Agent" class="mono muted">
+                  {{ w.claimedBy ?? w.targetAgentId ?? 'any' }}
+                </td>
+                <td data-label="State"><app-work-status [work]="w" /></td>
+                <td data-label="By" class="mono muted">{{ w.requestedBy }}</td>
+                <td data-label="Started" class="mono faint">{{ ago(w.createdAt) }}</td>
+                <td data-label="Took" class="mono faint">{{ took(w) }}</td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="8" class="muted">
+                <td colspan="8" class="muted none">
                   No runs{{ status() ? ' in this state' : ' yet' }}.
                 </td>
               </tr>
@@ -248,7 +251,10 @@ const FILTERS = [
       height: 28px;
     }
     .filters {
+      max-width: 100%;
       margin-bottom: 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
     .seg {
       display: inline-flex;
@@ -284,6 +290,46 @@ const FILTERS = [
       th:nth-child(6),
       td:nth-child(6) {
         display: none;
+      }
+    }
+    /* Phones: each run is a card with every field named. */
+    @media (max-width: 640px) {
+      table,
+      tbody {
+        display: block;
+      }
+      thead {
+        display: none;
+      }
+      tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      tr:last-child {
+        border-bottom: 0;
+      }
+      td,
+      td:nth-child(3),
+      td:nth-child(6) {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-family: var(--ub-font);
+        font-size: 11px;
+        color: var(--fg-3);
+      }
+      td.none {
+        grid-column: 1 / -1;
       }
     }
   `,

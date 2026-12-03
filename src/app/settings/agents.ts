@@ -38,7 +38,7 @@ import { relativeTime } from './format';
             @for (a of list.value(); track a.id) {
               <tr [class.off]="a.disabled">
                 <td>
-                  <div>{{ a.displayName ?? a.id }}</div>
+                  <div class="mono">{{ a.displayName ?? a.id }}</div>
                   <div class="mono faint">{{ a.id }}</div>
                 </td>
                 <td>
@@ -54,7 +54,7 @@ import { relativeTime } from './format';
                 </td>
                 <td class="mono muted">{{ a.host ?? '—' }}</td>
                 <td class="mono muted">{{ a.fbmcpVersion ?? '—' }}</td>
-                <td class="faint">{{ ago(a.lastSeenAt) }}</td>
+                <td class="mono faint">{{ ago(a.lastSeenAt) }}</td>
                 <td class="end">
                   <button class="btn small" [disabled]="busy() === a.id" (click)="toggle(a)">
                     {{ a.disabled ? 'Enable' : 'Disable' }}

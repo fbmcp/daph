@@ -6,7 +6,7 @@ fbmcp-c pushes changes as Server-Sent Events. daph reads them in `src/app/core/l
 
 | Stream | Opened by | Event | Used for |
 |---|---|---|---|
-| `GET /api/v1/stream/work` | The app shell, once (`app.ts:234`) | `work`: a changed work item | Runs list, run detail state, Graphs refresh, the Live badge |
+| `GET /api/v1/stream/work` | The app shell, once (`app.ts:278`) | `work`: a changed work item | Runs list, run detail state, Graphs refresh, the Live badge |
 | `GET /api/v1/stream/runs/{runId}` | The run page, while the run is going | `run-event`: one run event; the stream ends after `run.result` | Run detail event list |
 
 `LiveService` exposes three signals: `state` (`off`, `connecting`, `live`, `retrying`), `work` (the latest change),
@@ -28,11 +28,11 @@ so nothing is lost. 401, 403 and 404 stop the stream, because retrying would not
 ## How Graphs uses it
 
 The Graphs page is live when its range reaches the present (within 2 minutes) and `live=off` is not in the URL
-(`graphs-page.ts:767`). While live it re-reads its view:
+(`graphs-page.ts:581`). While live it re-reads its view:
 
 - when a work item finishes (`LiveService.finished` changes), and
 - every 30 s while the tab is visible, because data from agent cycles arrives without a work item
-  (`graphs-page.ts:1095`).
+  (`graphs-page.ts:888`).
 
 Re-reading clears `DataService`'s cache and bumps its `version`, so every chart resource reloads. A preset range slides
 to the new "now"; a fixed range is read again as it is.

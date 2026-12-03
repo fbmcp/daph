@@ -16,7 +16,7 @@ const DISMISSED = 'daph.licenseBannerDismissed';
   template: `
     @if (lines().length && !dismissed()) {
       <div class="banner" role="status">
-        <div class="text">
+        <div class="text" [title]="lines().join(' ')">
           @for (l of lines(); track l) {
             <span>{{ l }}</span>
           }
@@ -33,24 +33,28 @@ const DISMISSED = 'daph.licenseBannerDismissed';
       display: flex;
       align-items: center;
       gap: 16px;
-      padding: 8px 24px;
+      padding: 4px 24px;
       border-bottom: 1px solid var(--line);
       background: color-mix(in srgb, var(--s5) 12%, var(--bg));
       font-size: 13px;
     }
     .text {
       flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .text span + span {
+      margin-left: 12px;
     }
     a {
       color: var(--fg);
     }
     @media (max-width: 640px) {
       .banner {
-        padding: 8px 16px;
-        flex-wrap: wrap;
+        gap: 10px;
+        padding: 4px 16px;
       }
     }
   `,

@@ -17,19 +17,16 @@ import {
 import { Router } from '@angular/router';
 import { formatRange } from '../charts/format';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
-import { ValueChart } from '../charts/value-chart';
 import { seriesToken, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
 import { LiveService } from '../core/live';
-import { NavHistory } from '../core/nav-history';
-import { DrillStrata, StrataLayer } from '../ui/drill-strata';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
-import { TiltSheen } from '../ui/tilt-sheen';
 import { CategoryPanel } from './category-panel';
 import { RowDrawer } from './row-drawer';
 import { RowsTable } from './rows-table';
 import {
+  activeTab,
   categoryParam,
   collectWorkflowIds,
   DAILY_FROM,
@@ -39,12 +36,13 @@ import {
   histogramChart,
   isoParam,
   latestWindow,
+  listTerminals,
   mergeHistograms,
-  mergeSeries,
   parseCategory,
   parseWorkflows,
   PRESETS,
   resolveRange,
+  TABS,
   toggleWorkflow,
   widthLabel,
 } from './view';
@@ -54,15 +52,6 @@ interface Ranked {
   total: number;
   share: number;
   color: string;
-}
-
-/** A chartable numeric attribute of the shown workflows, with the workflows that have it (empty: all). */
-interface AttrOption {
-  name: string;
-  count: number;
-  min: number;
-  max: number;
-  workflows: string[];
 }
 
 const numberFormat = new Intl.NumberFormat();
@@ -77,107 +66,40 @@ const numberFormat = new Intl.NumberFormat();
 @Component({
   selector: 'app-graphs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    TimeChart,
-    ValueChart,
-    RowsTable,
-    RowDrawer,
-    SegPill,
-    TiltSheen,
-    DrillStrata,
-    LiveScope,
-    CategoryPanel,
-  ],
+  imports: [TimeChart, RowsTable, RowDrawer, SegPill, LiveScope, CategoryPanel],
   template: `
     <div class="head">
-      <div>
-        <div class="title-row">
-          <h1>Matches</h1>
-          <app-drill-strata [layers]="strataLayers()" (selectLayer)="jumpStrata($event)" />
-        </div>
-        <p class="muted sub">
-          {{ rangeText() }}
-          @if (followsNow()) {
-            <button
-              class="live"
-              [class.on]="isLive()"
-              [attr.data-state]="live.state()"
-              (click)="toggleLive()"
-              [title]="
-                isLive()
-                  ? 'Live: refreshes when runs finish and every 30 s. Click to pause.'
-                  : 'Paused. Click to follow new data.'
-              "
-            >
-              <app-live-scope [active]="isLive()" [colorToken]="liveScopeToken()" />{{
-                isLive() ? 'Live' : 'Paused'
-              }}
-              @if (isLive() && updatedAt(); as u) {
-                <span class="faint">· {{ u }}</span>
-              }
-            </button>
-          }
-        </p>
-      </div>
+      <h1>Matches</h1>
+      <p class="muted sub">
+        {{ rangeText() }}
+        @if (followsNow()) {
+          <button
+            class="live"
+            [class.on]="isLive()"
+            [attr.data-state]="live.state()"
+            (click)="toggleLive()"
+            [title]="
+              isLive()
+                ? 'Live: refreshes when runs finish and every 30 s. Click to pause.'
+                : 'Paused. Click to follow new data.'
+            "
+          >
+            <app-live-scope [active]="isLive()" [colorToken]="liveScopeToken()" />{{
+              isLive() ? 'Live' : 'Paused'
+            }}
+            @if (isLive() && updatedAt(); as u) {
+              <span class="faint data">· {{ u }}</span>
+            }
+          </button>
+        }
+      </p>
+    </div>
+
+    <div class="filter-bar" role="search" aria-label="Filters">
       <div class="controls">
-        <div class="seg nav" role="group" aria-label="View history">
-          <button
-            [disabled]="!history.canBack()"
-            (click)="history.back()"
-            title="Back"
-            aria-label="Back"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </button>
-          <button
-            [disabled]="!history.canForward()"
-            (click)="history.forward()"
-            title="Forward"
-            aria-label="Forward"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-            >
-              <path d="M9 6l6 6-6 6" />
-            </svg>
-          </button>
-          <button
-            [disabled]="!filtered()"
-            (click)="reset()"
-            title="Reset: all workflows, 30 days"
-            aria-label="Reset"
-          >
-            <svg
-              class="reset-icon"
-              [style.transform]="'rotate(' + resetDeg() + 'deg)'"
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-            >
-              <path d="M3 12a9 9 0 1 0 3-6.7" />
-              <path d="M3 4v5h5" />
-            </svg>
-          </button>
-        </div>
         <select
           class="input"
+          [class.data]="selectedWorkflows().length === 1"
           aria-label="Workflow"
           (change)="setWorkflow($any($event.target).value)"
         >
@@ -189,159 +111,210 @@ const numberFormat = new Intl.NumberFormat();
             <option [value]="w" [selected]="singleWorkflow() === w">{{ w }}</option>
           }
         </select>
+        <input
+          class="input mono terminal"
+          list="terminal-list"
+          placeholder="All terminals"
+          aria-label="Terminal"
+          [value]="t() ?? ''"
+          (change)="setTerminal($any($event.target).value.trim() || undefined)"
+        />
+        <datalist id="terminal-list">
+          @for (term of knownTerminals(); track term) {
+            <option [value]="term"></option>
+          }
+        </datalist>
         <div class="seg" appSegPill role="group" aria-label="Time range">
           @for (p of presets; track p.id) {
             <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
               {{ p.id }}
             </button>
           }
+          <button
+            [class.on]="zoomed()"
+            [attr.aria-expanded]="datesOpen()"
+            (click)="datesOpen.set(!datesOpen())"
+          >
+            Custom
+          </button>
         </div>
-        <div class="dates" role="group" aria-label="Custom UTC date range">
-          <input
-            type="date"
-            class="input date mono"
-            aria-label="From date (UTC)"
-            [value]="fromDate()"
-            (change)="setDateRange($any($event.target).value, toDate())"
-          />
-          <span class="faint">–</span>
-          <input
-            type="date"
-            class="input date mono"
-            aria-label="To date (UTC)"
-            [value]="toDate()"
-            (change)="setDateRange(fromDate(), $any($event.target).value)"
-          />
-        </div>
+        @if (datesOpen()) {
+          <div class="dates fade-in" role="group" aria-label="Custom UTC date range">
+            <input
+              type="date"
+              class="input date mono"
+              aria-label="From date (UTC)"
+              [value]="fromDate()"
+              (change)="setDateRange($any($event.target).value, toDate())"
+            />
+            <span class="faint">–</span>
+            <input
+              type="date"
+              class="input date mono"
+              aria-label="To date (UTC)"
+              [value]="toDate()"
+              (change)="setDateRange(fromDate(), $any($event.target).value)"
+            />
+          </div>
+        }
+        <input
+          class="input search"
+          type="search"
+          placeholder="Search rows…"
+          aria-label="Search rows by text"
+          [value]="q() ?? ''"
+          (input)="onSearch($any($event.target).value)"
+        />
+        <button class="btn" [disabled]="!filtered()" (click)="reset()">Reset</button>
       </div>
+
+      @if (selectedWorkflows().length || t() || zoomed() || category() || q()) {
+        <div class="crumbs fade-in">
+          @for (w of selectedWorkflows(); track w) {
+            <span class="chip"
+              ><span class="chip-dot" [style.background]="workflowVar(w)"></span>Workflow
+              <b>{{ w }}</b><button [attr.aria-label]="'Hide ' + w" (click)="toggleWf(w)">
+                ×
+              </button></span
+            >
+          }
+          @if (t(); as term) {
+            <span class="chip"
+              >Terminal <b>{{ term }}</b><button
+                aria-label="Remove terminal filter"
+                (click)="setTerminal(undefined)"
+              >
+                ×
+              </button></span
+            >
+          }
+          @if (category(); as c) {
+            <span class="chip"
+              >Category <b>{{ c.name }}</b>
+              @if (c.value) {
+                <span class="mono cat-value" [title]="c.value">{{ c.value }}</span>
+              }
+              <button aria-label="Remove category filter" (click)="setCategory(undefined)">
+                ×
+              </button></span
+            >
+          }
+          @if (q(); as text) {
+            <span class="chip"
+              >Row search <span class="mono cat-value" [title]="text">{{ text }}</span><button
+                aria-label="Remove row search"
+                (click)="setSearch('')"
+              >
+                ×
+              </button></span
+            >
+          }
+          @if (zoomed()) {
+            <span class="chip mono"
+              >{{ rangeText()
+              }}<button aria-label="Reset time range" (click)="setPreset(preset())">×</button></span
+            >
+            <button class="btn ghost small" (click)="zoomOut()">Zoom out</button>
+          }
+        </div>
+      }
     </div>
 
-    @if (selectedWorkflows().length || t() || zoomed() || category()) {
-      <div class="crumbs fade-in">
-        @for (w of selectedWorkflows(); track w) {
-          <span class="chip"
-            ><span class="chip-dot" [style.background]="workflowVar(w)"></span>Workflow
-            <b>{{ w }}</b><button [attr.aria-label]="'Hide ' + w" (click)="toggleWf(w)">
-              ×
-            </button></span
-          >
-        }
-        @if (selectedWorkflows().length > 0) {
-          <button class="btn ghost small" (click)="setWorkflow('')">All workflows</button>
-        }
-        @if (t(); as term) {
-          <span class="chip"
-            >Terminal <b>{{ term }}</b><button
-              aria-label="Remove terminal filter"
-              (click)="setTerminal(undefined)"
-            >
-              ×
-            </button></span
-          >
-        }
-        @if (category(); as c) {
-          <span class="chip"
-            >Category <b>{{ c.name }}</b>
-            @if (c.value) {
-              <span class="mono cat-value" [title]="c.value">{{ c.value }}</span>
-            }
-            <button aria-label="Remove category filter" (click)="setCategory(undefined)">
-              ×
-            </button></span
-          >
-        }
-        @if (zoomed()) {
-          <span class="chip mono"
-            >{{ rangeText()
-            }}<button aria-label="Reset time range" (click)="setPreset(preset())">×</button></span
-          >
-          <button class="btn ghost small" (click)="zoomOut()">Zoom out</button>
-        }
-      </div>
-    }
-
-    <section class="kpis">
-      <div class="kpi" appTiltSheen>
+    <section class="stats" aria-label="Headline numbers">
+      <div class="stat">
         <span class="label">Matches</span>
-        <span class="value">{{ fmt(total()) }}</span>
+        <span class="value data">{{ fmt(total()) }}</span>
       </div>
-      <div class="kpi" appTiltSheen>
-        <span class="label">Terminals with matches</span>
-        <span class="value">{{ terminalsWithMatches() ?? '—' }}</span>
+      <div class="stat">
+        <span class="label">Terminals</span>
+        <span class="value data">{{ terminalsWithMatches() ?? '—' }}</span>
       </div>
-      <div class="kpi" appTiltSheen>
+      <div class="stat">
         <span class="label">Peak per {{ bucketLabel() }}</span>
-        <span class="value">{{ fmt(peak().value) }}</span>
+        <span class="value data">{{ fmt(peak().value) }}</span>
         @if (peak().at; as at) {
           <span class="hint mono">{{ at }}</span>
         }
       </div>
-      <div class="kpi" appTiltSheen>
-        <span class="label">Source</span>
-        <span class="value small">{{ daily() ? 'Summaries' : 'Row histogram' }}</span>
-        <span class="hint">{{
-          daily() ? 'per workflow and day' : bucketLabel() + ' buckets'
-        }}</span>
+    </section>
+
+    <section class="panel chart-panel">
+      <div class="panel-head">
+        <h2>Over time</h2>
+        <div class="controls">
+          <span class="faint hint drill-hint">Click a bar to drill in · drag to zoom</span>
+          <div class="seg" appSegPill role="group" aria-label="Y-axis scale">
+            <button [class.on]="!logScale()" (click)="setScale('linear')">Linear</button>
+            <button [class.on]="logScale()" (click)="setScale('log')">Log</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-body">
+        @if (error(); as e) {
+          <div class="error-box">{{ e }}</div>
+        } @else if (chart(); as c) {
+          <app-time-chart
+            [data]="c"
+            [height]="300"
+            [scale]="logScale() ? 'log' : 'linear'"
+            (bucketClick)="drill($event)"
+            (rangeSelect)="zoom($event)"
+          />
+          <div class="legend">
+            @for (id of legendWorkflows(); track id) {
+              <button
+                class="item data"
+                [class.off]="!isWorkflowActive(id)"
+                (click)="toggleWf(id)"
+                [title]="
+                  isWorkflowActive(id)
+                    ? 'Click to hide ' + id + ' from the graph'
+                    : 'Click to add ' + id + ' to the graph'
+                "
+              >
+                <span class="dot" [style.background]="workflowVar(id)"></span>{{ id }}
+              </button>
+            }
+            @if (hasOtherSeries()) {
+              <span class="item muted"
+                ><span class="dot" style="background: var(--s-other)"></span>Other</span
+              >
+            }
+          </div>
+        } @else {
+          <div class="skeleton" style="height: 300px"></div>
+        }
       </div>
     </section>
 
-    <div class="grid">
-      <section class="panel chart-panel">
-        <div class="panel-head">
-          <h2>Over time</h2>
-          <div class="controls">
-            <span class="faint hint">Click a bar to drill in · drag to zoom</span>
-            <div class="seg" appSegPill role="group" aria-label="Y-axis scale">
-              <button [class.on]="!logScale()" (click)="setScale('linear')">Linear</button>
-              <button [class.on]="logScale()" (click)="setScale('log')">Log</button>
-            </div>
-          </div>
-        </div>
-        <div class="chart-body">
-          @if (error(); as e) {
-            <div class="error-box">{{ e }}</div>
-          } @else if (chart(); as c) {
-            <app-time-chart
-              [data]="c"
-              [height]="300"
-              [scale]="logScale() ? 'log' : 'linear'"
-              (bucketClick)="drill($event)"
-              (rangeSelect)="zoom($event)"
-            />
-            <div class="legend">
-              @for (id of legendWorkflows(); track id) {
-                <button
-                  class="item"
-                  [class.off]="!isWorkflowActive(id)"
-                  (click)="toggleWf(id)"
-                  [title]="
-                    isWorkflowActive(id)
-                      ? 'Click to hide ' + id + ' from the graph'
-                      : 'Click to add ' + id + ' to the graph'
-                  "
-                >
-                  <span class="dot" [style.background]="workflowVar(id)"></span>{{ id }}
-                </button>
-              }
-              @if (hasOtherSeries()) {
-                <span class="item muted"
-                  ><span class="dot" style="background: var(--s-other)"></span>Other</span
-                >
-              }
-            </div>
-          } @else {
-            <div class="skeleton" style="height: 300px"></div>
-          }
-        </div>
-      </section>
+    <div class="seg tabs" appSegPill role="tablist" aria-label="Details">
+      @for (item of tabs(); track item.id) {
+        <button
+          role="tab"
+          [class.on]="shownTab() === item.id"
+          [attr.aria-selected]="shownTab() === item.id"
+          (click)="setTab(item.id)"
+        >
+          {{ item.label }}
+        </button>
+      }
+    </div>
 
-      <section class="panel side">
+    @if (shownTab() === 'terminals') {
+      <section class="panel terminals">
         <div class="panel-head">
-          <h2>Terminals</h2>
-          <span class="faint hint">{{ ranked().length ? 'by matches' : '' }}</span>
+          <h2>Terminals <span class="faint hint">by matches</span></h2>
+          <input
+            class="input small mono"
+            type="search"
+            placeholder="Find a terminal…"
+            aria-label="Find a terminal"
+            [value]="terminalQuery()"
+            (input)="terminalQuery.set($any($event.target).value)"
+          />
         </div>
         <ol class="rank">
-          @for (r of ranked(); track r.label) {
+          @for (r of terminalList().items; track r.label) {
             <li>
               <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
                 <span class="name">{{ r.label }}</span>
@@ -352,13 +325,35 @@ const numberFormat = new Intl.NumberFormat();
               </button>
             </li>
           } @empty {
-            @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-              <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
+            @if (terminalsLoading()) {
+              @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+                <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
+              }
+            } @else {
+              <li class="muted none">
+                {{ terminalQuery() ? 'No listed terminal matches.' : 'No matches in this range.' }}
+              </li>
             }
           }
         </ol>
+        @if (terminalList().expandable || hasOtherTerminals()) {
+          <div class="more">
+            @if (terminalList().expandable) {
+              <button class="btn small" (click)="allTerminals.set(!allTerminals())">
+                @if (allTerminals()) {
+                  Show top <span class="data">10</span>
+                } @else {
+                  Show all <span class="data">{{ ranked().length }}</span>
+                }
+              </button>
+            }
+            @if (hasOtherTerminals()) {
+              <span class="faint hint">Under 3 days, only the biggest terminals are listed.</span>
+            }
+          </div>
+        }
       </section>
-    </div>
+    }
 
     <app-category-panel
       [workflows]="selectedWorkflows()"
@@ -367,143 +362,50 @@ const numberFormat = new Intl.NumberFormat();
       [category]="category()"
       [terminalFiltered]="!!t()"
       [scale]="logScale() ? 'log' : 'linear'"
+      [shown]="shownTab() === 'categories'"
+      (available)="hasCategories.set($event)"
       (pick)="setCategory($event.name, $event.value)"
       (drill)="drill($event)"
       (zoom)="zoom($event)"
     />
 
-    <section class="panel values">
-      <div class="panel-head">
-        @if (attr(); as a) {
-          <h2>
-            <span class="mono">{{ a }}</span>
-          </h2>
-          <div class="value-legend">
-            <span><span class="swatch line"></span>Average</span>
-            <span><span class="swatch band"></span>Min – max</span>
-            <button class="btn ghost small" (click)="setAttr(undefined)">Clear</button>
-          </div>
-        } @else {
-          <div class="values-title">
-            <h2>Values</h2>
-            <span class="faint hint">Average and min – max over time</span>
-          </div>
-          @if (discoveredAttrs().length > 0 && !showCustomAttr()) {
-            <button type="button" class="btn ghost small" (click)="showCustomAttr.set(true)">
-              Custom attribute…
-            </button>
-          } @else if (attrLists.hasValue() || showCustomAttr()) {
-            <form class="pick" (submit)="pickAttr($event, attrInput.value)">
-              <input
-                #attrInput
-                class="input small mono"
-                placeholder="e.g. duration_ms"
-                aria-label="Numeric attribute to chart"
-                pattern="[A-Za-z0-9_.-]{1,128}"
-                list="attr-suggestions"
-              />
-              <datalist id="attr-suggestions">
-                @for (opt of discoveredAttrs(); track opt.name) {
-                  <option [attr.value]="opt.name"></option>
-                }
-              </datalist>
-              <button class="btn small primary">Chart</button>
-              @if (discoveredAttrs().length > 0) {
-                <button type="button" class="btn ghost small" (click)="showCustomAttr.set(false)">
-                  Cancel
-                </button>
-              }
-            </form>
-          }
-        }
-      </div>
-
-      @if (discoveredAttrs().length > 0) {
-        <div class="field-strip" role="group" aria-label="Numeric attributes found in rows">
-          @for (opt of discoveredAttrs(); track opt.name) {
-            <button
-              type="button"
-              class="field-pill"
-              [class.on]="attr() === opt.name"
-              (click)="toggleAttr(opt)"
-              [title]="attrTitle(opt)"
-            >
-              <span class="mono">{{ opt.name }}</span>
-              <span class="pill-range mono">{{ formatAttrRange(opt) }}</span>
-            </button>
-          }
-        </div>
-      }
-
-      @if (attr()) {
-        <div class="chart-body">
-          @if (values.error()) {
-            <div class="error-box">The values could not be loaded.</div>
-          } @else if (values.hasValue()) {
-            @if (values.value().total === 0) {
-              <p class="muted empty">No numeric values of this attribute in this view.</p>
-            } @else {
-              <app-value-chart
-                [data]="values.value()"
-                [label]="attr()!"
-                (bucketClick)="drill($event)"
-                (rangeSelect)="zoom($event)"
-              />
-            }
-          } @else {
-            <div class="skeleton" style="height: 220px"></div>
-          }
-        </div>
-      } @else if (attrLists.hasValue() && discoveredAttrs().length === 0) {
-        <p class="muted empty">
-          These workflows report no numeric attributes in this range. You can still enter an
-          attribute name above.
+    <div [hidden]="shownTab() !== 'rows'">
+      @if (selectedWorkflows().length > 1) {
+        <p class="muted note">
+          Rows come from all workflows: they can be filtered by only one workflow at a time.
         </p>
       }
-    </section>
-
-    <app-rows-table
-      [workflow]="singleWorkflow()"
-      [terminal]="t()"
-      [from]="range().from"
-      [to]="range().to"
-      [selected]="row()"
-      [workflows]="legendWorkflows()"
-      [terminals]="knownTerminals()"
-      [attrs]="rowAttrs()"
-      (open)="openRow($event)"
-    />
+      <app-rows-table
+        [workflow]="singleWorkflow()"
+        [terminal]="t()"
+        [from]="range().from"
+        [to]="range().to"
+        [text]="q()?.trim() ?? ''"
+        [selected]="row()"
+        [attrs]="rowAttrs()"
+        (open)="openRow($event)"
+      />
+    </div>
 
     @if (row(); as id) {
       <app-row-drawer
         [rowId]="id"
         (closed)="openRow(undefined)"
         (showTerminal)="setTerminal($event)"
-        (chartAttr)="setAttr($event)"
       />
     }
   `,
   styles: `
     .head {
       display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .title-row {
-      display: flex;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
     }
     .sub {
-      margin: 4px 0 0;
+      margin: 0;
       font-family: var(--ub-mono);
       font-size: 12.5px;
-    }
-    .reset-icon {
-      transition: transform 500ms cubic-bezier(0.34, 1.45, 0.64, 1);
     }
     .live {
       display: inline-flex;
@@ -525,6 +427,20 @@ const numberFormat = new Intl.NumberFormat();
       align-items: center;
       flex-wrap: wrap;
     }
+    .filter-bar {
+      position: sticky;
+      top: 56px;
+      z-index: 9;
+      margin: 8px -4px 0;
+      padding: 8px 4px;
+      background: var(--bg);
+    }
+    .terminal {
+      width: 140px;
+    }
+    .search {
+      flex: 1 1 180px;
+    }
     .dates {
       display: inline-flex;
       align-items: center;
@@ -532,163 +448,71 @@ const numberFormat = new Intl.NumberFormat();
     }
     .input.date {
       width: auto;
-      height: 32px;
       padding: 0 8px;
       font-size: 12px;
-    }
-    .seg.nav button {
-      display: grid;
-      place-items: center;
-      width: 30px;
-      padding: 0;
     }
     .crumbs {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 16px;
+      margin-top: 8px;
     }
     .crumbs b {
       font-weight: 500;
     }
-    .kpis {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin: 24px 0;
-    }
-    .kpi {
+    .stats {
       display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding: 16px 20px;
-      min-width: 0;
+      flex-wrap: wrap;
+      gap: 8px 40px;
+      margin: 8px 0 16px;
+      padding: 10px 16px;
       border: 1px solid var(--line);
       border-radius: var(--r-md);
       background: var(--surface);
+    }
+    .stat {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .label {
       color: var(--fg-2);
       font-size: 12.5px;
     }
     .value {
-      font-size: 30px;
-      font-weight: 300;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .value.small {
       font-size: 20px;
-      font-weight: 400;
-      line-height: 45px;
+      font-variant-numeric: tabular-nums;
     }
     .hint {
       font-size: 12px;
+      font-weight: 400;
       color: var(--fg-3);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 300px;
-      gap: 16px;
-      align-items: start;
-    }
-    .values {
+    .tabs {
       margin-top: 16px;
     }
-    .values h2 {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
+    .terminals {
+      margin-top: 16px;
     }
-    .value-legend {
+    .terminals .rank {
+      max-height: none;
+    }
+    .none {
+      padding: 10px 16px;
+    }
+    .more {
       display: flex;
       align-items: center;
-      gap: 14px;
-      font-size: 12.5px;
-      color: var(--fg-2);
-    }
-    .value-legend > span {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .swatch {
-      display: inline-block;
-      width: 14px;
-    }
-    .swatch.line {
-      height: 2px;
-      background: var(--fg);
-    }
-    .swatch.band {
-      height: 10px;
-      border-radius: 2px;
-      background: color-mix(in srgb, var(--s1) 22%, transparent);
-    }
-    .values-title {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
+      gap: 12px;
       flex-wrap: wrap;
-    }
-    .pick {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .pick .input {
-      height: 28px;
-    }
-    .pick input {
-      width: 220px;
-    }
-    .field-strip {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 12px 16px;
-    }
-    .field-strip + .chart-body {
+      padding: 10px 16px;
       border-top: 1px solid var(--line);
     }
-    .field-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 28px;
-      padding: 0 10px;
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      background: var(--surface);
+    .note {
+      margin: 12px 0 0;
       font-size: 12.5px;
-      cursor: pointer;
-      transition:
-        background var(--t-fast) var(--ease),
-        border-color var(--t-fast) var(--ease);
-    }
-    .field-pill:hover:not(.on) {
-      background: var(--hover);
-      border-color: var(--fg-3);
-    }
-    .field-pill.on {
-      background: var(--fg);
-      border-color: var(--fg);
-      color: var(--bg);
-    }
-    .pill-range {
-      font-size: 11px;
-      color: var(--fg-3);
-    }
-    .field-pill.on .pill-range {
-      color: color-mix(in srgb, var(--bg) 72%, transparent);
-    }
-    .empty {
-      margin: 0;
-      padding: 16px;
     }
     .chip-dot {
       width: 7px;
@@ -707,12 +531,12 @@ const numberFormat = new Intl.NumberFormat();
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    @media (max-width: 1080px) {
-      .grid {
-        grid-template-columns: minmax(0, 1fr);
+    @media (max-width: 640px) {
+      .filter-bar {
+        position: static;
       }
-      .kpis {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      .drill-hint {
+        display: none;
       }
     }
   `,
@@ -725,9 +549,22 @@ export class GraphsPage {
   readonly to = input<string>();
   readonly range_ = input<string>(undefined, { alias: 'range' });
   readonly row = input<string>();
-  readonly attr = input<string>();
   readonly cat = input<string>();
   readonly scale = input<string>();
+  readonly q = input<string>();
+  readonly tab = input<string>();
+
+  /** Set by the Categories panel: the shown workflows count categories, or one is picked. */
+  protected readonly hasCategories = signal(false);
+  protected readonly tabs = computed(() =>
+    TABS.filter((x) => x.id !== 'categories' || this.hasCategories()),
+  );
+  protected readonly shownTab = computed(() => activeTab(this.tab(), this.hasCategories()));
+
+  protected readonly datesOpen = signal(false);
+  protected readonly terminalQuery = signal('');
+  protected readonly allTerminals = signal(false);
+  private searchTimer?: ReturnType<typeof setTimeout>;
 
   protected readonly logScale = computed(() => this.scale() === 'log');
   /** The category filter: a name narrows the Categories panel; a value also filters the rows. */
@@ -739,7 +576,6 @@ export class GraphsPage {
   });
 
   private readonly data = inject(DataService);
-  protected readonly history = inject(NavHistory);
   private readonly router = inject(Router);
   protected readonly presets = PRESETS;
   protected readonly color = seriesVar;
@@ -906,38 +742,6 @@ export class GraphsPage {
   });
 
   /** Every terminal's total for the side list (short ranges): the histogram can only hold a few series. */
-  /** The numeric attribute's average and min – max per bucket, about one bucket per 2 pixels. */
-  protected readonly values = resource({
-    params: () => {
-      const attr = this.attr();
-      return attr
-        ? {
-            wfs: this.selectedWorkflows(),
-            t: this.t(),
-            attr,
-            v: this.data.version(),
-            ...this.range(),
-          }
-        : undefined;
-    },
-    loader: async ({ params }) => {
-      const base = {
-        Terminal: params.t,
-        From: isoParam(params.from),
-        To: isoParam(params.to),
-        Attr: params.attr,
-        Buckets: Math.max(100, Math.min(2000, Math.round((window.innerWidth - 120) / 2))),
-      };
-      if (params.wfs.length <= 1) {
-        return this.data.series({ ...base, Workflow: params.wfs[0] });
-      }
-      const parts = await Promise.all(
-        params.wfs.map((wf) => this.data.series({ ...base, Workflow: wf })),
-      );
-      return mergeSeries(parts);
-    },
-  });
-
   private readonly ranking = resource({
     params: () =>
       this.daily()
@@ -1038,6 +842,16 @@ export class GraphsPage {
     }));
   });
 
+  protected readonly terminalList = computed(() =>
+    listTerminals(this.ranked(), this.terminalQuery(), this.allTerminals()),
+  );
+  protected readonly hasOtherTerminals = computed(() =>
+    this.ranked().some((r) => r.label === 'Other'),
+  );
+  protected readonly terminalsLoading = computed(() =>
+    this.daily() ? this.terminalTotals.isLoading() : this.ranking.isLoading(),
+  );
+
   protected readonly knownTerminals = computed(() =>
     this.ranked()
       .map((r) => r.label)
@@ -1088,7 +902,10 @@ export class GraphsPage {
     const timer = setInterval(() => {
       if (this.isLive() && document.visibilityState === 'visible') this.refresh();
     }, 30_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      clearTimeout(this.searchTimer);
+    });
     effect(() => {
       if (this.isLive()) untracked(() => this.stamp());
     });
@@ -1156,10 +973,17 @@ export class GraphsPage {
 
   /** Anything picked beyond the default view. */
   protected readonly filtered = computed(
-    () => !!(this.wf() || this.t() || this.zoomed() || this.row() || this.range_() || this.cat()),
+    () =>
+      !!(
+        this.wf() ||
+        this.t() ||
+        this.zoomed() ||
+        this.row() ||
+        this.range_() ||
+        this.cat() ||
+        this.q()
+      ),
   );
-
-  protected readonly resetDeg = signal(0);
 
   /** Workflow series token of the latest SSE event, used to tint the live oscilloscope ripple. */
   protected readonly liveScopeToken = computed(() => {
@@ -1167,41 +991,12 @@ export class GraphsPage {
     return wf ? this.workflowToken(wf) : null;
   });
 
-  /** Isometric 3D strata layers reflecting the current URL drill-down depth. */
-  protected readonly strataLayers = computed<readonly StrataLayer[]>(() => {
-    const layers: StrataLayer[] = [
-      { id: 'overview', label: `${this.preset()} overview`, dot: 'var(--fg)' },
-    ];
-    if (this.zoomed()) {
-      const span = this.range().to - this.range().from;
-      if (this.daily()) {
-        layers.push({ id: 'range', label: 'Custom range', dot: 'var(--s1)' });
-      } else if (span <= 3 * 3600) {
-        layers.push({ id: 'day', label: 'Day view', dot: 'var(--s1)' });
-        layers.push({ id: 'window', label: `${this.bucketLabel()} buckets`, dot: 'var(--s3)' });
-      } else {
-        layers.push({ id: 'range', label: `${this.bucketLabel()} buckets`, dot: 'var(--s1)' });
-      }
-    }
-    if (this.row()) {
-      layers.push({ id: 'row', label: 'Row detail', dot: 'var(--s2)' });
-    }
-    return layers;
-  });
-
-  protected jumpStrata(id: string): void {
-    if (id === 'overview') {
-      this.setPreset(this.preset());
-    } else if (id === 'day') {
-      this.zoomOut();
-    } else if (id === 'range' || id === 'window') {
-      this.openRow(undefined);
-    }
-  }
-
   /** Back to the default view: all workflows, the last 30 days. Kept in history, so Back undoes it. */
   protected reset(): void {
-    this.resetDeg.update((d) => d - 360);
+    clearTimeout(this.searchTimer);
+    this.datesOpen.set(false);
+    this.terminalQuery.set('');
+    this.allTerminals.set(false);
     this.now.set(Math.floor(Date.now() / 1000));
     void this.router.navigate([], { queryParams: {} });
   }
@@ -1222,10 +1017,35 @@ export class GraphsPage {
 
   protected setTerminal(t: string | undefined): void {
     if (t === 'Other') return;
-    this.navigate({ t: t ?? null, row: null });
+    // A picked terminal leads to its rows.
+    this.navigate({ t: t ?? null, row: null, ...(t ? { tab: 'rows' } : {}) });
+  }
+
+  protected setTab(id: string): void {
+    this.navigate({ tab: id === 'terminals' ? null : id });
+  }
+
+  /** Searches once typing pauses. */
+  protected onSearch(text: string): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.setSearch(text), 250);
+  }
+
+  /** The text only narrows the rows, so searching opens them. */
+  protected setSearch(text: string): void {
+    clearTimeout(this.searchTimer);
+    // Not trimmed: the box shows this value, and must not lose the space before the next word.
+    const q = text.trim() ? text : null;
+    void this.router.navigate([], {
+      queryParams: { q, row: null, ...(q ? { tab: 'rows' } : {}) },
+      queryParamsHandling: 'merge',
+      // A new search is one history step; further typing changes it in place.
+      replaceUrl: !!this.q(),
+    });
   }
 
   protected setPreset(id: string): void {
+    this.datesOpen.set(false);
     this.now.set(Math.floor(Date.now() / 1000));
     this.navigate({ range: id === '30d' ? null : id, from: null, to: null, row: null });
   }
@@ -1268,92 +1088,12 @@ export class GraphsPage {
   }
 
   protected setCategory(name: string | undefined, value?: string): void {
-    this.navigate({ cat: name ? categoryParam(name, value) : null, row: null });
-  }
-
-  /** The numeric attributes of the shown workflows in this range, from the server's per-minute rollups. */
-  private readonly attrLists = resource({
-    params: () => ({
-      wfs: this.selectedWorkflows(),
-      t: this.t(),
-      v: this.data.version(),
-      ...this.range(),
-    }),
-    loader: async ({ params }) => {
-      const base = { Terminal: params.t, From: isoParam(params.from), To: isoParam(params.to) };
-      if (params.wfs.length === 0) {
-        return [{ wf: undefined as string | undefined, attrs: await this.data.attrs(base) }];
-      }
-      return Promise.all(
-        params.wfs.map(async (wf) => ({
-          wf,
-          attrs: await this.data.attrs({ ...base, Workflow: wf }),
-        })),
-      );
-    },
-  });
-
-  /** One pill per attribute: counts add up across the shown workflows, the range spans them all. */
-  protected readonly discoveredAttrs = computed<AttrOption[]>(() => {
-    if (!this.attrLists.hasValue()) return [];
-    const found = new Map<string, AttrOption>();
-    for (const { wf, attrs } of this.attrLists.value()) {
-      for (const a of attrs) {
-        const prev = found.get(a.attr);
-        if (prev) {
-          prev.count += a.count;
-          prev.min = Math.min(prev.min, a.min);
-          prev.max = Math.max(prev.max, a.max);
-          if (wf) prev.workflows.push(wf);
-        } else {
-          found.set(a.attr, {
-            name: a.attr,
-            count: a.count,
-            min: a.min,
-            max: a.max,
-            workflows: wf ? [wf] : [],
-          });
-        }
-      }
-    }
-    return Array.from(found.values()).sort(
-      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
-    );
-  });
-
-  protected readonly showCustomAttr = signal(false);
-
-  protected toggleAttr(opt: AttrOption): void {
-    if (this.attr() === opt.name) {
-      this.setAttr(undefined);
-    } else {
-      this.showCustomAttr.set(false);
-      this.setAttr(opt.name);
-    }
-  }
-
-  protected formatAttrRange(opt: AttrOption): string {
-    const f = (n: number) =>
-      Number.isInteger(n) ? numberFormat.format(n) : numberFormat.format(Number(n.toFixed(2)));
-    return opt.min === opt.max ? f(opt.min) : `${f(opt.min)}–${f(opt.max)}`;
-  }
-
-  protected attrTitle(opt: AttrOption): string {
-    const where = opt.workflows.length ? opt.workflows.join(', ') : 'all workflows';
-    return `Chart ${opt.name}: ${numberFormat.format(opt.count)} values in ${where}`;
-  }
-
-  protected setAttr(name: string | undefined): void {
-    this.navigate({ attr: name ?? null });
-  }
-
-  protected pickAttr(e: Event, name: string): void {
-    e.preventDefault();
-    const n = name.trim();
-    if (/^[A-Za-z0-9_.-]{1,128}$/.test(n)) {
-      this.showCustomAttr.set(false);
-      this.setAttr(n);
-    }
+    this.navigate({
+      cat: name ? categoryParam(name, value) : null,
+      row: null,
+      // A picked value leads to its rows.
+      ...(value ? { tab: 'rows' } : {}),
+    });
   }
 
   protected openRow(id: string | undefined): void {

@@ -22,7 +22,6 @@ import {
   formatRowTime,
   isoParam,
   pageBounds,
-  resolveRowDateRange,
   RowSummary,
   summarizeRow,
 } from './view';
@@ -37,8 +36,8 @@ interface RowView {
 }
 
 /**
- * Paginated table of matched rows for the current view, newest first, with table-level
- * filters for workflow, terminal, UTC date, and free-text search.
+ * Paginated table of matched rows, newest first. It has no filters of its own: the page's filter bar
+ * decides what it lists.
  */
 @Component({
   selector: 'app-rows-table',
@@ -49,8 +48,10 @@ interface RowView {
       <div class="panel-head">
         <div class="title">
           <h2>Rows</h2>
-          @if (totalText(); as count) {
-            <span class="faint mono count">{{ count }}</span>
+          @if (total() !== null) {
+            <span class="faint count"
+              ><span class="data">{{ fmt(total()!) }}</span> {{ totalNoun() }}</span
+            >
           }
         </div>
         <div class="seg" appSegPill role="group" aria-label="Row display mode">
@@ -59,94 +60,11 @@ interface RowView {
         </div>
       </div>
 
-      <div class="filters" role="search" aria-label="Filter rows">
-        <select
-          class="input f-wf"
-          aria-label="Filter rows by workflow"
-          [value]="localWorkflow()"
-          (change)="setLocalWorkflow($any($event.target).value)"
-        >
-          <option value="">
-            {{ workflow() ? 'View: ' + workflow() : 'All workflows' }}
-          </option>
-          @for (w of workflows(); track w) {
-            <option [value]="w" [selected]="localWorkflow() === w">{{ w }}</option>
-          }
-        </select>
-
-        <input
-          class="input f-term mono"
-          type="text"
-          list="rows-terminal-list"
-          [placeholder]="terminal() ? 'View: ' + terminal() : 'Terminal…'"
-          aria-label="Filter rows by terminal"
-          [value]="terminalInput()"
-          (input)="onTerminalInput($any($event.target).value)"
-          (keydown.escape)="clearTerminal()"
-        />
-        <datalist id="rows-terminal-list">
-          @for (term of terminals(); track term) {
-            <option [value]="term"></option>
-          }
-        </datalist>
-
-        <input
-          class="input f-date mono"
-          type="date"
-          aria-label="Filter rows by UTC date"
-          title="Filter by UTC date"
-          [value]="localDate()"
-          (change)="setLocalDate($any($event.target).value)"
-        />
-
-        <div class="search-wrap">
-          <svg
-            class="search-icon"
-            viewBox="0 0 24 24"
-            width="14"
-            height="14"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            class="input search"
-            type="text"
-            placeholder="Free text search…"
-            aria-label="Filter rows by free text"
-            [value]="query()"
-            (input)="onQueryInput($any($event.target).value)"
-            (keydown.escape)="clearSearch()"
-          />
-          @if (query()) {
-            <button
-              type="button"
-              class="clear-btn"
-              aria-label="Clear search text"
-              title="Clear search text"
-              (click)="clearSearch()"
-            >
-              ×
-            </button>
-          }
-        </div>
-
-        @if (hasLocalFilters()) {
-          <button type="button" class="btn ghost small" (click)="clearAllFilters()">
-            Clear filters
-          </button>
-        }
-      </div>
-
       <div class="progress-track" [class.active]="loading()" aria-hidden="true">
         <div class="progress-bar"></div>
       </div>
 
-      <div class="cols" [style.grid-template-columns]="gridCols()" aria-hidden="true">
+      <div class="cols" [style.--cols]="gridCols()" aria-hidden="true">
         <span>Time (UTC)</span>
         <span>Terminal</span>
         <span>Workflow</span>
@@ -161,14 +79,7 @@ interface RowView {
         <div class="error-box" style="margin: 16px">{{ e }}</div>
       } @else if (rows().length === 0 && !loading()) {
         <div class="empty muted">
-          @if (hasLocalFilters()) {
-            <p>No rows match the current table filters.</p>
-            <button type="button" class="btn small" (click)="clearAllFilters()">
-              Clear filters
-            </button>
-          } @else {
-            <p>No rows in this range.</p>
-          }
+          <p>{{ narrowed() ? 'No rows match these filters.' : 'No rows in this range.' }}</p>
         </div>
       } @else {
         <div #listEl class="list" [class.dim]="loading()">
@@ -177,7 +88,7 @@ interface RowView {
               class="row"
               role="button"
               tabindex="0"
-              [style.grid-template-columns]="gridCols()"
+              [style.--cols]="gridCols()"
               [class.sel]="String(r.raw.id) === selected()"
               (click)="open.emit(String(r.raw.id))"
               (keydown.enter)="open.emit(String(r.raw.id))"
@@ -194,7 +105,7 @@ interface RowView {
               </span>
 
               <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
-              <span class="muted" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
+              <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
 
               @if (showLevel()) {
                 <span>
@@ -212,7 +123,7 @@ interface RowView {
               >
                 @if (mode() === 'parsed' && r.summary.hasStructured) {
                   @if (r.summary.message) {
-                    <span class="msg-text">{{ r.summary.message }}</span>
+                    <span class="msg-text mono">{{ r.summary.message }}</span>
                   }
                   @for (p of r.summary.pairs; track p.key) {
                     <span class="kv mono"
@@ -279,7 +190,15 @@ interface RowView {
       @if (total() !== null) {
         <div class="pager">
           <div class="pager-info">
-            <span class="muted mono">{{ rangeSummary() }}</span>
+            <span class="muted">
+              @if (total() === 0) {
+                <span class="data">0</span> rows
+              } @else {
+                Showing
+                <span class="data">{{ fmt(bounds().start) }}–{{ fmt(bounds().end) }}</span> of
+                <span class="data">{{ fmt(total()!) }}</span>
+              }
+            </span>
             <select
               class="input small"
               aria-label="Rows per page"
@@ -364,63 +283,6 @@ interface RowView {
     .count {
       font-size: 12px;
     }
-    .filters {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      padding: 10px 16px;
-      border-bottom: 1px solid var(--line);
-      background: var(--bg);
-    }
-    .f-wf {
-      min-width: 150px;
-      max-width: 210px;
-    }
-    .f-term {
-      width: 132px;
-    }
-    .f-date {
-      width: auto;
-      padding: 0 8px;
-      font-size: 12px;
-    }
-    .search-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-      flex: 1 1 200px;
-      min-width: 180px;
-    }
-    .search-icon {
-      position: absolute;
-      left: 10px;
-      color: var(--fg-3);
-      pointer-events: none;
-    }
-    .search {
-      width: 100%;
-      padding-left: 30px;
-      padding-right: 28px;
-    }
-    .clear-btn {
-      position: absolute;
-      right: 4px;
-      display: inline-grid;
-      place-items: center;
-      width: 22px;
-      height: 22px;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      color: var(--fg-3);
-      font-size: 15px;
-      cursor: pointer;
-    }
-    .clear-btn:hover {
-      background: var(--hover);
-      color: var(--fg);
-    }
     .progress-track {
       height: 2px;
       overflow: hidden;
@@ -439,6 +301,7 @@ interface RowView {
     .cols,
     .row {
       display: grid;
+      grid-template-columns: var(--cols);
       gap: 12px;
       align-items: center;
       padding: 0 16px;
@@ -607,10 +470,43 @@ interface RowView {
       text-align: center;
     }
     .empty p {
-      margin: 0 0 12px;
+      margin: 0;
     }
-    .empty p:last-child {
-      margin-bottom: 0;
+    /* Narrow screens: each row is a card, and nothing scrolls sideways. */
+    @media (max-width: 760px) {
+      .cols {
+        display: none;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        height: auto;
+        padding: 10px 48px 10px 16px;
+      }
+      .row > .details {
+        order: 1;
+        flex: 0 0 100%;
+        flex-wrap: wrap;
+      }
+      .kv {
+        max-width: 100%;
+      }
+      .actions {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+      }
+      .pager-nav {
+        flex-wrap: wrap;
+      }
+      .act-btn {
+        opacity: 1;
+      }
+      .chev {
+        display: none;
+      }
     }
   `,
 })
@@ -619,9 +515,9 @@ export class RowsTable {
   readonly terminal = input<string>();
   readonly from = input.required<number>();
   readonly to = input.required<number>();
+  /** Free text every row must hold (sent as `Text`). */
+  readonly text = input('');
   readonly selected = input<string>();
-  readonly workflows = input<readonly string[]>([]);
-  readonly terminals = input<readonly string[]>([]);
   /** Attribute values every row must have, such as a picked category value (sent as `Attrs`). */
   readonly attrs = input<Record<string, string>>();
   readonly open = output<string>();
@@ -632,13 +528,6 @@ export class RowsTable {
   protected readonly pageSizes = PAGE_SIZES;
 
   protected readonly mode = signal<'parsed' | 'raw'>('parsed');
-  protected readonly localWorkflow = signal('');
-  protected readonly terminalInput = signal('');
-  protected readonly localTerminal = signal('');
-  protected readonly localDate = signal('');
-  protected readonly query = signal('');
-  protected readonly text = signal('');
-
   protected readonly page = signal(1);
   protected readonly pageSize = signal<number>(50);
   protected readonly items = signal<RowDto[]>([]);
@@ -647,27 +536,19 @@ export class RowsTable {
   protected readonly error = signal<string | null>(null);
   protected readonly copiedId = signal<string | null>(null);
 
-  protected readonly hasLocalFilters = computed(
-    () =>
-      !!(
-        this.localWorkflow() ||
-        this.terminalInput().trim() ||
-        this.localDate() ||
-        this.query().trim()
-      ),
+  /** Something beyond the time range narrows the list. */
+  protected readonly narrowed = computed(
+    () => !!(this.workflow() || this.terminal() || this.text() || this.attrs()),
   );
 
-  private readonly effectiveFilter = computed(() => {
-    const range = resolveRowDateRange(this.localDate(), this.from(), this.to());
-    return {
-      wf: this.localWorkflow() || this.workflow() || undefined,
-      t: this.localTerminal() || this.terminal() || undefined,
-      from: range.from,
-      to: range.to,
-      text: this.text(),
-      attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
-    };
-  });
+  private readonly effectiveFilter = computed(() => ({
+    wf: this.workflow(),
+    t: this.terminal(),
+    from: this.from(),
+    to: this.to(),
+    text: this.text(),
+    attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
+  }));
 
   protected readonly bounds = computed(() =>
     pageBounds(this.page(), this.pageSize(), this.total() ?? 0),
@@ -690,30 +571,12 @@ export class RowsTable {
     return cols.join(' ');
   });
 
-  protected readonly totalText = computed(() => {
-    const t = this.total();
-    if (t === null) return '';
-    const noun = this.hasLocalFilters()
-      ? t === 1
-        ? 'match'
-        : 'matches'
-      : t === 1
-        ? 'row'
-        : 'rows';
-    return `${numberFormat.format(t)} ${noun}`;
-  });
-
-  protected readonly rangeSummary = computed(() => {
-    const t = this.total();
-    if (t === null) return '';
-    if (t === 0) return '0 rows';
-    const b = this.bounds();
-    return `Showing ${numberFormat.format(b.start)}–${numberFormat.format(b.end)} of ${numberFormat.format(t)}`;
+  protected readonly totalNoun = computed(() => {
+    const one = this.total() === 1;
+    return this.text() ? (one ? 'match' : 'matches') : one ? 'row' : 'rows';
   });
 
   private generation = 0;
-  private searchTimer?: ReturnType<typeof setTimeout>;
-  private termTimer?: ReturnType<typeof setTimeout>;
   private copyTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
@@ -737,49 +600,6 @@ export class RowsTable {
 
   protected fmt(n: number): string {
     return numberFormat.format(n);
-  }
-
-  protected setLocalWorkflow(value: string): void {
-    this.localWorkflow.set(value);
-  }
-
-  protected onTerminalInput(value: string): void {
-    this.terminalInput.set(value);
-    clearTimeout(this.termTimer);
-    this.termTimer = setTimeout(() => this.localTerminal.set(value.trim()), 250);
-  }
-
-  protected clearTerminal(): void {
-    clearTimeout(this.termTimer);
-    this.terminalInput.set('');
-    this.localTerminal.set('');
-  }
-
-  protected setLocalDate(value: string): void {
-    this.localDate.set(value);
-  }
-
-  protected onQueryInput(value: string): void {
-    this.query.set(value);
-    clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.text.set(value.trim()), 250);
-  }
-
-  protected clearSearch(): void {
-    clearTimeout(this.searchTimer);
-    this.query.set('');
-    this.text.set('');
-  }
-
-  protected clearAllFilters(): void {
-    clearTimeout(this.searchTimer);
-    clearTimeout(this.termTimer);
-    this.localWorkflow.set('');
-    this.terminalInput.set('');
-    this.localTerminal.set('');
-    this.localDate.set('');
-    this.query.set('');
-    this.text.set('');
   }
 
   protected setPageSize(size: number): void {

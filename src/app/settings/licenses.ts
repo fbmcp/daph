@@ -40,20 +40,20 @@ import { expiryText, LicenseStatePill } from '../license/status';
             <tr>
               <td>daph</td>
               <td><app-license-state [state]="d.check.state" /></td>
-              <td>{{ d.check.payload?.customer ?? '—' }}</td>
+              <td class="mono">{{ d.check.payload?.customer ?? '—' }}</td>
               <td class="mono muted">{{ d.check.payload?.jti ?? '—' }}</td>
               <td class="mono">{{ expiry(d.check.payload?.exp) }}</td>
-              <td class="muted" [title]="d.check.reason">{{ d.source }}</td>
+              <td class="mono muted" [title]="d.check.reason">{{ d.source }}</td>
             </tr>
           }
           @if (licenses.server(); as s) {
             <tr>
               <td>fbmcp-c</td>
               <td><app-license-state [state]="s.fbmcpC.state" /></td>
-              <td>{{ s.fbmcpC.customer ?? '—' }}</td>
+              <td class="mono">{{ s.fbmcpC.customer ?? '—' }}</td>
               <td class="mono muted">{{ s.fbmcpC.licenseId ?? '—' }}</td>
               <td class="mono">{{ expiry(s.fbmcpC.expiresAt) }}</td>
-              <td class="muted" [title]="s.fbmcpC.reason">{{ s.fbmcpC.source }}</td>
+              <td class="mono muted" [title]="s.fbmcpC.reason">{{ s.fbmcpC.source }}</td>
             </tr>
           } @else {
             <tr>
@@ -80,7 +80,7 @@ import { expiryText, LicenseStatePill } from '../license/status';
           @for (a of agents(); track a.agentId) {
             <tr [class.off]="a.disabled">
               <td>
-                <div>{{ a.displayName ?? a.agentId }}</div>
+                <div class="mono">{{ a.displayName ?? a.agentId }}</div>
                 <div class="mono faint">{{ a.agentId }}</div>
               </td>
               <td><app-license-state [state]="a.licenses?.fbmcpW?.state" /></td>

@@ -15,13 +15,13 @@ Keycloak. Every screen works on generated data. It is for development and demos.
 
 `mock-api.ts` has three workflows (`atm-errors`, `printer-faults`, `network-timeouts`) and 48 terminals
 (`T-001` … `T-048`). Counts come from a rate model per workflow and terminal: a daily rhythm, a few quiet terminals
-that find nothing, and bursts on one terminal for an hour or two a few times a week (`mock-api.ts:101`).
+that find nothing, and bursts on one terminal for an hour or two a few times a week (`mock-api.ts:126`).
 The noise comes from a hash of the inputs, so the same question always gets the same answer, and every drill-down
 level adds up to the level above it. It produces more than a million matched rows a day.
 
 Every workflow counts one category, `fault`: the row's message as is. Each message has a fixed share of its workflow's
 matches (`messageShares`), so the category ranking, the daily category bars and the rows filtered by
-`Attrs={"fault":"…"}` agree with the other levels (`mock-api.ts:520`).
+`Attrs={"fault":"…"}` agree with the other levels (`mock-api.ts:366`).
 
 The histogram uses the same bucket-width ladder as fbmcp-c, and lumps series past `MaxSeries` into one "Other"
 series with key `null`, like the server.

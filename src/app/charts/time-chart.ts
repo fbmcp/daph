@@ -285,7 +285,7 @@ export class TimeChart {
       .map(
         (r) =>
           `<div class="r"><span class="dot" style="background:${colorOf(r.s, r.k, d.series.length)}"></span>` +
-          `<span>${escapeHtml(r.s.label)}</span><span class="v">${numberFormat.format(r.v)}</span></div>`,
+          `<span${r.s.other ? '' : ' class="data"'}>${escapeHtml(r.s.label)}</span><span class="v">${numberFormat.format(r.v)}</span></div>`,
       );
     const sum = d.series.reduce((acc, s) => acc + s.counts[i], 0);
     tip.innerHTML =
@@ -314,7 +314,8 @@ export function dayTicks(getData: () => ChartData): Pick<uPlot.Axis, 'splits' | 
   return {
     splits: (u) => {
       const d = getData();
-      const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+      const dpr =
+        typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
       const perLabel = 64; // pixels
       const step = Math.max(
         1,

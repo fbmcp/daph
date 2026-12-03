@@ -37,14 +37,15 @@ const numberFormat = new Intl.NumberFormat();
       <div class="head">
         <div>
           <h1>
-            {{ w.workflowId }}
+            <span class="data">{{ w.workflowId }}</span>&ngsp;
             <span class="faint mono rev">{{
               w.revision === null ? 'latest revision' : 'r' + w.revision
             }}</span>
           </h1>
           <p class="muted sub">
-            <span class="mono">{{ w.workId }}</span> · by {{ w.requestedBy }} ·
-            {{ ago(w.createdAt) }}
+            <span class="mono">{{ w.workId }}</span> · by
+            <span class="mono">{{ w.requestedBy }}</span> ·
+            <span class="mono">{{ ago(w.createdAt) }}</span>
           </p>
         </div>
         <div class="actions">
@@ -66,21 +67,21 @@ const numberFormat = new Intl.NumberFormat();
       <section class="stats">
         <div class="stat">
           <span class="label">Archives</span>
-          <span class="value"
+          <span class="value data"
             >{{ progress().checked }}<span class="of">/ {{ w.archives.length }}</span></span
           >
         </div>
         <div class="stat">
           <span class="label">Files done</span>
-          <span class="value">{{ fmt(progress().files) }}</span>
+          <span class="value data">{{ fmt(progress().files) }}</span>
         </div>
         <div class="stat">
           <span class="label">Matched</span>
-          <span class="value">{{ fmt(progress().matched) }}</span>
+          <span class="value data">{{ fmt(progress().matched) }}</span>
         </div>
         <div class="stat">
           <span class="label">{{ w.finishedAt ? 'Took' : 'Running for' }}</span>
-          <span class="value">{{ took() }}</span>
+          <span class="value data">{{ took() }}</span>
         </div>
       </section>
       <div class="bar" [class.moving]="w.status === 'claimed'" aria-hidden="true">
@@ -116,7 +117,7 @@ const numberFormat = new Intl.NumberFormat();
           <div class="panel-head"><h2>Asked for</h2></div>
           <dl class="facts">
             <dt>Agent</dt>
-            <dd>{{ w.claimedBy ?? w.targetAgentId ?? 'any' }}</dd>
+            <dd class="mono">{{ w.claimedBy ?? w.targetAgentId ?? 'any' }}</dd>
             <dt>Attempts</dt>
             <dd class="mono">{{ w.attempts }} / {{ w.maxAttempts }}</dd>
             <dt>Settings</dt>

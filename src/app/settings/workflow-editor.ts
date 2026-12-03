@@ -43,8 +43,9 @@ import { relativeTime } from './format';
         @if (current(); as c) {
           <p class="muted meta">
             Revision <span class="mono">{{ c.revision }}</span> ·
-            {{ c.source === 'agent' ? 'from agent ' + (c.agentId ?? '') : 'by ' + c.updatedBy }} ·
-            {{ ago(c.updatedAt) }}
+            {{ c.source === 'agent' ? 'from agent' : 'by' }}
+            <span class="mono">{{ c.source === 'agent' ? c.agentId : c.updatedBy }}</span> ·
+            <span class="mono">{{ ago(c.updatedAt) }}</span>
           </p>
         }
       </div>
@@ -75,25 +76,11 @@ import { relativeTime } from './format';
       <section class="panel editor-panel">
         <div class="panel-head">
           <span class="muted">config.json</span>
-          <span class="mono status" [class.bad]="parseError()">{{
+          <span class="status" [class.data]="parseError()" [class.bad]="parseError()">{{
             parseError() ?? (dirty() ? 'Edited' : 'Saved')
           }}</span>
         </div>
         @if (current() && !parseError()) {
-          <div class="attrs">
-            <span class="muted label">Reported attributes</span>
-            @for (name of reportedAttrs(); track name) {
-              <a
-                class="attr mono"
-                [routerLink]="['/graphs']"
-                [queryParams]="{ wf: workflowId(), attr: name }"
-                [title]="'Chart ' + name + ' in Graphs (numeric values only)'"
-                >{{ name }}</a
-              >
-            } @empty {
-              <span class="faint">none — only the standard columns are stored</span>
-            }
-          </div>
           @if (categoryNames().length) {
             <div class="attrs">
               <span class="muted label">Categories</span>
@@ -101,7 +88,7 @@ import { relativeTime } from './format';
                 <a
                   class="attr mono"
                   [routerLink]="['/graphs']"
-                  [queryParams]="{ wf: workflowId(), cat: name }"
+                  [queryParams]="{ wf: workflowId(), cat: name, tab: 'categories' }"
                   [title]="'Rank and chart the ' + name + ' values in Graphs'"
                   >{{ name }}</a
                 >
@@ -126,8 +113,8 @@ import { relativeTime } from './format';
                 [disabled]="r.revision === current()?.revision"
               >
                 <span class="mono">r{{ r.revision }}</span>
-                <span class="who">{{ r.source === 'agent' ? r.agentId : r.updatedBy }}</span>
-                <span class="faint when">{{ ago(r.updatedAt) }}</span>
+                <span class="who mono">{{ r.source === 'agent' ? r.agentId : r.updatedBy }}</span>
+                <span class="faint mono when">{{ ago(r.updatedAt) }}</span>
               </button>
             </li>
           }
@@ -135,7 +122,7 @@ import { relativeTime } from './format';
         @if (compareTo() !== null) {
           <div class="diff fade-in">
             <div class="diff-head">
-              <span class="muted">r{{ compareTo() }} → r{{ current()?.revision }}</span>
+              <span class="muted mono">r{{ compareTo() }} → r{{ current()?.revision }}</span>
               <button class="btn ghost small" (click)="compareTo.set(null)">Close</button>
             </div>
             @if (diff.hasValue()) {
@@ -315,11 +302,7 @@ export class WorkflowEditor {
   protected readonly compareTo = signal<number | string | null>(null);
 
   protected readonly dirty = computed(() => this.current() !== null && this.text() !== this.saved);
-  /** The columns this config stores, live from the editor text, so edits show their effect at once. */
-  protected readonly reportedAttrs = computed(() =>
-    this.parseError() ? [] : reportedAttributes(JSON.parse(this.text() || '{}')),
-  );
-  /** The category names this config counts, live from the editor text. */
+  /** The category names this config counts, live from the editor text, so edits show at once. */
   protected readonly categoryNames = computed(() =>
     this.parseError() ? [] : categoryNames(JSON.parse(this.text() || '{}')),
   );
@@ -458,18 +441,6 @@ export class WorkflowEditor {
   protected show(v: unknown): string {
     return v === null || v === undefined ? '∅' : JSON.stringify(v);
   }
-}
-
-/** The attribute names a config reports (`report.attributes`): the columns agents store, in order, deduped. */
-export function reportedAttributes(config: unknown): string[] {
-  const report = (config as { report?: { attributes?: unknown } } | null)?.report;
-  const list = report?.attributes;
-  if (!Array.isArray(list)) return [];
-  const seen = new Set<string>();
-  for (const v of list) {
-    if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(v)) seen.add(v);
-  }
-  return [...seen];
 }
 
 /** The names of a config's categories (`categories.entries[].name`), in order, deduped. */

@@ -5,26 +5,26 @@ memory.
 
 ## How the cache works
 
-- **Key:** the exact request, for example `hist:` + `JSON.stringify(params)` (`data.ts:79`). Workflows, totals,
-  histograms and series are cached. Row pages and single rows are not: they change with every filter and page.
+- **Key:** the exact request, for example `hist:` + `JSON.stringify(params)` (`data.ts:71`). Workflows, totals,
+  histograms and category counts are cached. Row pages and single rows are not: they change with every filter and page.
 - **Value:** the `Promise`, not the result. Two components asking the same thing at the same moment share one request.
-- **Size:** at most 64 entries (`data.ts:55`). A `Map` keeps insertion order; a hit is moved to the end, and the first
-  entry (least recently used) is evicted (`data.ts:98`).
+- **Size:** at most 64 entries (`data.ts:47`). A `Map` keeps insertion order; a hit is moved to the end, and the first
+  entry (least recently used) is evicted (`data.ts:110`).
 - **Errors are not cached.** A failed promise removes itself (`data.ts:108`), so the next read tries again.
 
 ## Why repeats really repeat
 
 fbmcp-c picks histogram bucket widths from a fixed ladder aligned to the Unix epoch
 (`fbmcp-c/src/Fbmcp.Api.Core/Search/RowHistogramService.cs:43`). Daily ranges snap to whole UTC days
-(`view.ts:41`). URL times are written without milliseconds (`view.ts:96`). Together these make the same view produce
+(`view.ts:34`). URL times are written without milliseconds (`view.ts:101`). Together these make the same view produce
 the same request string, so Back, Forward and re-opening a level hit the cache.
 
 ## Invalidation
 
 New data makes cached aggregates stale. `DataService.invalidate()` clears the cache and bumps a `version` signal
-(`data.ts:61`). Every graphs resource includes `version` in its params, so all of them reload. The Graphs page calls it
+(`data.ts:53`). Every graphs resource includes `version` in its params, so all of them reload. The Graphs page calls it
 when a live view refreshes: after a work item finishes, and every 30 s while the tab is visible
-(`graphs-page.ts:1088`). See [../features/live-updates.md](../features/live-updates.md).
+(`graphs-page.ts:894`). See [../features/live-updates.md](../features/live-updates.md).
 
 ## On the server side
 

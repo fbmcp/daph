@@ -9,13 +9,10 @@ Settings has four pages under `/settings` (`src/app/settings/`).
 The editor is CodeMirror 6 with JSON support, loaded only on this route. It shows the latest revision's config.
 
 - **Save** (button or Cmd/Ctrl+S) sends `PUT /api/v1/workflows/{id}/config` with `If-Match: <eTag of the loaded revision>`
-  (`workflow-editor.ts:371`). So a save only lands on top of the revision you opened. If someone saved in between,
+  (`workflow-editor.ts:414`). So a save only lands on top of the revision you opened. If someone saved in between,
   fbmcp-c answers 412 and the editor tells you to reload and apply your edits again.
 - The text must be a JSON object; parse errors show before saving.
-- Above the editor, a **Reported attributes** strip lists the config's `report.attributes` — the columns agents store
-  for this workflow. It follows your edits live; each chip links to Graphs with that attribute charted. Only numeric
-  values draw a line there.
-- When the config counts categories (`categories.entries`), a **Categories** strip lists their names. Each links to
+- When the config counts categories (`categories.entries`), a **Categories** strip above the editor lists their names. Each links to
   Graphs with that category picked (`/graphs?wf=…&cat=<name>`).
 - A successful save becomes a new revision. Agents pick it up on their next config sync.
 - **Revisions** lists every revision with who saved it and from where. Pick one to see its diff against the current

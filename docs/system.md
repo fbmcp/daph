@@ -57,7 +57,7 @@ goes through fbmcp-c:
 
 | daph screen | fbmcp-c endpoints it uses |
 |---|---|
-| Graphs | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows/series`, `GET /rows`, `GET /rows/{id}`, `GET /workflows` |
+| Graphs | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows` |
 | Runs | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}` |
 | Settings | `GET /workflows…`, `PUT /workflows/{id}/config`, `GET /workflows/{id}/diff`, `GET /agents`, `POST /agents/{id}/enable` and `/disable` |
 | Whole app | `GET /me`, `GET /stream/work` |

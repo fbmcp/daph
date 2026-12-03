@@ -43,7 +43,7 @@ import { DataService } from '../core/data';
           <dt>Terminal</dt>
           <dd>
             @if (r.terminal) {
-              <button class="link" (click)="showTerminal.emit(r.terminal); closed.emit()">
+              <button class="link mono" (click)="showTerminal.emit(r.terminal); closed.emit()">
                 {{ r.terminal }}
               </button>
             } @else {
@@ -52,14 +52,17 @@ import { DataService } from '../core/data';
           </dd>
           <dt>Workflow</dt>
           <dd>
-            {{ r.workflow }} <span class="faint">rev {{ r.workflowRevision ?? '—' }}</span>
+            <span class="mono">{{ r.workflow }}</span>&ngsp;
+            <span class="faint"
+              >rev <span class="data">{{ r.workflowRevision ?? '—' }}</span></span
+            >
           </dd>
           <dt>Archive</dt>
           <dd class="mono wrap">{{ r.archive }}</dd>
           <dt>File</dt>
           <dd class="mono wrap">{{ r.file }}:{{ r.line }}</dd>
           <dt>Agent</dt>
-          <dd>{{ r.instance }}</dd>
+          <dd class="mono">{{ r.instance }}</dd>
           <dt>Run</dt>
           <dd class="mono wrap">{{ r.runId }}</dd>
         </dl>
@@ -67,21 +70,8 @@ import { DataService } from '../core/data';
         <h3>Attributes</h3>
         <dl class="facts">
           @for (a of entries(r); track a.name) {
-            <dt class="mono">
-              {{ a.name }}
-            </dt>
-            <dd class="mono wrap">
-              {{ a.value }}
-              @if (a.numeric) {
-                <button
-                  class="chart-link"
-                  (click)="chartAttr.emit(a.name); closed.emit()"
-                  [title]="'Chart ' + a.name + ' over time'"
-                >
-                  Chart
-                </button>
-              }
-            </dd>
+            <dt class="mono">{{ a.name }}</dt>
+            <dd class="mono wrap">{{ a.value }}</dd>
           }
         </dl>
       } @else {
@@ -173,26 +163,12 @@ import { DataService } from '../core/data';
       text-underline-offset: 3px;
       cursor: pointer;
     }
-    .chart-link {
-      margin-left: 8px;
-      padding: 1px 8px;
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      background: transparent;
-      font-family: var(--ub-font);
-      font-size: 11.5px;
-      cursor: pointer;
-    }
-    .chart-link:hover {
-      background: var(--hover);
-    }
   `,
 })
 export class RowDrawer {
   readonly rowId = input.required<string>();
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
-  readonly chartAttr = output<string>();
 
   private readonly data = inject(DataService);
   protected readonly row = resource({
@@ -205,19 +181,11 @@ export class RowDrawer {
   }
 }
 
-/** Numbers, or text that is a number (parsed log attributes are text): what fbmcp-c can chart. */
-const NUMERIC = /^\s*-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?\s*$/;
-
 interface Entry {
   name: string;
   value: string;
-  numeric: boolean;
 }
 
 function entry(name: string, v: unknown): Entry {
-  const value = typeof v === 'string' ? v : JSON.stringify(v);
-  const numeric =
-    (typeof v === 'number' || (typeof v === 'string' && NUMERIC.test(v))) &&
-    /^[A-Za-z0-9_.-]{1,128}$/.test(name);
-  return { name, value, numeric };
+  return { name, value: typeof v === 'string' ? v : JSON.stringify(v) };
 }

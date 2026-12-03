@@ -8,7 +8,7 @@ import {
   SummaryTotalDto,
 } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
-import { Histogram, Series } from '../core/data';
+import { Histogram } from '../core/data';
 
 export const DAY = 86_400;
 
@@ -322,42 +322,6 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
   return null;
 }
 
-/**
- * Adds up per-workflow series of the same buckets (the server aligns bucket edges to the epoch, so
- * equal requests line up): counts sum, the band spans every workflow, the average is weighted by count.
- */
-export function mergeSeries(parts: readonly Series[]): Series {
-  const first = parts[0];
-  const n = first.x.length;
-  const counts = new Float64Array(n);
-  const min: (number | null)[] = new Array(n).fill(null);
-  const max: (number | null)[] = new Array(n).fill(null);
-  const avg: (number | null)[] = new Array(n).fill(null);
-  for (let i = 0; i < n; i++) {
-    let sum = 0;
-    for (const p of parts) {
-      const c = p.counts[i];
-      if (c <= 0) continue;
-      counts[i] += c;
-      sum += c * p.avg[i]!;
-      const lo = p.min[i];
-      const hi = p.max[i];
-      if (lo !== null) min[i] = min[i] === null ? lo : Math.min(min[i]!, lo);
-      if (hi !== null) max[i] = max[i] === null ? hi : Math.max(max[i]!, hi);
-    }
-    if (counts[i] > 0) avg[i] = sum / counts[i];
-  }
-  return {
-    x: first.x,
-    bucketSeconds: first.bucketSeconds,
-    total: counts.reduce((a, c) => a + c, 0),
-    counts,
-    min,
-    max,
-    avg,
-  };
-}
-
 export interface FormattedRowTime {
   date: string;
   clock: string;
@@ -468,19 +432,6 @@ export function summarizeRow(r: RowDto): RowSummary {
   };
 }
 
-/** Resolves an optional UTC YYYY-MM-DD table filter into a 24h range, or falls back to the view range. */
-export function resolveRowDateRange(
-  dateYmd: string,
-  fallbackFrom: number,
-  fallbackTo: number,
-): Range {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
-    const start = Date.parse(`${dateYmd}T00:00:00Z`) / 1000;
-    if (!Number.isNaN(start)) return { from: start, to: start + DAY };
-  }
-  return { from: fallbackFrom, to: fallbackTo };
-}
-
 export interface PageBounds {
   page: number;
   pages: number;
@@ -498,4 +449,36 @@ export function pageBounds(page: number, pageSize: number, total: number): PageB
   const start = (clamped - 1) * size + 1;
   const end = Math.min(safeTotal, clamped * size);
   return { page: clamped, pages, start, end };
+}
+
+/** The details under the chart. */
+export const TABS = [
+  { id: 'terminals', label: 'Terminals' },
+  { id: 'categories', label: 'Categories' },
+  { id: 'rows', label: 'Rows' },
+] as const;
+
+export type TabId = (typeof TABS)[number]['id'];
+
+/** The `tab` URL parameter as an open tab; Terminals when unknown, or when there are no categories. */
+export function activeTab(tab: string | undefined, hasCategories: boolean): TabId {
+  const found = TABS.find((t) => t.id === tab)?.id ?? 'terminals';
+  return found === 'categories' && !hasCategories ? 'terminals' : found;
+}
+
+/** How many terminals the ranking shows before "Show all". */
+export const TOP_TERMINALS = 10;
+
+/** The ranked terminals to list: those matching the search, or the top ones unless all are asked for. */
+export function listTerminals<T extends { label: string }>(
+  ranked: readonly T[],
+  query: string,
+  all: boolean,
+): { items: readonly T[]; expandable: boolean } {
+  const q = query.trim().toLowerCase();
+  if (q) {
+    return { items: ranked.filter((r) => r.label.toLowerCase().includes(q)), expandable: false };
+  }
+  const expandable = ranked.length > TOP_TERMINALS;
+  return { items: expandable && !all ? ranked.slice(0, TOP_TERMINALS) : ranked, expandable };
 }

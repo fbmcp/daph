@@ -36,9 +36,9 @@ import { relativeTime } from './format';
             @for (w of list.value().items; track w.id) {
               <tr class="clickable" [routerLink]="[w.id]" tabindex="0" (keydown.enter)="open(w.id)">
                 <td class="mono">{{ w.id }}</td>
-                <td class="muted">{{ w.description ?? '' }}</td>
+                <td class="mono muted">{{ w.description ?? '' }}</td>
                 <td class="mono">{{ w.latestRevision }}</td>
-                <td class="faint">{{ ago(w.updatedAt) }}</td>
+                <td class="mono faint">{{ ago(w.updatedAt) }}</td>
               </tr>
             } @empty {
               <tr>

@@ -49,7 +49,7 @@ import { expiryText, LicenseStatePill } from './status';
               <tr>
                 <td>daph <span class="faint">(this portal)</span></td>
                 <td><app-license-state [state]="d.check.state" /></td>
-                <td>{{ d.check.payload?.customer ?? '—' }}</td>
+                <td class="mono">{{ d.check.payload?.customer ?? '—' }}</td>
                 <td class="mono">{{ expiry(d.check.payload?.exp) }}</td>
                 <td class="muted">{{ d.check.reason }}</td>
               </tr>
@@ -58,7 +58,7 @@ import { expiryText, LicenseStatePill } from './status';
               <tr>
                 <td>fbmcp-c <span class="faint">(server)</span></td>
                 <td><app-license-state [state]="c.state" /></td>
-                <td>{{ c.customer ?? '—' }}</td>
+                <td class="mono">{{ c.customer ?? '—' }}</td>
                 <td class="mono">{{ expiry(c.expiresAt) }}</td>
                 <td class="muted">{{ c.reason }}</td>
               </tr>

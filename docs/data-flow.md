@@ -17,7 +17,7 @@ click ─► TimeChart ─► GraphsPage.drill ─► Router (URL) ─► input 
                         │                                                │
                   DataService (LRU cache) ──miss──► generated client ──► HttpClient(fetch) ─► OIDC interceptor ─► fbmcp-c
                         │                                                │
-                 typed arrays ─► histogramChart ─► chart signal ─► uPlot  rows ─► table; /rows/attrs ─► attribute chips
+                 typed arrays ─► histogramChart ─► chart signal ─► uPlot  rows ─► table
 ```
 
 ## Stages
@@ -27,29 +27,29 @@ click ─► TimeChart ─► GraphsPage.drill ─► Router (URL) ─► input 
 `bucketClick` with `{ from: 1796083200, to: 1796169600 }` (the start and end of 2026-12-01 in epoch seconds).
 A move of more than 3 px between mouse down and up counts as a drag instead.
 
-**2. The bucket becomes a URL.** `GraphsPage.drill` → `zoom` (`graphs-page.ts:1244`) clamps the range to the current
+**2. The bucket becomes a URL.** `GraphsPage.drill` → `zoom` (`graphs-page.ts:1055`) clamps the range to the current
 view and navigates, merging into the query:
 
 ```
 /graphs?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z
 ```
 
-The view state lives only here. `NavHistory` records the step, so Back returns to 30 days.
+The view state lives only here. Each step is a browser history entry, so Back returns to 30 days.
 
 **3. The URL becomes signals.** The router binds `from` and `to` to the page's inputs. `range` becomes
-`{ from: 1796083200, to: 1796169600 }` (`view.ts:29`). The range is one day, under `DAILY_FROM` (3 days), so `daily`
+`{ from: 1796083200, to: 1796169600 }` (`view.ts:34`). The range is one day, under `DAILY_FROM` (3 days), so `daily`
 turns false. The summary resources (`totals`, `terminalTotals`) get `undefined` params and stay idle. The `histogram`
 and `ranking` resources get new params and load.
 
 **4. The page asks for aggregates.** No workflow is picked, so one request splits by workflow
-(`graphs-page.ts:910`). `Buckets` is `bucketsFor(1440)` = round((1440 − 420) / 6) = 170 (`graphs-page.ts:1313`).
+(`graphs-page.ts:711`). `Buckets` is `bucketsFor(1440)` = round((1440 − 420) / 6) = 170 (`graphs-page.ts:1101`).
 
 ```
 GET /api/v1/rows/histogram?From=2026-12-01T00:00:00Z&To=2026-12-02T00:00:00Z&Buckets=170&By=workflow&MaxSeries=8
 Authorization: Bearer eyJ…
 ```
 
-`DataService.histogram` (`core/data.ts:78`) looks up the key `hist:{"From":…,"Buckets":170,…}` in its cache.
+`DataService.histogram` (`core/data.ts:70`) looks up the key `hist:{"From":…,"Buckets":170,…}` in its cache.
 On a miss it calls the generated client. The OIDC interceptor adds the token because the URL is under
 `secureRoutes`. At the same time the ranking asks for one bucket split by terminal:
 `…&Buckets=1&By=terminal&MaxSeries=20`.
@@ -73,8 +73,8 @@ On a miss it calls the generated client. The OIDC interceptor adds the token bec
 ```
 
 **6. JSON becomes typed arrays.** `toHistogram` (`data.ts:116`) builds `x` (144 bucket starts) and each series'
-`counts` as `Float64Array`. `histogramChart` (`view.ts:71`) turns it into chart data. The page gives each workflow
-its stable color token (`graphs-page.ts:995`).
+`counts` as `Float64Array`. `histogramChart` (`view.ts:76`) turns it into chart data. The page gives each workflow
+its stable color token (`graphs-page.ts:795`).
 
 **7. Data becomes pixels.** `TimeChart`'s effect (`time-chart.ts:103`) compares a structure key (labels, colors,
 scale, bucket width). The width changed from 1 day to 10 minutes, so it builds a new uPlot; otherwise it would only
@@ -87,16 +87,12 @@ update from the same signals.
 GET /api/v1/rows?From=2026-12-01T00:00:00Z&To=2026-12-02T00:00:00Z&Page=1&PageSize=50
 ```
 
-It shows 50 rows. The value chart's attribute chips come from elsewhere: `GET /api/v1/rows/attrs?From=…&To=…`
-(per shown workflow) lists the numeric attributes of the whole range with their counts and spans, from fbmcp-c's
-per-minute rollups. The page merges the lists into one chip per attribute.
+It shows 50 rows.
 
 ## The next steps down
 
 - Click a 10-minute bar: the range becomes 10 minutes, fbmcp-c answers with 5-second buckets, and so on.
 - Click a row: `row=<id>` is added to the URL and `GET /api/v1/rows/{id}` fills the drawer.
-- Click Chart next to a number: `attr=<name>` is added and `GET /api/v1/rows/series?Attr=<name>&Buckets=…`
-  draws an average line in a min–max band.
 - Click a category value: `cat=<name>:<value>` is added, and the rows reload with `Attrs={"<name>":"<value>"}`.
   The Categories panel itself reads `GET /api/v1/categories` (the ranking) and, for 3 days or more,
   `GET /api/v1/categories/totals?By=day` (the daily bars). Both count per UTC day, so a one-day view ranks the
@@ -105,5 +101,5 @@ per-minute rollups. The page merges the lists into one chip per attribute.
 ## What came before the click
 
 The 30-day view came from summaries, not rows: one `GET /api/v1/summaries/totals?Workflow=<id>&From=…&To=…&By=day`
-per workflow, plus `By=terminal` for the ranking. `dailyChart` (`view.ts:49`) puts each workflow's daily `matched`
+per workflow, plus `By=terminal` for the ranking. `dailyChart` (`view.ts:54`) puts each workflow's daily `matched`
 into 30 buckets. Summary rows with no `day` ("checked, nothing found") are skipped.

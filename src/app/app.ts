@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   resource,
+  signal,
 } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api } from './api/generated/api';
@@ -15,16 +16,18 @@ import { getMe } from './api/generated/functions';
 import { signOut } from './core/auth';
 import { PORTAL_CONFIG } from './core/config';
 import { LiveService } from './core/live';
-import { NavHistory } from './core/nav-history';
 import { ThemeService } from './core/theme';
 import { LicenseBanner } from './license/license-banner';
 import { BrandLogo } from './ui/brand-logo';
-import { TelemetryTotem } from './ui/telemetry-totem';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, TelemetryTotem, LicenseBanner],
+  host: {
+    '(document:click)': 'closeMenu($event)',
+    '(document:keydown.escape)': 'menuOpen.set(false)',
+  },
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
   template: `
     <header class="top">
       <a class="brand" routerLink="/graphs" aria-label="daph home">
@@ -41,7 +44,6 @@ import { TelemetryTotem } from './ui/telemetry-totem';
             >Demo data</span
           >
         }
-        <app-telemetry-totem />
         <button
           class="btn ghost icon theme-btn"
           [attr.data-theme-choice]="theme.choice()"
@@ -96,9 +98,27 @@ import { TelemetryTotem } from './ui/telemetry-totem';
           }
         </button>
         @if (userName(); as name) {
-          <button class="user" (click)="signOut()" [title]="mock ? name : 'Sign out ' + name">
-            <span class="avatar">{{ initials() }}</span>
-          </button>
+          <div class="account">
+            <button
+              class="user"
+              aria-label="Account"
+              [title]="name"
+              [attr.aria-expanded]="menuOpen()"
+              (click)="menuOpen.set(!menuOpen())"
+            >
+              <span class="avatar">{{ initials() }}</span>
+            </button>
+            @if (menuOpen()) {
+              <div class="menu fade-in">
+                <span class="menu-name mono">{{ name }}</span>
+                @if (mock) {
+                  <span class="faint menu-note">Demo data: there is no sign-in.</span>
+                } @else {
+                  <button class="btn small" (click)="signOut()">Sign out</button>
+                }
+              </div>
+            }
+          </div>
         }
       </div>
     </header>
@@ -194,6 +214,31 @@ import { TelemetryTotem } from './ui/telemetry-totem';
       padding: 0;
       cursor: pointer;
     }
+    .account {
+      position: relative;
+      display: flex;
+    }
+    .menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 190px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      box-shadow: var(--shadow-pop);
+    }
+    .menu-name {
+      font-weight: 500;
+    }
+    .menu-note {
+      font-size: 12px;
+    }
     .avatar {
       display: grid;
       place-items: center;
@@ -228,9 +273,6 @@ import { TelemetryTotem } from './ui/telemetry-totem';
 })
 export class App {
   protected readonly theme = inject(ThemeService);
-  // Started with the app, so the history buttons know about the first page too.
-  private readonly navHistory = inject(NavHistory);
-
   constructor() {
     // One connection to fbmcp-c's work stream for the whole app.
     inject(LiveService).start();
@@ -249,6 +291,13 @@ export class App {
       .map((p) => p[0]!.toUpperCase())
       .join(''),
   );
+
+  protected readonly menuOpen = signal(false);
+
+  /** A click anywhere outside the account menu closes it. */
+  protected closeMenu(e: Event): void {
+    if (!(e.target as Element).closest('.account')) this.menuOpen.set(false);
+  }
 
   protected signOut(): void {
     signOut(this.injector);

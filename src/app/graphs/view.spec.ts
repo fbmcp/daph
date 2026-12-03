@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { RowDto } from '../api/generated/models';
 import { Histogram } from '../core/data';
 import {
+  activeTab,
   categoryChart,
   categoryParam,
   collectWorkflowIds,
@@ -15,14 +16,13 @@ import {
   histogramChart,
   isoParam,
   latestWindow,
+  listTerminals,
   mergeCategoryTops,
   mergeHistograms,
-  mergeSeries,
   parseCategory,
   pageBounds,
   parseWorkflows,
   resolveRange,
-  resolveRowDateRange,
   summarizeRow,
   toggleWorkflow,
   widthLabel,
@@ -216,47 +216,6 @@ function rowFixture(partial: Partial<RowDto>): RowDto {
   };
 }
 
-describe('mergeSeries', () => {
-  const part = (
-    counts: number[],
-    avg: (number | null)[],
-    min: (number | null)[],
-    max: (number | null)[],
-  ) => ({
-    x: Float64Array.from(counts.map((_, i) => i * 60)),
-    bucketSeconds: 60,
-    total: counts.reduce((a, c) => a + c, 0),
-    counts: Float64Array.from(counts),
-    min,
-    max,
-    avg,
-  });
-
-  it('sums counts, spans the band and weights the average', () => {
-    const merged = mergeSeries([
-      part([2, 0], [10, null], [8, null], [12, null]),
-      part([1, 3], [20, 30], [20, 25], [20, 35]),
-    ]);
-    expect(Array.from(merged.counts)).toEqual([3, 3]);
-    expect(merged.total).toBe(6);
-    expect(merged.avg[0]).toBeCloseTo((2 * 10 + 1 * 20) / 3);
-    expect(merged.min).toEqual([8, 25]);
-    expect(merged.max).toEqual([20, 35]);
-    expect(merged.x.length).toBe(2);
-  });
-
-  it('keeps empty buckets null', () => {
-    const merged = mergeSeries([
-      part([0], [null], [null], [null]),
-      part([0], [null], [null], [null]),
-    ]);
-    expect(merged.total).toBe(0);
-    expect(merged.avg).toEqual([null]);
-    expect(merged.min).toEqual([null]);
-    expect(merged.max).toEqual([null]);
-  });
-});
-
 describe('formatRowTime', () => {
   it('splits ISO timestamps with variable fractional digits cleanly', () => {
     expect(formatRowTime('2025-05-15T23:00:01.194Z')).toEqual({
@@ -315,15 +274,7 @@ describe('summarizeRow', () => {
   });
 });
 
-describe('resolveRowDateRange & pageBounds', () => {
-  it('resolves a YYYY-MM-DD filter to a full UTC day and falls back otherwise', () => {
-    const r = resolveRowDateRange('2025-05-15', 100, 200);
-    expect(isoParam(r.from)).toBe('2025-05-15T00:00:00Z');
-    expect(isoParam(r.to)).toBe('2025-05-16T00:00:00Z');
-    expect(resolveRowDateRange('', 100, 200)).toEqual({ from: 100, to: 200 });
-    expect(resolveRowDateRange('bad', 100, 200)).toEqual({ from: 100, to: 200 });
-  });
-
+describe('pageBounds', () => {
   it('clamps page numbers and computes 1-based item bounds', () => {
     expect(pageBounds(1, 50, 0)).toEqual({ page: 1, pages: 1, start: 0, end: 0 });
     expect(pageBounds(1, 50, 125)).toEqual({ page: 1, pages: 3, start: 1, end: 50 });
@@ -413,5 +364,35 @@ describe('categories', () => {
       8,
     );
     expect(c.series.map((s) => s.label)).toEqual(['exception: A', 'code: E1']);
+  });
+});
+
+describe('activeTab', () => {
+  it('opens the tab in the URL, Terminals otherwise', () => {
+    expect(activeTab('rows', false)).toBe('rows');
+    expect(activeTab(undefined, true)).toBe('terminals');
+    expect(activeTab('nope', true)).toBe('terminals');
+  });
+
+  it('opens Categories only when there are some', () => {
+    expect(activeTab('categories', true)).toBe('categories');
+    expect(activeTab('categories', false)).toBe('terminals');
+  });
+});
+
+describe('listTerminals', () => {
+  const ranked = Array.from({ length: 12 }, (_, i) => ({ label: `T-${i + 1}` }));
+
+  it('shows the top ten until all are asked for', () => {
+    expect(listTerminals(ranked, '', false).items.length).toBe(10);
+    expect(listTerminals(ranked, '', true).items.length).toBe(12);
+    expect(listTerminals(ranked, '', false).expandable).toBe(true);
+    expect(listTerminals(ranked.slice(0, 3), '', false).expandable).toBe(false);
+  });
+
+  it('searches every ranked terminal, ignoring case', () => {
+    const found = listTerminals(ranked, ' t-12 ', false);
+    expect(found.items.map((r) => r.label)).toEqual(['T-12']);
+    expect(found.expandable).toBe(false);
   });
 });

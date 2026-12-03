@@ -30,7 +30,7 @@ With `mock: false`, `app.config.ts:34` sets up `angular-auth-oidc-client`:
 - Silent renew with refresh tokens.
 - The auth check runs when the app starts (`withAppInitializerAuthCheck`).
 - Every route has the `signedIn` guard (`core/auth.ts:11`). If the user is not signed in, it starts the Keycloak login.
-- The user's name in the top bar comes from `GET /api/v1/me`. Clicking it signs out.
+- The user's name in the top bar comes from `GET /api/v1/me`. Clicking it opens a small menu with the name and Sign out (`app.ts`).
 
 ## Where the token goes
 
