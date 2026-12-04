@@ -8,6 +8,7 @@ import {
   percentChange,
   previousRange,
   resolveRange,
+  rowSpan,
   signed,
   terminalRanking,
   totalView,
@@ -30,14 +31,27 @@ const TODAY = Date.UTC(2026, 11, 3) / 1000;
 
 describe('resolveRange', () => {
   it('counts last_Nd as N calendar days including today', () => {
-    expect(resolveRange({ range: 'last_7d' }, NOW)).toEqual({ from: TODAY - 6 * DAY, to: NOW, days: 7, label: 'Last 7 days' });
+    expect(resolveRange({ range: 'last_7d' }, NOW)).toEqual({
+      from: TODAY - 6 * DAY,
+      to: NOW,
+      days: 7,
+      label: 'Last 7 days',
+    });
     expect(resolveRange({ range: 'last_week' }, NOW).from).toBe(TODAY - 6 * DAY);
   });
 
   it('knows today, yesterday and hours', () => {
     expect(resolveRange({ range: 'today' }, NOW)).toMatchObject({ from: TODAY, to: NOW, days: 1 });
-    expect(resolveRange({ range: 'yesterday' }, NOW)).toMatchObject({ from: TODAY - DAY, to: TODAY, days: 1 });
-    expect(resolveRange({ range: 'last_24h' }, NOW)).toMatchObject({ from: NOW - 24 * 3600, to: NOW, days: null });
+    expect(resolveRange({ range: 'yesterday' }, NOW)).toMatchObject({
+      from: TODAY - DAY,
+      to: TODAY,
+      days: 1,
+    });
+    expect(resolveRange({ range: 'last_24h' }, NOW)).toMatchObject({
+      from: NOW - 24 * 3600,
+      to: NOW,
+      days: null,
+    });
   });
 
   it('uses a fixed range when there is no relative one', () => {
@@ -107,5 +121,17 @@ describe('views', () => {
     expect(percentChange(5, 0)).toBeNull();
     expect(signed(-164)).toBe('−164');
     expect(signed(150)).toBe('+150');
+  });
+});
+
+describe('rowSpan', () => {
+  it('uses a fixed height as it is', () => {
+    expect(rowSpan(5, 999)).toBe(5);
+  });
+
+  it('covers the content and the gap below it', () => {
+    // 224 px + 16 px gap = 240 px = 6 rows of 40 px; 225 px needs one more.
+    expect(rowSpan(null, 224)).toBe(6);
+    expect(rowSpan(null, 225)).toBe(7);
   });
 });

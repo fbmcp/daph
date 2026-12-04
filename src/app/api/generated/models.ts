@@ -50,6 +50,7 @@ export type { StoreConfigRequest } from './models/store-config-request';
 export type { SummaryDto } from './models/summary-dto';
 export type { SummaryTotalDto } from './models/summary-total-dto';
 export type { TileAgg } from './models/tile-agg';
+export type { TileChart } from './models/tile-chart';
 export type { TileCompare } from './models/tile-compare';
 export type { TileKind } from './models/tile-kind';
 export type { TileSpec } from './models/tile-spec';

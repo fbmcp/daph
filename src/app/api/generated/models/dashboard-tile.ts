@@ -3,6 +3,7 @@
 
 import { TileSpec } from '../models/tile-spec';
 export interface DashboardTile {
+  height?: (number | string | null);
   id: string;
   spec: TileSpec;
   width: (number | string);

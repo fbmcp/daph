@@ -11,7 +11,7 @@ import {
   listDashboards,
   updateDashboard,
 } from '../api/generated/functions';
-import { DashboardDto, DashboardTile } from '../api/generated/models';
+import { DashboardDto, DashboardTile, TileChart } from '../api/generated/models';
 
 /**
  * The user's AI dashboards, saved in fbmcp-c (one owner each). Every change is a PUT with If-Match;
@@ -33,6 +33,7 @@ export class DashboardStore {
     try {
       const list = await this.api.invoke(listDashboards);
       this.list.set(list);
+      this.saved = new Map(list.map((d) => [d.id, d]));
       const pick = list.find((d) => d.id === id) ?? list[0] ?? null;
       this.current.set(pick);
     } catch (e) {
@@ -45,6 +46,7 @@ export class DashboardStore {
   async create(title: string, tiles: DashboardTile[] = []): Promise<DashboardDto | null> {
     try {
       const d = await this.api.invoke(createDashboard, { body: { title, tiles } });
+      this.saved.set(d.id, d);
       this.list.update((l) => [...l, d]);
       this.current.set(d);
       return d;
@@ -68,27 +70,49 @@ export class DashboardStore {
     return this.change((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.id !== id) }));
   }
 
-  /** Moves a tile one place earlier (-1) or later (+1). */
-  moveTile(id: string, by: -1 | 1): Promise<boolean> {
+  /** Puts a tile back at a place, for example to undo its removal. */
+  insertTile(tile: DashboardTile, index: number): Promise<boolean> {
     return this.change((d) => {
+      if (d.tiles.some((t) => t.id === tile.id)) return null;
       const tiles = [...d.tiles];
-      const i = tiles.findIndex((t) => t.id === id);
-      const j = i + by;
-      if (i < 0 || j < 0 || j >= tiles.length) return null;
-      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+      tiles.splice(Math.max(0, Math.min(index, tiles.length)), 0, tile);
       return { title: d.title, tiles };
     });
   }
 
-  resizeTile(id: string, width: number): Promise<boolean> {
+  /** Moves a tile to a place in the order (after a drag, or "Move to the start"). */
+  moveTileTo(id: string, index: number): Promise<boolean> {
+    return this.change((d) => {
+      const i = d.tiles.findIndex((t) => t.id === id);
+      const j = Math.max(0, Math.min(index, d.tiles.length - 1));
+      if (i < 0 || i === j) return null;
+      const tiles = [...d.tiles];
+      const [tile] = tiles.splice(i, 1);
+      tiles.splice(j, 0, tile);
+      return { title: d.title, tiles };
+    });
+  }
+
+  /** Draws a tile as another chart (null: the usual chart for its kind). The data it reads stays the same. */
+  setChart(id: string, chart: TileChart | null): Promise<boolean> {
     return this.change((d) => ({
       title: d.title,
-      tiles: d.tiles.map((t) => (t.id === id ? { ...t, width } : t)),
+      tiles: d.tiles.map((t) => (t.id === id ? { ...t, spec: { ...t.spec, chart } } : t)),
+    }));
+  }
+
+  /** A new width (columns of 12) and height (rows of 40 px; null: as tall as the content). */
+  resizeTile(id: string, width: number, height: number | null = null): Promise<boolean> {
+    return this.change((d) => ({
+      title: d.title,
+      tiles: d.tiles.map((t) => (t.id === id ? { ...t, width, height } : t)),
     }));
   }
 
   rename(title: string): Promise<boolean> {
-    return this.change((d) => (title.trim() && title !== d.title ? { title: title.trim(), tiles: d.tiles } : null));
+    return this.change((d) =>
+      title.trim() && title !== d.title ? { title: title.trim(), tiles: d.tiles } : null,
+    );
   }
 
   async remove(): Promise<void> {
@@ -104,11 +128,34 @@ export class DashboardStore {
     }
   }
 
-  /** Saves `edit` of the open dashboard; on 412 reads it again and applies the edit once more. */
-  private async change(
+  /**
+   * Saves `edit` of the open dashboard. The change shows at once (a drag must not jump back while it saves) and
+   * goes back if the save fails. Changes save one after the other, so quick changes never refuse each other.
+   * On 412 (another tab saved first) it reads the dashboard again and applies the edit once more.
+   */
+  private change(
     edit: (d: DashboardDto) => { title: string; tiles: DashboardTile[] } | null,
   ): Promise<boolean> {
-    let d = this.current();
+    const shown = this.current();
+    const preview = shown && edit(shown);
+    if (shown && preview) this.put({ ...shown, ...preview });
+    this.pending++;
+    const run = this.saving.then(() => this.save(edit, shown)).finally(() => this.pending--);
+    this.saving = run.then(() => undefined);
+    return run;
+  }
+
+  private saving: Promise<void> = Promise.resolve();
+  /** Changes not saved yet, this one included. While others wait, the screen keeps showing them. */
+  private pending = 0;
+  /** The last copy fbmcp-c confirmed, with its ETag; `current` may already show changes still saving. */
+  private saved = new Map<string, DashboardDto>();
+
+  private async save(
+    edit: (d: DashboardDto) => { title: string; tiles: DashboardTile[] } | null,
+    shown: DashboardDto | null,
+  ): Promise<boolean> {
+    let d = shown && (this.saved.get(shown.id) ?? shown);
     for (let attempt = 0; d && attempt < 2; attempt++) {
       const body = edit(d);
       if (!body) return true;
@@ -118,16 +165,19 @@ export class DashboardStore {
           'If-Match': d.eTag,
           body,
         });
-        this.put(saved);
+        this.saved.set(saved.id, saved);
+        if (this.pending === 1) this.put(saved);
         this.error.set(null);
         return true;
       } catch (e) {
         if (e instanceof HttpErrorResponse && e.status === 412 && attempt === 0) {
           d = await this.api.invoke(getDashboard, { dashboardId: d.id });
-          this.put(d);
+          this.saved.set(d.id, d);
           continue;
         }
         this.error.set(message(e));
+        const back = this.saved.get(d.id) ?? d;
+        this.put(back);
         return false;
       }
     }

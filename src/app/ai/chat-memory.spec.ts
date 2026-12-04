@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { remembered, withoutNotes } from './chat-memory';
+import { followUps, remembered, withoutNotes } from './chat-memory';
 
 describe('remembered', () => {
   it('keeps what an answer read and showed, so a follow-up knows the workflow and dates', () => {
@@ -35,12 +35,33 @@ describe('remembered', () => {
   });
 
   it('is empty for an answer that said and read nothing', () => {
-    expect(remembered({ question: 'q', steps: [], text: '', tiles: [], error: 'Stopped.', done: true })).toBe('');
+    expect(
+      remembered({ question: 'q', steps: [], text: '', tiles: [], error: 'Stopped.', done: true }),
+    ).toBe('');
   });
 
   it('drops notes the model copied into its own answer', () => {
-    expect(withoutNotes('Connection problem was the most common.\n[Data read: Ranking category values, x]')).toBe(
-      'Connection problem was the most common.',
-    );
+    expect(
+      withoutNotes(
+        'Connection problem was the most common.\n[Data read: Ranking category values, x]',
+      ),
+    ).toBe('Connection problem was the most common.');
+  });
+});
+
+describe('followUps', () => {
+  const answer =
+    '**Mostly one terminal.** T-013 had 6,854 fewer matches.\n\nFollow-up: Which faults does T-013 have?\n**Follow-up:** "Show T-013 per day"';
+
+  it('reads the suggested next questions', () => {
+    expect(followUps(answer)).toEqual(['Which faults does T-013 have?', 'Show T-013 per day']);
+  });
+
+  it('leaves them out of the answer text', () => {
+    expect(withoutNotes(answer)).toBe('**Mostly one terminal.** T-013 had 6,854 fewer matches.');
+  });
+
+  it('is empty when the answer suggests nothing', () => {
+    expect(followUps('No data for that week.')).toEqual([]);
   });
 });

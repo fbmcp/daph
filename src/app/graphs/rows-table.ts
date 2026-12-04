@@ -321,7 +321,7 @@ interface RowView {
       opacity: 0.55;
     }
     .row {
-      height: 40px;
+      height: 36px;
       border-bottom: 1px solid var(--line);
       cursor: pointer;
       white-space: nowrap;

@@ -23,9 +23,9 @@ import {
 /** What one tile draws, read from fbmcp-c with the user's own token. */
 export type TileView =
   | { kind: 'total'; range: Range; total: TotalView }
-  | { kind: 'chart'; range: Range; chart: ChartData }
-  | { kind: 'rank'; range: Range; rows: RankRow[]; compared: boolean }
-  | { kind: 'line'; range: Range; points: { x: number; y: number }[]; agg: string };
+  /** Series over time. `measure` names attribute values ("avg latency"); counts of matches have none. */
+  | { kind: 'chart'; range: Range; chart: ChartData; measure?: string }
+  | { kind: 'rank'; range: Range; rows: RankRow[]; compared: boolean };
 
 /**
  * Reads the data of a tile spec. The model only chose the spec; every number here comes from fbmcp-c's
@@ -51,7 +51,12 @@ export class TileLoader {
         const [rows, before] = await Promise.all([
           this.data.totals({ ...scope, ...span(range), By: 'day', PageSize: 1000 }),
           compared
-            ? this.data.totals({ ...scope, ...span(previousRange(range)), By: 'day', PageSize: 1000 })
+            ? this.data.totals({
+                ...scope,
+                ...span(previousRange(range)),
+                By: 'day',
+                PageSize: 1000,
+              })
             : Promise.resolve(null),
         ]);
         return { kind: 'total', range, total: totalView(rows, before, range) };
@@ -60,7 +65,12 @@ export class TileLoader {
         const [rows, before] = await Promise.all([
           this.data.totals({ ...scope, ...span(range), By: 'terminal', PageSize: 1000 }),
           compared
-            ? this.data.totals({ ...scope, ...span(previousRange(range)), By: 'terminal', PageSize: 1000 })
+            ? this.data.totals({
+                ...scope,
+                ...span(previousRange(range)),
+                By: 'terminal',
+                PageSize: 1000,
+              })
             : Promise.resolve(null),
         ]);
         return { kind: 'rank', range, rows: terminalRanking(rows, before, limit), compared };
@@ -117,11 +127,23 @@ export class TileLoader {
         const start = Date.parse(s.start) / 1000;
         const width = Number(s.bucketSeconds);
         const values = s[agg];
-        const points: { x: number; y: number }[] = [];
-        values.forEach((v, i) => {
-          if (v !== null && v !== '') points.push({ x: start + i * width, y: Number(v) });
-        });
-        return { kind: 'line', range, points, agg };
+        // Buckets without a value are NaN: gaps in a line, empty cells in a heatmap.
+        const measure = `${agg} ${spec.attr}`;
+        const chart: ChartData = {
+          x: Float64Array.from(values, (_, i) => start + i * width),
+          bucketSeconds: width,
+          series: values.some((v) => v !== null && v !== '')
+            ? [
+                {
+                  label: measure,
+                  counts: Float64Array.from(values, (v) =>
+                    v === null || v === '' ? NaN : Number(v),
+                  ),
+                },
+              ]
+            : [],
+        };
+        return { kind: 'chart', range, chart, measure };
       }
     }
   }

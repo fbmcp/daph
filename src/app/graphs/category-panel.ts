@@ -118,7 +118,7 @@ const numberFormat = new Intl.NumberFormat();
                     ><span class="dot" [style.background]="r.color"></span
                     ><span class="label mono">{{ r.label }}</span></span
                   >
-                  <span class="mono">{{ fmt(r.matched) }}</span>
+                  <span class="mono num">{{ fmt(r.matched) }}</span>
                   <span class="bar"
                     ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
                   ></span>
@@ -149,7 +149,17 @@ const numberFormat = new Intl.NumberFormat();
       font-size: 12px;
     }
     .body {
-      padding: 12px 16px 16px;
+      padding: 12px 16px 14px;
+    }
+    /* A narrow side card: the label and number share a line, the bar runs below them. */
+    .rank button {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'name num' 'bar bar';
+      row-gap: 6px;
+      padding: 7px 16px;
+    }
+    .rank .bar {
+      height: 4px;
     }
     .empty {
       margin: 0;

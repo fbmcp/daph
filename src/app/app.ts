@@ -287,7 +287,7 @@ import { BrandLogo } from './ui/brand-logo';
       width: 100%;
       max-width: 1480px;
       margin: 0 auto;
-      padding: 28px 24px 64px;
+      padding: 20px 24px 48px;
     }
     @media (max-width: 640px) {
       .top {

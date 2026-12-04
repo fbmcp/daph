@@ -214,7 +214,6 @@ const numberFormat = new Intl.NumberFormat();
               >{{ rangeText()
               }}<button aria-label="Reset time range" (click)="setPreset(preset())">×</button></span
             >
-            <button class="btn ghost small" (click)="zoomOut()">Zoom out</button>
           }
         </div>
       }
@@ -223,18 +222,18 @@ const numberFormat = new Intl.NumberFormat();
     <section class="stats" aria-label="Headline numbers">
       <div class="stat">
         <span class="label">Matches</span>
-        <span class="value data">{{ fmt(total()) }}</span>
+        <span class="value">{{ fmt(total()) }}</span>
+        <span class="hint">{{ rangeText() }}</span>
       </div>
       <div class="stat">
         <span class="label">Terminals</span>
-        <span class="value data">{{ terminalsWithMatches() ?? '—' }}</span>
+        <span class="value">{{ terminalsWithMatches() ?? '—' }}</span>
+        <span class="hint">with matches</span>
       </div>
       <div class="stat">
         <span class="label">Peak per {{ bucketLabel() }}</span>
-        <span class="value data">{{ fmt(peak().value) }}</span>
-        @if (peak().at; as at) {
-          <span class="hint mono">{{ at }}</span>
-        }
+        <span class="value">{{ fmt(peak().value) }}</span>
+        <span class="hint mono">{{ peak().at ?? '—' }}</span>
       </div>
     </section>
 
@@ -243,6 +242,33 @@ const numberFormat = new Intl.NumberFormat();
         <h2>Over time</h2>
         <div class="controls">
           <span class="faint hint drill-hint">Click a bar to drill in · drag to zoom</span>
+          <div class="seg" role="group" aria-label="Zoom and move">
+            <button aria-label="Move earlier" title="Move earlier" (click)="pan(-1)">‹</button>
+            <button
+              aria-label="Zoom out"
+              title="Zoom out"
+              [disabled]="!canZoomOut()"
+              (click)="zoomOut()"
+            >
+              −
+            </button>
+            <button
+              aria-label="Zoom in"
+              title="Zoom in"
+              [disabled]="!canZoomIn()"
+              (click)="zoomIn()"
+            >
+              +
+            </button>
+            <button
+              aria-label="Move later"
+              title="Move later"
+              [disabled]="followsNow()"
+              (click)="pan(1)"
+            >
+              ›
+            </button>
+          </div>
           <div class="seg" appSegPill role="group" aria-label="Y-axis scale">
             <button [class.on]="!logScale()" (click)="setScale('linear')">Linear</button>
             <button [class.on]="logScale()" (click)="setScale('log')">Log</button>
@@ -255,7 +281,7 @@ const numberFormat = new Intl.NumberFormat();
         } @else if (chart(); as c) {
           <app-time-chart
             [data]="c"
-            [height]="300"
+            [height]="260"
             [scale]="logScale() ? 'log' : 'linear'"
             (bucketClick)="drill($event)"
             (rangeSelect)="zoom($event)"
@@ -282,7 +308,7 @@ const numberFormat = new Intl.NumberFormat();
             }
           </div>
         } @else {
-          <div class="skeleton" style="height: 300px"></div>
+          <div class="skeleton" style="height: 260px"></div>
         }
       </div>
     </section>
@@ -318,7 +344,7 @@ const numberFormat = new Intl.NumberFormat();
             <li>
               <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
                 <span class="name">{{ r.label }}</span>
-                <span class="mono">{{ fmt(r.total) }}</span>
+                <span class="mono num">{{ fmt(r.total) }}</span>
                 <span class="bar"
                   ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
                 ></span>
@@ -411,13 +437,14 @@ const numberFormat = new Intl.NumberFormat();
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      height: 24px;
       margin-left: 10px;
-      padding: 1px 8px;
-      border: 1px solid var(--line-strong);
+      padding: 0 10px;
+      border: 1px solid var(--line);
       border-radius: 999px;
-      background: transparent;
+      background: var(--surface);
       font-family: var(--ub-font);
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--fg-2);
       cursor: pointer;
     }
@@ -431,7 +458,7 @@ const numberFormat = new Intl.NumberFormat();
       position: sticky;
       top: 56px;
       z-index: 9;
-      margin: 8px -4px 0;
+      margin: 6px -4px 0;
       padding: 8px 4px;
       background: var(--bg);
     }
@@ -461,29 +488,40 @@ const numberFormat = new Intl.NumberFormat();
     .crumbs b {
       font-weight: 500;
     }
+    /* Headline numbers: one card each, like an AI number tile. */
     .stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 40px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
       margin: 8px 0 16px;
-      padding: 10px 16px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      background: var(--surface);
     }
     .stat {
       display: flex;
-      align-items: baseline;
-      gap: 8px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      padding: 12px 16px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
     }
     .label {
       color: var(--fg-2);
-      font-size: 12.5px;
+      font-size: 12px;
+      font-weight: 500;
     }
     .value {
-      font-size: 20px;
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
+    }
+    .stat .hint {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .hint {
       font-size: 12px;
@@ -520,7 +558,7 @@ const numberFormat = new Intl.NumberFormat();
       border-radius: 50%;
     }
     .chart-body {
-      padding: 12px 16px 16px;
+      padding: 12px 16px 14px;
     }
     .legend .item.off {
       text-decoration: line-through;
@@ -534,6 +572,18 @@ const numberFormat = new Intl.NumberFormat();
     @media (max-width: 640px) {
       .filter-bar {
         position: static;
+      }
+      .stats {
+        gap: 8px;
+      }
+      .stat {
+        padding: 10px 12px;
+      }
+      .stat .hint {
+        display: none;
+      }
+      .value {
+        font-size: 17px;
       }
       .drill-hint {
         display: none;
@@ -1070,6 +1120,28 @@ export class GraphsPage {
     const to = Math.min(r.to, this.range().to);
     if (to - from < 1) return;
     this.navigate({ from: isoParam(from), to: isoParam(to), row: null });
+  }
+
+  /** Zooming in stops at a few minutes, the finest the chart shows in detail. */
+  protected readonly canZoomIn = computed(() => this.range().to - this.range().from > 3 * 60);
+  /** Zooming out stops at the widest preset. */
+  protected readonly canZoomOut = computed(() => this.zoomed() || this.preset() !== '90d');
+
+  /** Step in: the range a third as wide, around the same middle. */
+  protected zoomIn(): void {
+    const { from, to } = this.range();
+    const third = (to - from) / 3;
+    this.zoom({ from: Math.floor(from + third), to: Math.ceil(to - third) });
+  }
+
+  /** Slide the range half its width earlier (-1) or later (1), keeping its width. It stops at now. */
+  protected pan(dir: -1 | 1): void {
+    const { from, to } = this.range();
+    const width = to - from;
+    const now = Math.floor(Date.now() / 1000);
+    let next = to + dir * Math.round(width / 2);
+    if (next > now) next = now;
+    this.navigate({ from: isoParam(next - width), to: isoParam(next), row: null });
   }
 
   /** Back up: the range three times as wide, around the same middle. */

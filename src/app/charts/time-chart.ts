@@ -33,6 +33,8 @@ export interface ChartData {
   }[];
 }
 
+export type TimeStyle = 'bar' | 'line' | 'area';
+
 export interface TimeRange {
   from: number;
   to: number;
@@ -74,6 +76,8 @@ export class TimeChart {
   readonly height = input(260);
   /** Linear uses stacked bars (with a minimum visible band per workflow); log uses grouped bars. */
   readonly scale = input<'linear' | 'log'>('linear');
+  /** Bars (stacked), or one line per series; area fills under each line. NaN counts are gaps in a line. */
+  readonly mode = input<TimeStyle>('bar');
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -103,14 +107,21 @@ export class TimeChart {
     effect(() => {
       const d = this.data();
       const scale = this.scale();
+      const style = this.mode();
       if (!this.ready) return;
       untracked(() => {
-        if (this.plot && this.builtKey === structureKey(d, scale)) {
-          this.plot.setData(this.toAlignedData(d, scale));
+        if (this.plot && this.builtKey === structureKey(d, scale, style)) {
+          this.plot.setData(this.toAlignedData(d, scale, style));
         } else {
           this.build();
         }
       });
+    });
+
+    // A new height (a dashboard tile was made taller) resizes the plot in place.
+    effect(() => {
+      const height = this.height();
+      if (this.ready) untracked(() => this.plot?.setSize({ width: this.width(), height }));
     });
 
     // Colors come from CSS tokens, so a theme change redraws the chart.
@@ -131,10 +142,18 @@ export class TimeChart {
    * - Linear: cumulative sums so uPlot's y-axis scales to the stacked bucket totals.
    * - Log: raw positive counts (zeros as null) for side-by-side grouped bars.
    */
-  private toAlignedData(d: ChartData, scale: 'linear' | 'log'): uPlot.AlignedData {
+  private toAlignedData(
+    d: ChartData,
+    scale: 'linear' | 'log',
+    style: TimeStyle,
+  ): uPlot.AlignedData {
     const n = d.x.length;
     const out: (number | null)[][] = [];
-    if (scale === 'log') {
+    if (style !== 'bar') {
+      // Lines: the values as they are; NaN is a gap.
+      for (const sr of d.series)
+        out.push(Array.from(sr.counts, (v) => (Number.isNaN(v) ? null : v)));
+    } else if (scale === 'log') {
       for (let s = 0; s < d.series.length; s++) {
         const c = d.series[s].counts;
         const next: (number | null)[] = new Array(n);
@@ -168,7 +187,8 @@ export class TimeChart {
     this.plot?.destroy();
     const d = this.data();
     const scale = this.scale();
-    this.builtKey = structureKey(d, scale);
+    const style = this.mode();
+    this.builtKey = structureKey(d, scale, style);
     const fg3 = token('--fg-3');
     const line = token('--line');
     const font = `11px ${token('--ub-mono') || 'monospace'}`;
@@ -213,7 +233,9 @@ export class TimeChart {
                   max > 1 ? Math.pow(10, Math.ceil(Math.log10(max * 1.3))) : 10,
                 ],
               }
-            : { range: (_u, _min, max) => [0, max > 0 ? max * 1.08 : 1] },
+            : {
+                range: (_u, min, max) => [Math.min(0, min), max > 0 ? max * 1.08 : max < 0 ? 0 : 1],
+              },
       },
       axes: [
         d.bucketSeconds >= 86400
@@ -227,14 +249,30 @@ export class TimeChart {
       ],
       series: [
         {},
-        ...d.series.map((s, i) => ({
-          label: s.label,
-          fill: colorOf(s, i, d.series.length),
-          stroke: colorOf(s, i, d.series.length),
-          width: 0,
-          paths: bars,
-          points: { show: false },
-        })),
+        ...d.series.map((s, i) => {
+          const color = colorOf(s, i, d.series.length);
+          return style === 'bar'
+            ? {
+                label: s.label,
+                fill: color,
+                stroke: color,
+                width: 0,
+                paths: bars,
+                points: { show: false },
+              }
+            : {
+                label: s.label,
+                stroke: color,
+                width: 2,
+                fill:
+                  style === 'area'
+                    ? withAlpha(color, d.series.length > 1 ? 0.14 : 0.22)
+                    : undefined,
+                paths: uPlot.paths.linear!(),
+                points: { show: d.x.length <= 2, size: 6 },
+                spanGaps: false,
+              };
+        }),
       ],
       hooks: {
         setCursor: [(u) => this.tooltip(u)],
@@ -267,7 +305,7 @@ export class TimeChart {
         ],
       },
     };
-    this.plot = new uPlot(opts, this.toAlignedData(d, scale), this.plotEl().nativeElement);
+    this.plot = new uPlot(opts, this.toAlignedData(d, scale, style), this.plotEl().nativeElement);
   }
 
   private tooltip(u: uPlot): void {
@@ -281,13 +319,15 @@ export class TimeChart {
     const start = d.x[i];
     const rows = d.series
       .map((s, k) => ({ s, k, v: s.counts[i] }))
-      .filter((r) => r.v > 0 || d.series.length === 1)
+      .filter((r) =>
+        this.mode() === 'bar' ? r.v > 0 || d.series.length === 1 : !Number.isNaN(r.v),
+      )
       .map(
         (r) =>
           `<div class="r"><span class="dot" style="background:${colorOf(r.s, r.k, d.series.length)}"></span>` +
           `<span${r.s.other ? '' : ' class="data"'}>${escapeHtml(r.s.label)}</span><span class="v">${numberFormat.format(r.v)}</span></div>`,
       );
-    const sum = d.series.reduce((acc, s) => acc + s.counts[i], 0);
+    const sum = d.series.reduce((acc, s) => acc + (Number.isNaN(s.counts[i]) ? 0 : s.counts[i]), 0);
     tip.innerHTML =
       `<div class="t">${formatRange(start, start + d.bucketSeconds)}</div>` +
       (rows.length ? rows.join('') : '<div class="r faint">No matches</div>') +
@@ -338,9 +378,19 @@ function colorOf(s: ChartData['series'][number], i: number, count: number): stri
   return s.other ? otherColor() : seriesColor(i, count);
 }
 
-function structureKey(d: ChartData, scale: 'linear' | 'log'): string {
+/** A hex color (#rgb or #rrggbb) with transparency; other colors are mixed with transparent. */
+export function withAlpha(color: string, alpha: number): string {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
+  if (!hex) return `color-mix(in srgb, ${color} ${Math.round(alpha * 100)}%, transparent)`;
+  const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+  return `#${full}${Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, '0')}`;
+}
+
+function structureKey(d: ChartData, scale: 'linear' | 'log', style: TimeStyle): string {
   return (
-    `${scale}|${d.bucketSeconds}|` +
+    `${scale}|${style}|${d.bucketSeconds}|` +
     d.series.map((s, i) => `${s.label}:${colorOf(s, i, d.series.length)}`).join('|')
   );
 }

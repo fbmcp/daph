@@ -4,6 +4,7 @@
 import { HttpErrorResponse, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
 import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
+import { chartsFor } from '../ai/tile-data';
 import type {
   DashboardDto,
   RowSeriesDto,
@@ -720,37 +721,103 @@ const dashboards: DashboardDto[] = [
     createdAt: iso(now() - 3 * DAY),
     updatedAt: iso(now() - 3 * DAY),
     tiles: [
-      { id: 'tseed000001', width: 1, spec: { kind: 'total', title: 'ATM errors', workflow: 'atm-errors', range: 'last_7d', compare: 'previousPeriod' } },
-      { id: 'tseed000002', width: 2, spec: { kind: 'timeline', title: 'Matches per workflow', range: 'last_7d', by: 'workflow', limit: 8 } },
-      { id: 'tseed000003', width: 1, spec: { kind: 'terminals', title: 'Terminals with most ATM errors', workflow: 'atm-errors', range: 'last_7d', compare: 'previousPeriod', limit: 6 } },
-      { id: 'tseed000004', width: 2, spec: { kind: 'categoryTrend', title: 'Printer faults per day', workflow: 'printer-faults', category: CATEGORY, range: 'last_14d', limit: 5 } },
+      {
+        id: 'tseed000001',
+        width: 4,
+        spec: {
+          kind: 'total',
+          title: 'ATM errors',
+          workflow: 'atm-errors',
+          range: 'last_7d',
+          compare: 'previousPeriod',
+        },
+      },
+      {
+        id: 'tseed000003',
+        width: 8,
+        spec: {
+          kind: 'terminals',
+          title: 'Terminals with most ATM errors',
+          workflow: 'atm-errors',
+          range: 'last_7d',
+          compare: 'previousPeriod',
+          limit: 6,
+        },
+      },
+      {
+        id: 'tseed000002',
+        width: 6,
+        spec: {
+          kind: 'timeline',
+          title: 'Matches per workflow',
+          range: 'last_7d',
+          by: 'workflow',
+          limit: 8,
+        },
+      },
+      {
+        id: 'tseed000004',
+        width: 6,
+        spec: {
+          kind: 'categoryTrend',
+          title: 'Printer faults per day',
+          workflow: 'printer-faults',
+          category: CATEGORY,
+          range: 'last_14d',
+          limit: 5,
+        },
+      },
     ],
   },
 ];
 
 /** A small part of fbmcp-c's tile rules: enough for the demo; fbmcp-c checks all of them. */
-function checkTileSpec(spec: TileSpec | null): { spec?: TileSpec; errors?: Record<string, string[]> } {
+function checkTileSpec(spec: TileSpec | null): {
+  spec?: TileSpec;
+  errors?: Record<string, string[]>;
+} {
   const errors: Record<string, string[]> = {};
   if (!spec?.kind || !spec.title) return { errors: { '': ['kind and title are required'] } };
   if (!spec.range && !(spec.from && spec.to)) errors['range'] = ['give range, or from and to'];
   if ((spec.kind === 'categories' || spec.kind === 'categoryTrend') && !spec.category)
     errors['category'] = ['required for this kind'];
   if (spec.kind === 'attribute' && !spec.attr) errors['attr'] = ['required for this kind'];
+  if (spec.chart && !chartsFor(spec.kind).includes(spec.chart))
+    errors['chart'] = [`for ${spec.kind}: one of ${chartsFor(spec.kind).join(', ')}`];
   if (Object.keys(errors).length) return { errors };
   const limit =
-    spec.limit ?? (spec.kind === 'terminals' || spec.kind === 'categories' ? 10 : spec.kind === 'timeline' ? 8 : null);
+    spec.limit ??
+    (spec.kind === 'terminals' || spec.kind === 'categories'
+      ? 10
+      : spec.kind === 'timeline'
+        ? 8
+        : null);
   const agg = spec.kind === 'attribute' ? (spec.agg ?? 'avg') : spec.agg;
   return { spec: { ...spec, range: spec.range?.toLowerCase() ?? null, limit, agg } };
 }
 
-function saveDashboard(req: HttpRequest<unknown>, d: DashboardDto | null): Observable<HttpEvent<unknown>> {
+function saveDashboard(
+  req: HttpRequest<unknown>,
+  d: DashboardDto | null,
+): Observable<HttpEvent<unknown>> {
   const body = req.body as SaveDashboardRequest;
   const title = body.title?.trim();
   if (!title) return fail(400, req.url, { errors: { title: ['required'] } });
   const tiles = body.tiles ?? [];
   for (const [i, t] of tiles.entries()) {
     const c = checkTileSpec(t.spec);
-    if (c.errors) return fail(400, req.url, { errors: { [`tiles[${i}].spec`]: Object.values(c.errors)[0] } });
+    if (c.errors)
+      return fail(400, req.url, { errors: { [`tiles[${i}].spec`]: Object.values(c.errors)[0] } });
+    const w = Number(t.width);
+    if (!(w >= 1 && w <= 12))
+      return fail(400, req.url, {
+        errors: { [`tiles[${i}].width`]: ['1-12 columns of a 12-column grid'] },
+      });
+    const h = t.height === null || t.height === undefined ? null : Number(t.height);
+    if (h !== null && !(h >= 4 && h <= 24))
+      return fail(400, req.url, {
+        errors: { [`tiles[${i}].height`]: ['4-24 rows of 40 px, or null'] },
+      });
   }
   const at = iso(now());
   if (!d) {
@@ -760,7 +827,8 @@ function saveDashboard(req: HttpRequest<unknown>, d: DashboardDto | null): Obser
     dashboards.push(created);
     return ok(created);
   }
-  if (req.headers.has('If-Match') && req.headers.get('If-Match') !== d.eTag) return fail(412, req.url);
+  if (req.headers.has('If-Match') && req.headers.get('If-Match') !== d.eTag)
+    return fail(412, req.url);
   const version = Number(d.eTag.replace(/\D/g, '')) + 1;
   Object.assign(d, { title, tiles, eTag: `"d${version}"`, updatedAt: at });
   return ok({ ...d });

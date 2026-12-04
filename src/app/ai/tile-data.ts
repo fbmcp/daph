@@ -4,7 +4,14 @@
 // Pure logic of AI-mode tiles: resolve a tile spec's range, and turn fbmcp-c's answers into what a tile draws.
 // The rules of a spec are fbmcp-c's (docs/features/dashboards.md in fbmcp-c); this file only reads valid specs.
 
-import { CategorySeriesDto, CategoryTotalDto, SummaryTotalDto, TileSpec } from '../api/generated/models';
+import {
+  CategorySeriesDto,
+  CategoryTotalDto,
+  SummaryTotalDto,
+  TileChart,
+  TileKind,
+  TileSpec,
+} from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
 
 export const DAY = 86_400;
@@ -35,9 +42,19 @@ export function resolveRange(spec: Pick<TileSpec, 'range' | 'from' | 'to'>, now:
   if (!m) return { from: today - 6 * DAY, to: now, days: 7, label: 'Last 7 days' };
   const n = Number(m[1]);
   if (m[2] === 'd') {
-    return { from: today - (n - 1) * DAY, to: now, days: n, label: n === 1 ? 'Today' : `Last ${n} days` };
+    return {
+      from: today - (n - 1) * DAY,
+      to: now,
+      days: n,
+      label: n === 1 ? 'Today' : `Last ${n} days`,
+    };
   }
-  return { from: now - n * 3600, to: now, days: null, label: n === 1 ? 'Last hour' : `Last ${n} hours` };
+  return {
+    from: now - n * 3600,
+    to: now,
+    days: null,
+    label: n === 1 ? 'Last hour' : `Last ${n} hours`,
+  };
 }
 
 /** The range of the same length just before: N whole days for day ranges, the same duration otherwise. */
@@ -53,7 +70,11 @@ export function previousRange(r: Range): Range {
 export const iso = (s: number): string => new Date(s * 1000).toISOString();
 
 function dayLabel(s: number): string {
-  return new Date(s * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return new Date(s * 1000).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 }
 
 /** A number tile: the total, its daily values, and the total before when compared. */
@@ -63,7 +84,11 @@ export interface TotalView {
   previous: number | null;
 }
 
-export function totalView(rows: SummaryTotalDto[], previous: SummaryTotalDto[] | null, r: Range): TotalView {
+export function totalView(
+  rows: SummaryTotalDto[],
+  previous: SummaryTotalDto[] | null,
+  r: Range,
+): TotalView {
   const byDay = new Map<number, number>();
   for (const row of rows) {
     if (!row.day) continue;
@@ -71,7 +96,8 @@ export function totalView(rows: SummaryTotalDto[], previous: SummaryTotalDto[] |
     byDay.set(x, (byDay.get(x) ?? 0) + Number(row.matched));
   }
   const days: { x: number; value: number }[] = [];
-  for (let x = Math.floor(r.from / DAY) * DAY; x < r.to; x += DAY) days.push({ x, value: byDay.get(x) ?? 0 });
+  for (let x = Math.floor(r.from / DAY) * DAY; x < r.to; x += DAY)
+    days.push({ x, value: byDay.get(x) ?? 0 });
   return {
     total: sum(rows.map((row) => Number(row.matched))),
     days,
@@ -87,7 +113,11 @@ export interface RankRow {
 }
 
 /** Terminals by matches, most first; with `previous`, each terminal's change. */
-export function terminalRanking(rows: SummaryTotalDto[], previous: SummaryTotalDto[] | null, limit: number): RankRow[] {
+export function terminalRanking(
+  rows: SummaryTotalDto[],
+  previous: SummaryTotalDto[] | null,
+  limit: number,
+): RankRow[] {
   const before = new Map<string, number>();
   for (const p of previous ?? []) before.set(p.terminal ?? '', Number(p.matched));
   return rows
@@ -122,7 +152,9 @@ export function categoryTrendChart(rows: CategorySeriesDto[], r: Range): ChartDa
     if (!series.has(key)) series.set(key, new Float64Array(n));
     series.get(key)![i] += Number(row.matched);
   }
-  const keys = [...series.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : sum(series.get(b)!) - sum(series.get(a)!)));
+  const keys = [...series.keys()].sort((a, b) =>
+    a === null ? 1 : b === null ? -1 : sum(series.get(b)!) - sum(series.get(a)!),
+  );
   return {
     x,
     bucketSeconds: DAY,
@@ -149,9 +181,70 @@ function sum(values: Iterable<number>): number {
   return s;
 }
 
-/** A tile's default width in a 3-column grid. */
+/** The dashboard grid (fbmcp-c's tile rules): widths are columns of 12, heights are rows of 40 px. */
+export const GRID_COLUMNS = 12;
+export const ROW_PX = 40;
+export const TILE_HEIGHT = { min: 4, max: 24 };
+/** The space between tiles, across and down. */
+export const GRID_GAP = 16;
+
+/**
+ * The grid rows (of ROW_PX) a tile spans: its fixed height, or enough for its content and the gap below it. Tiles
+ * span rows like a masonry wall, so short tiles stack under each other beside a tall one: two tiles of 5 rows stacked
+ * are exactly as tall as one of 10.
+ */
+export function rowSpan(rows: number | null, contentPx: number): number {
+  return rows ?? Math.max(1, Math.ceil((contentPx + GRID_GAP) / ROW_PX));
+}
+
+/** The widths a tile snaps to: two halves sit side by side, a full tile takes the whole row. */
+export const TILE_WIDTHS = [
+  { cols: 3, label: '¼', name: 'Quarter' },
+  { cols: 4, label: '⅓', name: 'Third' },
+  { cols: 6, label: '½', name: 'Half' },
+  { cols: 8, label: '⅔', name: 'Two thirds' },
+  { cols: 9, label: '¾', name: 'Three quarters' },
+  { cols: 12, label: 'Full row', name: 'Full row' },
+] as const;
+
 export function defaultWidth(spec: TileSpec): number {
-  return spec.kind === 'total' ? 1 : 2;
+  return spec.kind === 'total' ? 4 : 6;
+}
+
+/** A chart type a tile can draw, with its name in the tile menu. */
+export type Chart = Exclude<TileChart, null>;
+
+export const CHART_NAMES: Record<Chart, string> = {
+  number: 'Number',
+  bar: 'Bars',
+  line: 'Line',
+  area: 'Area',
+  pie: 'Pie',
+  donut: 'Donut',
+  histogram: 'Histogram',
+  heatmap: 'Heatmap',
+  table: 'Table',
+};
+
+/** The charts that fit a kind's data, the usual one first (fbmcp-c's rule, docs/features/dashboards.md). */
+export function chartsFor(kind: TileKind): Chart[] {
+  switch (kind) {
+    case 'total':
+      return ['number'];
+    case 'timeline':
+    case 'categoryTrend':
+      return ['bar', 'line', 'area', 'pie', 'donut', 'histogram', 'heatmap', 'table'];
+    case 'attribute':
+      return ['line', 'area', 'bar', 'histogram', 'heatmap', 'table'];
+    default:
+      return ['bar', 'pie', 'donut', 'histogram', 'table'];
+  }
+}
+
+/** The chart a spec draws: its own, or the usual one for its kind. */
+export function chartOf(spec: TileSpec): Chart {
+  const fits = chartsFor(spec.kind);
+  return spec.chart && fits.includes(spec.chart) ? spec.chart : fits[0];
 }
 
 /** A short text for a spec, for the model's context and the tile's tooltip. */
@@ -162,5 +255,6 @@ export function describeSpec(spec: TileSpec): string {
   if (spec.category) parts.push(spec.category);
   if (spec.attr) parts.push(spec.attr);
   parts.push(spec.range ?? `${spec.from} to ${spec.to}`);
+  if (spec.chart) parts.push(`as ${spec.chart}`);
   return parts.join(' · ');
 }

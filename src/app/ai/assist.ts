@@ -59,7 +59,8 @@ export interface ChatMessage {
 /** The dashboard the user has open, so the model knows what is on it. */
 export interface DashboardContext {
   title: string;
-  tiles: { title: string; kind: string }[];
+  /** `scope`: what the tile reads, for example "timeline · atm-errors · last_7d". */
+  tiles: { title: string; kind: string; scope?: string }[];
 }
 
 /** One event of an answer (fbmcp-assist docs/api.md). */

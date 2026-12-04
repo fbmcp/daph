@@ -75,7 +75,51 @@ the form is not the only protection.
 - Ranges are resolved like fbmcp-query does: `last_7d` is the 7 most recent UTC calendar days including today;
   `last_24h` is the last 24 hours. "The period before" is the same number of days just before (`tile-data.ts`).
 - Tiles read again when new data arrives (`DataService.version`).
-- On the dashboard, a tile can move earlier or later, change width (1 to 3 columns of 3), or be removed.
+
+## Working with the dashboard
+
+- **Move**: drag a tile by its header. Tiles fill gaps on their own. The tile menu (⋯) also has "Move to the start"
+  and "Move to the end".
+- **Layout**: the dashboard is a grid of 12 columns and rows of 40 px.
+  - Side by side: two half-width tiles (or three thirds) share a row.
+  - Full row: a tile of width "Full row" takes the whole row.
+  - Stacked (up and down): tiles span as many rows as they are tall, like a masonry wall. Make one tile tall, and
+    shorter tiles beside it stack under each other next to it. Two tiles of 5 rows stacked are as tall as one of 10.
+  - Tiles fill gaps on their own (`ai-page.ts`, `.grid.packed`). A tile with no set height spans the rows its content
+    needs (`rowSpan` in `tile-data.ts`) and stretches to fill them, so tiles of a row line up.
+- **Width**: drag the tile's right edge. It snaps to ¼, ⅓, ½, ⅔, ¾ or full row. The tile menu has the same widths.
+- **Height**: drag the bottom edge (or the corner, for both). Height goes in rows of 40 px, from 4 to 24 rows.
+  Charts fill the tile. "Fit height to content" in the tile menu makes it as tall as its content again.
+- A badge shows the size while you drag; Esc cancels. Below 1100 px of width, tiles stack in one column.
+- **Chart** (tile menu): draws the same data another way. Over time: bars, line, area, pie, donut, histogram,
+  heatmap or table. A ranking (terminals, categories): bars, pie, donut, histogram or table. Attribute values: no
+  pie or donut, since averages do not add up. Asking the assistant for "a line graph of ..." or "a pie of ..." sets
+  it too (`chart` in the tile spec).
+- **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.
+- **Ask about this tile** (tile menu): starts a question about that tile in the chat.
+- **Remove** (tile menu): the tile goes at once, and "Undo" (or ⌘Z / Ctrl+Z) puts it back for 6 seconds.
+- Empty places at the end of the grid open the chat.
+- One question can ask for several things ("an overview per terminal and a line graph of the exceptions"): the
+  answer has one tile per part, and "Add all to my dashboard" keeps them together.
+- Changes show at once and save one after the other (`dashboards.ts`). A failed save puts the dashboard back.
+
+## The chat panel
+
+- Drag the line between the dashboard and the chat to change the chat's width; double-click it to reset. Hide the
+  chat with › and bring it back with "Ask". The browser remembers both.
+- `/` puts the cursor in the question box. Enter asks; Shift+Enter is a new line.
+- An answer shows the steps it took (folded when done), the finding, and its tiles. "Add to my dashboard" moves the
+  tile to the dashboard; the button then says "On your dashboard" and shows the tile when clicked.
+- The model ends an answer with "Follow-up: ..." lines; the chat shows them as buttons and leaves them out of the
+  text (`chat-memory.ts`).
+- An answer that ends with no text and no tile says "The assistant ended without an answer." with a "Try again"
+  button, which asks the same question again. Small local models sometimes reply with only copies of the portal's
+  notes (`[Data read: ...]`), which the chat hides. fbmcp-assist already asks the model once more in that case; this
+  is the last fallback. That retry is never repeated and shares the question's budget (`Llm:MaxToolRounds` + 1 model
+  calls in all), so it cannot add model calls. "Try again" asks only when clicked. Such questions are left out of
+  the history sent with the next question.
+- daph sends the open dashboard with each question: each tile's title, kind and what it reads (`scope`), so the
+  model can answer questions about it and does not propose a tile twice.
 
 ## Dashboards
 
