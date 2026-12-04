@@ -46,6 +46,7 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events over `fetch`, reconnects, live graphs.
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.
+  - [docs/features/branding.md](docs/features/branding.md): a customer's logo, accent color and fonts, set in the delivered `config.json`.
   - [docs/features/mock.md](docs/features/mock.md): running with generated data and simulated runs.
 - Performance
   - [docs/performance/aggregates-only.md](docs/performance/aggregates-only.md): why charts never get rows.

@@ -16,7 +16,13 @@ import {
   provideBrowserGlobalErrorListeners,
   provideEnvironmentInitializer,
 } from '@angular/core';
-import { NavigationEnd, provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import {
+  NavigationEnd,
+  provideRouter,
+  Router,
+  TitleStrategy,
+  withComponentInputBinding,
+} from '@angular/router';
 import {
   authInterceptor,
   LogLevel,
@@ -25,6 +31,7 @@ import {
 } from 'angular-auth-oidc-client';
 import { provideApiConfiguration } from './api/generated/api-configuration';
 import { routes } from './app.routes';
+import { BrandTitleStrategy } from './core/brand-title';
 import { PORTAL_CONFIG, PortalConfig } from './core/config';
 import { licenseInterceptor } from './license/license-guard';
 import { mockInterceptor } from './mock/mock-interceptor';
@@ -62,6 +69,7 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
     providers: [
       provideBrowserGlobalErrorListeners(),
       provideRouter(routes, withComponentInputBinding()),
+      { provide: TitleStrategy, useClass: BrandTitleStrategy },
       // Scroll to top only when switching routes; query-param changes on the same page keep scroll position.
       provideEnvironmentInitializer(() => {
         const router = inject(Router);

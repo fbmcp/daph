@@ -52,8 +52,8 @@ import { ThemeChoice, ThemeService } from '../core/theme';
       transition: border-color var(--t-fast) var(--ease);
     }
     button.on {
-      border-color: var(--fg);
-      box-shadow: 0 0 0 1px var(--fg);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
     }
     .swatch {
       display: grid;

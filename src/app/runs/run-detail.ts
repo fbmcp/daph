@@ -206,11 +206,11 @@ const numberFormat = new Intl.NumberFormat();
     .bar span {
       display: block;
       height: 100%;
-      background: var(--fg);
+      background: var(--accent);
       transition: width 600ms var(--ease);
     }
     .bar.moving span {
-      background: linear-gradient(90deg, var(--fg) 0%, var(--fg-3) 50%, var(--fg) 100%);
+      background: linear-gradient(90deg, var(--accent) 0%, var(--fg-3) 50%, var(--accent) 100%);
       background-size: 200% 100%;
       animation: shimmer 1.4s linear infinite;
     }

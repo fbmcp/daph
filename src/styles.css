@@ -6,6 +6,8 @@
 @import 'uplot/dist/uPlot.min.css';
 
 /* Design tokens. Black and white carry the interface; color is reserved for data. */
+/* --accent is the interface highlight (black by default). A customer's config.json brand can replace it and both fonts:
+   src/app/core/brand.ts, docs/features/branding.md. */
 /* Fonts: --ub-font for the interface, --ub-mono for data (values, names, ids, times, raw text). */
 :root {
   --ub-font: 'Outfit Variable', 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -182,6 +184,32 @@ textarea {
 
 .faint {
   color: var(--fg-3);
+}
+
+/* A customer's logo in the top bar (config.json brand.logo, brand.logoDark), in place of the daph mark. */
+.brand-img {
+  display: block;
+  height: 28px;
+  width: auto;
+  max-width: 200px;
+  object-fit: contain;
+}
+.brand-img.dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-img.has-dark {
+    display: none;
+  }
+  :root:not([data-theme='light']) .brand-img.dark {
+    display: block;
+  }
+}
+:root[data-theme='dark'] .brand-img.has-dark {
+  display: none;
+}
+:root[data-theme='dark'] .brand-img.dark {
+  display: block;
 }
 
 /* Buttons */
@@ -592,8 +620,8 @@ select.input {
 }
 
 .seg button.on {
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 
 /* Spring-detent sliding pill for segmented controls */
@@ -607,7 +635,7 @@ select.input {
   bottom: 2px;
   left: 2px;
   border-radius: 4px;
-  background: var(--fg);
+  background: var(--accent);
   pointer-events: none;
   opacity: 0;
   transition:
@@ -630,7 +658,7 @@ select.input {
 
 .seg-animated button.on {
   background: transparent;
-  color: var(--bg);
+  color: var(--accent-fg);
 }
 
 /* Pop-up menus (CDK menu): the AI dashboard's tile and dashboard menus. */
@@ -726,11 +754,11 @@ select.input {
   outline: none;
 }
 .menu-size.on {
-  border-color: var(--fg);
+  border-color: var(--accent);
   color: var(--fg);
 }
 .menu-size.on i {
-  background: var(--fg);
+  background: var(--accent);
 }
 .suggest-chip {
   border: 1px solid var(--line);

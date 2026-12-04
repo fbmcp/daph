@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { InjectionToken } from '@angular/core';
+import { BrandConfig, readBrand } from './brand';
 
 /**
  * Settings read at startup from `config.json`, so one build serves every deployment.
@@ -25,6 +26,9 @@ export interface PortalConfig {
     authority: string;
     clientId: string;
   };
+
+  /** The customer's logo, accent color and fonts. Empty: daph's own look. See docs/features/branding.md. */
+  brand: BrandConfig;
 }
 
 export const PORTAL_CONFIG = new InjectionToken<PortalConfig>('PORTAL_CONFIG');
@@ -43,5 +47,6 @@ export async function loadConfig(): Promise<PortalConfig> {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',
     },
+    brand: readBrand(c.brand),
   };
 }

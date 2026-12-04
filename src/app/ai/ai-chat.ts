@@ -435,8 +435,8 @@ export class ChatSession {
       max-width: 85%;
       padding: 8px 12px;
       border-radius: 14px 14px 4px 14px;
-      background: var(--fg);
-      color: var(--bg);
+      background: var(--accent);
+      color: var(--accent-fg);
       font-size: 13px;
       white-space: pre-wrap;
     }

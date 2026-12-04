@@ -274,7 +274,7 @@ const FILTERS = [
       font-size: 12.5px;
     }
     .seg button.on {
-      color: var(--bg);
+      color: var(--accent-fg);
     }
     .scope-wrap {
       display: inline-flex;

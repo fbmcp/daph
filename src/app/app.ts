@@ -31,8 +31,16 @@ import { BrandLogo } from './ui/brand-logo';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
   template: `
     <header class="top">
-      <a class="brand" routerLink="/graphs" aria-label="daph home">
-        <app-brand-logo />
+      <a class="brand" routerLink="/graphs" [attr.aria-label]="(brand.name || 'daph') + ' home'">
+        @if (brand.logo) {
+          <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
+          <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
+          @if (brand.logoDark) {
+            <img class="brand-img dark" [src]="brand.logoDark" alt="" />
+          }
+        } @else {
+          <app-brand-logo />
+        }
       </a>
       @if (!aiMode()) {
         <nav>
@@ -44,8 +52,15 @@ import { BrandLogo } from './ui/brand-logo';
       <div class="right">
         @if (aiAvailable) {
           <div class="mode" role="group" aria-label="Mode">
-            <a routerLink="/graphs" [class.on]="!aiMode()" [attr.aria-current]="aiMode() ? null : 'page'">Classic</a>
-            <a routerLink="/ai" [class.on]="aiMode()" [attr.aria-current]="aiMode() ? 'page' : null">AI</a>
+            <a
+              routerLink="/graphs"
+              [class.on]="!aiMode()"
+              [attr.aria-current]="aiMode() ? null : 'page'"
+              >Classic</a
+            >
+            <a routerLink="/ai" [class.on]="aiMode()" [attr.aria-current]="aiMode() ? 'page' : null"
+              >AI</a
+            >
           </div>
         }
         @if (mock) {
@@ -212,8 +227,8 @@ import { BrandLogo } from './ui/brand-logo';
       color: var(--fg);
     }
     .mode a.on {
-      background: var(--fg);
-      color: var(--bg);
+      background: var(--accent);
+      color: var(--accent-fg);
     }
     .icon {
       width: 32px;
@@ -277,8 +292,8 @@ import { BrandLogo } from './ui/brand-logo';
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background: var(--fg);
-      color: var(--bg);
+      background: var(--accent);
+      color: var(--accent-fg);
       font-size: 12px;
       font-weight: 500;
     }
@@ -310,6 +325,7 @@ export class App {
     inject(LiveService).start();
   }
   protected readonly mock = inject(PORTAL_CONFIG).mock;
+  protected readonly brand = inject(PORTAL_CONFIG).brand;
 
   /** AI mode is a separate page set (/ai); the switch only shows when an assistant is configured. */
   protected readonly aiAvailable = inject(AssistService).available;
