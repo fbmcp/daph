@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { brandCss, brandTitle, cssString, readBrand, textOn } from './brand';
+import { brandCss, brandTitle, cssString, portalName, readBrand, textOn } from './brand';
 
 const noColors = { accent: '', accentText: '', accentDark: '', accentDarkText: '' };
 
@@ -93,5 +93,12 @@ describe('brandTitle', () => {
   it('puts the brand name in place of daph, and keeps daph without one', () => {
     expect(brandTitle('Graphs · daph', 'Acme Ops')).toBe('Graphs · Acme Ops');
     expect(brandTitle('Graphs · daph', '')).toBe('Graphs · daph');
+  });
+});
+
+describe('portalName', () => {
+  it('is the brand name, or daph without one', () => {
+    expect(portalName(readBrand({ name: 'Acme Ops' }))).toBe('Acme Ops');
+    expect(portalName(readBrand({}))).toBe('daph');
   });
 });

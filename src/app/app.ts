@@ -20,6 +20,7 @@ import { LiveService } from './core/live';
 import { ThemeService } from './core/theme';
 import { LicenseBanner } from './license/license-banner';
 import { BrandLogo } from './ui/brand-logo';
+import { portalName } from './core/brand';
 
 @Component({
   selector: 'app-root',
@@ -31,15 +32,19 @@ import { BrandLogo } from './ui/brand-logo';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
   template: `
     <header class="top">
-      <a class="brand" routerLink="/graphs" [attr.aria-label]="(brand.name || 'daph') + ' home'">
+      <a class="brand" routerLink="/graphs" [attr.aria-label]="portal + ' home'">
         @if (brand.logo) {
           <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
           <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
           @if (brand.logoDark) {
             <img class="brand-img dark" [src]="brand.logoDark" alt="" />
           }
+          <!-- The portal name next to the logo; left empty when the logo already carries it. -->
+          @if (brand.name) {
+            <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
+          }
         } @else {
-          <app-brand-logo />
+          <app-brand-logo [name]="portal" />
         }
       </a>
       @if (!aiMode()) {
@@ -179,6 +184,14 @@ import { BrandLogo } from './ui/brand-logo';
       font-size: 16px;
       letter-spacing: -0.02em;
       color: var(--fg);
+    }
+    .brand-name {
+      white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+      .brand-name {
+        display: none;
+      }
     }
     nav {
       display: flex;
@@ -326,6 +339,7 @@ export class App {
   }
   protected readonly mock = inject(PORTAL_CONFIG).mock;
   protected readonly brand = inject(PORTAL_CONFIG).brand;
+  protected readonly portal = portalName(this.brand);
 
   /** AI mode is a separate page set (/ai); the switch only shows when an assistant is configured. */
   protected readonly aiAvailable = inject(AssistService).available;

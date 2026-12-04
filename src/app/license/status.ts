@@ -73,10 +73,14 @@ interface Warnable {
 }
 
 /**
- * The banner's lines: daph and fbmcp-c in their warning windows, then how many agents run a module
+ * The banner's lines: the portal (`portal`, daph unless renamed) and fbmcp-c in their warning windows, then how many agents run a module
  * that is expiring, in grace, or refused.
  */
-export function licenseWarnings(daph: Warnable | null, server: LicensesDto | null): string[] {
+export function licenseWarnings(
+  daph: Warnable | null,
+  server: LicensesDto | null,
+  portal = 'daph',
+): string[] {
   const lines: string[] = [];
   const add = (product: string, l: Warnable | null | undefined) => {
     if (l && needsWarning(l.state)) {
@@ -89,7 +93,7 @@ export function licenseWarnings(daph: Warnable | null, server: LicensesDto | nul
       );
     }
   };
-  add('daph', daph);
+  add(portal, daph);
   add('fbmcp-c', server?.fbmcpC);
   const agents = (server?.agents ?? []).filter(
     (a) =>

@@ -12,6 +12,8 @@ import {
 import { AssistService, ModelSettings, ModelSettingsChange, SettingsError } from '../ai/assist';
 import { Api } from '../api/generated/api';
 import { getMe } from '../api/generated/functions';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 
 /** Where the model runs. Each is one provider, with or without "questions leave this installation". */
 type Place = 'local' | 'cloud' | 'claude';
@@ -217,7 +219,7 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
           </button>
           @if (current(); as c) {
             <span class="faint">
-              {{ c.saved ? 'Changed in daph.' : 'From fbmcp-assist’s configuration.' }}
+              {{ c.saved ? 'Changed in ' + portal + '.' : 'From fbmcp-assist’s configuration.' }}
             </span>
           }
         </div>
@@ -296,6 +298,7 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
   `,
 })
 export class AiModelSettings {
+  protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   private readonly assist = inject(AssistService);
   private readonly api = inject(Api);
 

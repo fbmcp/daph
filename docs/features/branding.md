@@ -1,6 +1,6 @@
 # Branding
 
-Whoever installs daph can give it their own logo, accent color and fonts.
+Whoever installs daph can give it their own name, logo, accent color and fonts.
 They do it in the delivered portal (the release tarball, or `dist/daph/browser`), not in this repository.
 Nothing is rebuilt: the portal reads the `brand` section of `config.json` each time it starts (`src/app/core/brand.ts`).
 
@@ -47,8 +47,8 @@ Every key is optional. Without a `brand` section the portal looks like daph.
 
 | Key | Meaning |
 |---|---|
-| `name` | Replaces "daph" in the browser tab ("Graphs · Acme Ops") and in the home link's screen-reader label. |
-| `logo` | An image (SVG or PNG) that replaces the daph mark and wordmark in the top bar. It is shown 28px high and at most 200px wide, so a wide logo with the name in it works best. |
+| `name` | The portal's name. It replaces "daph" everywhere the portal shows it: the top bar (next to the chip mark, or next to `logo`), the browser tab ("Graphs · Acme Ops"), the home link's screen-reader label, the license pages, the license banner and the AI model settings. When the logo already shows the name, leave `name` out: the top bar then shows only the logo, and the rest keeps "daph". |
+| `logo` | An image (SVG or PNG) that replaces the daph chip mark in the top bar. It is shown 28px high and at most 200px wide. With `name` set, the name is written next to it. |
 | `logoDark` | The logo for the dark theme. Without it, `logo` is used in both themes. |
 | `favicon` | The browser tab icon. |
 | `accent` | The interface highlight color, black by default. It colors primary buttons, the picked option of every toggle, the Classic/AI switch, the user's avatar, the user's AI chat messages and run progress bars. Any CSS color works: `#16a34a`, `rgb(22 163 74)`, `green`. The text on it turns white or black by itself, whichever reads better. |
@@ -65,6 +65,7 @@ A font is `{ "family": "...", "src": "..." }` or `{ "family": "...", "css": "...
 
 ## What stays
 
+- File names and ids keep "daph": the license file is still `daph.lic`, and the license upload still sends the product `daph`, because fbmcp-c knows the portal by that id.
 - Chart and data series colors stay as they are. Color in daph is reserved for data, so the accent never colors a chart.
 - Error, success and focus colors stay red, green and blue, because they carry meaning.
 - Light, dark and system themes work as before; the brand applies to both.
@@ -83,4 +84,5 @@ A logo or favicon path that does not exist shows as a missing image. Paths are r
 `src/main.ts` calls `applyBrand` after `config.json` is loaded and before Angular starts.
 It adds one `<style>` element that overrides the `--accent`, `--accent-fg`, `--ub-font` and `--ub-mono` tokens of `src/styles.css`, and a `<link>` for each font stylesheet.
 It waits up to 1.5 s for the fonts, so the first screen and the charts already use them.
-The top bar (`src/app/app.ts`) shows the logo images when `brand.logo` is set, and `core/brand-title.ts` puts `brand.name` in the route titles.
+The top bar (`src/app/app.ts`) shows the logo images when `brand.logo` is set, followed by `brand.name` if there is one; without a logo it shows the chip mark with `brand.name` (or "daph") as the wordmark (`src/app/ui/brand-logo.ts`), and `core/brand-title.ts` puts `brand.name` in the route titles.
+Every other text that names the portal uses `portalName` from `core/brand.ts`, which is `brand.name` or "daph". A new mention of the portal in the interface should use it too.

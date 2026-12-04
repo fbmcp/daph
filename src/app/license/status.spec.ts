@@ -83,4 +83,10 @@ describe('licenseWarnings', () => {
       '2 agents have a license that needs attention.',
     ]);
   });
+
+  it('names the portal by its brand name', () => {
+    expect(licenseWarnings({ state: 'ExpiringSoon', daysRemaining: 5 }, null, 'Acme Ops')).toEqual([
+      'The Acme Ops license expires in 5 days.',
+    ]);
+  });
 });

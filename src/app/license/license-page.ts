@@ -15,6 +15,8 @@ import { getMe } from '../api/generated/functions';
 import { LicenseService } from './license.service';
 import { LicenseUpload } from './license-upload';
 import { expiryText, LicenseStatePill } from './status';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 
 /** Shown instead of the data pages while daph's or fbmcp-c's license is not usable. */
 @Component({
@@ -25,8 +27,8 @@ import { expiryText, LicenseStatePill } from './status';
     <div class="gate fade-in">
       <h1>License required</h1>
       <p class="muted">
-        This installation needs usable licenses for the portal (daph) and the server (fbmcp-c). The
-        data pages open again as soon as both are in order.
+        This installation needs usable licenses for the portal ({{ portal }}) and the server
+        (fbmcp-c). The data pages open again as soon as both are in order.
       </p>
 
       @if (licenses.refusal(); as r) {
@@ -47,7 +49,7 @@ import { expiryText, LicenseStatePill } from './status';
           <tbody>
             @if (licenses.daph(); as d) {
               <tr>
-                <td>daph <span class="faint">(this portal)</span></td>
+                <td>{{ portal }} <span class="faint">(this portal)</span></td>
                 <td><app-license-state [state]="d.check.state" /></td>
                 <td class="mono">{{ d.check.payload?.customer ?? '—' }}</td>
                 <td class="mono">{{ expiry(d.check.payload?.exp) }}</td>
@@ -116,6 +118,7 @@ import { expiryText, LicenseStatePill } from './status';
   `,
 })
 export class LicensePage {
+  protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
   private readonly router = inject(Router);
   private readonly api = inject(Api);

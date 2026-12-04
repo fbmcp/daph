@@ -5,6 +5,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { LicenseService } from './license.service';
 import { licenseWarnings } from './status';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 
 const DISMISSED = 'daph.licenseBannerDismissed';
 
@@ -60,6 +62,7 @@ const DISMISSED = 'daph.licenseBannerDismissed';
   `,
 })
 export class LicenseBanner {
+  private readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   private readonly licenses = inject(LicenseService);
 
   protected readonly dismissed = signal(readDismissed());
@@ -74,6 +77,7 @@ export class LicenseBanner {
           }
         : null,
       this.licenses.server(),
+      this.portal,
     );
   });
 

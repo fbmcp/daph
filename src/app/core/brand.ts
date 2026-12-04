@@ -7,7 +7,7 @@
  * Every key is optional; an empty section looks exactly like daph.
  */
 export interface BrandConfig {
-  /** Shown in the browser tab and read out by screen readers in place of "daph". */
+  /** The portal's name: the top bar wordmark, the browser tab and the screen-reader label, in place of "daph". */
   name: string;
   /** Image that replaces the daph mark and wordmark in the top bar (light theme, and dark if `logoDark` is empty). */
   logo: string;
@@ -122,7 +122,7 @@ export function cssString(s: string): string {
  * A broken brand never stops the portal; problems go to the console.
  */
 export async function applyBrand(b: BrandConfig, doc: Document = document): Promise<void> {
-  if (b.name) doc.title = b.name;
+  doc.title = portalName(b);
   if (b.favicon) {
     const link = doc.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (link) {
@@ -191,6 +191,11 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
+}
+
+/** The portal's name for the interface: the brand's name, or "daph" without one. */
+export function portalName(b: BrandConfig): string {
+  return b.name || 'daph';
 }
 
 /** A route title with the brand's name in place of "daph": "Graphs · daph" becomes "Graphs · Acme Ops". */

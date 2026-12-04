@@ -21,7 +21,7 @@ So one build serves every deployment; only this file changes.
 | `mock` | `true` answers every API call in the browser with generated data, and nobody signs in. See [mock.md](mock.md). |
 | `auth.authority` | The Keycloak realm URL. |
 | `auth.clientId` | The public OIDC client. Defaults to `fbmcp-portal`. |
-| `brand` | Optional logo, accent color and fonts of the customer. See [branding.md](branding.md). |
+| `brand` | Optional name, logo, accent color and fonts of the customer. See [branding.md](branding.md). |
 
 If `config.json` cannot be loaded, the page shows "The portal could not start" with the reason.
 

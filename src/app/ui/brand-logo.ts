@@ -5,18 +5,21 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
+  input,
   viewChild,
 } from '@angular/core';
 
-const LETTERS = ['d', 'a', 'p', 'h'] as const;
+/** Names with more letters than this skip the entrance: the hops would be too quick to read. */
+const MAX_HOPS = 12;
 
 /**
- * Static transparent microchip mark + "daph" wordmark.
- * On load, plays the Pixar-inspired "Letter-Hopper" entrance: the chip bounces across
- * h → p → a → d (each letter ducking on contact) before leaping into its resting spot.
+ * Static transparent microchip mark + wordmark ("daph", or the portal name from config.json brand.name).
+ * On load, plays the Pixar-inspired "Letter-Hopper" entrance: the chip bounces across the letters
+ * from last to first (each letter ducking on contact) before leaping into its resting spot.
  */
 @Component({
   selector: 'app-brand-logo',
@@ -34,8 +37,8 @@ const LETTERS = ['d', 'a', 'p', 'h'] as const;
       <rect x="392" y="294" width="28" height="20" rx="4" />
     </svg>
     <span #wordmark class="wordmark" aria-hidden="true">
-      @for (ch of letters; track $index) {
-        <span class="letter">{{ ch }}</span>
+      @for (ch of letters(); track $index) {
+        <span class="letter" [class.space]="ch === ' '">{{ ch }}</span>
       }
     </span>
   `,
@@ -58,6 +61,7 @@ const LETTERS = ['d', 'a', 'p', 'h'] as const;
     }
     .letter {
       display: inline-block;
+      white-space: pre;
       transform-origin: 50% 85%;
       will-change: transform;
     }
@@ -69,7 +73,9 @@ const LETTERS = ['d', 'a', 'p', 'h'] as const;
   `,
 })
 export class BrandLogo {
-  protected readonly letters = LETTERS;
+  /** The wordmark text. */
+  readonly name = input('daph');
+  protected readonly letters = computed(() => Array.from(this.name()));
 
   private readonly chipRef = viewChild.required<ElementRef<SVGSVGElement>>('mark');
   private readonly wordmarkRef = viewChild.required<ElementRef<HTMLElement>>('wordmark');
@@ -93,94 +99,62 @@ export class BrandLogo {
     // Skip when the wordmark is hidden on narrow viewports.
     if (wordmark.offsetWidth === 0 || typeof chip.animate !== 'function') return;
 
-    const letterEls = Array.from(wordmark.querySelectorAll<HTMLElement>('.letter'));
-    if (letterEls.length !== LETTERS.length) return;
+    // The chip hops on every visible letter, last to first; spaces are skipped.
+    const letterEls = Array.from(wordmark.querySelectorAll<HTMLElement>('.letter:not(.space)'));
+    if (letterEls.length === 0 || letterEls.length > MAX_HOPS) return;
 
     const chipRect = chip.getBoundingClientRect();
     const chipCx = chipRect.left + chipRect.width / 2;
 
-    // Measure actual letter centers in reverse order (h, p, a, d) so bounces align with the loaded font.
+    // Measure actual letter centers in reverse order so bounces align with the loaded font.
     const reversed = [...letterEls].reverse();
     const xs = reversed.map((el) => {
       const r = el.getBoundingClientRect();
       return r.left + r.width / 2 - chipCx;
     });
-    const [xH, xP, xA, xD] = xs as [number, number, number, number];
+    const n = xs.length;
+    const xLast = xs[0]!;
+    const xFirst = xs[n - 1]!;
 
     const duration = 2000;
-    const hitOffsets = [0.16, 0.32, 0.48, 0.64];
+    // Hits are spread over 16%–64% of the entrance; four letters give 0.16, 0.32, 0.48, 0.64.
+    const hitOffsets = xs.map((_, i) => (n === 1 ? 0.4 : 0.16 + (0.48 * i) / (n - 1)));
+
+    const t = (x: number, y: number, sx: number, sy: number, deg: number) =>
+      `translate(${x.toFixed(1)}px, ${y}px) scale(${sx}, ${sy}) rotate(${deg}deg)`;
+    const hops: Keyframe[] = [];
+    xs.forEach((x, i) => {
+      if (i > 0) {
+        // Airborne between two letters.
+        const mid = (hitOffsets[i - 1]! + hitOffsets[i]!) / 2;
+        hops.push({
+          opacity: 1,
+          transform: t((xs[i - 1]! + x) / 2, -16, 0.88, 1.14, -10),
+          offset: mid,
+        });
+      }
+      // Bounce on the letter; the last one (the first letter of the name) lands a little harder.
+      const last = i === n - 1;
+      hops.push({
+        opacity: 1,
+        transform: last ? t(x, -9, 1.22, 0.74, 0) : t(x, -8, 1.2, 0.76, 0),
+        offset: hitOffsets[i]!,
+      });
+    });
 
     // Keep hop peaks within ~16px so the chip never clips past the top edge of the 56px header.
     this.activeAnims.push(
       chip.animate(
         [
-          {
-            opacity: 0,
-            transform: `translate(${(xH + 34).toFixed(1)}px, -12px) scale(0.88, 1.12) rotate(-10deg)`,
-            offset: 0,
-          },
-          {
-            opacity: 1,
-            transform: `translate(${(xH + 16).toFixed(1)}px, -15px) scale(0.88, 1.14) rotate(-8deg)`,
-            offset: 0.08,
-          },
-          // Bounce on h
-          {
-            opacity: 1,
-            transform: `translate(${xH.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`,
-            offset: 0.16,
-          },
-          {
-            opacity: 1,
-            transform: `translate(${((xH + xP) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
-            offset: 0.24,
-          },
-          // Bounce on p
-          {
-            opacity: 1,
-            transform: `translate(${xP.toFixed(1)}px, -8px) scale(1.2, 0.76) rotate(0deg)`,
-            offset: 0.32,
-          },
-          {
-            opacity: 1,
-            transform: `translate(${((xP + xA) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
-            offset: 0.4,
-          },
-          // Bounce on a
-          {
-            opacity: 1,
-            transform: `translate(${xA.toFixed(1)}px, -7px) scale(1.2, 0.76) rotate(0deg)`,
-            offset: 0.48,
-          },
-          {
-            opacity: 1,
-            transform: `translate(${((xA + xD) / 2).toFixed(1)}px, -16px) scale(0.88, 1.14) rotate(-10deg)`,
-            offset: 0.56,
-          },
-          // Bounce on d
-          {
-            opacity: 1,
-            transform: `translate(${xD.toFixed(1)}px, -9px) scale(1.22, 0.74) rotate(0deg)`,
-            offset: 0.64,
-          },
+          { opacity: 0, transform: t(xLast + 34, -12, 0.88, 1.12, -10), offset: 0 },
+          { opacity: 1, transform: t(xLast + 16, -15, 0.88, 1.14, -8), offset: 0.08 },
+          ...hops,
           // Arc into resting slot
-          {
-            opacity: 1,
-            transform: `translate(${(xD * 0.45).toFixed(1)}px, -17px) scale(0.86, 1.16) rotate(-14deg)`,
-            offset: 0.75,
-          },
+          { opacity: 1, transform: t(xFirst * 0.45, -17, 0.86, 1.16, -14), offset: 0.75 },
           // Heavy rubbery landing
-          {
-            opacity: 1,
-            transform: 'translate(0px, 1px) scale(1.26, 0.72) rotate(0deg)',
-            offset: 0.85,
-          },
-          {
-            opacity: 1,
-            transform: 'translate(0px, -2px) scale(0.92, 1.08) rotate(3deg)',
-            offset: 0.92,
-          },
-          { opacity: 1, transform: 'translate(0px, 0px) scale(1, 1) rotate(0deg)', offset: 1 },
+          { opacity: 1, transform: t(0, 1, 1.26, 0.72, 0), offset: 0.85 },
+          { opacity: 1, transform: t(0, -2, 0.92, 1.08, 3), offset: 0.92 },
+          { opacity: 1, transform: t(0, 0, 1, 1, 0), offset: 1 },
         ],
         { duration, fill: 'forwards', easing: 'linear' },
       ),

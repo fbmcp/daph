@@ -7,6 +7,8 @@ import { getMe } from '../api/generated/functions';
 import { LicenseService } from '../license/license.service';
 import { LicenseUpload } from '../license/license-upload';
 import { expiryText, LicenseStatePill } from '../license/status';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 
 /** Every license of the installation: daph and fbmcp-c here, fbmcp-w, fbme and fbmp on each agent. */
 @Component({
@@ -38,7 +40,7 @@ import { expiryText, LicenseStatePill } from '../license/status';
         <tbody>
           @if (licenses.daph(); as d) {
             <tr>
-              <td>daph</td>
+              <td>{{ portal }}</td>
               <td><app-license-state [state]="d.check.state" /></td>
               <td class="mono">{{ d.check.payload?.customer ?? '—' }}</td>
               <td class="mono muted">{{ d.check.payload?.jti ?? '—' }}</td>
@@ -101,8 +103,8 @@ import { expiryText, LicenseStatePill } from '../license/status';
       <section class="panel pad">
         <h3>Upload a license</h3>
         <p class="muted">
-          For fbmcp-c and daph. Agent licenses are files on each agent's machine (license.dir in
-          fbmcp.json).
+          For fbmcp-c and {{ portal }}. Agent licenses are files on each agent's machine
+          (license.dir in fbmcp.json).
         </p>
         <app-license-upload />
       </section>
@@ -134,6 +136,7 @@ import { expiryText, LicenseStatePill } from '../license/status';
   `,
 })
 export class LicensesSettings {
+  protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
   private readonly api = inject(Api);
 

@@ -3,6 +3,8 @@
 
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { LicenseService } from './license.service';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 
 /** Paste or pick a .lic file and store it in fbmcp-c. Shown to admins only; fbmcp-c checks the role too. */
 @Component({
@@ -15,7 +17,7 @@ import { LicenseService } from './license.service';
           <span class="muted">Product</span>
           <select class="input" [value]="product()" (change)="product.set(asProduct($event))">
             <option value="fbmcp-c">fbmcp-c (server)</option>
-            <option value="daph">daph (portal)</option>
+            <option value="daph">{{ portal }} (portal)</option>
           </select>
         </label>
         <label class="file btn small">
@@ -82,6 +84,7 @@ import { LicenseService } from './license.service';
   `,
 })
 export class LicenseUpload {
+  protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   private readonly licenses = inject(LicenseService);
 
   readonly uploaded = output<string>();
