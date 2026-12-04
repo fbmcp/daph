@@ -98,7 +98,7 @@ export function licenseWarnings(
   const agents = (server?.agents ?? []).filter(
     (a) =>
       !a.disabled &&
-      [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp].some(
+      [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp, a.licenses?.fbmdr].some(
         (m) => m?.state && m.state !== 'Valid',
       ),
   ).length;

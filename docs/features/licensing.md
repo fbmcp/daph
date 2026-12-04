@@ -20,24 +20,18 @@ The check runs in the browser with `src/app/license/verifier.ts`: the same order
 - **402 from fbmcp-c** (its own license or daph's) also opens `/license`, with fbmcp-c's reason (`src/app/license/license-guard.ts:21`). The live work stream stops instead of retrying.
 - **`/license`** shows daph's and fbmcp-c's state and reason, a **Check again** button, and the upload form for admins.
 - **The banner**, one line under the top bar, shows while daph or fbmcp-c is expiring soon or in its grace period, and when an agent reports a license that is not valid. It can be hidden for the browser session.
-- **Settings → Licenses** lists everything, including each agent's fbmcp-w, fbme and fbmp state.
+- **Settings → Licenses** lists everything, including each agent's fbmcp-w, fbme, fbmp and fbmdr state.
 
 ## Uploading
 
 Admins paste a token or pick a `.lic` file and choose fbmcp-c or daph. The portal sends `PUT /api/v1/licenses/{product}`. fbmcp-c checks the token, stores it, and logs it without the token. A refused token shows fbmcp-c's reason.
 
-## Test keys
+## Keys
 
-fbmcp-l's test keys sign its golden vectors and the demo licenses. A build accepts them only when `DAPH_TEST_LICENSE_KEYS` is true:
+Every build trusts only fbmcp-l's real daph keys (`src/app/license/pubkeys.generated.ts`). No build accepts fbmcp-l's test keys. To update the keys, run `fbmcp-l export-pubkeys daph` and copy `fbmcp-l/daph/keys/public/pubkeys.generated.ts` to `src/app/license/`.
 
-| Build | Test keys |
-|---|---|
-| `npm start` (development) | Yes (`angular.json`) |
-| `npm run build` (production) | No. The key is not even in the bundle. |
-| `npm run build -- --define DAPH_TEST_LICENSE_KEYS=true` | Yes (the demo Docker stack) |
-
-Production keys come from `fbmcp-l/daph/keys/public/pubkeys.generated.ts`; copy it to `src/app/license/` after `fbmcp-l export-pubkeys daph`.
+The unit tests check fbmcp-l's golden vectors (`src/app/license/daph.vectors.json`). They read the test key from that file (`testPublicKeyHex`) and pass it to the verifier themselves (`src/app/license/verifier.spec.ts`).
 
 ## Mock mode
 
-The mock answers the license calls with demo data: daph valid (fbmcp-l's `valid_perpetual` vector), fbmcp-c expiring in 21 days (so the banner shows), and agents with a mix of states. An upload is accepted when its product matches; the mock does not check fbmcp-c's signature.
+Mock mode checks no daph license: `LicenseService` shows daph as valid without a token, so the bundle holds no license. The mock answers the license calls with demo data: daph valid, fbmcp-c expiring in 21 days (so the banner shows), and agents with a mix of states. An upload is accepted when its product matches; the mock does not check fbmcp-c's signature.

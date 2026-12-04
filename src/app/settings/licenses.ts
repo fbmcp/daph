@@ -10,7 +10,7 @@ import { expiryText, LicenseStatePill } from '../license/status';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 
-/** Every license of the installation: daph and fbmcp-c here, fbmcp-w, fbme and fbmp on each agent. */
+/** Every license of the installation: daph and fbmcp-c here, fbmcp-w, fbme, fbmp and fbmdr on each agent. */
 @Component({
   selector: 'app-licenses-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -75,6 +75,7 @@ import { PORTAL_CONFIG } from '../core/config';
             <th>fbmcp-w</th>
             <th>fbme</th>
             <th>fbmp</th>
+            <th>fbmdr</th>
             <th>Earliest expiry</th>
           </tr>
         </thead>
@@ -88,11 +89,12 @@ import { PORTAL_CONFIG } from '../core/config';
               <td><app-license-state [state]="a.licenses?.fbmcpW?.state" /></td>
               <td><app-license-state [state]="a.licenses?.fbme?.state" /></td>
               <td><app-license-state [state]="a.licenses?.fbmp?.state" /></td>
+              <td><app-license-state [state]="a.licenses?.fbmdr?.state" /></td>
               <td class="mono">{{ a.earliest }}</td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="5" class="muted">No agents yet.</td>
+              <td colspan="6" class="muted">No agents yet.</td>
             </tr>
           }
         </tbody>
@@ -147,7 +149,7 @@ export class LicensesSettings {
 
   protected readonly agents = computed(() =>
     (this.licenses.server()?.agents ?? []).map((a) => {
-      const exps = [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp]
+      const exps = [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp, a.licenses?.fbmdr]
         .map((m) => Number(m?.expiresAt ?? 0))
         .filter((e) => e > 0);
       return { ...a, earliest: exps.length ? expiryText(Math.min(...exps)) : '—' };

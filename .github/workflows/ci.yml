@@ -1,32 +1,48 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
+# Tests and builds the portal, then packages the built files as daph-X.Y.Z-web.tar.gz
+# (uploaded as the dist-web artifact). The package works on any web server: put config.json
+# next to index.html (docs/features/settings.md and fbmcp-docker/CONFIGURATION.md).
+#
+# It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed. Nothing else starts it.
 name: ci
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_call:
+    inputs:
+      version:
+        description: The release version (X.Y.Z), used in the package names.
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  linux:
+  web:
     runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
+      # Every build trusts only fbmcp-l's real license keys.
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - name: Package
+        run: |
+          name="daph-$VERSION-web"
+          mkdir -p dist
+          cp -R dist/daph/browser "$name"
+          cp LICENSE README.md "$name/"
+          tar -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v5
         with:
-          name: daph-dist
-          path: dist/daph/browser
+          name: dist-web
+          path: dist/*.tar.gz
           if-no-files-found: error
-          retention-days: 14

@@ -84,6 +84,21 @@ describe('licenseWarnings', () => {
     ]);
   });
 
+  it('counts an agent whose fbmdr license needs attention', () => {
+    const s = server('Valid', []);
+    s.agents = [
+      {
+        agentId: 'a0',
+        displayName: null,
+        online: true,
+        disabled: false,
+        registeredAt: null,
+        licenses: { fbmcpW: { state: 'Valid' }, fbmdr: { state: 'Expired' } },
+      },
+    ];
+    expect(licenseWarnings({ state: 'Valid' }, s)).toEqual(['1 agent has a license that needs attention.']);
+  });
+
   it('names the portal by its brand name', () => {
     expect(licenseWarnings({ state: 'ExpiringSoon', daysRemaining: 5 }, null, 'Acme Ops')).toEqual([
       'The Acme Ops license expires in 5 days.',

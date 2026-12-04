@@ -575,13 +575,6 @@ function diff(a: unknown, b: unknown, path = '$'): ConfigChange[] {
 
 // ---------- Licenses ----------
 
-/**
- * fbmcp-l's daph test vector "valid_perpetual", signed with daph's test key (accepted in mock mode).
- * The portal checks it in the browser like a real one.
- */
-const DEMO_DAPH_TOKEN =
-  'FBM1.eyJ2IjoxLCJraWQiOiJ0ZXN0LTAxIiwianRpIjoibGljX3ZhbGlkX3BlcnBldHVhbCIsInByb2R1Y3QiOiJkYXBoIiwiY3VzdG9tZXIiOiJHb2xkZW4gVGVzdCBDdXN0b21lciIsImlhdCI6MTc2OTAwMDEwMCwibmJmIjoxNzY5MDAwMTAwLCJleHAiOjAsIndhcm5fZGF5cyI6MzAsImdyYWNlX2RheXMiOjE0LCJtYXhfbWFqb3IiOjJ9.Zd2oy7CyTGBHxf6M3SGh3qi9pPZKbyVR1c6He3blJoTBKlsQnocYlXPO1R9qqGdhi7zC3tSvP4b9ozSdJWIUBQ';
-
 const now = () => Math.floor(Date.now() / 1000);
 
 /** Agents mostly valid; one expiring, one in grace, one not reporting (an older fbmcp-w). */
@@ -601,6 +594,7 @@ function agentLicenses(i: number): AgentLicenses | null {
     fbmcpW: module('fbmcp-w', i === 2 ? 'ExpiringSoon' : 'Valid', i === 2 ? 12 : 300),
     fbme: module('fbme'),
     fbmp: module('fbmp', i === 3 ? 'GracePeriod' : 'Valid', i === 3 ? -4 : 300),
+    fbmdr: module('fbmdr'),
   };
 }
 
@@ -636,7 +630,8 @@ let serverLicense: ProductLicenseDto = {
   graceDaysRemaining: null,
 };
 
-let daphToken = DEMO_DAPH_TOKEN;
+/** Mock mode checks no daph license (LicenseService), so it starts with no token. */
+let daphToken: string | null = null;
 
 function daphLicense(): ProductLicenseDto {
   return {
@@ -646,8 +641,8 @@ function daphLicense(): ProductLicenseDto {
     inGrace: false,
     expiringSoon: false,
     expiresAt: null,
-    customer: 'Golden Test Customer',
-    licenseId: 'lic_valid_perpetual',
+    customer: 'Demo Bank',
+    licenseId: 'lic_demo_daph',
     reason: 'Perpetual license is valid.',
     source: 'file',
     daysRemaining: null,

@@ -1,43 +1,87 @@
 # Copyright (c) 2026 Ioannis Brant-Ioannidis
 # SPDX-License-Identifier: MIT
 
+# The release pipeline. It is the same in every fbmcp repository (fbmcp-docker/RELEASING.md).
+# Pushing a tag vX.Y.Z is the only thing that starts it; nothing runs on branch pushes or pull requests.
+#   1. version  the tag must equal the project version in package.json;
+#   2. ci       ci.yml builds and tests everything, and uploads the packages as dist-* artifacts;
+#   3. publish  writes daph-X.Y.Z-SHA256SUMS.txt and creates the GitHub release with every package.
+#
+# Package names: <component>-X.Y.Z-<platform>.tar.gz (.zip for windows-x64), where <platform> is one of
+# linux-x64, linux-arm64, macos-arm64, macos-x64, windows-x64. Files that are not per platform are
+# <component>-X.Y.Z-<name>.<ext>.
 name: release
 
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - "v[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        name: Check the tag matches the project version
+        run: |
+          project="$(node -p "require('./package.json').version")"
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$project" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the project version '$project' in package.json"
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
 
   publish:
-    needs: ci
+    needs: [version, ci]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      TAG: ${{ github.ref_name }}
+      REPO: ${{ github.event.repository.name }}
+      VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
-          name: daph-dist
-          path: stage/daph
-      - name: Package
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Check the package names
+        working-directory: dist
         run: |
-          version="${TAG#v}"
-          mkdir -p dist
-          tar -C stage -czf "dist/daph-$version.tar.gz" daph
-          (cd dist && sha256sum -- * > "daph-$version-SHA256SUMS.txt")
-      - name: Create release
+          bad=0
+          for f in *; do
+            case "$f" in
+              *-"$VERSION"-*) ;;
+              *) echo "::error::$f does not follow <component>-$VERSION-<platform or name>.<ext>"; bad=1 ;;
+            esac
+          done
+          exit $bad
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > "$REPO-$VERSION-SHA256SUMS.txt"
+      - name: Create the release
         run: |
-          gh release create "$TAG" dist/* \
+          gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "daph ${TAG#v}" \
+            --title "$REPO $VERSION" \
             --generate-notes \
             --verify-tag

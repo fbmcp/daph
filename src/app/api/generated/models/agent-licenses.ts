@@ -4,6 +4,7 @@
 import { ModuleLicense } from '../models/module-license';
 export interface AgentLicenses {
   fbmcpW?: (null | ModuleLicense);
+  fbmdr?: (null | ModuleLicense);
   fbme?: (null | ModuleLicense);
   fbmp?: (null | ModuleLicense);
 }

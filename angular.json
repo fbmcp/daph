@@ -40,18 +40,12 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all",
-              "define": {
-                "DAPH_TEST_LICENSE_KEYS": "false"
-              }
+              "outputHashing": "all"
             },
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true,
-              "define": {
-                "DAPH_TEST_LICENSE_KEYS": "true"
-              }
+              "sourceMap": true
             }
           },
           "defaultConfiguration": "production"

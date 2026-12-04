@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import vectors from './daph.vectors.json';
 import { ed25519Verify, sha512 } from './ed25519';
-import { TEST_PUBLIC_KEYS } from './test-pubkeys.generated';
+import { PRODUCTION_PUBLIC_KEYS } from './pubkeys.generated';
 import { verifyLicense } from './verifier';
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
@@ -51,6 +51,9 @@ describe('ed25519Verify', () => {
 });
 
 describe('verifyLicense', () => {
+  /** The test key that signs fbmcp-l's vectors, read from the vectors file. The portal never trusts it. */
+  const testKeys = { [vectors.testKid]: vectors.testPublicKeyHex };
+
   type Case = {
     name: string;
     token: string;
@@ -65,7 +68,7 @@ describe('verifyLicense', () => {
       const r = verifyLicense(c.token, {
         product: vectors.product,
         currentMajor: c.currentMajorOverride ?? vectors.currentMajor,
-        keys: TEST_PUBLIC_KEYS,
+        keys: testKeys,
         nowUnix: c.nowUnixOverride ?? vectors.nowUnix,
         buildEpochUnix: vectors.buildEpochUnix,
         revokedJtis: new Set(vectors.revokedJtis),
@@ -75,8 +78,21 @@ describe('verifyLicense', () => {
     },
   );
 
-  it('knows the test key fbmcp-l signs the vectors with', () => {
-    expect(TEST_PUBLIC_KEYS[vectors.testKid]).toBe(vectors.testPublicKeyHex);
+  it('trusts only real keys in the portal', () => {
+    expect(Object.keys(PRODUCTION_PUBLIC_KEYS).length).toBeGreaterThan(0);
+    expect(PRODUCTION_PUBLIC_KEYS[vectors.testKid]).toBeUndefined();
+    expect(Object.values(PRODUCTION_PUBLIC_KEYS)).not.toContain(vectors.testPublicKeyHex);
+  });
+
+  it('calls a test-signed license an unknown key under the real keys', () => {
+    const c = (vectors.cases as Case[]).find((x) => x.name === 'valid_perpetual')!;
+    const r = verifyLicense(c.token, {
+      product: 'daph',
+      currentMajor: vectors.currentMajor,
+      keys: PRODUCTION_PUBLIC_KEYS,
+      nowUnix: vectors.nowUnix,
+    });
+    expect(r.state).toBe('UnknownKey');
   });
 
   it('is Missing for an empty token', () => {

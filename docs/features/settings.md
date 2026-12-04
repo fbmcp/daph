@@ -32,6 +32,6 @@ top bar cycles through the same three choices.
 ## Licenses
 
 `licenses.ts` shows every license of the installation: daph's (checked in the browser), fbmcp-c's, and each agent's
-fbmcp-w, fbme and fbmp as the agent reported them when it registered (`GET /api/v1/licenses`). Admins can upload a
+fbmcp-w, fbme, fbmp and fbmdr as the agent reported them when it registered (`GET /api/v1/licenses`). Admins can upload a
 license for fbmcp-c or daph here. See [licensing.md](licensing.md).
 

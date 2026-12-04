@@ -6,12 +6,9 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { getDaphLicenseToken, listLicenses, putLicense } from '../api/generated/functions';
 import { LicensesDto, ProductLicenseDto } from '../api/generated/models';
+import { PORTAL_CONFIG } from '../core/config';
 import { PRODUCTION_PUBLIC_KEYS } from './pubkeys.generated';
-import { TEST_PUBLIC_KEYS } from './test-pubkeys.generated';
 import { LicenseCheck, verifyLicense } from './verifier';
-
-/** Replaced at build time: angular.json (development true, production false) or `--define` (the Docker build arg). */
-declare const DAPH_TEST_LICENSE_KEYS: boolean;
 
 /** daph's major version (package.json). A license covers versions up to its max_major. */
 export const DAPH_MAJOR = 2;
@@ -37,6 +34,7 @@ export interface LicenseRefusal {
 @Injectable({ providedIn: 'root' })
 export class LicenseService {
   private readonly api = inject(Api);
+  private readonly mock = inject(PORTAL_CONFIG).mock;
 
   /** daph's license, once read. */
   readonly daph = signal<DaphLicense | null>(null);
@@ -46,16 +44,6 @@ export class LicenseService {
   readonly refusal = signal<LicenseRefusal | null>(null);
 
   private loading: Promise<DaphLicense> | null = null;
-
-  /**
-   * Test keys sign fbmcp-l's vectors and the demo licenses. Only builds with DAPH_TEST_LICENSE_KEYS=true
-   * (development, the demo Docker stack) accept them; production builds leave them out entirely.
-   */
-  private get keys(): Readonly<Record<string, string>> {
-    return DAPH_TEST_LICENSE_KEYS
-      ? { ...TEST_PUBLIC_KEYS, ...PRODUCTION_PUBLIC_KEYS }
-      : PRODUCTION_PUBLIC_KEYS;
-  }
 
   /** daph's license, read once per page load (or after reload()). */
   ensureDaph(): Promise<DaphLicense> {
@@ -103,17 +91,19 @@ export class LicenseService {
     });
   }
 
+  /** Every build trusts only fbmcp-l's real keys. */
   private check(token: string | null): LicenseCheck {
     return verifyLicense(token, {
       product: 'daph',
       currentMajor: DAPH_MAJOR,
-      keys: this.keys,
+      keys: PRODUCTION_PUBLIC_KEYS,
       nowUnix: Math.floor(Date.now() / 1000),
     });
   }
 
   /** daph.lic next to the portal, then fbmcp-c's copy: the usable one that runs longest, else the first found. */
   private async readDaph(): Promise<DaphLicense> {
+    if (this.mock) return MOCK_LICENSE;
     const found: DaphLicense[] = [];
     const file = await readFileToken();
     if (file) found.push({ check: this.check(file), source: 'file' });
@@ -127,6 +117,12 @@ export class LicenseService {
     return usable[0] ?? found[0] ?? { check: this.check(null), source: 'none' };
   }
 }
+
+/** Mock mode has no license token: it shows daph as licensed without checking one. */
+const MOCK_LICENSE: DaphLicense = {
+  check: { state: 'Valid', usable: true, payload: null, reason: 'Mock mode: no license is checked.' },
+  source: 'none',
+};
 
 function end(l: DaphLicense): number {
   const p = l.check.payload;
