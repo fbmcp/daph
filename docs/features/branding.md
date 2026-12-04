@@ -41,7 +41,11 @@ Nothing is rebuilt: the portal reads the `brand` section of `config.json` each t
 
 3. Reload the portal. `config.json` is never cached, so the change shows at once.
 
+In the Docker stack (`fbmcp-docker`), set the `BRAND_*` settings in `.env` instead: they write this section and also brand the Keycloak sign-in page. See the Branding section of `fbmcp-docker/README.md`.
+
 Every key is optional. Without a `brand` section the portal looks like daph.
+
+A complete sample is in [`docs/examples/config.acne-corp.json`](../examples/config.acne-corp.json): a portal named ACNE CORP, with a dark green accent and the Sora font.
 
 ## Keys
 

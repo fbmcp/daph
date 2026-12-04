@@ -1,0 +1,18 @@
+{
+  "apiUrl": "",
+  "assistUrl": "",
+  "mock": false,
+  "auth": {
+    "authority": "https://keycloak.example/realms/fbmcp",
+    "clientId": "fbmcp-portal"
+  },
+  "brand": {
+    "name": "ACNE CORP",
+    "accent": "#14532d",
+    "accentDark": "#4ade80",
+    "font": {
+      "family": "Sora",
+      "css": "https://fonts.googleapis.com/css2?family=Sora:wght@100..800&display=swap"
+    }
+  }
+}
