@@ -22,7 +22,7 @@ the same request string, so Back, Forward and re-opening a level hit the cache.
 ## Invalidation
 
 New data makes cached aggregates stale. `DataService.invalidate()` clears the cache and bumps a `version` signal
-(`data.ts:53`). Every graphs resource includes `version` in its params, so all of them reload. The Graphs page calls it
+(`data.ts:53`). Every graphs resource includes `version` in its params, so all of them reload. The Explore page calls it
 when a live view refreshes: after a work item finishes, and every 30 s while the tab is visible
 (`graphs-page.ts:894`). See [../features/live-updates.md](../features/live-updates.md).
 

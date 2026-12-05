@@ -1,6 +1,6 @@
 # Data flow: one click, end to end
 
-This follows one action through daph: on the default Graphs view (all workflows, 30 days), the user clicks the bar for
+This follows one action through daph: on the default Explore view (all workflows, 30 days), the user clicks the bar for
 1 December 2026. The browser window is 1440 px wide. The portal talks to a real fbmcp-c.
 
 ## What comes in, what goes out
@@ -31,7 +31,7 @@ A move of more than 3 px between mouse down and up counts as a drag instead.
 view and navigates, merging into the query:
 
 ```
-/graphs?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z
+/explore?from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z
 ```
 
 The view state lives only here. Each step is a browser history entry, so Back returns to 30 days.

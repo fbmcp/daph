@@ -8,7 +8,7 @@ import {
   SummaryTotalDto,
 } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
-import { Histogram } from '../core/data';
+import type { DataService, Histogram } from '../core/data';
 
 export const DAY = 86_400;
 
@@ -322,6 +322,18 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
   return null;
 }
 
+/**
+ * Where the newest data of a workflow (or of all workflows) ends, epoch seconds; null with no data at all. Archives
+ * can hold logs that are months old, so pages that show recent days use it to point at the days that have data.
+ */
+export async function newestDataEnd(
+  data: Pick<DataService, 'totals'>,
+  workflow?: string,
+): Promise<number | null> {
+  const rows = await data.totals({ Workflow: workflow || undefined, By: 'day' });
+  return latestWindow(rows, DAY)?.to ?? null;
+}
+
 export interface FormattedRowTime {
   date: string;
   clock: string;
@@ -452,18 +464,37 @@ export function pageBounds(page: number, pageSize: number, total: number): PageB
 }
 
 /** The details under the chart. */
+/** The two views of Explore: how often things happened, and how flows went. */
+export type ExploreView = 'events' | 'flows';
+
+/**
+ * The `view` URL parameter as the open view. Links from before the two views (`tab=rules`, or the
+ * Rows tab with a rule) open Flows, which now holds what they showed.
+ */
+export function exploreView(
+  view: string | undefined,
+  tab: string | undefined,
+  rule: string | undefined,
+): ExploreView {
+  if (view === 'flows' || view === 'events') return view;
+  // Links from before the rename say `transactions`.
+  if (view === 'transactions') return 'flows';
+  if (tab === 'rules' || (tab === 'rows' && !!rule)) return 'flows';
+  return 'events';
+}
+
+/** The tabs under the Events chart. They always show, so the page keeps its shape. */
 export const TABS = [
-  { id: 'terminals', label: 'Terminals' },
+  { id: 'terminals', label: 'Sources' },
   { id: 'categories', label: 'Categories' },
-  { id: 'rows', label: 'Rows' },
+  { id: 'rows', label: 'Log lines' },
 ] as const;
 
 export type TabId = (typeof TABS)[number]['id'];
 
-/** The `tab` URL parameter as an open tab; Terminals when unknown, or when there are no categories. */
-export function activeTab(tab: string | undefined, hasCategories: boolean): TabId {
-  const found = TABS.find((t) => t.id === tab)?.id ?? 'terminals';
-  return found === 'categories' && !hasCategories ? 'terminals' : found;
+/** The `tab` URL parameter as an open tab; Terminals when unknown. */
+export function activeTab(tab: string | undefined): TabId {
+  return TABS.find((t) => t.id === tab)?.id ?? 'terminals';
 }
 
 /** How many terminals the ranking shows before "Show all". */
@@ -481,4 +512,100 @@ export function listTerminals<T extends { label: string }>(
   }
   const expandable = ranked.length > TOP_TERMINALS;
   return { items: expandable && !all ? ranked.slice(0, TOP_TERMINALS) : ranked, expandable };
+}
+
+/** One small chart of the Events view: one workflow (or the rest, "Other") with its own scale. */
+export interface Multiple {
+  label: string;
+  other: boolean;
+  total: number;
+  data: ChartData;
+}
+
+/**
+ * Splits a chart of several workflows into one chart each, so each keeps its own scale and no workflows are added
+ * together. "Other" (past the histogram's series limit) comes last. Empty for a chart of one series.
+ */
+export function splitChart(c: ChartData): Multiple[] {
+  if (c.series.length < 2) return [];
+  const out = c.series.map((s) => ({
+    label: s.label,
+    other: !!s.other,
+    total: s.counts.reduce((a, b) => a + b, 0),
+    data: { x: c.x, bucketSeconds: c.bucketSeconds, series: [s] },
+  }));
+  return [...out.filter((m) => !m.other), ...out.filter((m) => m.other)];
+}
+
+/** Where the drill-down is, as Explore's URL holds it, for the breadcrumb. */
+export interface CrumbState {
+  workflows: readonly string[];
+  /** Flows (rules) rather than Events. */
+  flows: boolean;
+  rule?: { workflow: string; name: string };
+  outcome?: string;
+  terminal?: string;
+  category?: CategoryPick;
+  /** The records are open (`tab=rows`): the log lines in Events, the rule's flows in Flows. */
+  rows: boolean;
+  search?: string;
+}
+
+/** One step of the breadcrumb. The last one is where the user is (`params` null); the others go back to it. */
+export interface Crumb {
+  label: string;
+  /** What the crumb names, for a word before it ("Source", "Rule"). */
+  kind: string;
+  /** Another page (the Overview); otherwise Explore with `params` merged into its URL. */
+  path?: string[];
+  params: Record<string, string | null> | null;
+}
+
+/** The URL keys of the drill-down, from the top level down. A crumb clears the keys of every level below it. */
+const DRILL_KEYS = ['wf', 'rule', 'outcome', 't', 'cat', 'tab', 'q', 'row'] as const;
+
+function below(key: (typeof DRILL_KEYS)[number]): Record<string, null> {
+  const out: Record<string, null> = {};
+  for (const k of DRILL_KEYS.slice(DRILL_KEYS.indexOf(key) + 1)) out[k] = null;
+  return out;
+}
+
+/**
+ * The breadcrumb of Explore (docs/plans/data-viz-simplification.md, D4): Overview › workflow › (rule › outcome) ›
+ * source › category › Log lines › search; in Flows, the rule's flows end it. Each crumb goes back to its level, dropping everything below it, so the
+ * user always sees where they are and how they got there. The time stays as it is: it is not a level.
+ */
+export function crumbs(s: CrumbState): Crumb[] {
+  const out: Crumb[] = [{ label: 'Overview', kind: 'page', path: ['/overview'], params: {} }];
+  out.push({ label: 'All workflows', kind: 'workflows', params: { wf: null, ...below('wf') } });
+  if (s.workflows.length) {
+    out.push({
+      label: s.workflows.length === 1 ? s.workflows[0] : `${s.workflows.length} workflows`,
+      kind: 'workflow',
+      params: below('wf'),
+    });
+  }
+  if (s.flows && s.rule) {
+    out.push({ label: s.rule.name, kind: 'rule', params: below('rule') });
+    if (s.outcome) {
+      out.push({
+        label: s.outcome.charAt(0).toUpperCase() + s.outcome.slice(1),
+        kind: 'outcome',
+        params: below('outcome'),
+      });
+    }
+  }
+  if (s.terminal) out.push({ label: s.terminal, kind: 'source', params: below('t') });
+  if (!s.flows && s.category) {
+    out.push({
+      label: s.category.value ? `${s.category.name}: ${s.category.value}` : s.category.name,
+      kind: 'category',
+      params: below('cat'),
+    });
+  }
+  if (!s.flows && s.rows) out.push({ label: 'Log lines', kind: 'rows', params: below('tab') });
+  if (s.flows && s.rule && s.rows) out.push({ label: 'Flows', kind: 'rows', params: below('tab') });
+  if (!s.flows && s.rows && s.search) out.push({ label: `“${s.search}”`, kind: 'search', params: below('q') });
+  out[out.length - 1] = { ...out[out.length - 1], params: null, path: undefined };
+  return out;
 }

@@ -14,16 +14,22 @@ import {
   Injector,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { DashboardTile } from '../api/generated/models';
+import { AssistService } from '../ai/assist';
 import { DataService } from '../core/data';
-import { AiChat, KeepEvent } from './ai-chat';
-import { AiTile } from './ai-tile';
-import { DashboardContext } from './assist';
-import { DashboardStore } from './dashboards';
+import { AiChat, KeepEvent } from '../ai/ai-chat';
+import { TileCard } from './tile';
+import { DashboardContext } from '../ai/assist';
+import { DashboardStore } from './dashboard-store';
 import { describeSpec, GRID_COLUMNS, GRID_GAP, ROW_PX } from './tile-data';
+import { TileFormDialog } from './tile-form';
+import { applyFilters, DashboardFilters, hasFilters, specToExplore } from './spec';
+import { FilterBar } from './filter-bar';
+import { TemplateChooser } from './template-chooser';
 
 /** The rows an empty place spans: about as tall as a chart tile (220 px and the gap below it). */
 const SLOT_SPAN = Math.ceil((220 + GRID_GAP) / ROW_PX);
@@ -32,14 +38,17 @@ const CHAT_WIDTH = { min: 320, max: 640, initial: 400 };
 const PREFS = 'daph.ai.layout';
 
 /**
- * AI mode: the user's own dashboards (left) and the chat that proposes tiles for them (right).
- * It shares nothing with the classic graphs but the data service; switching modes changes neither.
+ * Dashboards: the user's own tiles (left) and the chat that proposes tiles for them (right).
+ * It shares nothing with Explore but the data service.
  */
 @Component({
-  selector: 'app-ai-page',
+  selector: 'app-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AiTile,
+    TileCard,
+    TileFormDialog,
+    TemplateChooser,
+    FilterBar,
     AiChat,
     CdkDropList,
     CdkDrag,
@@ -49,7 +58,7 @@ const PREFS = 'daph.ai.layout';
     CdkMenuItem,
   ],
   host: {
-    '[class.collapsed]': 'collapsed()',
+    '[class.collapsed]': 'collapsed() || !ai',
     '[style.--chat-w.px]': 'chatWidth()',
     '(document:keydown)': 'key($event)',
   },
@@ -58,7 +67,7 @@ const PREFS = 'daph.ai.layout';
       <header class="bar">
         <div class="name">
           <span class="crumb faint">
-            AI dashboards
+            Dashboards
             @if (store.list().length > 1) {
               <span aria-hidden="true">/</span>
               <button class="switch" [cdkMenuTriggerFor]="pick" aria-label="Open another dashboard">
@@ -81,11 +90,28 @@ const PREFS = 'daph.ai.layout';
               (blur)="rename(name.value)"
             />
           } @else {
-            <h1 (dblclick)="store.current() && renaming.set(true)" title="Double-click to rename">
+            <h1
+              (dblclick)="store.current() && mine() && renaming.set(true)"
+              [title]="mine() ? 'Double-click to rename' : ''"
+            >
               {{ store.current()?.title ?? 'My dashboard' }}
             </h1>
           }
         </div>
+        @if (store.current(); as d) {
+          @if (!d.mine) {
+            <span class="share-pill" title="Only its owner can change it">
+              Shared by {{ d.ownerName }} · read-only
+            </span>
+          } @else if (d.visibility === 'everyone') {
+            <span
+              class="share-pill"
+              title="Everyone who signs in can see it; only you can change it"
+            >
+              Shared with everyone
+            </span>
+          }
+        }
         <span class="spacer"></span>
         <span class="faint count">{{ countLabel() }}</span>
         <span class="pill" title="Tiles read again when new data arrives">
@@ -102,7 +128,14 @@ const PREFS = 'daph.ai.layout';
             <circle cx="12.5" cy="8" r="1.1" />
           </svg>
         </button>
-        @if (collapsed()) {
+        @if (mine()) {
+          <button class="btn small" (click)="adding.set(true)">
+            <span aria-hidden="true">+</span> Add tile
+          </button>
+        } @else {
+          <button class="btn small" (click)="copy()">Make a copy</button>
+        }
+        @if (ai && collapsed()) {
           <button class="btn small" (click)="setCollapsed(false)">
             <svg class="spark" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" />
@@ -111,6 +144,8 @@ const PREFS = 'daph.ai.layout';
           </button>
         }
       </header>
+
+      <app-filter-bar [filters]="filters()" (changed)="setFilters($event)" />
 
       <ng-template #pick>
         <div class="pop-menu" cdkMenu>
@@ -121,7 +156,13 @@ const PREFS = 'daph.ai.layout';
               [class.on]="d.id === store.current()?.id"
               (cdkMenuItemTriggered)="open(d.id)"
             >
-              <span class="grow">{{ d.title }}</span><span class="faint">{{ d.tiles.length }}</span>
+              <span class="grow">{{ d.title }}</span>
+              @if (!d.mine) {
+                <span class="faint">{{ d.ownerName }}</span>
+              } @else if (d.visibility === 'everyone') {
+                <span class="faint">shared</span>
+              }
+              <span class="faint">{{ d.tiles.length }}</span>
             </button>
           }
         </div>
@@ -129,17 +170,31 @@ const PREFS = 'daph.ai.layout';
 
       <ng-template #actions>
         <div class="pop-menu" cdkMenu>
-          <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="newDashboard()">
+          <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="choosing.set(true)">
             New dashboard
           </button>
-          @if (store.current()) {
-            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="renaming.set(true)">
-              Rename
+          @if (store.current(); as d) {
+            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">
+              Make a copy
             </button>
-            <div class="menu-sep"></div>
-            <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove()">
-              Delete dashboard
-            </button>
+            @if (d.mine) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="renaming.set(true)">
+                Rename
+              </button>
+              <button
+                class="menu-item"
+                cdkMenuItem
+                (cdkMenuItemTriggered)="share(d.visibility !== 'everyone')"
+              >
+                {{
+                  d.visibility === 'everyone' ? 'Stop sharing' : 'Share with everyone (read-only)'
+                }}
+              </button>
+              <div class="menu-sep"></div>
+              <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove()">
+                Delete dashboard
+              </button>
+            }
           }
         </div>
       </ng-template>
@@ -159,18 +214,23 @@ const PREFS = 'daph.ai.layout';
           class="grid packed"
           #grid
           cdkDropList
+          [cdkDropListDisabled]="!mine()"
           cdkDropListOrientation="mixed"
           [cdkDropListData]="tiles()"
           (cdkDropListDropped)="drop($event)"
         >
           @for (t of tiles(); track t.id; let first = $first; let last = $last) {
-            <app-ai-tile
+            @let v = shown().get(t.id)!;
+            <app-tile
               cdkDrag
               [cdkDragData]="t"
               [cdkDragStartDelay]="{ touch: 250, mouse: 0 }"
               [class.fresh]="fresh() === t.id"
-              [tile]="t"
+              [tile]="v.tile"
+              [kept]="v.kept"
               [editable]="true"
+              [askable]="ai"
+              [locked]="!mine()"
               [first]="first"
               [last]="last"
               (remove)="removeTile(t)"
@@ -178,7 +238,7 @@ const PREFS = 'daph.ai.layout';
               (resize)="store.resizeTile(t.id, $event.width, $event.height)"
               (rechart)="store.setChart(t.id, $event)"
               (expand)="expanded.set(t.id)"
-              (ask)="askAbout(t)"
+              (ask)="askAbout(v.tile)"
             >
               <div
                 class="drop-slot"
@@ -186,20 +246,20 @@ const PREFS = 'daph.ai.layout';
                 [style.grid-column]="'span ' + t.width"
                 [style.grid-row]="'span ' + placeholderSpan(t)"
               ></div>
-            </app-ai-tile>
+            </app-tile>
           }
-          @for (s of slots(); track $index) {
+          @for (s of mine() ? slots() : []; track $index) {
             <button
               class="slot"
               [style.grid-column]="'span ' + s"
               [style.grid-row]="'span ' + SLOT_SPAN"
-              (click)="focusChat()"
+              (click)="adding.set(true)"
             >
               <span class="plus" aria-hidden="true">+</span>
               @if ($first && tiles().length === 0) {
-                <span class="muted"
-                  >Ask a question on the right, then keep the answer as a tile.</span
-                >
+                <span class="muted">
+                  Add a tile{{ ai ? ', or ask a question on the right and keep the answer' : '' }}.
+                </span>
               }
             </button>
           }
@@ -207,7 +267,7 @@ const PREFS = 'daph.ai.layout';
       }
     </section>
 
-    @if (!collapsed()) {
+    @if (ai && !collapsed()) {
       <div
         class="divider"
         role="separator"
@@ -220,14 +280,24 @@ const PREFS = 'daph.ai.layout';
         (dblclick)="setChatWidth(CHAT_WIDTH.initial)"
       ></div>
     }
-    <app-ai-chat
-      [class.hidden]="collapsed()"
-      [dashboard]="context()"
-      [kept]="store.tileIds()"
-      (keep)="keep($event)"
-      (reveal)="reveal($event)"
-      (collapse)="setCollapsed(true)"
-    />
+    @if (ai) {
+      <app-ai-chat
+        [class.hidden]="collapsed()"
+        [dashboard]="context()"
+        [kept]="store.tileIds()"
+        (keep)="keep($event)"
+        (reveal)="reveal($event)"
+        (collapse)="setCollapsed(true)"
+      />
+    }
+
+    @if (adding()) {
+      <app-tile-form (added)="addTile($event)" (closed)="adding.set(false)" />
+    }
+
+    @if (choosing()) {
+      <app-template-chooser (closed)="choosing.set(false)" />
+    }
 
     @if (expandedTile(); as t) {
       <div class="scrim fade-in" (click)="expanded.set(null)"></div>
@@ -240,9 +310,12 @@ const PREFS = 'daph.ai.layout';
         <div class="ex-bar">
           <span class="faint">{{ expandedIndex() + 1 }} of {{ tiles().length }}</span>
           <span class="spacer"></span>
-          <button class="btn ghost small" (click)="askAbout(t); expanded.set(null)">
-            Ask about this tile
-          </button>
+          <button class="btn ghost small" (click)="openInExplore(t)">Open in Explore</button>
+          @if (ai) {
+            <button class="btn ghost small" (click)="askAbout(t); expanded.set(null)">
+              Ask about this tile
+            </button>
+          }
           <button
             class="btn ghost small"
             aria-label="Previous tile"
@@ -271,7 +344,13 @@ const PREFS = 'daph.ai.layout';
           </button>
         </div>
         @for (x of [t]; track x.id) {
-          <app-ai-tile class="big" [tile]="x" [height]="440" [full]="true" />
+          <app-tile
+            class="big"
+            [tile]="x"
+            [kept]="shown().get(x.id)?.kept ?? []"
+            [height]="440"
+            [full]="true"
+          />
         }
       </div>
     }
@@ -284,6 +363,14 @@ const PREFS = 'daph.ai.layout';
     }
   `,
   styles: `
+    .share-pill {
+      align-self: flex-end;
+      padding: 2px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--fg-2);
+      font-size: 12px;
+    }
     :host {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 12px var(--chat-w, 400px);
@@ -467,7 +554,7 @@ const PREFS = 'daph.ai.layout';
       opacity: 0.96;
     }
     .cdk-drag-animating,
-    .grid.cdk-drop-list-dragging app-ai-tile:not(.cdk-drag-placeholder) {
+    .grid.cdk-drop-list-dragging app-tile:not(.cdk-drag-placeholder) {
       transition: transform 220ms var(--ease);
     }
     .divider {
@@ -559,9 +646,56 @@ const PREFS = 'daph.ai.layout';
     }
   `,
 })
-export class AiPage {
-  /** From the route: /ai/:dashboardId. */
+export class DashboardPage {
+  /** From the route: /dashboards/:dashboardId. */
   readonly dashboardId = input<string>();
+  /** `?ask=1`, from the header's Ask button: open the chat, ready to type. */
+  readonly ask = input<string>();
+  /** `?add=1`, from the Overview: open "Add tile". */
+  readonly add = input<string>();
+  /** The filter bar, from the URL: a range name, a workflow id and a terminal. */
+  readonly range = input<string>();
+  /** A fixed time (ISO), when `range` is unset. */
+  readonly from = input<string>();
+  readonly to = input<string>();
+  readonly wf = input<string>();
+  readonly t = input<string>();
+  /**
+   * The filter bar: the dashboard's saved filters, unless the URL sets some (a link from elsewhere), which then win
+   * until the bar is changed.
+   */
+  protected readonly filters = computed<DashboardFilters>(() => {
+    const url = {
+      range: this.range() || undefined,
+      from: this.from() || undefined,
+      to: this.to() || undefined,
+      workflow: this.wf() || undefined,
+      terminal: this.t() || undefined,
+    };
+    if (hasFilters(url)) return url;
+    const saved = this.store.current()?.filters;
+    return {
+      range: saved?.range || undefined,
+      from: saved?.from || undefined,
+      to: saved?.to || undefined,
+      workflow: saved?.workflow || undefined,
+      terminal: saved?.terminal || undefined,
+    };
+  });
+  /** Each tile as the filter bar shows it, by id. The saved tiles stay as they are. */
+  protected readonly shown = computed(() => {
+    const f = this.filters();
+    return new Map(
+      this.tiles().map((t) => {
+        const r = applyFilters(t.spec, f);
+        return [t.id, { tile: { ...t, spec: r.spec }, kept: r.kept }];
+      }),
+    );
+  });
+  /** Whether an assistant is configured: the chat and "Ask" show only then. */
+  protected readonly ai = inject(AssistService).available;
+  protected readonly adding = signal(false);
+  protected readonly choosing = signal(false);
 
   protected readonly store = inject(DashboardStore);
   private readonly router = inject(Router);
@@ -572,10 +706,12 @@ export class AiPage {
   protected readonly renaming = signal(false);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('name');
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
-  private readonly chat = viewChild.required(AiChat);
+  private readonly chat = viewChild(AiChat);
 
   protected readonly SLOT_SPAN = SLOT_SPAN;
   protected readonly tiles = computed(() => this.store.current()?.tiles ?? []);
+  /** The open dashboard is the user's own; another user's shared dashboard is read-only. */
+  protected readonly mine = computed(() => this.store.current()?.mine ?? true);
   protected readonly countLabel = computed(() => {
     const n = this.tiles().length;
     return n === 1 ? '1 tile' : `${n} tiles`;
@@ -627,7 +763,11 @@ export class AiPage {
   protected readonly expandedIndex = computed(() =>
     this.tiles().findIndex((t) => t.id === this.expanded()),
   );
-  protected readonly expandedTile = computed(() => this.tiles()[this.expandedIndex()] ?? null);
+  /** The expanded tile, as the filter bar shows it. */
+  protected readonly expandedTile = computed(() => {
+    const t = this.tiles()[this.expandedIndex()];
+    return t ? (this.shown().get(t.id)?.tile ?? t) : null;
+  });
 
   /** The last removed tile, for a few seconds, so a removal can be undone. */
   protected readonly undo = signal<{ tile: DashboardTile; index: number } | null>(null);
@@ -646,12 +786,55 @@ export class AiPage {
 
     // Renaming starts with the name selected, ready to type over.
     effect(() => this.nameInput()?.nativeElement.select());
-    void this.store.load(this.dashboardId() ?? null);
     // Keep the URL on the open dashboard, so a reload or a link opens it again.
+    // Only `current` is tracked: a new id in the URL is handled below, not undone here.
     effect(() => {
       const id = this.store.current()?.id;
-      if (id && id !== this.dashboardId())
-        void this.router.navigate(['/ai', id], { replaceUrl: true });
+      if (id && id !== untracked(this.dashboardId))
+        void this.router.navigate(['/dashboards', id], {
+          replaceUrl: true,
+          queryParamsHandling: 'preserve',
+        });
+    });
+    // Load the list once the route's id is known (inputs are not set yet in the constructor). Later, a link to
+    // another dashboard reuses this page: open the dashboard it names.
+    let first = true;
+    effect(() => {
+      const id = this.dashboardId() ?? null;
+      untracked(() => {
+        if (first) {
+          first = false;
+          void this.store.load(id);
+          return;
+        }
+        if (!id || this.store.loading() || id === this.store.current()?.id) return;
+        if (this.store.list().some((d) => d.id === id)) this.store.select(id);
+        else void this.store.load(id);
+      });
+    });
+    // Add: open the form once, then drop the parameter so a reload does not open it again.
+    effect(() => {
+      if (!this.add() || this.store.loading()) return;
+      untracked(() => {
+        this.adding.set(true);
+        void this.router.navigate([], {
+          queryParams: { add: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
+    });
+    // Ask: open the chat once, then drop the parameter so a reload does not open it again.
+    effect(() => {
+      if (!this.ask() || !this.dashboardId() || !this.ai) return;
+      untracked(() => {
+        this.focusChat();
+        void this.router.navigate([], {
+          queryParams: { ask: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
     });
   }
 
@@ -704,7 +887,7 @@ export class AiPage {
   /** Opens the chat and starts a question there, once the chat shows and a closing menu gave focus back. */
   private toChat(text: string): void {
     this.setCollapsed(false);
-    setTimeout(() => requestAnimationFrame(() => this.chat().draft(text)));
+    setTimeout(() => requestAnimationFrame(() => this.chat()?.draft(text)));
   }
 
   protected step(by: -1 | 1): void {
@@ -713,6 +896,8 @@ export class AiPage {
   }
 
   protected key(e: KeyboardEvent): void {
+    if (this.adding()) return;
+    if (this.choosing()) return;
     if (this.expanded()) {
       if (e.key === 'Escape') this.expanded.set(null);
       else if (e.key === 'ArrowLeft') this.step(-1);
@@ -722,7 +907,7 @@ export class AiPage {
     const typing =
       e.target instanceof HTMLElement &&
       e.target.closest('input, textarea, select, [contenteditable]');
-    if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) {
+    if (e.key === '/' && this.ai && !typing && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       this.focusChat();
     } else if (
@@ -771,16 +956,72 @@ export class AiPage {
     await this.store.rename(title);
   }
 
-  protected newDashboard(): void {
-    const n = this.store.list().length + 1;
-    void this.store.create(n === 1 ? 'My dashboard' : `Dashboard ${n}`);
+  /** Adds a tile from "Add tile", then shows where it landed. */
+  protected async addTile(tile: DashboardTile): Promise<void> {
+    this.adding.set(false);
+    const added = this.store.addTile(tile);
+    afterNextRender({ read: () => this.reveal(tile.id) }, { injector: this.injector });
+    await added;
+  }
+  /** Shares the dashboard read-only with everyone, or stops sharing it. */
+  protected async share(on: boolean): Promise<void> {
+    if (
+      on &&
+      !confirm('Everyone who signs in will see this dashboard. Only you can change it. Share it?')
+    )
+      return;
+    await this.store.setVisibility(on ? 'everyone' : 'private');
+  }
+  /** Makes the open dashboard the user's own, then opens the copy. */
+  protected async copy(): Promise<void> {
+    await this.store.copy();
+  }
+  /**
+   * Saves the filter bar with the dashboard, and drops filters the URL set, so the saved ones show. On another
+   * user's shared dashboard, or before the user has any dashboard to save them in, the filters stay in the URL only.
+   */
+  protected setFilters(f: DashboardFilters): void {
+    if (!this.mine() || !this.store.current()) {
+      void this.router.navigate([], {
+        queryParams: {
+          range: f.range ?? null,
+          from: f.from ?? null,
+          to: f.to ?? null,
+          wf: f.workflow ?? null,
+          t: f.terminal ?? null,
+        },
+        queryParamsHandling: 'merge',
+      });
+      return;
+    }
+    void this.store.setFilters(
+      hasFilters(f)
+        ? {
+            range: f.range ?? null,
+            from: f.from ?? null,
+            to: f.to ?? null,
+            workflow: f.workflow ?? null,
+            terminal: f.terminal ?? null,
+          }
+        : null,
+    );
+    if (this.range() || this.from() || this.to() || this.wf() || this.t())
+      void this.router.navigate([], {
+        queryParams: { range: null, from: null, to: null, wf: null, t: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+  }
+  protected openInExplore(t: DashboardTile): void {
+    const to = specToExplore(t.spec, Math.floor(Date.now() / 1000));
+    void this.router.navigate(to.path, { queryParams: to.query });
   }
 
   protected async remove(): Promise<void> {
     const d = this.store.current();
     if (!d || !confirm(`Delete “${d.title}”? Its tiles go with it.`)) return;
     await this.store.remove();
-    if (!this.store.current()) void this.router.navigate(['/ai'], { replaceUrl: true });
+    if (!this.store.current()) void this.router.navigate(['/dashboards'], { replaceUrl: true });
   }
 
   /** The rows the drop placeholder spans: those of the dragged tile, so the grid keeps its shape while dragging. */

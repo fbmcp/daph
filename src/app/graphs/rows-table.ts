@@ -25,6 +25,7 @@ import {
   RowSummary,
   summarizeRow,
 } from './view';
+import { RuleRowSummary, summarizeRuleRow } from './rules';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 const numberFormat = new Intl.NumberFormat();
@@ -33,6 +34,8 @@ interface RowView {
   raw: RowDto;
   time: FormattedRowTime;
   summary: RowSummary;
+  /** Set for a rule row: its outcome, duration and captures. */
+  rule?: RuleRowSummary;
 }
 
 /**
@@ -47,7 +50,13 @@ interface RowView {
     <section class="panel">
       <div class="panel-head">
         <div class="title">
-          <h2>Rows</h2>
+          <h2>
+            @if (rule(); as r) {
+              Flows <span class="mono faint">{{ r }}</span>
+            } @else {
+              Log lines
+            }
+          </h2>
           @if (total() !== null) {
             <span class="faint count"
               ><span class="data">{{ fmt(total()!) }}</span> {{ totalNoun() }}</span
@@ -65,10 +74,13 @@ interface RowView {
       </div>
 
       <div class="cols" [style.--cols]="gridCols()" aria-hidden="true">
-        <span>Time (UTC)</span>
-        <span>Terminal</span>
+        <span>{{ rule() ? 'Start (UTC)' : 'Time (UTC)' }}</span>
+        <span>Source</span>
         <span>Workflow</span>
-        @if (showLevel()) {
+        @if (rule()) {
+          <span>Outcome</span>
+          <span>Duration</span>
+        } @else if (showLevel()) {
           <span>Level</span>
         }
         <span>{{ mode() === 'raw' ? 'Raw line' : 'Details' }}</span>
@@ -79,7 +91,10 @@ interface RowView {
         <div class="error-box" style="margin: 16px">{{ e }}</div>
       } @else if (rows().length === 0 && !loading()) {
         <div class="empty muted">
-          <p>{{ narrowed() ? 'No rows match these filters.' : 'No rows in this range.' }}</p>
+          <p>
+            No {{ rule() ? 'flows' : 'log lines' }}
+            {{ narrowed() ? 'match these filters.' : 'in this range.' }}
+          </p>
         </div>
       } @else {
         <div #listEl class="list" [class.dim]="loading()">
@@ -107,7 +122,14 @@ interface RowView {
               <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
               <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
 
-              @if (showLevel()) {
+              @if (r.rule; as rr) {
+                <span>
+                  @if (rr.outcome) {
+                    <span class="lvl" [attr.data-kind]="rr.kind">{{ rr.outcome }}</span>
+                  }
+                </span>
+                <span class="mono">{{ rr.duration }}</span>
+              } @else if (showLevel()) {
                 <span>
                   @if (r.summary.level) {
                     <span class="lvl" [attr.data-kind]="r.summary.levelKind">{{
@@ -121,7 +143,24 @@ interface RowView {
                 class="details"
                 [title]="mode() === 'raw' ? r.raw.raw : r.summary.message || r.raw.raw"
               >
-                @if (mode() === 'parsed' && r.summary.hasStructured) {
+                @if (mode() === 'parsed' && r.rule; as rr) {
+                  @if (rr.failedStep) {
+                    <span class="kv mono"
+                      ><span class="k">failed at</span>&ngsp;<span class="v">{{
+                        rr.failedStep
+                      }}</span></span
+                    >
+                  }
+                  @for (p of rr.captures; track p.key) {
+                    <span class="kv mono"
+                      ><span class="k">{{ p.key }}</span
+                      ><span class="eq">=</span><span class="v">{{ p.value }}</span></span
+                    >
+                  }
+                  @if (!rr.failedStep && rr.captures.length === 0) {
+                    <span class="msg-raw mono">{{ r.raw.raw }}</span>
+                  }
+                } @else if (mode() === 'parsed' && r.summary.hasStructured) {
                   @if (r.summary.message) {
                     <span class="msg-text mono">{{ r.summary.message }}</span>
                   }
@@ -201,7 +240,7 @@ interface RowView {
             </span>
             <select
               class="input small"
-              aria-label="Rows per page"
+              aria-label="Log lines per page"
               [value]="pageSize()"
               (change)="setPageSize(+$any($event.target).value)"
             >
@@ -210,7 +249,7 @@ interface RowView {
               }
             </select>
           </div>
-          <nav class="pager-nav" aria-label="Rows pagination">
+          <nav class="pager-nav" aria-label="Log lines pagination">
             <button
               type="button"
               class="btn small"
@@ -360,6 +399,11 @@ interface RowView {
       border-color: color-mix(in srgb, var(--danger) 35%, transparent);
       background: color-mix(in srgb, var(--danger) 8%, transparent);
       color: var(--danger);
+    }
+    .lvl[data-kind='info'] {
+      border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+      background: color-mix(in srgb, var(--ok) 8%, transparent);
+      color: var(--ok);
     }
     .lvl[data-kind='warn'] {
       border-color: color-mix(in srgb, var(--s5) 45%, transparent);
@@ -512,6 +556,8 @@ interface RowView {
 })
 export class RowsTable {
   readonly workflow = input<string>();
+  /** A rule's name: the table lists its rule rows, one per instance (sent as `Rule`). */
+  readonly rule = input<string>();
   readonly terminal = input<string>();
   readonly from = input.required<number>();
   readonly to = input.required<number>();
@@ -538,11 +584,12 @@ export class RowsTable {
 
   /** Something beyond the time range narrows the list. */
   protected readonly narrowed = computed(
-    () => !!(this.workflow() || this.terminal() || this.text() || this.attrs()),
+    () => !!(this.workflow() || this.rule() || this.terminal() || this.text() || this.attrs()),
   );
 
   private readonly effectiveFilter = computed(() => ({
     wf: this.workflow(),
+    rule: this.rule(),
     t: this.terminal(),
     from: this.from(),
     to: this.to(),
@@ -559,6 +606,7 @@ export class RowsTable {
       raw,
       time: formatRowTime(raw.ts),
       summary: summarizeRow(raw),
+      rule: raw.rule ? summarizeRuleRow(raw) : undefined,
     })),
   );
 
@@ -566,14 +614,16 @@ export class RowsTable {
 
   protected readonly gridCols = computed(() => {
     const cols = ['196px', '88px', '148px'];
-    if (this.showLevel()) cols.push('74px');
+    if (this.rule()) cols.push('92px', '92px');
+    else if (this.showLevel()) cols.push('74px');
     cols.push('minmax(0, 1fr)', '48px');
     return cols.join(' ');
   });
 
   protected readonly totalNoun = computed(() => {
     const one = this.total() === 1;
-    return this.text() ? (one ? 'match' : 'matches') : one ? 'row' : 'rows';
+    if (this.rule()) return one ? 'flow' : 'flows';
+    return one ? 'log line' : 'log lines';
   });
 
   private generation = 0;
@@ -628,7 +678,15 @@ export class RowsTable {
   }
 
   private async load(
-    f: { wf?: string; t?: string; from: number; to: number; text: string; attrs?: string },
+    f: {
+      wf?: string;
+      rule?: string;
+      t?: string;
+      from: number;
+      to: number;
+      text: string;
+      attrs?: string;
+    },
     pageNum: number,
     pageSize: number,
   ): Promise<void> {
@@ -638,6 +696,7 @@ export class RowsTable {
     try {
       const res = await this.data.rows({
         Workflow: f.wf,
+        Rule: f.rule,
         Terminal: f.t,
         From: isoParam(f.from),
         To: isoParam(f.to),

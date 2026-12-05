@@ -18,6 +18,7 @@ export interface TileSpec {
   limit?: (number | string | null);
   note?: (string | null);
   range?: (string | null);
+  rule?: (string | null);
   terminal?: (string | null);
   text?: (string | null);
   title: string;

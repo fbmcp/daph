@@ -1,0 +1,551 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  output,
+  resource,
+  signal,
+} from '@angular/core';
+import { Api } from '../api/generated/api';
+import { checkTile, getRowAttrs } from '../api/generated/functions';
+import { DashboardTile, TileKind } from '../api/generated/models';
+import { DataService } from '../core/data';
+import { newestDataEnd } from '../graphs/view';
+import {
+  CUSTOM_RANGE,
+  customDays,
+  customRange,
+  formReady,
+  formSpec,
+  MAX_DAYS,
+  newTileId,
+  olderData,
+  TILE_KINDS,
+  TILE_RANGES,
+  TileForm,
+} from './spec';
+import { TileCard } from './tile';
+import { CHART_NAMES, chartsFor, defaultWidth, isStatus, resolveRange } from './tile-data';
+
+const DAY = 86_400_000;
+
+/**
+ * "Add tile": builds a tile from plain choices, without the assistant (docs/features/dashboards.md).
+ * The preview reads real data as the user picks; fbmcp-c checks the tile before it is added.
+ */
+@Component({
+  selector: 'app-tile-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TileCard],
+  host: { '(document:keydown.escape)': 'closed.emit()' },
+  template: `
+    <div class="scrim fade-in" (click)="closed.emit()"></div>
+    <div class="dialog fade-in" role="dialog" aria-modal="true" aria-label="Add a tile">
+      <div class="form">
+        <h2>Add a tile</h2>
+
+        <label class="field">
+          <span>What to show</span>
+          <select class="input" (change)="setKind($any($event.target).value)">
+            @for (k of kinds; track k.kind) {
+              <option [value]="k.kind" [selected]="form().kind === k.kind">{{ k.label }}</option>
+            }
+          </select>
+        </label>
+
+        @if (form().kind === 'note') {
+          <label class="field">
+            <span>Note</span>
+            <textarea
+              class="input"
+              rows="5"
+              maxlength="2000"
+              placeholder="Who to call, what to check first…"
+              [value]="form().note ?? ''"
+              (input)="set('note', $any($event.target).value)"
+            ></textarea>
+          </label>
+        }
+
+        @if (hasWorkflow()) {
+          <label class="field">
+            <span>Workflow</span>
+            <select class="input" (change)="set('workflow', $any($event.target).value)">
+              @if (!needs()) {
+                <option value="" [selected]="!form().workflow">All workflows</option>
+              } @else {
+                <option value="" disabled [selected]="!form().workflow">Pick a workflow</option>
+              }
+              @for (w of workflows.value() ?? []; track w.id) {
+                <option [value]="w.id" [selected]="form().workflow === w.id">{{ w.id }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (needs() === 'rule') {
+          <label class="field">
+            <span>Rule</span>
+            <select
+              class="input"
+              [disabled]="!form().workflow"
+              (change)="set('rule', $any($event.target).value)"
+            >
+              <option value="" disabled [selected]="!form().rule">
+                {{ choiceText(rules.value(), rules.isLoading(), 'rules') }}
+              </option>
+              @for (r of rules.value() ?? []; track r) {
+                <option [value]="r" [selected]="form().rule === r">{{ r }}</option>
+              }
+            </select>
+          </label>
+        }
+        @if (needs() === 'category') {
+          <label class="field">
+            <span>Category</span>
+            <select
+              class="input"
+              [disabled]="!form().workflow"
+              (change)="set('category', $any($event.target).value)"
+            >
+              <option value="" disabled [selected]="!form().category">
+                {{ choiceText(categories.value(), categories.isLoading(), 'categories') }}
+              </option>
+              @for (c of categories.value() ?? []; track c) {
+                <option [value]="c" [selected]="form().category === c">{{ c }}</option>
+              }
+            </select>
+          </label>
+        }
+        @if (needs() === 'attr') {
+          <div class="pair">
+            <label class="field grow">
+              <span>Number</span>
+              <select
+                class="input"
+                [disabled]="!form().workflow"
+                (change)="set('attr', $any($event.target).value)"
+              >
+                <option value="" disabled [selected]="!form().attr">
+                  {{ choiceText(attrs.value(), attrs.isLoading(), 'numbers') }}
+                </option>
+                @for (a of attrs.value() ?? []; track a) {
+                  <option [value]="a" [selected]="form().attr === a">{{ a }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              <span>Per bucket</span>
+              <select class="input" (change)="set('agg', $any($event.target).value)">
+                @for (a of aggs; track a.agg) {
+                  <option [value]="a.agg" [selected]="form().agg === a.agg">{{ a.label }}</option>
+                }
+              </select>
+            </label>
+          </div>
+        }
+
+        @if (!status()) {
+          <label class="field">
+            <span>Source <span class="faint">(optional)</span></span>
+            <input
+              class="input mono"
+              placeholder="All sources"
+              [value]="form().terminal"
+              (change)="set('terminal', $any($event.target).value.trim())"
+            />
+          </label>
+
+          <div class="pair">
+            <label class="field grow">
+              <span>Time</span>
+              <select class="input" (change)="pickRange($any($event.target).value)">
+                @for (r of ranges; track r.range) {
+                  <option [value]="r.range" [selected]="form().range === r.range">
+                    {{ r.label }}
+                  </option>
+                }
+                <option [value]="CUSTOM" [selected]="form().range === CUSTOM">Custom dates…</option>
+              </select>
+            </label>
+            @if (charts().length > 1) {
+              <label class="field grow">
+                <span>Chart</span>
+                <select class="input" (change)="set('chart', $any($event.target).value)">
+                  @for (c of charts(); track c; let first = $first) {
+                    <option
+                      [value]="first ? '' : c"
+                      [selected]="(form().chart || charts()[0]) === c"
+                    >
+                      {{ CHART_NAMES[c] }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+          @if (form().range === CUSTOM) {
+            <div class="pair">
+              <label class="field grow">
+                <span>First day <span class="faint">(UTC)</span></span>
+                <input
+                  class="input mono"
+                  type="date"
+                  [value]="form().from ?? ''"
+                  (change)="set('from', $any($event.target).value)"
+                />
+              </label>
+              <label class="field grow">
+                <span>Last day <span class="faint">(UTC)</span></span>
+                <input
+                  class="input mono"
+                  type="date"
+                  [value]="form().to ?? ''"
+                  (change)="set('to', $any($event.target).value)"
+                />
+              </label>
+            </div>
+            @if (!datesOk()) {
+              <p class="faint hint">Pick two days, the first one first, at most {{ MAX_DAYS }} days apart.</p>
+            }
+          }
+          @if (older(); as o) {
+            <p class="hint older">
+              <span class="muted">
+                No data in this time. The newest data{{ form().workflow ? ' of ' + form().workflow : '' }} is
+                from {{ o.label }}.
+              </span>
+              <button class="btn small" type="button" (click)="useDays(o.from, o.to)">
+                Use the 7 days up to {{ o.label }}
+              </button>
+            </p>
+          }
+        } @else if (form().kind !== 'note') {
+          <p class="faint hint">
+            Shows the present{{
+              form().kind === 'attention' ? ': the last 24 hours against the usual day' : ''
+            }}, so it has no time range.
+          </p>
+        }
+
+        @if (comparable()) {
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="form().compare"
+              (change)="set('compare', $any($event.target).checked)"
+            />
+            Compare with the period before
+          </label>
+        }
+
+        <label class="field">
+          <span>Title</span>
+          <input
+            class="input"
+            maxlength="80"
+            [placeholder]="spec().title"
+            [value]="title()"
+            (input)="title.set($any($event.target).value)"
+          />
+        </label>
+
+        @if (error(); as e) {
+          <p class="error">{{ e }}</p>
+        }
+        <div class="actions">
+          <button class="btn ghost small" (click)="closed.emit()">Cancel</button>
+          <button class="btn primary small" [disabled]="!ready() || busy()" (click)="add()">
+            {{ busy() ? 'Adding…' : 'Add tile' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="preview">
+        <span class="faint label">Preview</span>
+        @if (preview(); as t) {
+          @for (x of [t]; track key()) {
+            <app-tile [tile]="x" [height]="220" [askable]="false" />
+          }
+        } @else {
+          <p class="muted empty">{{ missing() }} to see the tile.</p>
+        }
+      </div>
+    </div>
+  `,
+  styles: `
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgb(0 0 0 / 0.28);
+      backdrop-filter: blur(2px);
+    }
+    .dialog {
+      position: fixed;
+      z-index: 51;
+      top: 6vh;
+      left: 0;
+      right: 0;
+      margin-inline: auto;
+      width: min(960px, 94vw);
+      max-height: 88vh;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+      gap: 20px;
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--bg);
+      box-shadow: var(--shadow-pop);
+    }
+    h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 500;
+    }
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .field > span {
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+    .pair {
+      display: flex;
+      gap: 10px;
+    }
+    .grow {
+      flex: 1;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    textarea {
+      resize: vertical;
+      font: inherit;
+    }
+    .hint {
+      margin: 0;
+      font-size: 12.5px;
+    }
+    .older {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+    }
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .error {
+      margin: 0;
+      color: var(--danger);
+      font-size: 13px;
+    }
+    .preview {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .label {
+      font-size: 12px;
+    }
+    .empty {
+      display: grid;
+      place-items: center;
+      min-height: 220px;
+      margin: 0;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--r-md);
+      font-size: 13px;
+    }
+    @media (max-width: 720px) {
+      .dialog {
+        top: 3vh;
+        max-height: 94vh;
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  `,
+})
+export class TileFormDialog {
+  /** The checked tile, ready to add. */
+  readonly added = output<DashboardTile>();
+  readonly closed = output<void>();
+
+  private readonly data = inject(DataService);
+  private readonly api = inject(Api);
+  protected readonly kinds = TILE_KINDS;
+  protected readonly ranges = TILE_RANGES;
+  protected readonly CUSTOM = CUSTOM_RANGE;
+  protected readonly MAX_DAYS = MAX_DAYS;
+  protected readonly CHART_NAMES = CHART_NAMES;
+  protected readonly aggs = [
+    { agg: 'avg', label: 'Average' },
+    { agg: 'max', label: 'Highest' },
+    { agg: 'min', label: 'Lowest' },
+    { agg: 'last', label: 'Last' },
+  ] as const;
+
+  protected readonly form = signal<TileForm>({
+    kind: 'total',
+    workflow: '',
+    terminal: '',
+    rule: '',
+    category: '',
+    attr: '',
+    agg: 'avg',
+    range: 'last_7d',
+    compare: true,
+    chart: '',
+  });
+  /** The user's own title; empty uses the one made from the choices. */
+  protected readonly title = signal('');
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly needs = computed(
+    () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.needs,
+  );
+  protected readonly ready = computed(() => formReady(this.form()));
+  /** Status tiles (attention, runs, agents, note) have no time, terminal or chart. */
+  protected readonly status = computed(() => isStatus(this.form().kind));
+  /** Agents and notes belong to no workflow. */
+  protected readonly hasWorkflow = computed(
+    // A workflows tile shows every workflow.
+    () => !['agents', 'note', 'workflows'].includes(this.form().kind),
+  );
+  protected readonly comparable = computed(
+    () => this.form().kind === 'total' || this.form().kind === 'terminals',
+  );
+  protected readonly charts = computed(() => chartsFor(this.form().kind));
+  protected readonly spec = computed(() => formSpec(this.form()));
+  protected readonly missing = computed(() => {
+    if (this.form().kind === 'note') return 'Write the note';
+    if (!this.form().workflow) return 'Pick a workflow';
+    const n = this.needs();
+    return n === 'rule' ? 'Pick a rule' : n === 'category' ? 'Pick a category' : 'Pick a number';
+  });
+  protected readonly preview = computed<DashboardTile | null>(() => {
+    if (!this.ready()) return null;
+    const spec = { ...this.spec(), title: this.title().trim() || this.spec().title };
+    return { id: 'preview', spec, width: defaultWidth(spec) };
+  });
+  /** Redraws the preview when the data it asks for changes, not when only the title does. */
+  protected readonly key = computed(() => JSON.stringify({ ...this.spec(), title: '' }));
+
+  protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  /** Where the newest data of the picked workflow (or of all) ends: old logs can be months old. */
+  private readonly newest = resource({
+    params: () => ({ wf: this.form().workflow }),
+    loader: ({ params }) => newestDataEnd(this.data, params.wf),
+  });
+  protected readonly datesOk = computed(() => !!customRange(this.form().from, this.form().to));
+  /** When the picked time has no data at all, the days that have some, so old data can be reached. */
+  protected readonly older = computed(() => {
+    const end = this.newest.value();
+    if (end === undefined || this.form().range === CUSTOM_RANGE) return null;
+    const from = resolveRange({ range: this.form().range }, Math.floor(Date.now() / 1000)).from;
+    return olderData(end, from, 7);
+  });
+  protected readonly rules = resource({
+    params: () => (this.needs() === 'rule' && this.form().workflow) || undefined,
+    loader: async ({ params }) =>
+      [...new Set((await this.data.rules(params)).map((r) => r.name))].sort(),
+  });
+  protected readonly categories = resource({
+    params: () =>
+      this.needs() === 'category' && this.form().workflow
+        ? { wf: this.form().workflow, end: this.newest.value() }
+        : undefined,
+    loader: async ({ params }) => {
+      // The 90 days up to the newest data, so a workflow of old logs still lists its categories.
+      const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
+      const list = await this.data.categories({
+        Workflow: params.wf,
+        From: new Date(end - 90 * DAY).toISOString(),
+        To: new Date(end).toISOString(),
+        Max: 100,
+      });
+      return [...new Set(list.map((c) => c.name))].sort();
+    },
+  });
+  protected readonly attrs = resource({
+    params: () => (this.needs() === 'attr' && this.form().workflow) || undefined,
+    loader: async ({ params }) =>
+      (await this.api.invoke(getRowAttrs, { Workflow: params })).map((a) => a.attr).sort(),
+  });
+
+  protected set<K extends keyof TileForm>(key: K, value: TileForm[K]): void {
+    this.error.set(null);
+    this.form.update((f) => {
+      const next = { ...f, [key]: value };
+      // A rule, category or number belongs to one workflow.
+      if (key === 'workflow') Object.assign(next, { rule: '', category: '', attr: '' });
+      return next;
+    });
+  }
+
+  protected pickRange(range: string): void {
+    if (range === CUSTOM_RANGE && !this.form().from) {
+      // Start from the days the form showed, so one changed day is enough.
+      const r = resolveRange({ range: this.form().range }, Math.floor(Date.now() / 1000));
+      const d = customDays(new Date(r.from * 1000).toISOString(), new Date(r.to * 1000).toISOString());
+      this.form.update((f) => ({ ...f, from: d.from, to: d.to }));
+    }
+    this.set('range', range);
+  }
+
+  /** Two UTC days, both included, as the tile's time. */
+  protected useDays(from: string, to: string): void {
+    this.form.update((f) => ({ ...f, range: CUSTOM_RANGE, from, to }));
+  }
+
+  protected setKind(kind: TileKind): void {
+    // The chart names differ per kind, so a picked chart starts over.
+    this.set('kind', kind);
+    this.set('chart', '');
+  }
+
+  protected choiceText(list: string[] | undefined, loading: boolean, what: string): string {
+    if (!this.form().workflow) return 'Pick a workflow first';
+    if (loading) return 'Loading…';
+    return list?.length ? `Pick one of ${list.length}` : `This workflow has no ${what}`;
+  }
+
+  protected async add(): Promise<void> {
+    const tile = this.preview();
+    if (!tile || this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const spec = await this.api.invoke(checkTile, { body: tile.spec });
+      this.added.emit({ id: newTileId(), spec, width: defaultWidth(spec) });
+    } catch {
+      this.error.set('fbmcp-c did not accept this tile. Check the choices and try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

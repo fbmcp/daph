@@ -16,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DashboardTile } from '../api/generated/models';
-import { AiTile } from './ai-tile';
+import { TileCard } from '../dashboards/tile';
 import { AssistService, ChatMessage, DashboardContext } from './assist';
 import { followUps, remembered, Turn, withoutNotes } from './chat-memory';
 
@@ -118,7 +118,7 @@ export class ChatSession {
 @Component({
   selector: 'app-ai-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AiTile],
+  imports: [TileCard],
   template: `
     <div class="panel-head">
       <span class="avatar" aria-hidden="true">
@@ -235,7 +235,7 @@ export class ChatSession {
               }
               @for (tile of t.tiles; track tile.id) {
                 <div class="proposal" #proposal>
-                  <app-ai-tile [tile]="tile" [height]="150" />
+                  <app-tile [tile]="tile" [height]="150" />
                   @if (kept().has(tile.id)) {
                     <button
                       class="kept"
@@ -502,7 +502,7 @@ export class ChatSession {
       align-items: flex-start;
       gap: 8px;
     }
-    .proposal app-ai-tile {
+    .proposal app-tile {
       align-self: stretch;
     }
     .keep {
@@ -648,9 +648,9 @@ export class AiChat {
   }
 
   protected readonly suggestions = [
-    'How many ATM errors this week, compared with last week?',
-    'Which terminals had more errors than last week?',
-    'What are the most common printer faults?',
+    'How many events this week, compared with last week?',
+    'Which sources had more errors than last week?',
+    'What are the most common categories?',
     'Show the trend per workflow this month',
   ];
 
@@ -690,7 +690,7 @@ export class AiChat {
   }
 
   protected keepTile(tile: DashboardTile, el: HTMLElement): void {
-    const card = el.querySelector('app-ai-tile');
+    const card = el.querySelector('app-tile');
     this.keep.emit({ tile, from: card?.getBoundingClientRect() ?? null });
   }
 

@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { RowDto } from '../api/generated/models';
 import { Histogram } from '../core/data';
 import {
+  crumbs,
   activeTab,
+  splitChart,
+  exploreView,
   categoryChart,
   categoryParam,
   collectWorkflowIds,
@@ -212,6 +215,7 @@ function rowFixture(partial: Partial<RowDto>): RowDto {
     eventDate: null,
     eventTime: null,
     attrs: {},
+    rule: '',
     ...partial,
   };
 }
@@ -369,14 +373,30 @@ describe('categories', () => {
 
 describe('activeTab', () => {
   it('opens the tab in the URL, Terminals otherwise', () => {
-    expect(activeTab('rows', false)).toBe('rows');
-    expect(activeTab(undefined, true)).toBe('terminals');
-    expect(activeTab('nope', true)).toBe('terminals');
+    expect(activeTab('rows')).toBe('rows');
+    expect(activeTab('categories')).toBe('categories');
+    expect(activeTab(undefined)).toBe('terminals');
+    expect(activeTab('nope')).toBe('terminals');
   });
 
-  it('opens Categories only when there are some', () => {
-    expect(activeTab('categories', true)).toBe('categories');
-    expect(activeTab('categories', false)).toBe('terminals');
+  it('has no Rules tab: rules are the Flows view', () => {
+    expect(activeTab('rules')).toBe('terminals');
+  });
+});
+
+describe('exploreView', () => {
+  it('opens the view in the URL, Events otherwise', () => {
+    expect(exploreView('flows', undefined, undefined)).toBe('flows');
+    expect(exploreView('events', 'rules', undefined)).toBe('events');
+    expect(exploreView(undefined, undefined, undefined)).toBe('events');
+    expect(exploreView('nope', undefined, undefined)).toBe('events');
+  });
+
+  it('opens Flows for links from before the two views', () => {
+    expect(exploreView(undefined, 'rules', undefined)).toBe('flows');
+    expect(exploreView('transactions', undefined, undefined)).toBe('flows');
+    expect(exploreView(undefined, 'rows', 'atm-errors:payment')).toBe('flows');
+    expect(exploreView(undefined, 'rows', undefined)).toBe('events');
   });
 });
 
@@ -394,5 +414,103 @@ describe('listTerminals', () => {
     const found = listTerminals(ranked, ' t-12 ', false);
     expect(found.items.map((r) => r.label)).toEqual(['T-12']);
     expect(found.expandable).toBe(false);
+  });
+});
+
+describe('splitChart', () => {
+  const series = (label: string, counts: number[], other = false) => ({
+    label,
+    counts: Float64Array.from(counts),
+    other,
+  });
+  const x = Float64Array.from([0, 60, 120]);
+
+  it('gives each workflow its own chart and total, Other last', () => {
+    const m = splitChart({
+      x,
+      bucketSeconds: 60,
+      series: [series('Other', [1, 1, 1], true), series('a', [1, 2, 3]), series('b', [0, 0, 9])],
+    });
+    expect(m.map((x) => [x.label, x.total, x.other])).toEqual([
+      ['a', 6, false],
+      ['b', 9, false],
+      ['Other', 3, true],
+    ]);
+    expect(m[0].data.series).toHaveLength(1);
+    expect(m[0].data.x).toBe(x);
+  });
+
+  it('does not split one workflow', () => {
+    expect(splitChart({ x, bucketSeconds: 60, series: [series('a', [1, 2, 3])] })).toEqual([]);
+  });
+});
+
+describe('crumbs', () => {
+  const base = { workflows: [], flows: false, rows: false };
+
+  it('starts at the Overview and all workflows, the last crumb being where the user is', () => {
+    const c = crumbs(base);
+    expect(c.map((x) => x.label)).toEqual(['Overview', 'All workflows']);
+    expect(c[0]).toMatchObject({ path: ['/overview'] });
+    expect(c[1].params).toBeNull();
+  });
+
+  it('goes workflow › source › category › log lines › search, each crumb dropping what is below it', () => {
+    const c = crumbs({
+      ...base,
+      workflows: ['atm-errors'],
+      terminal: 'T-013',
+      category: { name: 'fault', value: 'Paper jam' },
+      rows: true,
+      search: 'jam',
+    });
+    expect(c.map((x) => x.label)).toEqual([
+      'Overview',
+      'All workflows',
+      'atm-errors',
+      'T-013',
+      'fault: Paper jam',
+      'Log lines',
+      '“jam”',
+    ]);
+    expect(c[2].params).toEqual({
+      rule: null,
+      outcome: null,
+      t: null,
+      cat: null,
+      tab: null,
+      q: null,
+      row: null,
+    });
+    expect(c[3].params).toEqual({ cat: null, tab: null, q: null, row: null });
+    expect(c[5].params).toEqual({ q: null, row: null });
+    expect(c[6].params).toBeNull();
+    expect(c[1].params?.['wf']).toBeNull();
+  });
+
+  it('in Flows, names the rule and the outcome, not the category, and ends with the flows', () => {
+    const c = crumbs({
+      ...base,
+      workflows: ['atm-errors'],
+      flows: true,
+      rule: { workflow: 'atm-errors', name: 'payment' },
+      outcome: 'failed',
+      terminal: 'T-022',
+      category: { name: 'fault' },
+      rows: true,
+    });
+    expect(c.map((x) => x.label)).toEqual([
+      'Overview',
+      'All workflows',
+      'atm-errors',
+      'payment',
+      'Failed',
+      'T-022',
+      'Flows',
+    ]);
+  });
+
+  it('counts several workflows', () => {
+    expect(crumbs({ ...base, workflows: ['a', 'b'] }).at(-1)?.label).toBe('2 workflows');
   });
 });

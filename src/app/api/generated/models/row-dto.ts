@@ -18,6 +18,7 @@ export interface RowDto {
   line: (number | string);
   raw: string;
   receivedAt: string;
+  rule: string;
   runId: string;
   terminal: string;
   ts: (string | null);

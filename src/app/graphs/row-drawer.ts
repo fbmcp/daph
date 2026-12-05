@@ -4,8 +4,9 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, resource } from '@angular/core';
 import { RowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
+import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './rules';
 
-/** One row in full. The bottom of the drill-down. */
+/** One row in full. The bottom of the drill-down. A rule row also shows its instance's steps as a timeline. */
 @Component({
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -15,7 +16,12 @@ import { DataService } from '../core/data';
     <aside class="drawer" role="dialog" aria-modal="true" aria-label="Row">
       <header>
         <h2>
-          Row <span class="mono faint">#{{ rowId() }}</span>
+          @if (row.hasValue() && row.value().rule) {
+            Flow of <span class="mono">{{ row.value().rule }}</span>
+          } @else {
+            Log line
+          }
+          &ngsp;<span class="mono faint">#{{ rowId() }}</span>
         </h2>
         <button class="btn ghost icon" aria-label="Close" (click)="closed.emit()">
           <svg
@@ -35,12 +41,54 @@ import { DataService } from '../core/data';
         <div class="error-box">This row could not be loaded.</div>
       } @else if (row.hasValue()) {
         @let r = row.value();
+        @if (r.rule) {
+          @let s = ruleSummary(r);
+          <div class="outcome">
+            <span class="lvl" [attr.data-kind]="s.kind">{{ s.outcome || 'unknown' }}</span>
+            <span class="mono">{{ s.duration }}</span>
+            @if (s.failedStep) {
+              <span class="faint"
+                >failed at <b class="mono">{{ s.failedStep }}</b></span
+              >
+            }
+          </div>
+          <ol class="timeline" aria-label="Steps">
+            @for (step of timeline(); track step.name) {
+              <li [class.failed]="step.failed" [class.missing]="step.ms === null">
+                <span class="mark" aria-hidden="true"></span>
+                <div class="step-head">
+                  <span class="mono step-name">{{ step.name }}</span>
+                  @if (step.mode !== 'required') {
+                    <span class="mode">{{ step.mode }}</span>
+                  }
+                  <span class="mono faint when">
+                    @if (step.ms === null) {
+                      not seen
+                    } @else {
+                      +{{ dur(step.ms) }}
+                      @if (step.gap !== null && step.gap !== step.ms) {
+                        <span>(gap {{ dur(step.gap) }})</span>
+                      }
+                    }
+                  </span>
+                </div>
+                @if (step.raw) {
+                  <pre class="raw mono small">{{ step.raw }}</pre>
+                }
+                @if (step.file) {
+                  <span class="mono faint where">{{ step.file }}:{{ step.line }}</span>
+                }
+              </li>
+            }
+          </ol>
+          <h3>First line</h3>
+        }
         <pre class="raw mono">{{ r.raw }}</pre>
 
         <dl class="facts">
           <dt>Time</dt>
           <dd class="mono">{{ r.ts ?? '—' }}</dd>
-          <dt>Terminal</dt>
+          <dt>Source</dt>
           <dd>
             @if (r.terminal) {
               <button class="link mono" (click)="showTerminal.emit(r.terminal); closed.emit()">
@@ -155,6 +203,108 @@ import { DataService } from '../core/data';
     .wrap {
       word-break: break-all;
     }
+    .outcome {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .lvl {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      font-family: var(--ub-mono);
+      font-size: 11px;
+      color: var(--fg-2);
+    }
+    .lvl[data-kind='error'] {
+      border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+      background: color-mix(in srgb, var(--danger) 8%, transparent);
+      color: var(--danger);
+    }
+    .lvl[data-kind='warn'] {
+      border-color: color-mix(in srgb, var(--s5) 45%, transparent);
+      background: color-mix(in srgb, var(--s5) 10%, transparent);
+      color: var(--s5);
+    }
+    .lvl[data-kind='info'] {
+      border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+      background: color-mix(in srgb, var(--ok) 8%, transparent);
+      color: var(--ok);
+    }
+    .timeline {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .timeline li {
+      position: relative;
+      padding: 0 0 14px 22px;
+      border-left: 1px solid var(--line-strong);
+      margin-left: 5px;
+    }
+    .timeline li:last-child {
+      border-left-color: transparent;
+    }
+    .mark {
+      position: absolute;
+      left: -6px;
+      top: 2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 2px solid var(--fg-2);
+    }
+    .timeline li.missing .mark {
+      border-style: dashed;
+      border-color: var(--fg-3);
+    }
+    .timeline li.missing .step-name {
+      color: var(--fg-3);
+    }
+    .timeline li.failed .mark {
+      border-color: var(--danger);
+      background: var(--danger);
+    }
+    .timeline li.failed .step-name {
+      color: var(--danger);
+      font-weight: 600;
+    }
+    .step-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-name {
+      font-weight: 500;
+    }
+    .mode {
+      font-size: 11px;
+      color: var(--fg-3);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0 6px;
+    }
+    .when {
+      margin-left: auto;
+      font-size: 12px;
+    }
+    .raw.small {
+      margin-top: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+    }
+    .where {
+      display: block;
+      margin-top: 4px;
+      font-size: 11.5px;
+      word-break: break-all;
+    }
     .link {
       border: 0;
       padding: 0;
@@ -175,6 +325,26 @@ export class RowDrawer {
     params: () => this.rowId(),
     loader: ({ params }) => this.data.row(params),
   });
+
+  /** The config of a rule row's rule, for its step order and modes (the row's attributes alone otherwise). */
+  private readonly ruleDto = resource({
+    params: () => (this.row.hasValue() && this.row.value().rule ? this.row.value() : undefined),
+    loader: async ({ params: r }) =>
+      (await this.data.rules(r.workflow)).find((x) => x.name === r.rule),
+  });
+
+  protected timeline(): TimelineStep[] {
+    if (!this.row.hasValue()) return [];
+    return ruleTimeline(this.row.value(), this.ruleDto.value());
+  }
+
+  protected ruleSummary(r: RowDto) {
+    return summarizeRuleRow(r, this.ruleDto.value());
+  }
+
+  protected dur(ms: number): string {
+    return formatDuration(ms);
+  }
 
   protected entries(r: RowDto): Entry[] {
     return Object.entries(r.attrs as Record<string, unknown>).map(([name, v]) => entry(name, v));

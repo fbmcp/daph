@@ -22,6 +22,7 @@ export interface GetRowHistogram$Params {
   Buckets?: (number | string);
   By?: string;
   MaxSeries?: (number | string);
+  Rule?: string;
 }
 
 export function getRowHistogram(http: HttpClient, rootUrl: string, params?: GetRowHistogram$Params, context?: HttpContext): Observable<StrictHttpResponse<RowHistogramDto>> {
@@ -39,6 +40,7 @@ export function getRowHistogram(http: HttpClient, rootUrl: string, params?: GetR
     rb.query('Buckets', params.Buckets, {});
     rb.query('By', params.By, {});
     rb.query('MaxSeries', params.MaxSeries, {});
+    rb.query('Rule', params.Rule, {});
   }
 
   return http.request(

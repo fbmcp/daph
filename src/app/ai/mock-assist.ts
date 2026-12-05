@@ -9,8 +9,8 @@ import { Api } from '../api/generated/api';
 import { checkTile } from '../api/generated/functions';
 import { TileSpec } from '../api/generated/models';
 import { AssistEvent, ChatMessage } from './assist';
-import { Chart, chartsFor, defaultWidth, percentChange, signed } from './tile-data';
-import { TileLoader } from './tile-loader';
+import { Chart, chartsFor, defaultWidth, percentChange, signed } from '../dashboards/tile-data';
+import { TileLoader } from '../dashboards/tile-loader';
 
 const WORKFLOWS: Record<string, string> = {
   atm: 'atm-errors',
@@ -118,6 +118,66 @@ function workflowOf(q: string): string | undefined {
 }
 
 function partFor(question: string, workflow: string, range: string, loader: TileLoader): Part {
+  // The demo's business rules belong to atm-errors (mock-api.ts): a payment sequence and a card-read duration.
+  const rule = /card|read/.test(question)
+    ? 'card-read'
+    : /payment|flow/.test(question)
+      ? 'payment'
+      : null;
+  if (rule && /how long|duration|slow|fast|takes?\b|p95|percentile/.test(question)) {
+    return {
+      spec: {
+        kind: 'ruleDurations',
+        title: `How long a ${rule} takes`,
+        workflow: 'atm-errors',
+        rule,
+        range,
+      },
+      steps: [
+        'Looking up the rules, atm-errors',
+        `Counting rule outcomes, atm-errors, ${rule}, ${range}`,
+        `Reading rule durations over time, atm-errors, ${rule}, ${range}`,
+      ],
+      next: [`How many ${rule} instances failed?`, `Which sources are slowest at ${rule}?`],
+      words: async (s) => {
+        const v = await loader.load(s);
+        if (v.kind !== 'chart' || v.chart.series.length === 0)
+          return `No ${rule} took place in that period.`;
+        const p95 = Array.from(v.chart.series[1].counts).filter(Number.isFinite);
+        const worst = Math.max(...p95);
+        return `**A ${rule} usually takes a few seconds.** The p95 peaked at **${worst.toFixed(1)} s** in this period; the lines show p50, p95 and p99.`;
+      },
+    };
+  }
+  if (rule) {
+    return {
+      spec: {
+        kind: 'ruleOutcomes',
+        title: `${rule} outcomes`,
+        workflow: 'atm-errors',
+        rule,
+        range,
+      },
+      steps: [
+        'Looking up the rules, atm-errors',
+        `Counting rule outcomes, per outcome, atm-errors, ${rule}, ${range}`,
+      ],
+      next: [`How long does a ${rule} take?`, `Show the ${rule} outcomes as a donut`],
+      words: async (s) => {
+        const v = await loader.load(s);
+        if (v.kind !== 'chart' || v.chart.series.length === 0)
+          return `No ${rule} took place in that period.`;
+        const sums = v.chart.series.map((x) => ({
+          label: x.label,
+          n: Array.from(x.counts).reduce((a, c) => a + c, 0),
+        }));
+        const total = sums.reduce((a, x) => a + x.n, 0);
+        const completed = sums.find((x) => x.label === 'completed')?.n ?? 0;
+        const problems = sums.filter((x) => x.label !== 'completed' && x.n > 0);
+        return `**${((100 * completed) / Math.max(1, total)).toFixed(1)}% of ${total.toLocaleString()} ${rule} instances completed.** ${problems.map((x) => `${x.n.toLocaleString()} ${x.label}`).join(', ')}.`;
+      },
+    };
+  }
   if (/fault|categor|why|cause|kind|type/.test(question)) {
     return {
       spec: {
@@ -128,7 +188,7 @@ function partFor(question: string, workflow: string, range: string, loader: Tile
         range,
       },
       steps: [`Counting category values, fault, ${workflow}, ${range}`],
-      next: [`Show ${workflow} faults per day`, `Which terminals had the most ${workflow}?`],
+      next: [`Show ${workflow} faults per day`, `Which sources had the most ${workflow}?`],
       words: async (s) => {
         const v = await loader.load(s);
         if (v.kind !== 'rank' || v.rows.length === 0) return 'There were no faults in that period.';
@@ -146,8 +206,8 @@ function partFor(question: string, workflow: string, range: string, loader: Tile
       spec: { kind: 'timeline', title: 'Matches over time', range, by: 'workflow' },
       steps: [`Counting matches, per workflow and day, ${range}`],
       next: [
-        'Which terminals had more errors than last week?',
-        'What are the most common printer faults?',
+        'Which sources had more errors than last week?',
+        'What are the most common categories?',
       ],
       words: async () => '**Here are the matches over time**, one color per workflow.',
     };
@@ -164,35 +224,35 @@ function partFor(question: string, workflow: string, range: string, loader: Tile
         range,
       },
       steps: [`Reading the attribute ${attr}, ${workflow}, ${range}`],
-      next: [`Which terminals had the most ${workflow}?`],
+      next: [`Which sources had the most ${workflow}?`],
       words: async () => `This is the average **${attr}** of the matched lines over time.`,
     };
   }
-  if (/terminal|which|where|worst|most|overview/.test(question)) {
+  if (/terminal|source|which|where|worst|most|overview/.test(question)) {
     const compare = /last|before|previous|than|more|compare/.test(question)
       ? 'previousPeriod'
       : null;
     return {
       spec: {
         kind: 'terminals',
-        title: `Terminals with most ${workflow}`,
+        title: `Sources with most ${workflow}`,
         workflow,
         range,
         compare,
       },
       steps: [
-        `Counting matches, per terminal, ${workflow}, ${range}`,
-        ...(compare ? [`Counting matches, per terminal, ${workflow}, the period before`] : []),
+        `Counting matches, per source, ${workflow}, ${range}`,
+        ...(compare ? [`Counting matches, per source, ${workflow}, the period before`] : []),
       ],
-      next: ['What are the most common printer faults?', `Show ${workflow} per day this month`],
+      next: ['What are the most common categories?', `Show ${workflow} per day this month`],
       words: async (s) => {
         const v = await loader.load(s);
         if (v.kind !== 'rank' || v.rows.length === 0)
-          return 'No terminal had matches in that period.';
+          return 'No source had matches in that period.';
         const top = v.rows[0];
         const up = v.rows.filter((r) => (r.delta ?? 0) > 0).length;
         return s.compare
-          ? `**${up} of the top ${v.rows.length}** terminals had more matches than the period before. The most was **${top.name}**: ${top.value.toLocaleString()} (${signed(top.delta ?? 0)}).`
+          ? `**${up} of the top ${v.rows.length}** sources had more matches than the period before. The most was **${top.name}**: ${top.value.toLocaleString()} (${signed(top.delta ?? 0)}).`
           : `The most was **${top.name}** with ${top.value.toLocaleString()} matches.`;
       },
     };
@@ -209,7 +269,7 @@ function partFor(question: string, workflow: string, range: string, loader: Tile
       `Counting matches, ${workflow}, ${range}`,
       `Counting matches, ${workflow}, the period before`,
     ],
-    next: [`Which terminals had more ${workflow} than last week?`],
+    next: [`Which sources had more ${workflow} than last week?`],
     words: async (s) => {
       const v = await loader.load(s);
       if (v.kind !== 'total') return '';

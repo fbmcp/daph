@@ -19,6 +19,7 @@ import { ThemeService, token } from '../core/theme';
 import { groupedBarSlot, stackedSegments } from './bars';
 import { compact, formatRange } from './format';
 import { otherColor, seriesColor } from './palette';
+import { UsualBand } from './usual';
 
 /** Data for a time chart: bucket starts (epoch seconds) and one count per bucket and series. */
 export interface ChartData {
@@ -78,6 +79,11 @@ export class TimeChart {
   readonly scale = input<'linear' | 'log'>('linear');
   /** Bars (stacked), or one line per series; area fills under each line. NaN counts are gaps in a line. */
   readonly mode = input<TimeStyle>('bar');
+  /**
+   * The usual bucket, drawn as a faint band behind the bars (the middle half) with a dashed line at the median
+   * (charts/usual.ts). Null draws none.
+   */
+  readonly usual = input<UsualBand | null>(null);
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -108,6 +114,8 @@ export class TimeChart {
       const d = this.data();
       const scale = this.scale();
       const style = this.mode();
+      // A new band needs the y range and the drawing again: setData does both.
+      this.usual();
       if (!this.ready) return;
       untracked(() => {
         if (this.plot && this.builtKey === structureKey(d, scale, style)) {
@@ -234,7 +242,11 @@ export class TimeChart {
                 ],
               }
             : {
-                range: (_u, min, max) => [Math.min(0, min), max > 0 ? max * 1.08 : max < 0 ? 0 : 1],
+                range: (_u, min, max) => {
+                  // Room for the usual band too, so a quiet range still shows where usual is.
+                  const top = Math.max(max, this.usual()?.high ?? 0);
+                  return [Math.min(0, min), top > 0 ? top * 1.08 : top < 0 ? 0 : 1];
+                },
               },
       },
       axes: [
@@ -275,6 +287,10 @@ export class TimeChart {
         }),
       ],
       hooks: {
+        // Before the series, so the band is behind the bars.
+        drawAxes: [(u) => this.drawUsual(u, 'band')],
+        // After the series, so the median shows across the bars.
+        draw: [(u) => this.drawUsual(u, 'line')],
         setCursor: [(u) => this.tooltip(u)],
         setSelect: [
           (u) => {
@@ -308,6 +324,33 @@ export class TimeChart {
     this.plot = new uPlot(opts, this.toAlignedData(d, scale, style), this.plotEl().nativeElement);
   }
 
+  /** The usual band: a faint fill from `low` to `high` behind the bars, or a dashed line at `mid` over them. */
+  private drawUsual(u: uPlot, part: 'band' | 'line'): void {
+    const b = this.usual();
+    if (!b || !(b.high > 0)) return;
+    const floor = this.scale() === 'log' ? 0.5 : 0;
+    const y = (v: number) => u.valToPos(Math.max(floor, v), 'y', true);
+    const { left, width } = u.bbox;
+    const fg = token('--fg');
+    const ctx = u.ctx;
+    ctx.save();
+    if (part === 'band') {
+      ctx.fillStyle = withAlpha(fg, 0.07);
+      const top = y(b.high);
+      ctx.fillRect(left, top, width, Math.max(1, y(b.low) - top));
+      ctx.restore();
+      return;
+    }
+    ctx.strokeStyle = withAlpha(fg, 0.55);
+    ctx.lineWidth = Math.max(1, devicePixelRatio);
+    ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
+    ctx.beginPath();
+    ctx.moveTo(left, Math.round(y(b.mid)) + 0.5);
+    ctx.lineTo(left + width, Math.round(y(b.mid)) + 0.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private tooltip(u: uPlot): void {
     const tip = this.tipEl().nativeElement;
     const i = u.cursor.idx;
@@ -333,6 +376,9 @@ export class TimeChart {
       (rows.length ? rows.join('') : '<div class="r faint">No matches</div>') +
       (d.series.length > 1
         ? `<div class="r sum"><span>Total</span><span class="v">${numberFormat.format(sum)}</span></div>`
+        : '') +
+      (this.usual()
+        ? `<div class="r sum faint"><span>Usually</span><span class="v">${usualText(this.usual()!)}</span></div>`
         : '');
     tip.classList.add('on');
 
@@ -345,7 +391,9 @@ export class TimeChart {
 }
 
 /** Day buckets: one date under each bar (every few bars when they are narrow), not hour ticks. */
-export function dayTicks(getData: () => ChartData): Pick<uPlot.Axis, 'splits' | 'values'> {
+export function dayTicks(
+  getData: () => Pick<ChartData, 'x' | 'bucketSeconds'>,
+): Pick<uPlot.Axis, 'splits' | 'values'> {
   const fmt = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -469,6 +517,12 @@ function groupedBarPaths(getData: () => ChartData): uPlot.Series.PathBuilder {
     }
     return { fill };
   };
+}
+
+/** "172,000 (150,000–190,000)": the median, and the middle half. */
+function usualText(b: UsualBand): string {
+  const f = (v: number) => numberFormat.format(Math.round(v));
+  return b.low === b.high ? f(b.mid) : `${f(b.mid)} (${f(b.low)}–${f(b.high)})`;
 }
 
 function escapeHtml(s: string): string {

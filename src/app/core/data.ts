@@ -9,10 +9,17 @@ import {
   getRow,
   getRowHistogram,
   GetRowHistogram$Params,
+  getRuleDurations,
+  GetRuleDurations$Params,
+  getRuleHistogram,
+  GetRuleHistogram$Params,
+  getRuleTotals,
+  GetRuleTotals$Params,
   getSummaryTotals,
   GetSummaryTotals$Params,
   listCategoryTotals,
   ListCategoryTotals$Params,
+  listRules,
   listWorkflows,
   searchRows,
   SearchRows$Params,
@@ -23,6 +30,9 @@ import {
   PageOfOfRowDto,
   RowDto,
   RowHistogramDto,
+  RuleDto,
+  RuleDurationSeriesDto,
+  RuleTotalDto,
   SummaryTotalDto,
   WorkflowDto,
 } from '../api/generated/models';
@@ -84,6 +94,34 @@ export class DataService {
   categoryTotals(params: GetCategoryTotals$Params): Promise<CategorySeriesDto[]> {
     return this.cached('catTotals:' + JSON.stringify(params), () =>
       this.api.invoke(getCategoryTotals, params),
+    );
+  }
+
+  /** The rules of a workflow's latest revision (or of all workflows), plus rules that only have results. */
+  rules(workflow?: string): Promise<RuleDto[]> {
+    return this.cached('rules:' + (workflow ?? ''), () =>
+      this.api.invoke(listRules, workflow ? { workflow } : {}),
+    );
+  }
+
+  /** Rule instances and durations per rule, and per day, terminal or outcome when `By` names them. */
+  ruleTotals(params: GetRuleTotals$Params): Promise<RuleTotalDto[]> {
+    return this.cached('ruleTotals:' + JSON.stringify(params), () =>
+      this.api.invoke(getRuleTotals, params),
+    );
+  }
+
+  /** Rule instances per time bucket (at least a minute wide), split by outcome or terminal. */
+  ruleHistogram(params: GetRuleHistogram$Params): Promise<Histogram> {
+    return this.cached('ruleHist:' + JSON.stringify(params), () =>
+      this.api.invoke(getRuleHistogram, params).then(toHistogram),
+    );
+  }
+
+  /** Rule duration statistics per time bucket. */
+  ruleDurations(params: GetRuleDurations$Params): Promise<RuleDurationSeriesDto> {
+    return this.cached('ruleDur:' + JSON.stringify(params), () =>
+      this.api.invoke(getRuleDurations, params),
     );
   }
 

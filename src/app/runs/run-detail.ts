@@ -57,8 +57,8 @@ const numberFormat = new Intl.NumberFormat();
             <button class="btn primary" [disabled]="busy()" (click)="retry()">Run again</button>
           }
           @if (w.status === 'finished') {
-            <a class="btn" [routerLink]="['/graphs']" [queryParams]="{ wf: w.workflowId }"
-              >See matches</a
+            <a class="btn" [routerLink]="['/explore']" [queryParams]="{ wf: w.workflowId }"
+              >See events</a
             >
           }
         </div>
@@ -468,7 +468,7 @@ export class RunDetail {
       {
         'run.started': 'Started',
         'archive.checked': 'Archive checked',
-        'terminal.resolved': 'Terminal found',
+        'terminal.resolved': 'Source found',
         'stage.started': 'Stage started',
         'stage.finished': 'Stage finished',
         'file.finished': 'File done',

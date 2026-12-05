@@ -5,7 +5,7 @@ loads the rest when needed.
 
 ## Tactics
 
-- **Every route is lazy** (`app.routes.ts`). The Graphs page, the runs pages and each settings page are separate chunks.
+- **Every route is lazy** (`app.routes.ts`). The Explore page, the runs pages and each settings page are separate chunks.
 - **The heavy parts are lazy.** CodeMirror is only in the workflow editor chunk. The mock generator (`mock-api.ts`) and
   mock streams load on the first mock request (`mock/mock-interceptor.ts:15`, `core/live.ts:119`).
 - **Small libraries.** uPlot draws the charts; CodeMirror 6 edits configs instead of a multi-megabyte editor.

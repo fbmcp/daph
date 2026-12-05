@@ -16,7 +16,11 @@ export function seriesSlices(d: ChartData): Slice[] {
   return d.series.map((s, i) => ({
     label: s.label,
     value: Array.from(s.counts).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0),
-    color: s.other ? 'var(--s-other)' : seriesVar(i, d.series.length),
+    color: s.colorToken
+      ? `var(${s.colorToken})`
+      : s.other
+        ? 'var(--s-other)'
+        : seriesVar(i, d.series.length),
   }));
 }
 

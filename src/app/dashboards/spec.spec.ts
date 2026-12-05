@@ -1,0 +1,508 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import { describe, expect, it } from 'vitest';
+import { RuleDto, TileSpec } from '../api/generated/models';
+import {
+  applyFilters,
+  customDays,
+  customRange,
+  ExploreState,
+  hasFilters,
+  olderData,
+  formReady,
+  formSpec,
+  newTileId,
+  openLabel,
+  pinOptions,
+  specToExplore,
+  templates,
+  TileForm,
+} from './spec';
+
+const NOW = Date.parse('2026-12-05T12:00:00Z') / 1000;
+
+describe('specToExplore', () => {
+  it('opens Explore at the tile’s workflow, terminal and preset', () => {
+    const spec: TileSpec = {
+      kind: 'total',
+      title: 'x',
+      workflow: 'atm-errors',
+      terminal: 'T-007',
+      range: 'last_7d',
+    };
+    expect(specToExplore(spec, NOW)).toEqual({
+      path: ['/explore'],
+      query: { wf: 'atm-errors', t: 'T-007', range: '7d' },
+    });
+  });
+
+  it('leaves out 30 days, Explore’s default', () => {
+    expect(specToExplore({ kind: 'timeline', title: 'x', range: 'last_30d' }, NOW).query).toEqual(
+      {},
+    );
+  });
+
+  it('turns other ranges into a fixed from and to', () => {
+    expect(specToExplore({ kind: 'total', title: 'x', range: 'yesterday' }, NOW).query).toEqual({
+      from: '2026-12-04T00:00:00.000Z',
+      to: '2026-12-05T00:00:00.000Z',
+    });
+    const fixed = { from: '2026-11-01T00:00:00Z', to: '2026-11-03T00:00:00Z' };
+    expect(specToExplore({ kind: 'total', title: 'x', ...fixed }, NOW).query).toEqual({
+      from: '2026-11-01T00:00:00.000Z',
+      to: '2026-11-03T00:00:00.000Z',
+    });
+  });
+
+  it('opens the view or tab that shows the tile’s numbers', () => {
+    const rule = specToExplore(
+      {
+        kind: 'ruleDurations',
+        title: 'x',
+        workflow: 'atm-errors',
+        rule: 'payment',
+        range: 'last_24h',
+      },
+      NOW,
+    );
+    expect(rule.query).toEqual({
+      wf: 'atm-errors',
+      range: '24h',
+      view: 'flows',
+      rule: 'atm-errors:payment',
+    });
+    const cat = specToExplore(
+      {
+        kind: 'categoryTrend',
+        title: 'x',
+        workflow: 'atm-errors',
+        category: 'fault',
+        range: 'last_90d',
+      },
+      NOW,
+    );
+    expect(cat.query).toEqual({ wf: 'atm-errors', range: '90d', tab: 'categories', cat: 'fault' });
+    const text = specToExplore(
+      { kind: 'timeline', title: 'x', text: 'jam', range: 'last_7d' },
+      NOW,
+    );
+    expect(text.query).toEqual({ range: '7d', tab: 'rows', q: 'jam' });
+  });
+});
+
+describe('pinOptions', () => {
+  const state = (over: Partial<ExploreState> = {}): ExploreState => ({
+    workflows: ['atm-errors'],
+    preset: '7d',
+    view: 'events',
+    ...over,
+  });
+
+  it('offers the events number, the chart and the top sources', () => {
+    const o = pinOptions(state());
+    expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
+    expect(o[0].spec).toEqual({
+      kind: 'total',
+      title: 'atm-errors events',
+      workflow: 'atm-errors',
+      range: 'last_7d',
+      compare: 'previousPeriod',
+    });
+  });
+
+  it('round-trips: a pinned tile opens the same view', () => {
+    for (const o of pinOptions(state({ terminal: 'T-007', preset: '24h' }))) {
+      expect(specToExplore(o.spec, NOW).query).toMatchObject({
+        wf: 'atm-errors',
+        t: 'T-007',
+        range: '24h',
+      });
+    }
+  });
+
+  it('pins all workflows, split by workflow, when several or none are picked', () => {
+    const timeline = pinOptions(state({ workflows: [] })).find((o) => o.spec.kind === 'timeline')!.spec;
+    expect(timeline.workflow).toBeUndefined();
+    expect(timeline.by).toBe('workflow');
+    expect(timeline.title).toBe('Events over time · all workflows');
+  });
+
+  it('pins the heatmap first with all workflows, and not with one', () => {
+    const all = pinOptions(state({ workflows: [], terminal: 'T-007' }));
+    expect(all[0].spec).toEqual({
+      kind: 'workflows',
+      title: 'All workflows on T-007',
+      terminal: 'T-007',
+      range: 'last_7d',
+      limit: 10,
+    });
+    expect(specToExplore(all[0].spec, NOW).query).toEqual({ t: 'T-007', range: '7d' });
+    expect(pinOptions(state()).some((o) => o.spec.kind === 'workflows')).toBe(false);
+  });
+
+  it('keeps a zoomed range fixed', () => {
+    const from = Date.parse('2026-12-01T00:00:00Z') / 1000;
+    const spec = pinOptions(state({ from, to: from + 3600 }))[0].spec;
+    expect(spec.range).toBeUndefined();
+    expect(spec.from).toBe('2026-12-01T00:00:00.000Z');
+    expect(spec.to).toBe('2026-12-01T01:00:00.000Z');
+  });
+
+  it('adds the picked category, and drops top sources under a terminal filter', () => {
+    const kinds = pinOptions(state({ category: 'fault', terminal: 'T-007' })).map(
+      (o) => o.spec.kind,
+    );
+    expect(kinds).toEqual(['total', 'timeline', 'categories', 'categoryTrend']);
+  });
+
+  it('pins the open rule in Flows, and nothing without one', () => {
+    expect(pinOptions(state({ view: 'flows' }))).toEqual([]);
+    const o = pinOptions(
+      state({
+        view: 'flows',
+        workflows: [],
+        rule: { workflow: 'atm-errors', name: 'payment' },
+      }),
+    );
+    expect(o.map((x) => x.spec.kind)).toEqual(['ruleOutcomes', 'ruleDurations']);
+    expect(o[0].spec).toMatchObject({ workflow: 'atm-errors', rule: 'payment' });
+    expect(specToExplore(o[0].spec, NOW).query['rule']).toBe('atm-errors:payment');
+  });
+});
+
+describe('templates', () => {
+  const rule = (workflow: string, name: string): RuleDto => ({
+    workflow,
+    name,
+    kind: 'sequence',
+    description: null,
+    within: null,
+    steps: [],
+    inConfig: true,
+    hasResults: true,
+  });
+
+  it('offers blank, operations, all workflows, and one per workflow', () => {
+    const t = templates(['atm-errors', 'printer-faults'], [rule('atm-errors', 'payment')]);
+    expect(t.map((x) => x.id)).toEqual([
+      'blank',
+      'operations',
+      'all',
+      'wf:atm-errors',
+      'wf:printer-faults',
+    ]);
+    expect(t[1].tiles).toHaveLength(4);
+  });
+
+  it('shows all workflows in one heatmap tile, however many there are', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `wf-${i}`);
+    const all = templates(many, []).find((x) => x.id === 'all')!;
+    expect(all.tiles.map((x) => x.spec.kind)).toEqual(['workflows', 'attention', 'agents']);
+    expect(all.tiles[0].spec.workflow).toBeUndefined();
+  });
+
+  it('adds a workflow’s rules to its template', () => {
+    const t = templates(['atm-errors'], [rule('atm-errors', 'payment')]);
+    const kinds = t.find((x) => x.id === 'wf:atm-errors')!.tiles.map((x) => x.spec.kind);
+    expect(kinds).toEqual(['total', 'timeline', 'terminals', 'ruleOutcomes', 'ruleDurations']);
+  });
+
+  it('offers only blank and operations without workflows', () => {
+    expect(templates([], []).map((x) => x.id)).toEqual(['blank', 'operations']);
+  });
+});
+
+describe('newTileId', () => {
+  it('makes different ids', () => {
+    expect(newTileId()).not.toBe(newTileId());
+  });
+});
+
+describe('formSpec', () => {
+  const form = (over: Partial<TileForm> = {}): TileForm => ({
+    kind: 'total',
+    workflow: '',
+    terminal: '',
+    rule: '',
+    category: '',
+    attr: '',
+    agg: 'avg',
+    range: 'last_7d',
+    compare: true,
+    chart: '',
+    ...over,
+  });
+
+  it('builds a total over all workflows, compared', () => {
+    expect(formSpec(form())).toEqual({
+      kind: 'total',
+      title: 'Events · all workflows',
+      range: 'last_7d',
+      compare: 'previousPeriod',
+    });
+  });
+
+  it('splits a timeline of all workflows by workflow', () => {
+    expect(formSpec(form({ kind: 'timeline' }))).toMatchObject({ by: 'workflow', limit: 8 });
+    expect(formSpec(form({ kind: 'timeline', workflow: 'atm-errors' })).by).toBeUndefined();
+  });
+
+  it('names the rule, category or number it shows', () => {
+    expect(
+      formSpec(form({ kind: 'ruleDurations', workflow: 'atm-errors', rule: 'payment' })),
+    ).toMatchObject({
+      workflow: 'atm-errors',
+      rule: 'payment',
+      title: 'payment duration',
+    });
+    expect(
+      formSpec(form({ kind: 'attribute', workflow: 'atm-errors', attr: 'latency', agg: 'max' })),
+    ).toMatchObject({ attr: 'latency', agg: 'max', title: 'max latency · atm-errors' });
+  });
+
+  it('builds status tiles without range, terminal or chart', () => {
+    expect(formSpec(form({ kind: 'attention', workflow: 'atm-errors', terminal: 'T-1' }))).toEqual({
+      kind: 'attention',
+      title: 'Needs attention · atm-errors',
+      workflow: 'atm-errors',
+    });
+    expect(formSpec(form({ kind: 'runs' }))).toEqual({ kind: 'runs', title: 'Newest runs' });
+    expect(formSpec(form({ kind: 'agents', workflow: 'atm-errors' }))).toEqual({
+      kind: 'agents',
+      title: 'Agents',
+    });
+    expect(formSpec(form({ kind: 'note', note: '  Call Maria  ' }))).toEqual({
+      kind: 'note',
+      title: 'Note',
+      note: 'Call Maria',
+    });
+  });
+
+  it('builds a workflows tile without a workflow', () => {
+    const s = formSpec(form({ kind: 'workflows', workflow: 'atm-errors', terminal: 'T-1' }));
+    expect(s).toEqual({
+      kind: 'workflows',
+      title: 'All workflows on T-1',
+      range: 'last_7d',
+      terminal: 'T-1',
+      limit: 10,
+    });
+  });
+
+  it('compares only kinds that can be compared', () => {
+    expect(
+      formSpec(form({ kind: 'ruleOutcomes', workflow: 'w', rule: 'r' })).compare,
+    ).toBeUndefined();
+  });
+});
+
+describe('formReady', () => {
+  const base: TileForm = {
+    kind: 'ruleOutcomes',
+    workflow: '',
+    terminal: '',
+    rule: '',
+    category: '',
+    attr: '',
+    agg: 'avg',
+    range: 'last_7d',
+    compare: false,
+    chart: '',
+  };
+
+  it('needs a workflow and a rule for rule tiles, nothing for events', () => {
+    expect(formReady(base)).toBe(false);
+    expect(formReady({ ...base, workflow: 'atm-errors' })).toBe(false);
+    expect(formReady({ ...base, workflow: 'atm-errors', rule: 'payment' })).toBe(true);
+    expect(formReady({ ...base, kind: 'total' })).toBe(true);
+  });
+
+  it('needs text for a note, nothing for the other status tiles', () => {
+    expect(formReady({ ...base, kind: 'note' })).toBe(false);
+    expect(formReady({ ...base, kind: 'note', note: '  ' })).toBe(false);
+    expect(formReady({ ...base, kind: 'note', note: 'Hi' })).toBe(true);
+    expect(formReady({ ...base, kind: 'agents' })).toBe(true);
+  });
+});
+
+describe('applyFilters', () => {
+  const total: TileSpec = { kind: 'total', title: 'x', range: 'last_7d' };
+
+  it('leaves a tile alone without filters', () => {
+    expect(applyFilters(total, {})).toEqual({ spec: total, kept: [] });
+  });
+
+  it('sets the range, workflow and terminal of a tile that has none of its own', () => {
+    expect(
+      applyFilters(total, { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' }),
+    ).toEqual({
+      spec: { ...total, range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' },
+      kept: [],
+    });
+  });
+
+  it('keeps a fixed time, another workflow and another terminal, and says so', () => {
+    const own: TileSpec = {
+      kind: 'ruleOutcomes',
+      title: 'x',
+      workflow: 'printer-faults',
+      rule: 'r',
+      terminal: 'T-001',
+      from: '2026-11-01T00:00:00Z',
+      to: '2026-11-02T00:00:00Z',
+    };
+    const r = applyFilters(own, { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' });
+    expect(r.spec).toEqual(own);
+    expect(r.kept).toEqual([
+      'its own time',
+      'its own workflow, printer-faults',
+      'its own source, T-001',
+    ]);
+  });
+
+  it('drops the split by workflow once one workflow is picked', () => {
+    const t: TileSpec = {
+      kind: 'timeline',
+      title: 'x',
+      range: 'last_7d',
+      by: 'workflow',
+      limit: 8,
+    };
+    const s = applyFilters(t, { workflow: 'atm-errors' }).spec;
+    expect(s.by).toBeUndefined();
+    expect(s.limit).toBeUndefined();
+  });
+
+  it('keeps a workflows tile on every workflow under a workflow filter', () => {
+    const spec: TileSpec = { kind: 'workflows', title: 'w', range: 'last_7d' };
+    expect(applyFilters(spec, { workflow: 'atm-errors', range: 'last_24h' }).spec).toEqual({
+      ...spec,
+      range: 'last_24h',
+    });
+  });
+
+  it('does not narrow top sources or categories to one terminal', () => {
+    const t: TileSpec = { kind: 'terminals', title: 'x', range: 'last_7d' };
+    expect(applyFilters(t, { terminal: 'T-013' })).toEqual({ spec: t, kept: [] });
+    const c: TileSpec = { kind: 'categories', title: 'x', range: 'last_7d', category: 'fault' };
+    expect(applyFilters(c, { terminal: 'T-013' })).toEqual({ spec: c, kept: [] });
+  });
+});
+
+describe('status tiles', () => {
+  it('follow only the workflow filter, and agents and notes not even that', () => {
+    const f = { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' };
+    const att: TileSpec = { kind: 'attention', title: 'x' };
+    expect(applyFilters(att, f)).toEqual({ spec: { ...att, workflow: 'atm-errors' }, kept: [] });
+    const agents: TileSpec = { kind: 'agents', title: 'x' };
+    expect(applyFilters(agents, f)).toEqual({ spec: agents, kept: [] });
+    const note: TileSpec = { kind: 'note', title: 'x', note: 'hi' };
+    expect(applyFilters(note, f)).toEqual({ spec: note, kept: [] });
+  });
+
+  it('open their own page, and a note opens nothing', () => {
+    expect(openLabel('attention')).toBe('Open the Overview');
+    expect(openLabel('runs')).toBe('Open Runs');
+    expect(openLabel('agents')).toBe('Open Agents');
+    expect(openLabel('note')).toBeNull();
+    expect(openLabel('total')).toBe('Open in Explore');
+    expect(specToExplore({ kind: 'runs', title: 'x' }, NOW).path).toEqual(['/runs']);
+    expect(specToExplore({ kind: 'agents', title: 'x' }, NOW).path).toEqual(['/settings/agents']);
+    expect(specToExplore({ kind: 'attention', title: 'x' }, NOW).path).toEqual(['/overview']);
+  });
+});
+
+describe('custom dates', () => {
+  it('turns two UTC days, both included, into a fixed from–to', () => {
+    expect(customRange('2026-08-01', '2026-08-07')).toEqual({
+      from: '2026-08-01T00:00:00.000Z',
+      to: '2026-08-08T00:00:00.000Z',
+    });
+    expect(customRange('2026-08-01', '2026-08-01')?.to).toBe('2026-08-02T00:00:00.000Z');
+  });
+
+  it('refuses a missing day, days out of order, and more than 366 days', () => {
+    expect(customRange('', '2026-08-07')).toBeNull();
+    expect(customRange('2026-08-07', '2026-08-01')).toBeNull();
+    expect(customRange('2025-01-01', '2026-01-02')).toBeNull();
+    expect(customRange('2025-01-01', '2026-01-01')).not.toBeNull();
+  });
+
+  it('gives the picked days back for the date inputs', () => {
+    expect(customDays('2026-08-01T00:00:00Z', '2026-08-08T00:00:00Z')).toEqual({
+      from: '2026-08-01',
+      to: '2026-08-07',
+    });
+    expect(customDays(undefined, undefined)).toEqual({ from: '', to: '' });
+  });
+});
+
+describe('olderData', () => {
+  const end = Date.parse('2026-08-08T00:00:00Z') / 1000;
+
+  it('offers the days up to the newest data when the range has none', () => {
+    const o = olderData(end, NOW - 7 * 86_400, 7);
+    expect(o).toMatchObject({ from: '2026-08-01', to: '2026-08-07' });
+  });
+
+  it('offers nothing when the range has data, or there is no data at all', () => {
+    expect(olderData(NOW, NOW - 86_400, 7)).toBeNull();
+    expect(olderData(null, NOW - 86_400, 7)).toBeNull();
+  });
+
+  it('ends on the day of the newest data when it ends inside a day', () => {
+    const mid = Date.parse('2026-08-07T15:30:00Z') / 1000;
+    expect(olderData(mid, NOW, 1)).toMatchObject({ from: '2026-08-07', to: '2026-08-07' });
+  });
+});
+
+describe('fixed time in the form and the filter bar', () => {
+  const form: TileForm = {
+    kind: 'total',
+    workflow: '',
+    terminal: '',
+    rule: '',
+    category: '',
+    attr: '',
+    agg: 'avg',
+    range: 'custom',
+    from: '2026-08-01',
+    to: '2026-08-07',
+    compare: true,
+    chart: '',
+  };
+
+  it('makes a tile with a fixed from–to and no range name', () => {
+    const spec = formSpec(form);
+    expect(spec.range).toBeUndefined();
+    expect(spec.from).toBe('2026-08-01T00:00:00.000Z');
+    expect(spec.to).toBe('2026-08-08T00:00:00.000Z');
+  });
+
+  it('is not ready until both days are set and in order', () => {
+    expect(formReady(form)).toBe(true);
+    expect(formReady({ ...form, to: '' })).toBe(false);
+    expect(formReady({ ...form, from: '2026-08-09' })).toBe(false);
+    // Status tiles have no time, so their dates do not matter.
+    expect(formReady({ ...form, kind: 'agents', to: '' })).toBe(true);
+  });
+
+  it('gives fixed filter dates to tiles of a range name, and keeps a tile’s own fixed time', () => {
+    const f = { from: '2026-08-01T00:00:00Z', to: '2026-08-08T00:00:00Z' };
+    expect(hasFilters(f)).toBe(true);
+    expect(applyFilters({ kind: 'total', title: 'x', range: 'last_7d' }, f).spec).toEqual({
+      kind: 'total',
+      title: 'x',
+      ...f,
+    });
+    const own: TileSpec = {
+      kind: 'total',
+      title: 'x',
+      from: '2026-11-01T00:00:00Z',
+      to: '2026-11-02T00:00:00Z',
+    };
+    expect(applyFilters(own, f)).toEqual({ spec: own, kept: ['its own time'] });
+    expect(applyFilters({ kind: 'runs', title: 'x' }, f).spec).toEqual({ kind: 'runs', title: 'x' });
+  });
+});

@@ -4,7 +4,7 @@
 import { HttpErrorResponse, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
 import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
-import { chartsFor } from '../ai/tile-data';
+import { chartsFor } from '../dashboards/tile-data';
 import type {
   DashboardDto,
   RowSeriesDto,
@@ -25,6 +25,10 @@ import type {
   RevisionDto,
   RowDto,
   RowHistogramDto,
+  RuleDto,
+  RuleDurationsDto,
+  RuleDurationSeriesDto,
+  RuleTotalDto,
   SummaryTotalDto,
 } from '../api/generated/models';
 
@@ -127,10 +131,39 @@ function hash(...parts: (string | number)[]): number {
   return (h >>> 0) / 4294967296;
 }
 
+/**
+ * Two ongoing incidents, so the Overview has something to show: they start a few hours before the
+ * page loaded and last until it is closed. A printer on T-031 keeps faulting (printer-faults more
+ * than doubles), and payments fail more often and card reads get slower on every terminal.
+ */
+const LOADED = Math.floor(Date.now() / 1000 / 3600) * 3600;
+const INCIDENT = {
+  printer: { workflow: 'printer-faults', terminal: 'T-031', from: LOADED - 10 * 3600, rate: 9 },
+  rules: { from: LOADED - 8 * 3600, failed: 5, slower: 4 },
+};
+
+/** The share of [a, b) after `from`: 0 before an incident, 1 inside it. */
+function within(from: number, a: number, b: number): number {
+  if (b <= from) return 0;
+  if (a >= from) return 1;
+  return (b - from) / (b - a);
+}
+
 /** Matches per second of one terminal, at time t (epoch seconds). */
 function rate(workflow: string, terminal: string, t: number): number {
   const wf = WORKFLOWS.find((w) => w.id === workflow);
   if (!wf) return 0;
+  const p = INCIDENT.printer;
+  const incident = workflow === p.workflow && terminal === p.terminal && t >= p.from ? p.rate : 0;
+  return incident + normalRate(wf, workflow, terminal, t);
+}
+
+function normalRate(
+  wf: (typeof WORKFLOWS)[number],
+  workflow: string,
+  terminal: string,
+  t: number,
+): number {
   const ti = TERMINALS.indexOf(terminal);
   // A few terminals find nothing at all: "checked, nothing found".
   if (hash('quiet', workflow, terminal) < 0.08) return 0;
@@ -345,6 +378,7 @@ function makeRow(
     eventTs: String(ts) + '000000000',
     eventDate: date.slice(0, 10),
     eventTime: date.slice(11, 23),
+    rule: '',
     attrs: {
       level,
       msg,
@@ -510,6 +544,443 @@ function categoryTotals(req: HttpRequest<unknown>): CategorySeriesDto[] | null {
   );
 }
 
+// ---------- Rules ----------
+
+/** The rules of the mock workflows, as they appear in the workflow config (fbmcp-w docs/features/rules.md). */
+const RULE_CONFIGS: Record<string, Record<string, unknown>[]> = {
+  'atm-errors': [
+    {
+      name: 'payment',
+      kind: 'sequence',
+      description: 'A card payment: start, authorization, end, with no error in between',
+      by: ['terminal', 'attrs.txn'],
+      within: '5m',
+      steps: [
+        { name: 'start', filter: { contains: 'PAYMENT START' } },
+        {
+          name: 'auth',
+          filter: { attribute: 'msg', regex: 'AUTH (OK|DECLINED)' },
+          mode: 'expected',
+        },
+        { name: 'error', filter: { attribute: 'level', equals: 'ERROR' }, mode: 'forbidden' },
+        { name: 'end', filter: { contains: 'PAYMENT END' } },
+      ],
+      capture: [{ step: 'start', attr: 'amount' }],
+    },
+    {
+      name: 'card-read',
+      kind: 'duration',
+      description: 'From card inserted to card read',
+      within: '30s',
+      steps: [
+        { name: 'inserted', filter: { contains: 'CARD INSERTED' } },
+        { name: 'read', filter: { contains: 'CARD READ' } },
+      ],
+    },
+  ],
+};
+
+/** How each mock rule behaves: instances per match of its workflow, the typical duration, the outcome shares. */
+const RULE_MODELS: Record<
+  string,
+  {
+    workflow: string;
+    perMatch: number;
+    medianMs: number;
+    failed: number;
+    timeout: number;
+    abandoned: number;
+  }
+> = {
+  payment: {
+    workflow: 'atm-errors',
+    perMatch: 1.6,
+    medianMs: 8200,
+    failed: 0.05,
+    timeout: 0.02,
+    abandoned: 0.01,
+  },
+  'card-read': {
+    workflow: 'atm-errors',
+    perMatch: 2.4,
+    medianMs: 1400,
+    failed: 0,
+    timeout: 0.015,
+    abandoned: 0.005,
+  },
+};
+
+type MockOutcome = 'completed' | 'failed' | 'timeout' | 'abandoned';
+const MOCK_OUTCOMES: MockOutcome[] = ['completed', 'failed', 'timeout', 'abandoned'];
+
+/** An incident on the terminal at time t: more lines than six hours before (like `duration`). */
+function busy(workflow: string, terminal: string, t: number): boolean {
+  return rate(workflow, terminal, t) > 5 * Math.max(1e-9, rate(workflow, terminal, t - 6 * 3600));
+}
+
+/** A rule's instances of one terminal in [a, b), per outcome. Incidents fail and time out more. */
+function ruleCounts(
+  name: string,
+  terminal: string,
+  a: number,
+  b: number,
+): Record<MockOutcome, number> {
+  const m = RULE_MODELS[name];
+  const n = Math.round(count(m.workflow, terminal, a, b) * m.perMatch);
+  const k =
+    (busy(m.workflow, terminal, (a + b) / 2) ? 5 : 1) *
+    (1 + (INCIDENT.rules.failed - 1) * within(INCIDENT.rules.from, a, b));
+  const failed = Math.round(n * Math.min(0.5, m.failed * k));
+  const timeout = Math.round(n * Math.min(0.3, m.timeout * k));
+  const abandoned = Math.round(n * m.abandoned);
+  return { completed: Math.max(0, n - failed - timeout - abandoned), failed, timeout, abandoned };
+}
+
+/**
+ * The typical duration of a rule's instances at time t: a daily rhythm, much slower during an incident.
+ * With `span`, the card-read incident counts for the share of the span it covers.
+ */
+function ruleMedian(name: string, terminal: string, t: number, span?: [number, number]): number {
+  const m = RULE_MODELS[name];
+  const hour = (((t % DAY) + DAY) % DAY) / 3600;
+  const rhythm = 0.85 + 0.3 * Math.max(0, Math.sin(((hour - 8) / 24) * 2 * Math.PI));
+  const terminalSpeed = 0.75 + 0.6 * hash('speed', name, terminal);
+  const share = span
+    ? within(INCIDENT.rules.from, span[0], span[1])
+    : t >= INCIDENT.rules.from
+      ? 1
+      : 0;
+  const slower = name === 'card-read' ? 1 + (INCIDENT.rules.slower - 1) * share : 1;
+  return m.medianMs * rhythm * terminalSpeed * slower * (busy(m.workflow, terminal, t) ? 2.6 : 1);
+}
+
+/** Adds up duration statistics over cells: weighted percentiles, the smallest minimum and the largest maximum. */
+class DurationAcc {
+  n = 0;
+  p50 = 0;
+  min = Infinity;
+  max = -Infinity;
+
+  add(timed: number, median: number): void {
+    if (timed <= 0) return;
+    this.n += timed;
+    this.p50 += timed * median;
+    this.min = Math.min(this.min, median * 0.35);
+    this.max = Math.max(this.max, median * (timed > 50 ? 5.5 : 2.5));
+  }
+
+  dto(): RuleDurationsDto {
+    if (this.n === 0)
+      return { count: 0, min: null, avg: null, max: null, p50: null, p95: null, p99: null };
+    const p50 = this.p50 / this.n;
+    const clamp = (v: number) => Math.round(Math.min(this.max, Math.max(this.min, v)));
+    return {
+      count: this.n,
+      min: Math.round(this.min),
+      avg: Math.round(p50 * 1.22 * 100) / 100,
+      max: Math.round(this.max),
+      p50: clamp(p50),
+      p95: clamp(p50 * 2.1),
+      p99: clamp(p50 * 3.3),
+    };
+  }
+}
+
+/** The rule names a request asks about: one, or every rule of the asked workflow(s). */
+function rulesFor(req: HttpRequest<unknown>): string[] {
+  const wfs = workflowsFor(req);
+  const rule = q(req, 'Rule');
+  return Object.keys(RULE_MODELS).filter(
+    (r) => wfs.includes(RULE_MODELS[r].workflow) && (!rule || rule === r),
+  );
+}
+
+function outcomesFor(req: HttpRequest<unknown>): MockOutcome[] {
+  const o = q(req, 'Outcome');
+  return o ? MOCK_OUTCOMES.filter((x) => x === o) : MOCK_OUTCOMES;
+}
+
+/** GET /rules: the rules of each workflow's latest revision, like fbmcp-c. */
+function ruleList(req: HttpRequest<unknown>): RuleDto[] {
+  const wf = q(req, 'workflow');
+  const out: RuleDto[] = [];
+  for (const w of WORKFLOWS) {
+    if (wf && wf !== w.id) continue;
+    const config = revisions.get(w.id)!.at(-1)!.config as { rules?: { entries?: unknown[] } };
+    for (const e of (config.rules?.entries ?? []) as Record<string, unknown>[]) {
+      const name = String(e['name'] ?? '');
+      const steps = Array.isArray(e['steps']) ? (e['steps'] as Record<string, unknown>[]) : [];
+      out.push({
+        workflow: w.id,
+        name,
+        kind: typeof e['kind'] === 'string' ? e['kind'] : 'sequence',
+        description: typeof e['description'] === 'string' ? e['description'] : null,
+        within: typeof e['within'] === 'string' ? e['within'] : null,
+        steps: steps.map((s, i) => ({
+          name: typeof s['name'] === 'string' ? s['name'] : `step${i + 1}`,
+          mode: typeof s['mode'] === 'string' ? s['mode'] : 'required',
+        })),
+        inConfig: true,
+        hasResults: RULE_MODELS[name]?.workflow === w.id,
+      });
+    }
+  }
+  return out;
+}
+
+/** GET /rules/totals: per rule, and per day, terminal and outcome when asked. */
+function ruleTotals(req: HttpRequest<unknown>): RuleTotalDto[] {
+  const now = Math.floor(Date.now() / 1000);
+  const from = seconds(q(req, 'From'), now - 30 * DAY);
+  const to = Math.min(seconds(q(req, 'To'), now), now);
+  const by = (q(req, 'By') ?? '').split(',');
+  const groups = new Map<string, RuleTotalDto & { acc: DurationAcc; runSet: Set<string> }>();
+  for (const name of rulesFor(req)) {
+    for (const t of terminalsFor(req)) {
+      for (let d = Math.floor(from / DAY) * DAY; d < to; d += DAY) {
+        const a = Math.max(d, from);
+        const b = Math.min(d + DAY, to);
+        if (b <= a) continue;
+        const counts = ruleCounts(name, t, a, b);
+        const median = ruleMedian(name, t, (a + b) / 2, [a, b]);
+        for (const o of outcomesFor(req)) {
+          const n = counts[o];
+          if (n <= 0) continue;
+          const day = by.includes('day') ? dayOf(d) : null;
+          const terminal = by.includes('terminal') ? t : null;
+          const outcome = by.includes('outcome') ? o : null;
+          const key = `${name}|${day}|${terminal}|${outcome}`;
+          const g = groups.get(key) ?? {
+            rule: name,
+            day,
+            terminal,
+            outcome,
+            count: 0,
+            runs: 0,
+            durations: {
+              count: 0,
+              min: null,
+              avg: null,
+              max: null,
+              p50: null,
+              p95: null,
+              p99: null,
+            },
+            firstTs: iso(a + 30),
+            lastTs: iso(b - 30),
+            acc: new DurationAcc(),
+            runSet: new Set<string>(),
+          };
+          g.count = Number(g.count) + n;
+          g.runSet.add(`${t}|${d}`);
+          if (o === 'completed' || o === 'failed') g.acc.add(n, median);
+          if (iso(a + 30) < String(g.firstTs)) g.firstTs = iso(a + 30);
+          if (iso(b - 30) > String(g.lastTs)) g.lastTs = iso(b - 30);
+          groups.set(key, g);
+        }
+      }
+    }
+  }
+  return [...groups.values()]
+    .map(({ acc, runSet, ...g }) => ({ ...g, runs: runSet.size, durations: acc.dto() }))
+    .sort(
+      (a, b) =>
+        a.rule.localeCompare(b.rule) ||
+        (a.day ?? '').localeCompare(b.day ?? '') ||
+        (a.terminal ?? '').localeCompare(b.terminal ?? '') ||
+        (a.outcome ?? '').localeCompare(b.outcome ?? ''),
+    );
+}
+
+/** The bucket grid of the rule charts: fbmcp-c's ladder, at least a minute, edges taking whole minutes. */
+function ruleGrid(
+  req: HttpRequest<unknown>,
+): { start: number; width: number; n: number; from: number; to: number } | null {
+  const from = seconds(q(req, 'From'), NaN);
+  const to = seconds(q(req, 'To'), NaN);
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return null;
+  const buckets = Number(q(req, 'Buckets') ?? 200);
+  const range = to - from;
+  const ladder =
+    WIDTHS.find((w) => range / w <= buckets) ?? Math.ceil(range / buckets / (7 * DAY)) * 7 * DAY;
+  const width = Math.max(60, ladder);
+  const a = Math.floor(from / 60) * 60;
+  const b = Math.ceil(to / 60) * 60;
+  const start = Math.floor(a / width) * width;
+  return { start, width, n: Math.max(1, Math.ceil((b - start) / width)), from: a, to: b };
+}
+
+/** GET /rules/histogram: instances per bucket of their first step, split by outcome or terminal. */
+function ruleHistogram(req: HttpRequest<unknown>): RowHistogramDto | null {
+  const g = ruleGrid(req);
+  if (!g) return null;
+  const by = q(req, 'By');
+  const maxSeries = Number(q(req, 'MaxSeries') ?? 8);
+  const now = Math.floor(Date.now() / 1000);
+  const series = new Map<string, number[]>();
+  for (const name of rulesFor(req)) {
+    for (const t of terminalsFor(req)) {
+      for (let i = 0; i < g.n; i++) {
+        const a = Math.max(g.start + i * g.width, g.from);
+        const b = Math.min(g.start + (i + 1) * g.width, g.to, now);
+        if (b <= a) continue;
+        const counts = ruleCounts(name, t, a, b);
+        for (const o of outcomesFor(req)) {
+          const key = by === 'outcome' ? o : by === 'terminal' ? t : '';
+          const values = series.get(key) ?? new Array<number>(g.n).fill(0);
+          values[i] += counts[o];
+          series.set(key, values);
+        }
+      }
+    }
+  }
+  let list: HistogramSeriesDto[] = [...series.entries()]
+    .map(([key, counts]) => ({
+      key: by ? key : null,
+      counts,
+      total: counts.reduce((x, c) => x + c, 0),
+    }))
+    .filter((x) => Number(x.total) > 0 || !by)
+    .sort((a, b) => Number(b.total) - Number(a.total));
+  if (list.length > maxSeries) {
+    const counts = new Array<number>(g.n).fill(0);
+    for (const x of list.slice(maxSeries)) x.counts.forEach((c, i) => (counts[i] += Number(c)));
+    list = [
+      ...list.slice(0, maxSeries),
+      { key: null, counts, total: counts.reduce((x, c) => x + c, 0) },
+    ];
+  }
+  return {
+    start: iso(g.start),
+    bucketSeconds: g.width,
+    buckets: g.n,
+    total: list.reduce((x, s) => x + Number(s.total), 0),
+    series: list,
+  };
+}
+
+/** GET /rules/durations: duration statistics per bucket of the instances' first step. */
+function ruleDurations(req: HttpRequest<unknown>): RuleDurationSeriesDto | null {
+  const g = ruleGrid(req);
+  if (!g) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const outcomes = outcomesFor(req).filter((o) => o === 'completed' || o === 'failed');
+  const points: RuleDurationsDto[] = [];
+  for (let i = 0; i < g.n; i++) {
+    const acc = new DurationAcc();
+    const a = Math.max(g.start + i * g.width, g.from);
+    const b = Math.min(g.start + (i + 1) * g.width, g.to, now);
+    if (b > a) {
+      for (const name of rulesFor(req)) {
+        for (const t of terminalsFor(req)) {
+          const counts = ruleCounts(name, t, a, b);
+          const timed = outcomes.reduce((x, o) => x + counts[o], 0);
+          acc.add(timed, ruleMedian(name, t, (a + b) / 2, [a, b]));
+        }
+      }
+    }
+    points.push(acc.dto());
+  }
+  return { start: iso(g.start), bucketSeconds: g.width, buckets: g.n, points };
+}
+
+/** One rule row: the instance's first line, with the rule row columns as attributes. */
+function makeRuleRow(
+  id: number,
+  name: string,
+  terminal: string,
+  ts: number,
+  outcome: MockOutcome,
+): RowDto {
+  const m = RULE_MODELS[name];
+  const base = makeRow(id, m.workflow, terminal, ts);
+  const txn = String(100000 + Math.floor(hash('txn', id) * 900000));
+  const median = ruleMedian(name, terminal, ts);
+  const total = Math.round(median * (0.55 + hash('rd', id) * 1.1));
+  const line0 = 1 + Math.floor(hash('line', id) * 90_000);
+  const at = (ms: number) => new Date(ts * 1000 + ms).toISOString();
+  const attrs: Record<string, string> = { outcome };
+  const step = (s: string, ms: number, k: number, text: string) => {
+    attrs[`${s}_ms`] = String(ms);
+    attrs[`${s}_file`] = base.file;
+    attrs[`${s}_line`] = String(line0 + k);
+    attrs[`${s}_raw`] = `${at(ms)} [${s === 'error' ? 'ERROR' : 'INFO'}] ${terminal} atm: ${text}`;
+  };
+  let first: string;
+  if (name === 'payment') {
+    const amount = String(5 * (1 + Math.floor(hash('amt', id) * 40)));
+    first = `PAYMENT START txn=${txn} amount=${amount}`;
+    step('start', 0, 0, first);
+    const failedByError = outcome === 'failed' && hash('why', id) < 0.6;
+    if (outcome !== 'abandoned' && !(outcome === 'failed' && !failedByError)) {
+      step('auth', Math.round(total * 0.45), 3, `AUTH OK txn=${txn}`);
+    }
+    if (failedByError) step('error', Math.round(total * 0.7), 5, `Printer jam during txn=${txn}`);
+    if (outcome === 'completed' || outcome === 'failed') {
+      step('end', total, 8, `PAYMENT END txn=${txn}`);
+      attrs['end_ts'] = String(ts * 1000 + total) + '000000';
+      attrs['duration_ms'] = String(total);
+    }
+    if (outcome === 'failed') attrs['failed_step'] = failedByError ? 'error' : 'auth';
+    attrs['start_amount'] = amount;
+  } else {
+    first = 'CARD INSERTED';
+    step('inserted', 0, 0, first);
+    if (outcome === 'completed') {
+      step('read', total, 2, 'CARD READ chip=EMV');
+      attrs['end_ts'] = String(ts * 1000 + total) + '000000';
+      attrs['duration_ms'] = String(total);
+    }
+  }
+  return {
+    ...base,
+    line: line0,
+    raw: `${iso(ts)} [INFO] ${terminal} atm: ${first}`,
+    rule: name,
+    attrs,
+  };
+}
+
+/** GET /rows?Rule=…: a rule's rows (one per instance), newest first; `Attrs={"outcome":…}` narrows them. */
+function ruleRows(req: HttpRequest<unknown>, name: string): PageOfOfRowDto {
+  const now = Math.floor(Date.now() / 1000);
+  const to = Math.min(seconds(q(req, 'To'), now), now);
+  const from = seconds(q(req, 'From'), to - 3600);
+  const page = Math.max(1, Number(q(req, 'Page') ?? 1));
+  const pageSize = Math.min(500, Math.max(1, Number(q(req, 'PageSize') ?? 50)));
+  const m = RULE_MODELS[name];
+  const wf = q(req, 'Workflow');
+  if (!m || (wf && wf !== m.workflow)) return { items: [], page, pageSize, total: 0 };
+  const only = attrFilter(q(req, 'Attrs'), 'outcome');
+  const sources: { t: string; o: MockOutcome; n: number }[] = [];
+  for (const t of terminalsFor(req)) {
+    // Per UTC day, like the totals, so the list's count matches the Rules tab.
+    const counts = { completed: 0, failed: 0, timeout: 0, abandoned: 0 };
+    for (let d = Math.floor(from / DAY) * DAY; d < to; d += DAY) {
+      const a = Math.max(d, from);
+      const b = Math.min(d + DAY, to);
+      if (b <= a) continue;
+      const c = ruleCounts(name, t, a, b);
+      for (const o of MOCK_OUTCOMES) counts[o] += c[o];
+    }
+    for (const o of MOCK_OUTCOMES) {
+      if ((!only || only === o) && counts[o] > 0) sources.push({ t, o, n: counts[o] });
+    }
+  }
+  const total = sources.reduce((x, s) => x + s.n, 0);
+  const items: RowDto[] = [];
+  const span = Math.max(1, to - from);
+  for (let i = (page - 1) * pageSize; i < Math.min(total, page * pageSize); i++) {
+    const ts = to - 1 - Math.floor(((i + 0.5) / total) * (span - 1));
+    let pick = hash('rpick', name, i, from) * total;
+    const src = sources.find((x) => (pick -= x.n) < 0) ?? sources[0];
+    const row = makeRuleRow(from * 1000 + 700_000_000 + i, name, src.t, ts, src.o);
+    items.push(row);
+    seen.set(Number(row.id), row);
+  }
+  return { items, page, pageSize, total };
+}
+
 // ---------- Settings ----------
 
 const revisions = new Map<string, RevisionDto[]>(
@@ -548,6 +1019,10 @@ const revisions = new Map<string, RevisionDto[]>(
           entries: [{ name: CATEGORY, attr: 'msg', fallback: 'unknown' }],
           reporters: [{ type: 'http', url: 'https://localhost:5443/ingest/categories' }],
         },
+        // Rules came with revision 3 (schemaVersion 3), on the ATM workflow only.
+        ...(rev === 3 && RULE_CONFIGS[w.id]
+          ? { schemaVersion: 3, rules: { entries: RULE_CONFIGS[w.id] } }
+          : {}),
       },
     })),
   ]),
@@ -712,6 +1187,10 @@ const dashboards: DashboardDto[] = [
   {
     id: '0193f000-0000-7000-8000-000000000001',
     title: 'Operations',
+    filters: null,
+    visibility: 'private',
+    mine: true,
+    ownerName: 'ops.maria',
     eTag: '"d1"',
     createdAt: iso(now() - 3 * DAY),
     updatedAt: iso(now() - 3 * DAY),
@@ -764,6 +1243,40 @@ const dashboards: DashboardDto[] = [
       },
     ],
   },
+  // Another user's dashboard, shared with everyone: the demo user may read it, not change it.
+  {
+    id: '0193f000-0000-7000-8000-000000000002',
+    title: 'Branch Nord',
+    filters: { range: 'last_24h', workflow: null, terminal: null, from: null, to: null },
+    visibility: 'everyone',
+    mine: false,
+    ownerName: 'ops.nikos',
+    eTag: '"d3"',
+    createdAt: iso(now() - 9 * DAY),
+    updatedAt: iso(now() - 2 * DAY),
+    tiles: [
+      {
+        id: 'tseed000011',
+        width: 8,
+        spec: { kind: 'attention', title: 'Needs attention', limit: 8 },
+      },
+      { id: 'tseed000012', width: 4, spec: { kind: 'agents', title: 'Agents' } },
+      {
+        id: 'tseed000013',
+        width: 8,
+        spec: { kind: 'runs', title: 'Newest runs', limit: 8 },
+      },
+      {
+        id: 'tseed000014',
+        width: 4,
+        spec: {
+          kind: 'note',
+          title: 'On call',
+          note: 'Card reader faults: call Nikos (ext. 214).\nPrinter jams on T-031: open a ticket with the vendor first.',
+        },
+      },
+    ],
+  },
 ];
 
 /** A small part of fbmcp-c's tile rules: enough for the demo; fbmcp-c checks all of them. */
@@ -773,18 +1286,37 @@ function checkTileSpec(spec: TileSpec | null): {
 } {
   const errors: Record<string, string[]> = {};
   if (!spec?.kind || !spec.title) return { errors: { '': ['kind and title are required'] } };
-  if (!spec.range && !(spec.from && spec.to)) errors['range'] = ['give range, or from and to'];
+  // Status kinds (attention, runs, agents, note) take no range, terminal or chart, like fbmcp-c's TileSpecs.
+  const status =
+    spec.kind === 'attention' ||
+    spec.kind === 'runs' ||
+    spec.kind === 'agents' ||
+    spec.kind === 'note';
+  if (status && (spec.range || spec.from || spec.to))
+    errors['range'] = [`${spec.kind} tiles have no range; leave it out`];
+  if (status && spec.terminal) errors['terminal'] = [`${spec.kind} tiles have no terminal`];
+  if ((spec.kind === 'agents' || spec.kind === 'note') && spec.workflow)
+    errors['workflow'] = [`${spec.kind} tiles have no workflow`];
+  if (spec.kind === 'workflows' && spec.workflow)
+    errors['workflow'] = ['workflows tiles show every workflow; leave it out'];
+  if (spec.kind === 'note' && !spec.note?.trim()) errors['note'] = ['required: the text'];
+  if (!status && !spec.range && !(spec.from && spec.to))
+    errors['range'] = ['give range, or from and to'];
   if ((spec.kind === 'categories' || spec.kind === 'categoryTrend') && !spec.category)
     errors['category'] = ['required for this kind'];
   if (spec.kind === 'attribute' && !spec.attr) errors['attr'] = ['required for this kind'];
+  const ruleKind = spec.kind === 'ruleOutcomes' || spec.kind === 'ruleDurations';
+  if (ruleKind && !spec.rule) errors['rule'] = ['required for this kind'];
+  if (ruleKind && !spec.workflow) errors['workflow'] = ['required for rule tiles'];
+  if (!ruleKind && spec.rule) errors['rule'] = ['only for ruleOutcomes and ruleDurations'];
   if (spec.chart && !chartsFor(spec.kind).includes(spec.chart))
     errors['chart'] = [`for ${spec.kind}: one of ${chartsFor(spec.kind).join(', ')}`];
   if (Object.keys(errors).length) return { errors };
   const limit =
     spec.limit ??
-    (spec.kind === 'terminals' || spec.kind === 'categories'
+    (spec.kind === 'terminals' || spec.kind === 'categories' || spec.kind === 'workflows'
       ? 10
-      : spec.kind === 'timeline'
+      : spec.kind === 'timeline' || spec.kind === 'attention' || spec.kind === 'runs'
         ? 8
         : null);
   const agg = spec.kind === 'attribute' ? (spec.agg ?? 'avg') : spec.agg;
@@ -797,8 +1329,25 @@ function saveDashboard(
 ): Observable<HttpEvent<unknown>> {
   const body = req.body as SaveDashboardRequest;
   const title = body.title?.trim();
+  const visibility = body.visibility === 'everyone' ? 'everyone' : 'private';
   if (!title) return fail(400, req.url, { errors: { title: ['required'] } });
   const tiles = body.tiles ?? [];
+  // Like fbmcp-c's DashboardService.CheckFilters: blank fields go, and a filter bar that sets nothing is null.
+  const f = body.filters ?? {};
+  if (f.range && !/^(today|yesterday|last_week|last_\d+[dh])$/.test(f.range))
+    return fail(400, req.url, {
+      errors: { 'filters.range': ['today, yesterday, last_week, last_Nd or last_Nh'] },
+    });
+  const filters =
+    f.range || f.from || f.workflow?.trim() || f.terminal?.trim()
+      ? {
+          range: f.range || null,
+          from: f.from || null,
+          to: f.to || null,
+          workflow: f.workflow?.trim() || null,
+          terminal: f.terminal?.trim() || null,
+        }
+      : null;
   for (const [i, t] of tiles.entries()) {
     const c = checkTileSpec(t.spec);
     if (c.errors)
@@ -816,16 +1365,27 @@ function saveDashboard(
   }
   const at = iso(now());
   if (!d) {
-    if (dashboards.length >= 50) return fail(409, req.url);
+    if (dashboards.filter((x) => x.mine).length >= 50) return fail(409, req.url);
     const id = `0193f000-0000-7000-8000-${String(Date.now()).slice(-12).padStart(12, '0')}`;
-    const created: DashboardDto = { id, title, tiles, eTag: '"d1"', createdAt: at, updatedAt: at };
+    const created: DashboardDto = {
+      id,
+      title,
+      tiles,
+      filters,
+      visibility,
+      mine: true,
+      ownerName: 'ops.maria',
+      eTag: '"d1"',
+      createdAt: at,
+      updatedAt: at,
+    };
     dashboards.push(created);
     return ok(created);
   }
   if (req.headers.has('If-Match') && req.headers.get('If-Match') !== d.eTag)
     return fail(412, req.url);
   const version = Number(d.eTag.replace(/\D/g, '')) + 1;
-  Object.assign(d, { title, tiles, eTag: `"d${version}"`, updatedAt: at });
+  Object.assign(d, { title, tiles, filters, visibility, eTag: `"d${version}"`, updatedAt: at });
   return ok({ ...d });
 }
 
@@ -896,12 +1456,32 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     const list = categoryTotals(req);
     return list ? ok(list) : fail(400, req.url, { errors: { maxSeries: ['1-20'] } });
   }
-  if (req.method === 'GET' && path === '/rows') return ok(rows(req));
+  if (req.method === 'GET' && path === '/rows') {
+    const rule = q(req, 'Rule');
+    return ok(rule ? ruleRows(req, rule) : rows(req));
+  }
+  if (req.method === 'GET' && path === '/rules') return ok(ruleList(req));
+  if (req.method === 'GET' && path === '/rules/totals') return ok(ruleTotals(req));
+  if (req.method === 'GET' && path === '/rules/histogram') {
+    const h = ruleHistogram(req);
+    return h ? ok(h) : fail(400, req.url, { errors: { from: ['required'] } });
+  }
+  if (req.method === 'GET' && path === '/rules/durations') {
+    const d = ruleDurations(req);
+    return d ? ok(d) : fail(400, req.url, { errors: { from: ['required'] } });
+  }
   if (req.method === 'GET' && (r = m(/^\/rows\/(\d+)$/))) {
     const row = seen.get(Number(r[1]));
     return row ? ok(row) : fail(404, req.url);
   }
 
+  if (req.method === 'GET' && path === '/rows/attrs') {
+    // The numeric attributes the demo's rows carry (fbmcp-c: /rows/attrs).
+    return ok([
+      { attr: 'duration_ms', count: 48210, min: 40, max: 9100 },
+      { attr: 'latency', count: 48210, min: 16, max: 3640 },
+    ]);
+  }
   if (req.method === 'GET' && path === '/rows/series') {
     const series = rowSeries(req);
     return series ? ok(series) : fail(400, req.url, { errors: { attr: ['required'] } });
@@ -916,6 +1496,8 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     const d = dashboards.find((x) => x.id === r![1]);
     if (!d) return fail(404, req.url);
     if (req.method === 'GET') return ok({ ...d });
+    // Another user's shared dashboard is read-only (fbmcp-c: 403).
+    if (!d.mine) return fail(403, req.url);
     if (req.method === 'PUT') return saveDashboard(req, d);
     if (req.method === 'DELETE') {
       dashboards.splice(dashboards.indexOf(d), 1);

@@ -10,7 +10,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from './ai/assist';
 import { Api } from './api/generated/api';
 import { getMe } from './api/generated/functions';
@@ -32,7 +32,7 @@ import { portalName } from './core/brand';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
   template: `
     <header class="top">
-      <a class="brand" routerLink="/graphs" [attr.aria-label]="portal + ' home'">
+      <a class="brand" routerLink="/" [attr.aria-label]="portal + ' home'">
         @if (brand.logo) {
           <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
           <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
@@ -47,26 +47,23 @@ import { portalName } from './core/brand';
           <app-brand-logo [name]="portal" />
         }
       </a>
-      @if (!aiMode()) {
-        <nav>
-          <a routerLink="/graphs" routerLinkActive="active">Graphs</a>
-          <a routerLink="/runs" routerLinkActive="active">Runs</a>
-          <a routerLink="/settings" routerLinkActive="active">Settings</a>
-        </nav>
-      }
+      <nav>
+        <a routerLink="/overview" routerLinkActive="active">Overview</a>
+        <a routerLink="/explore" routerLinkActive="active">Explore</a>
+        <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
+        <a routerLink="/runs" routerLinkActive="active">Runs</a>
+        <a routerLink="/settings" routerLinkActive="active">Settings</a>
+      </nav>
       <div class="right">
         @if (aiAvailable) {
-          <div class="mode" role="group" aria-label="Mode">
-            <a
-              routerLink="/graphs"
-              [class.on]="!aiMode()"
-              [attr.aria-current]="aiMode() ? null : 'page'"
-              >Classic</a
-            >
-            <a routerLink="/ai" [class.on]="aiMode()" [attr.aria-current]="aiMode() ? 'page' : null"
-              >AI</a
-            >
-          </div>
+          <!-- Asks the assistant: opens the chat beside the dashboards, ready to type. -->
+          <a
+            class="btn small ask"
+            routerLink="/dashboards"
+            [queryParams]="{ ask: 1 }"
+            title="Ask the assistant a question in plain words"
+            >Ask</a
+          >
         }
         @if (mock) {
           <span class="badge" title="config.json: mock is true. Data is generated in the browser."
@@ -196,6 +193,13 @@ import { portalName } from './core/brand';
     nav {
       display: flex;
       gap: 4px;
+      min-width: 0;
+      /* On narrow screens the links scroll sideways instead of pushing the page wider. */
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    nav a {
+      flex: none;
     }
     nav a {
       padding: 6px 10px;
@@ -215,33 +219,14 @@ import { portalName } from './core/brand';
       font-weight: 500;
     }
     .right {
+      flex: none;
       margin-left: auto;
       display: flex;
       align-items: center;
       gap: 8px;
     }
-    .mode {
-      display: inline-flex;
-      padding: 2px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-    }
-    .mode a {
-      padding: 3px 12px;
-      border-radius: 999px;
-      font-size: 13px;
+    .ask {
       text-decoration: none;
-      color: var(--fg-2);
-      transition:
-        color var(--t-fast) var(--ease),
-        background var(--t-fast) var(--ease);
-    }
-    .mode a:hover {
-      color: var(--fg);
-    }
-    .mode a.on {
-      background: var(--accent);
-      color: var(--accent-fg);
     }
     .icon {
       width: 32px;
@@ -322,7 +307,8 @@ import { portalName } from './core/brand';
         gap: 12px;
         padding: 0 16px;
       }
-      .badge {
+      .badge,
+      .ask {
         display: none;
       }
       main {
@@ -341,13 +327,8 @@ export class App {
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
 
-  /** AI mode is a separate page set (/ai); the switch only shows when an assistant is configured. */
+  /** Ask needs an assistant (or mock mode, with the demo assistant). Dashboards do not. */
   protected readonly aiAvailable = inject(AssistService).available;
-  private readonly router = inject(Router);
-  protected readonly aiMode = signal(false);
-  private readonly navigations = this.router.events.subscribe((e) => {
-    if (e instanceof NavigationEnd) this.aiMode.set(e.urlAfterRedirects.startsWith('/ai'));
-  });
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);
 

@@ -721,6 +721,43 @@ select.input {
   color: var(--fg-3);
 }
 
+/* A radio item's tick, and a short hint at the end of an item. */
+.menu-item .check {
+  width: 10px;
+  margin-right: -6px;
+  color: var(--fg-2);
+}
+
+.menu-item .key {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+/* A small square button with an icon, such as a chart's "⋯". */
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.icon-btn:hover,
+.icon-btn[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
 /* AI dashboard: width picker, chips, spinner and the undo toast. */
 .menu-sizes {
   display: grid;
@@ -904,4 +941,81 @@ app-ai-tile .shape {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* The drill-down's shared parts (docs/plans/data-viz-simplification.md): the sentence over a chart, a change
+   against the period before, "Break down by", and the caption under a chart. Used by Explore's Events and Flows. */
+.explain-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+}
+
+.lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.lead b {
+  font-weight: 600;
+}
+
+/* "2.7×": grey unless far off. More events, failures or time are worse: up is red, down is green. */
+.change {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+
+.change.up {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.change.down {
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  color: var(--ok);
+}
+
+.breakdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  font-size: 13px;
+}
+
+.breakdown .to-rows {
+  margin-left: auto;
+}
+
+/* A button that reads as a link. */
+.text-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.text-btn:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+.caption {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+h2.level {
+  margin: 20px 0 0;
 }

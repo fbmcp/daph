@@ -59,7 +59,7 @@ export interface ChatMessage {
 /** The dashboard the user has open, so the model knows what is on it. */
 export interface DashboardContext {
   title: string;
-  /** `scope`: what the tile reads, for example "timeline · atm-errors · last_7d". */
+  /** `scope`: what the tile reads, for example "timeline · api-errors · last_7d". */
   tiles: { title: string; kind: string; scope?: string }[];
 }
 

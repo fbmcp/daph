@@ -21,6 +21,7 @@ export interface GetRowSeries$Params {
   Attrs?: string;
   Attr?: string;
   Buckets?: (number | string);
+  Rule?: string;
 }
 
 export function getRowSeries(http: HttpClient, rootUrl: string, params?: GetRowSeries$Params, context?: HttpContext): Observable<StrictHttpResponse<RowSeriesDto>> {
@@ -37,6 +38,7 @@ export function getRowSeries(http: HttpClient, rootUrl: string, params?: GetRowS
     rb.query('Attrs', params.Attrs, {});
     rb.query('Attr', params.Attr, {});
     rb.query('Buckets', params.Buckets, {});
+    rb.query('Rule', params.Rule, {});
   }
 
   return http.request(

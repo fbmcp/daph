@@ -1,0 +1,171 @@
+# Dashboards
+
+A dashboard is a page of tiles (small charts) that a user arranges for themselves: the numbers they look at every
+day, without setting up Explore each time. Dashboards work with or without an assistant
+([ai-mode.md](ai-mode.md)); the assistant is one more way to make tiles.
+
+The page is `/dashboards` (and `/dashboards/<id>`), in the header for everyone signed in with a usable license. The
+files are in `src/app/dashboards/`.
+
+## Three ways to make a tile
+
+1. **Add tile** (the button on the dashboard, an empty place in the grid, or `/dashboards?add=1`, which the
+   Overview's "+ Add a tile" opens). A form asks, in plain words:
+   - what to show: events as one number, events over time, top terminals, category values (ranked or per day), a
+     number from the log lines over time, or a rule's flow outcomes or duration;
+   - the workflow (all workflows is allowed for events and top terminals), and then the rule, category or number
+     it needs, read from fbmcp-c for that workflow;
+   - an optional terminal, the time (last 24 hours, today, yesterday, last 7, 30 or 90 days, or **Custom dates**: a
+     first and a last UTC day, both included, at most 366 days apart, saved as a fixed from–to), the chart, and
+     whether to compare with the period before (one number and top terminals only);
+   - a title, made from the choices until the user types their own.
+
+   A preview draws the tile with real data while the user picks. "Add tile" has fbmcp-c check the tile
+   (`POST /tiles/check`), then adds it to the open dashboard, or makes a first dashboard for it
+   (`dashboards/tile-form.ts`; the form-to-spec rules are `formSpec` and `formReady` in `dashboards/spec.ts`).
+
+2. **Pin from Explore.** Explore's **Pin** button (beside the view's explanation) keeps what the view shows. In
+   Events it offers the events number, the chart over time and the top terminals, plus the picked category's
+   ranking and trend. In Flows it offers the open rule's outcomes and duration; with no rule open, Pin is
+   off. The pinned tile keeps the workflow, terminal and range; a zoomed range stays fixed. Pick a dashboard or
+   "New dashboard…" (`dashboards/pin.ts`, `pinOptions` in `dashboards/spec.ts`).
+3. **Ask** the assistant, and keep a tile from the answer ([ai-mode.md](ai-mode.md)).
+
+A tile holds one workflow, or all of them. "All workflows" over time is split by workflow, so each keeps its own
+line; only the one-number tile adds every workflow's events together.
+
+## New dashboard
+
+The ⋯ menu's **New dashboard** offers templates (`dashboards/template-chooser.ts`, `templates` in `dashboards/spec.ts`), all over the last 7 days:
+
+| Template         | Tiles                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| Blank            | None.                                                                                              |
+| Operations       | What needs attention, the agents, the newest runs, and a note for the team.                        |
+| All workflows    | One `workflows` heatmap tile for every workflow, what needs attention, and the agents. One tile, however many workflows there are. |
+| One per workflow | The events number, the events over time, the top terminals, and each rule's outcomes and duration. |
+
+Every tile can be changed or removed afterwards.
+
+## Tiles
+
+| Kind            | Shows                                                           | Read from                                                                           |
+| --------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `total`         | One number, "× the period before", a daily sparkline           | `/summaries/totals?By=day`                                                          |
+| `timeline`      | Matches over time, split by workflow, terminal, archive or file | `/rows/histogram`                                                                   |
+| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off) | `/summaries/totals?By=terminal`                                                     |
+| `categories`    | Values of one category, ranked                                  | `/categories`                                                                       |
+| `categoryTrend` | Values of one category per day                                  | `/categories/totals?By=day`                                                         |
+| `attribute`     | An attribute's avg, min, max or last value over time            | `/rows/series`                                                                      |
+| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome` |
+| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                 | `/rules/durations`                                                                  |
+| `workflows`     | Every workflow against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10) | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
+| `attention`     | The Overview's "Needs attention" list, for all workflows or one | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`        |
+| `runs`          | The newest runs (8 by default), for all workflows or one        | `/work`                                                                             |
+| `agents`        | Every enabled agent: online, or when it was last seen           | `/agents`                                                                           |
+| `note`          | A text note, up to 2000 characters                              | Nothing: the text is in the tile                                                    |
+
+- **Status tiles** (`attention`, `runs`, `agents`, `note`) show the present, so they have no range, terminal or chart
+  (`dashboards/status-tile.ts`). Attention compares the last 24 hours against the usual day, like the Overview.
+  Agents and notes belong to no workflow. Each line opens its page: the Overview's link, the run, or Settings >
+  Agents. The tile menu's "Open" goes to the Overview, Runs or Agents; a note has none.
+
+- **The `workflows` tile** is Explore's view of all workflows as a tile (`graphs/workflow-heatmap.ts`): one row per
+  workflow, one cell per day (or per half hour under 3 days), red where a workflow is far above its own usual, and
+  each row's "× before". It keeps the `limit` most unusual rows and says how many more look less unusual. It has no
+  workflow, and the dashboard's workflow filter leaves it alone. Click a name to open that workflow in Explore; click a
+  cell to open it at that time. Explore with all workflows pins it first.
+
+- Rule tiles name a workflow and a rule (`workflow`, `rule`), because rule names are unique per workflow only. See
+  [rules.md](rules.md).
+
+- Ranges are resolved like fbmcp-query does: `last_7d` is the 7 most recent UTC calendar days including today;
+  `last_24h` is the last 24 hours. "The period before" is the same number of days just before (`dashboards/tile-data.ts`).
+- Tiles read again when new data arrives (`DataService.version`).
+- Changes on the period before follow the Overview's rule (`compareToUsual`, `overview/attention.ts`): "2.7×", grey
+  unless at least 2× or at most half, by 100 events or more. "Top sources" shows each terminal's change the same way,
+  as "2.7×" (the exact count change is in its tooltip).
+
+## Working with the dashboard
+
+- **Move**: drag a tile by its header. Tiles fill gaps on their own. The tile menu (⋯) also has "Move to the start"
+  and "Move to the end".
+- **Layout**: the dashboard is a grid of 12 columns and rows of 40 px.
+  - Side by side: two half-width tiles (or three thirds) share a row.
+  - Full row: a tile of width "Full row" takes the whole row.
+  - Stacked (up and down): tiles span as many rows as they are tall, like a masonry wall. Make one tile tall, and
+    shorter tiles beside it stack under each other next to it. Two tiles of 5 rows stacked are as tall as one of 10.
+  - Tiles fill gaps on their own (`dashboard-page.ts`, `.grid.packed`). A tile with no set height spans the rows its content
+    needs (`rowSpan` in `tile-data.ts`) and stretches to fill them, so tiles of a row line up.
+- **Width**: drag the tile's right edge. It snaps to ¼, ⅓, ½, ⅔, ¾ or full row. The tile menu has the same widths.
+- **Height**: drag the bottom edge (or the corner, for both). Height goes in rows of 40 px, from 4 to 24 rows.
+  Charts fill the tile. "Fit height to content" in the tile menu makes it as tall as its content again.
+- A badge shows the size while you drag; Esc cancels. Below 1100 px of width, tiles stack in one column.
+- **Chart** (tile menu): draws the same data another way. Over time: bars, line, area, pie, donut, histogram,
+  heatmap or table. A ranking (terminals, categories): bars, pie, donut, histogram or table. Attribute values: no
+  pie or donut, since averages do not add up. Rule outcomes: bars, line, area, pie, donut, heatmap or table. Rule
+  durations: line, area, bars or table, since percentiles do not add up.
+- **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.
+- **Open in Explore** (tile menu, and in the expanded view): opens Explore on the tile's workflow, terminal, range
+  and view (`specToExplore`, `dashboards/spec.ts`). A rule tile opens its Flows; a category tile the Categories
+  tab.
+- **Ask about this tile**: only with an assistant ([ai-mode.md](ai-mode.md)).
+- **Remove** (tile menu): the tile goes at once, and "Undo" (or ⌘Z / Ctrl+Z) puts it back for 6 seconds.
+- Empty places at the end of the grid open "Add tile".
+- Changes show at once and save one after the other (`dashboard-store.ts`). A failed save puts the dashboard back.
+
+## The filter bar
+
+Under the dashboard's name: **Time**, **Workflow** and **Source**, each "Each tile's own" until set
+(`dashboards/filter-bar.ts`). "Show this dashboard for T-013, last 24 hours" is one change, not one per tile.
+
+- A tile follows a filter unless it has its own (`applyFilters` in `dashboards/spec.ts`, tested):
+  - **Time**: every tile follows, except one with a fixed from–to (a zoomed range pinned from Explore).
+  - **Workflow**: a tile of all workflows takes the picked one (a split by workflow then goes away). A tile of
+    another workflow keeps its own, because a rule, category or number belongs to one workflow.
+  - **Source**: a tile without a terminal takes it; one with another terminal keeps its own. "Top sources"
+    ignores it, since one terminal is not a ranking, and so do category tiles, which fbmcp-c reads without a
+    terminal.
+- A tile that keeps something of its own shows a small lock beside its title; hovering it says what it keeps.
+- The filters change only what is shown, never the saved tiles. "Open in Explore" and "Ask about this tile" use the
+  tile as shown.
+- The filters are saved with the dashboard (`filters` on fbmcp-c's dashboard: `range`, `workflow`, `terminal`;
+  `DashboardStore.setFilters`). Each dashboard keeps its own, and every save sends them again, because a `PUT`
+  replaces the whole dashboard.
+- A link can set filters in the URL (`range`, `wf`, `t` on `/dashboards/<id>`). Those win over the saved ones until
+  the bar is changed; then the bar's choice is saved and the URL drops them.
+- **Custom dates** in the Time list sets a first and a last UTC day (both included, at most 366 days apart). The bar
+  saves them as a fixed `from` and `to` (`from`, `to` in the URL), and tiles of a range name take them.
+
+## Old data
+
+Archives can hold logs that are months old, so "the last 7 days" can be empty while older days have data.
+
+- The filter bar reads where the newest data ends (`GET /summaries/totals?By=day`, for the bar's workflow or for all;
+  `newestDataEnd` in `dashboards/filter-bar.ts`). When the bar's time (or, with "Each tile's own", the last 24 hours)
+  has no data at all, it says "No data in this time. The newest data is from 2 Nov." with a button that shows the 7
+  days up to that day (`olderData` in `dashboards/spec.ts`).
+- "Add tile" does the same for the picked workflow: "Use the 7 days up to 2 Nov" fills in Custom dates.
+- "Add tile" lists a workflow's categories from the 90 days up to its newest data, not up to today, so a workflow of
+  old logs still offers them.
+
+## Sharing
+
+- A dashboard is private until its owner picks **Share with everyone (read-only)** in the ⋯ menu (it asks first).
+  Then every signed-in user sees it in their list (`visibility: everyone` on fbmcp-c's dashboard). **Stop sharing**
+  makes it private again.
+- A dashboard shared by someone else shows "Shared by <name> · read-only". It cannot be changed: no Add tile, no
+  moving or resizing, no tile edits, and fbmcp-c refuses a `PUT` or `DELETE` with 403. The filter bar still works;
+  its choice stays in the URL instead of being saved. The same holds before the user has any dashboard.
+- **Make a copy** (⋯ menu, or the button on a shared dashboard) makes a private copy with the same tiles and filters,
+  which the user can change.
+- Pin and the assistant's "Keep" only add to the user's own dashboards. On a shared one, they start a new dashboard.
+- The Overview's shortcuts show the owner of a shared dashboard.
+
+## Where dashboards are kept
+
+- Dashboards are saved in fbmcp-c (`/api/v1/dashboards`), one owner each. Others see one only once it is shared.
+- The URL holds the open dashboard (`/dashboards/<id>`), so a reload or a link opens it again.
+- Double-click the title, or use Rename (⋯ menu), to rename. Delete asks first.
+- Every change is a `PUT` with `If-Match`. When another tab saved first (412), daph reads the dashboard again and
+  applies the change once more (`dashboard-store.ts`).

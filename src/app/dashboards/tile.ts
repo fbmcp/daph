@@ -24,6 +24,7 @@ import { DataTable, HeatmapChart, HistogramChart, PieChart } from '../charts/sha
 import { histogramBins } from '../charts/shapes';
 import { ChartData, TimeChart } from '../charts/time-chart';
 import { DataService } from '../core/data';
+import { Comparison, compareToUsual } from '../overview/attention';
 import {
   bucketUnit,
   bucketValues,
@@ -39,20 +40,24 @@ import {
   chartsFor,
   describeSpec,
   GRID_COLUMNS,
-  percentChange,
   RankRow,
   ROW_PX,
   rowSpan,
   GRID_GAP,
+  isStatus,
   signed,
   TILE_HEIGHT,
   TILE_WIDTHS,
 } from './tile-data';
 import { TileLoader } from './tile-loader';
+import { openLabel, specToExplore } from './spec';
+import { StatusTile } from './status-tile';
+import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
+import { Router } from '@angular/router';
 
 /** One AI tile: reads its spec's data from fbmcp-c and draws it. Used on the dashboard and in answers. */
 @Component({
-  selector: 'app-ai-tile',
+  selector: 'app-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TimeChart,
@@ -64,6 +69,8 @@ import { TileLoader } from './tile-loader';
     CdkMenuTrigger,
     CdkMenu,
     CdkMenuItem,
+    StatusTile,
+    WorkflowHeatmap,
   ],
   host: {
     '[style.grid-column]': "editable() ? 'span ' + shownWidth() : null",
@@ -80,10 +87,24 @@ import { TileLoader } from './tile-loader';
       class="head"
       [class.handle]="editable()"
       cdkDragHandle
-      [cdkDragHandleDisabled]="!editable()"
+      [cdkDragHandleDisabled]="!editable() || locked()"
     >
       <div class="titles">
-        <h3 [title]="about()">{{ tile().spec.title }}</h3>
+        <h3 [title]="about()">
+          {{ tile().spec.title }}
+          @if (kept().length) {
+            <svg
+              class="lock"
+              viewBox="0 0 16 16"
+              role="img"
+              [attr.aria-label]="'Keeps ' + kept().join(', ')"
+            >
+              <title>Keeps {{ kept().join(', ') }}: the filter bar does not change it.</title>
+              <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+              <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+            </svg>
+          }
+        </h3>
         <span class="faint sub">{{ subtitle() }}</span>
       </div>
       @if (editable()) {
@@ -106,234 +127,283 @@ import { TileLoader } from './tile-loader';
             <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="expand.emit()">
               Expand
             </button>
-            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="ask.emit()">
-              Ask about this tile
-            </button>
-            <div class="menu-sep"></div>
-            <div class="menu-label">Width</div>
-            <div class="menu-sizes" role="group" aria-label="Width">
-              @for (w of widths; track w.cols) {
-                <button
-                  class="menu-size"
-                  cdkMenuItem
-                  [class.on]="width() === w.cols"
-                  [attr.aria-pressed]="width() === w.cols"
-                  (cdkMenuItemTriggered)="resize.emit({ width: w.cols, height: shownHeight() })"
-                >
-                  <i [style.width.%]="(100 * w.cols) / GRID_COLUMNS"></i>{{ w.label }}
-                </button>
-              }
-            </div>
-            @if (tile().height) {
-              <button
-                class="menu-item"
-                cdkMenuItem
-                (cdkMenuItemTriggered)="resize.emit({ width: width(), height: null })"
-              >
-                Fit height to content
+            @if (openText(); as o) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="openInExplore()">
+                {{ o }}
               </button>
             }
-            @if (charts().length > 1) {
+            @if (askable()) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="ask.emit()">
+                Ask about this tile
+              </button>
+            }
+            @if (!locked()) {
               <div class="menu-sep"></div>
-              <div class="menu-label">Chart</div>
-              <div class="menu-charts" role="group" aria-label="Chart">
-                @for (c of charts(); track c) {
+              <div class="menu-label">Width</div>
+              <div class="menu-sizes" role="group" aria-label="Width">
+                @for (w of widths; track w.cols) {
                   <button
                     class="menu-size"
                     cdkMenuItem
-                    [class.on]="chart() === c"
-                    [attr.aria-pressed]="chart() === c"
-                    (cdkMenuItemTriggered)="rechart.emit(c === charts()[0] ? null : c)"
+                    [class.on]="width() === w.cols"
+                    [attr.aria-pressed]="width() === w.cols"
+                    (cdkMenuItemTriggered)="resize.emit({ width: w.cols, height: shownHeight() })"
                   >
-                    {{ CHART_NAMES[c] }}
+                    <i [style.width.%]="(100 * w.cols) / GRID_COLUMNS"></i>{{ w.label }}
                   </button>
                 }
               </div>
+              @if (tile().height) {
+                <button
+                  class="menu-item"
+                  cdkMenuItem
+                  (cdkMenuItemTriggered)="resize.emit({ width: width(), height: null })"
+                >
+                  Fit height to content
+                </button>
+              }
+              @if (charts().length > 1) {
+                <div class="menu-sep"></div>
+                <div class="menu-label">Chart</div>
+                <div class="menu-charts" role="group" aria-label="Chart">
+                  @for (c of charts(); track c) {
+                    <button
+                      class="menu-size"
+                      cdkMenuItem
+                      [class.on]="chart() === c"
+                      [attr.aria-pressed]="chart() === c"
+                      (cdkMenuItemTriggered)="rechart.emit(c === charts()[0] ? null : c)"
+                    >
+                      {{ CHART_NAMES[c] }}
+                    </button>
+                  }
+                </div>
+              }
+              <div class="menu-sep"></div>
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [cdkMenuItemDisabled]="first()"
+                (cdkMenuItemTriggered)="place.emit('start')"
+              >
+                Move to the start
+              </button>
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [cdkMenuItemDisabled]="last()"
+                (cdkMenuItemTriggered)="place.emit('end')"
+              >
+                Move to the end
+              </button>
+              <div class="menu-sep"></div>
+              <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove.emit()">
+                Remove from dashboard
+              </button>
             }
-            <div class="menu-sep"></div>
-            <button
-              class="menu-item"
-              cdkMenuItem
-              [cdkMenuItemDisabled]="first()"
-              (cdkMenuItemTriggered)="place.emit('start')"
-            >
-              Move to the start
-            </button>
-            <button
-              class="menu-item"
-              cdkMenuItem
-              [cdkMenuItemDisabled]="last()"
-              (cdkMenuItemTriggered)="place.emit('end')"
-            >
-              Move to the end
-            </button>
-            <div class="menu-sep"></div>
-            <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove.emit()">
-              Remove from dashboard
-            </button>
           </div>
         </ng-template>
       }
     </div>
 
-    <div
-      class="body"
-      #body
-      [class.scroll]="view.value()?.kind === 'rank' && (chart() === 'bar' || chart() === 'table')"
-    >
-      @if (view.isLoading() && !view.hasValue()) {
-        <div class="skeleton body-skel"></div>
-      } @else if (view.error()) {
-        <p class="muted err">Could not read this tile's data.</p>
-      } @else if (view.value(); as v) {
-        @switch (v.kind) {
-          @case ('total') {
-            <div class="total">
-              <span class="big">{{ v.total.total.toLocaleString() }}</span>
-              @if (change(); as c) {
-                <span
-                  class="chip"
-                  [class.up]="c.startsWith('+')"
-                  [class.down]="c.startsWith('−')"
-                  >{{ c }}</span
+    @if (status()) {
+      <div class="body" #body>
+        <app-status-tile [spec]="tile().spec" />
+      </div>
+    } @else {
+      <div
+        class="body"
+        #body
+        [class.scroll]="view.value()?.kind === 'rank' && (chart() === 'bar' || chart() === 'table')"
+      >
+        @if (view.isLoading() && !view.hasValue()) {
+          <div class="skeleton body-skel"></div>
+        } @else if (view.error()) {
+          <p class="muted err">Could not read this tile's data.</p>
+        } @else if (view.value(); as v) {
+          @switch (v.kind) {
+            @case ('total') {
+              <div class="total">
+                <span class="big">{{ v.total.total.toLocaleString() }}</span>
+                @if (change(); as c) {
+                  <span
+                    class="chip"
+                    [class.up]="c.tone === 'up'"
+                    [class.down]="c.tone === 'down'"
+                    [title]="c.title.replace('usually', 'the period before:')"
+                    >{{ c.label }}</span
+                  >
+                }
+              </div>
+              @if (v.total.previous !== null) {
+                <span class="faint small"
+                  >{{ v.total.previous.toLocaleString() }} the period before</span
                 >
               }
-            </div>
-            @if (v.total.previous !== null) {
-              <span class="faint small"
-                >{{ v.total.previous.toLocaleString() }} the period before</span
-              >
+              @if (spark(); as s) {
+                <svg
+                  class="spark"
+                  viewBox="0 0 100 28"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path [attr.d]="s" />
+                </svg>
+              }
             }
-            @if (spark(); as s) {
-              <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
-                <path [attr.d]="s" />
-              </svg>
-            }
-          }
-          @case ('chart') {
-            @if (v.chart.series.length === 0) {
-              <p class="muted">No matches in this period.</p>
-            } @else {
-              @switch (chart()) {
-                @case ('pie') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-pie-chart [slices]="slices(v)" />
-                  </div>
-                }
-                @case ('donut') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-pie-chart [slices]="slices(v)" [donut]="true" />
-                  </div>
-                }
-                @case ('histogram') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-histogram-chart
-                      [bins]="bins(v)"
-                      [unit]="bucketUnit(v.chart)"
-                      [what]="v.measure ?? 'matches'"
-                    />
-                  </div>
-                }
-                @case ('heatmap') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-heatmap-chart [data]="v.chart" />
-                  </div>
-                }
-                @case ('table') {
-                  @if (seriesTable(v.chart); as t) {
-                    <div class="shape" [style.max-height.px]="shapeHeight()">
-                      <app-data-table [head]="t.head" [rows]="t.rows" />
+            @case ('chart') {
+              @if (v.chart.series.length === 0) {
+                <p class="muted">{{ emptyText() }}</p>
+              } @else {
+                @switch (chart()) {
+                  @case ('pie') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-pie-chart [slices]="slices(v)" />
                     </div>
                   }
-                }
-                @default {
-                  <div
-                    class="plot-box"
-                    #plotBox
-                    [style.min-height.px]="editable() && shownHeight() ? 120 : height()"
-                  >
-                    <app-time-chart
-                      [data]="v.chart"
-                      [height]="chartHeight()"
-                      [mode]="timeStyle()"
-                    />
-                  </div>
-                  @if (v.chart.series.length > 1) {
-                    <div class="legend">
-                      @for (s of v.chart.series; track s.label; let i = $index) {
-                        <span
-                          ><i
-                            class="dot"
-                            [style.background]="
-                              s.other ? 'var(--s-other)' : seriesVar(i, v.chart.series.length)
-                            "
-                          ></i
-                          >{{ s.label }}</span
-                        >
-                      }
+                  @case ('donut') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-pie-chart [slices]="slices(v)" [donut]="true" />
                     </div>
+                  }
+                  @case ('histogram') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-histogram-chart
+                        [bins]="bins(v)"
+                        [unit]="bucketUnit(v.chart)"
+                        [what]="v.measure ?? 'matches'"
+                      />
+                    </div>
+                  }
+                  @case ('heatmap') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-heatmap-chart [data]="v.chart" />
+                    </div>
+                  }
+                  @case ('table') {
+                    @if (seriesTable(v.chart); as t) {
+                      <div class="shape" [style.max-height.px]="shapeHeight()">
+                        <app-data-table [head]="t.head" [rows]="t.rows" />
+                      </div>
+                    }
+                  }
+                  @default {
+                    <div
+                      class="plot-box"
+                      #plotBox
+                      [style.min-height.px]="editable() && shownHeight() ? 120 : height()"
+                    >
+                      <app-time-chart
+                        [data]="v.chart"
+                        [height]="chartHeight()"
+                        [mode]="timeStyle()"
+                      />
+                    </div>
+                    @if (v.chart.series.length > 1) {
+                      <div class="legend">
+                        @for (s of v.chart.series; track s.label; let i = $index) {
+                          <span
+                            ><i
+                              class="dot"
+                              [style.background]="
+                                s.colorToken
+                                  ? 'var(' + s.colorToken + ')'
+                                  : s.other
+                                    ? 'var(--s-other)'
+                                    : seriesVar(i, v.chart.series.length)
+                              "
+                            ></i
+                            >{{ s.label }}</span
+                          >
+                        }
+                      </div>
+                    }
                   }
                 }
               }
             }
-          }
-          @case ('rank') {
-            @if (v.rows.length === 0) {
-              <p class="muted">No matches in this period.</p>
-            } @else {
-              @switch (chart()) {
-                @case ('pie') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-pie-chart [slices]="rankSlices(v.rows)" />
-                  </div>
+            @case ('heat') {
+              @if (v.rows.length === 0) {
+                <p class="muted">{{ emptyText() }}</p>
+              } @else {
+                <app-workflow-heatmap
+                  [rows]="v.rows"
+                  [changes]="v.changes"
+                  [dayBefore]="v.dayBefore"
+                  [searchable]="false"
+                  (pick)="openWorkflow($event)"
+                  (cell)="openWorkflow($event.workflow, $event.range)"
+                />
+                @if (v.more) {
+                  <p class="faint small more-rows">
+                    {{ v.more }} more {{ v.more === 1 ? 'workflow' : 'workflows' }}, less unusual ·
+                    <button class="text-btn" (click)="openInExplore()">Open in Explore</button>
+                  </p>
                 }
-                @case ('donut') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-pie-chart [slices]="rankSlices(v.rows)" [donut]="true" />
-                  </div>
-                }
-                @case ('histogram') {
-                  <div class="shape" [style.height.px]="shapeHeight()">
-                    <app-histogram-chart
-                      [bins]="rankBins(v.rows)"
-                      [unit]="tile().spec.kind === 'terminals' ? 'terminals' : 'values'"
-                      what="matches"
-                    />
-                  </div>
-                }
-                @case ('table') {
-                  @if (rankTable(v.rows, rankName(), v.compared); as t) {
-                    <app-data-table [head]="t.head" [rows]="t.rows" />
+              }
+            }
+            @case ('rank') {
+              @if (v.rows.length === 0) {
+                <p class="muted">No matches in this period.</p>
+              } @else {
+                @switch (chart()) {
+                  @case ('pie') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-pie-chart [slices]="rankSlices(v.rows)" />
+                    </div>
                   }
-                }
-                @default {
-                  <ol class="rank-list">
-                    @for (r of v.rows; track r.name) {
-                      <li>
-                        <span class="name mono">{{ r.name }}</span>
-                        <span class="bar"
-                          ><i [style.width.%]="(100 * r.value) / v.rows[0].value"></i
-                        ></span>
-                        <span class="num">{{ r.value.toLocaleString() }}</span>
-                        @if (r.delta !== null) {
-                          <span class="delta" [class.up]="r.delta > 0" [class.down]="r.delta < 0">{{
-                            signed(r.delta)
-                          }}</span>
-                        }
-                      </li>
+                  @case ('donut') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-pie-chart [slices]="rankSlices(v.rows)" [donut]="true" />
+                    </div>
+                  }
+                  @case ('histogram') {
+                    <div class="shape" [style.height.px]="shapeHeight()">
+                      <app-histogram-chart
+                        [bins]="rankBins(v.rows)"
+                        [unit]="tile().spec.kind === 'terminals' ? 'terminals' : 'values'"
+                        what="matches"
+                      />
+                    </div>
+                  }
+                  @case ('table') {
+                    @if (rankTable(v.rows, rankName(), v.compared); as t) {
+                      <app-data-table [head]="t.head" [rows]="t.rows" />
                     }
-                  </ol>
+                  }
+                  @default {
+                    <ol class="rank-list">
+                      @for (r of v.rows; track r.name) {
+                        <li>
+                          <span class="name mono">{{ r.name }}</span>
+                          <span class="bar"
+                            ><i [style.width.%]="(100 * r.value) / v.rows[0].value"></i
+                          ></span>
+                          <span class="num">{{ r.value.toLocaleString() }}</span>
+                          @if (r.delta !== null && rankCmp(r.value, r.delta); as c) {
+                            <span
+                              class="delta"
+                              [class.up]="c.tone === 'up'"
+                              [class.down]="c.tone === 'down'"
+                              [title]="signed(r.delta) + ' · ' + c.title.replace('usually', 'the period before:')"
+                              >{{ c.label }}</span
+                            >
+                          }
+                        </li>
+                      }
+                    </ol>
+                  }
                 }
               }
             }
           }
         }
-      }
-    </div>
-    @if (tile().spec.note) {
+      </div>
+    }
+    @if (tile().spec.note && !status()) {
       <p class="note muted">{{ tile().spec.note }}</p>
     }
-    @if (editable()) {
+    @if (editable() && !locked()) {
       @for (g of grips; track g.edge) {
         <div
           [class]="'grip grip-' + g.edge"
@@ -351,6 +421,18 @@ import { TileLoader } from './tile-loader';
     }
   `,
   styles: `
+    .more-rows {
+      margin: 8px 0 0;
+    }
+    .lock {
+      width: 12px;
+      height: 12px;
+      margin-left: 4px;
+      vertical-align: -1px;
+      fill: none;
+      stroke: var(--fg-3, currentColor);
+      stroke-width: 1.4;
+    }
     :host {
       position: relative;
       display: flex;
@@ -615,7 +697,7 @@ import { TileLoader } from './tile-loader';
     }
   `,
 })
-export class AiTile {
+export class TileCard {
   readonly tile = input.required<DashboardTile>();
   /** On the dashboard: a drag handle, a width grip and the tile menu. Not in answers or the expanded view. */
   readonly editable = input(false);
@@ -632,6 +714,22 @@ export class AiTile {
   readonly rechart = output<Chart | null>();
   readonly expand = output<void>();
   readonly ask = output<void>();
+  /** An assistant is configured, so the menu offers "Ask about this tile". */
+  readonly askable = input(true);
+  /** Another user's shared dashboard: the tile can be looked at and opened, not changed. */
+  readonly locked = input(false);
+  protected readonly status = computed(() => isStatus(this.tile().spec.kind));
+  protected readonly openText = computed(() => openLabel(this.tile().spec.kind));
+  /** What the tile keeps of its own against the dashboard's filter bar; a lock says so. */
+  readonly kept = input<readonly string[]>([]);
+
+  private readonly router = inject(Router);
+
+  /** Explore at the tile's scope: the drill-down starts where the tile is. */
+  protected openInExplore(): void {
+    const link = specToExplore(this.tile().spec);
+    void this.router.navigate(link.path, { queryParams: link.query });
+  }
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly GRID_COLUMNS = GRID_COLUMNS;
@@ -678,7 +776,10 @@ export class AiTile {
 
   protected readonly view = resource({
     // New data from fbmcp-c's live stream bumps the version, and the tile reads again.
-    params: () => ({ spec: this.tile().spec, v: this.data.version() }),
+    params: () =>
+      isStatus(this.tile().spec.kind)
+        ? undefined
+        : { spec: this.tile().spec, v: this.data.version() },
     loader: ({ params }) => this.loader.load(params.spec),
   });
 
@@ -801,9 +902,14 @@ export class AiTile {
 
   protected readonly about = computed(() => describeSpec(this.tile().spec));
   protected readonly subtitle = computed(() => {
+    const s = this.tile().spec;
+    if (s.kind === 'note') return '';
+    if (isStatus(s.kind)) {
+      const what = s.kind === 'attention' ? 'Last 24 hours, against the usual day' : 'Now';
+      return [what, s.workflow].filter(Boolean).join(' · ');
+    }
     const v = this.view.value();
     const parts = [v?.range.label ?? ''];
-    const s = this.tile().spec;
     if (s.workflow) parts.push(s.workflow);
     if (s.terminal) parts.push(s.terminal);
     if (s.compare) parts.push('vs the period before');
@@ -813,9 +919,27 @@ export class AiTile {
   protected readonly change = computed(() => {
     const v = this.view.value();
     return v?.kind === 'total' && v.total.previous !== null
-      ? percentChange(v.total.total, v.total.previous)
+      ? compareToUsual(v.total.total, v.total.previous)
       : null;
   });
+
+  /** A ranked row's change gets a color only when it is far from the period before, like every other number. */
+  /** A source against the period before, as "2.7×" like everywhere else; the exact change is in the tooltip. */
+  protected rankCmp(value: number, delta: number): Comparison | null {
+    return compareToUsual(value, value - delta);
+  }
+
+  /** A workflows tile's row or cell: Explore at that workflow, over the tile's time or that cell's. */
+  protected openWorkflow(workflow: string, range?: { from: number; to: number }): void {
+    const link = specToExplore(this.tile().spec);
+    const q: Record<string, string> = { ...link.query, wf: workflow };
+    if (range) {
+      delete q['range'];
+      q['from'] = new Date(range.from * 1000).toISOString();
+      q['to'] = new Date(range.to * 1000).toISOString();
+    }
+    void this.router.navigate(link.path, { queryParams: q });
+  }
 
   protected readonly spark = computed(() => {
     const v = this.view.value();
@@ -828,6 +952,14 @@ export class AiTile {
 
   protected readonly chart = computed(() => chartOf(this.tile().spec));
   protected readonly charts = computed(() => chartsFor(this.tile().spec.kind));
+  /** What an empty chart says: rule tiles count instances, the others matches. */
+  protected readonly emptyText = computed(() =>
+    this.tile().spec.kind === 'ruleOutcomes'
+      ? 'No rule instances in this period.'
+      : this.tile().spec.kind === 'ruleDurations'
+        ? 'No timed rule instances in this period.'
+        : 'No matches in this period.',
+  );
   protected readonly timeStyle = computed(() => {
     const c = this.chart();
     return c === 'line' || c === 'area' ? c : 'bar';
@@ -837,7 +969,7 @@ export class AiTile {
     (this.editable() && this.shownHeight()) || this.full() ? null : this.height(),
   );
   protected readonly rankName = computed(() =>
-    this.tile().spec.kind === 'terminals' ? 'Terminal' : (this.tile().spec.category ?? 'Value'),
+    this.tile().spec.kind === 'terminals' ? 'Source' : (this.tile().spec.category ?? 'Value'),
   );
 
   protected slices(v: { chart: ChartData }) {

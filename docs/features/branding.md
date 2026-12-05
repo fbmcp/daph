@@ -51,11 +51,11 @@ A complete sample is in [`docs/examples/config.acne-corp.json`](../examples/conf
 
 | Key | Meaning |
 |---|---|
-| `name` | The portal's name. It replaces "daph" everywhere the portal shows it: the top bar (next to the chip mark, or next to `logo`), the browser tab ("Graphs · Acme Ops"), the home link's screen-reader label, the license pages, the license banner and the AI model settings. When the logo already shows the name, leave `name` out: the top bar then shows only the logo, and the rest keeps "daph". |
+| `name` | The portal's name. It replaces "daph" everywhere the portal shows it: the top bar (next to the chip mark, or next to `logo`), the browser tab ("Explore · Acme Ops"), the home link's screen-reader label, the license pages, the license banner and the AI model settings. When the logo already shows the name, leave `name` out: the top bar then shows only the logo, and the rest keeps "daph". |
 | `logo` | An image (SVG or PNG) that replaces the daph chip mark in the top bar. It is shown 28px high and at most 200px wide. With `name` set, the name is written next to it. |
 | `logoDark` | The logo for the dark theme. Without it, `logo` is used in both themes. |
 | `favicon` | The browser tab icon. |
-| `accent` | The interface highlight color, black by default. It colors primary buttons, the picked option of every toggle, the Classic/AI switch, the user's avatar, the user's AI chat messages and run progress bars. Any CSS color works: `#16a34a`, `rgb(22 163 74)`, `green`. The text on it turns white or black by itself, whichever reads better. |
+| `accent` | The interface highlight color, black by default. It colors primary buttons, the picked option of every toggle, the user's avatar, the user's AI chat messages and run progress bars. Any CSS color works: `#16a34a`, `rgb(22 163 74)`, `green`. The text on it turns white or black by itself, whichever reads better. |
 | `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes. A lighter shade usually reads better on the dark background. |
 | `font` | Replaces Outfit, the font of the interface (labels, buttons, headings). |
 | `monoFont` | Replaces JetBrains Mono, the font of data (values, names, ids, times, chart axes). A monospaced font keeps numbers aligned in tables. |

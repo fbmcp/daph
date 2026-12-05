@@ -19,6 +19,7 @@ export interface SearchRows$Params {
   To?: string;
   Text?: string;
   Attrs?: string;
+  Rule?: string;
   Page?: (number | string);
   PageSize?: (number | string);
 }
@@ -35,6 +36,7 @@ export function searchRows(http: HttpClient, rootUrl: string, params?: SearchRow
     rb.query('To', params.To, {});
     rb.query('Text', params.Text, {});
     rb.query('Attrs', params.Attrs, {});
+    rb.query('Rule', params.Rule, {});
     rb.query('Page', params.Page, {});
     rb.query('PageSize', params.PageSize, {});
   }

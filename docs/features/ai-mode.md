@@ -1,20 +1,22 @@
 # AI mode
 
-AI mode is a second way to use daph. People ask questions in plain words, for example "which terminals had more
-errors than last week?". The answer comes with tiles (small charts). People keep the tiles they like on their own
-dashboards.
+AI mode is the assistant: people ask questions in plain words, for example "which terminals had more errors than
+last week?". The answer comes with tiles (small charts), and people keep the tiles they like on their dashboards.
 
-AI mode is separate from the classic pages. It has its own routes (`/ai`) and its own files (`src/app/ai/`). The
-classic Graphs, Runs and Settings pages are unchanged.
+The chat sits beside the dashboard grid on `/dashboards`. Dashboards themselves work without it: see
+[dashboards.md](dashboards.md). The chat's files are in `src/app/ai/`; Explore, Runs and Settings do not depend on
+them.
 
-## Switching modes
+## Getting there
 
-- The header has a **Classic | AI** switch (`app.ts`). It shows only when `assistUrl` is set in `config.json`, or in
-  mock mode.
-- In AI mode the Graphs, Runs and Settings links are hidden. Classic goes back to `/graphs`.
-- The `/ai` routes need sign-in, a usable license and a configured assistant (`app.routes.ts`). Without an assistant
-  they go to `/graphs`.
-- The conversation is kept while the page is open, so switching modes and back keeps it.
+- The header has an **Ask** button (`app.ts`). It shows only when `assistUrl` is set in `config.json`, or in mock
+  mode (`AssistService.available`). Without an assistant, the Dashboards page has no chat and no Ask.
+- **Ask** opens `/dashboards?ask=1`: the page opens the chat (even when it was hidden) with the cursor in the
+  question box, then drops `ask` from the URL (`dashboards/dashboard-page.ts`). On phones Ask is hidden; the chat is
+  below the dashboard.
+- The old `/ai` and `/ai/<id>` addresses redirect to `/dashboards` and `/dashboards/<id>`, with `ask=1` when an
+  assistant is configured (`app.routes.ts`).
+- The conversation is kept while the page is open, so going to Explore and back keeps it.
 
 ## How an answer works
 
@@ -30,9 +32,9 @@ daph ──POST /v1/chat (SSE)──▶ fbmcp-assist ──MCP──▶ fbmcp-qu
    ("Counting matches, per terminal, atm-errors, last_7d").
 3. The model proposes tiles. A tile is a **spec**: what to ask fbmcp-c, never the numbers. fbmcp-c checks every spec
    before daph sees it.
-4. daph reads each tile's data from fbmcp-c itself, with the user's token, through the same `DataService` cache as the
-   classic graphs. So a tile always shows real, current numbers, and the user only sees data they may read.
-5. "Add to my dashboard" saves the tile in the open dashboard.
+4. daph reads each tile's data from fbmcp-c itself, with the user's token, through the same `DataService` cache as
+   Explore. So a tile always shows real, current numbers, and the user only sees data they may read.
+5. "Add to my dashboard" saves the tile in the open dashboard ([dashboards.md](dashboards.md)).
 
 The events and the request are described in fbmcp-assist's `docs/api.md`. The tile rules belong to fbmcp-c
 (`fbmcp-c/docs/features/dashboards.md`).
@@ -61,47 +63,13 @@ available. Other users see which model runs, but cannot change it.
 fbmcp-assist keeps these settings (`GET/PUT /v1/settings`, admin role only). It checks the role itself, so hiding
 the form is not the only protection.
 
-## Tiles
+## Working with tiles from the chat
 
-| Kind            | Shows                                                           | Read from                       |
-| --------------- | --------------------------------------------------------------- | ------------------------------- |
-| `total`         | One number, its change on the period before, a daily sparkline  | `/summaries/totals?By=day`      |
-| `timeline`      | Matches over time, split by workflow, terminal, archive or file | `/rows/histogram`               |
-| `terminals`     | Terminals ranked by matches, with each one's change             | `/summaries/totals?By=terminal` |
-| `categories`    | Values of one category, ranked                                  | `/categories`                   |
-| `categoryTrend` | Values of one category per day                                  | `/categories/totals?By=day`     |
-| `attribute`     | An attribute's avg, min, max or last value over time            | `/rows/series`                  |
-
-- Ranges are resolved like fbmcp-query does: `last_7d` is the 7 most recent UTC calendar days including today;
-  `last_24h` is the last 24 hours. "The period before" is the same number of days just before (`tile-data.ts`).
-- Tiles read again when new data arrives (`DataService.version`).
-
-## Working with the dashboard
-
-- **Move**: drag a tile by its header. Tiles fill gaps on their own. The tile menu (⋯) also has "Move to the start"
-  and "Move to the end".
-- **Layout**: the dashboard is a grid of 12 columns and rows of 40 px.
-  - Side by side: two half-width tiles (or three thirds) share a row.
-  - Full row: a tile of width "Full row" takes the whole row.
-  - Stacked (up and down): tiles span as many rows as they are tall, like a masonry wall. Make one tile tall, and
-    shorter tiles beside it stack under each other next to it. Two tiles of 5 rows stacked are as tall as one of 10.
-  - Tiles fill gaps on their own (`ai-page.ts`, `.grid.packed`). A tile with no set height spans the rows its content
-    needs (`rowSpan` in `tile-data.ts`) and stretches to fill them, so tiles of a row line up.
-- **Width**: drag the tile's right edge. It snaps to ¼, ⅓, ½, ⅔, ¾ or full row. The tile menu has the same widths.
-- **Height**: drag the bottom edge (or the corner, for both). Height goes in rows of 40 px, from 4 to 24 rows.
-  Charts fill the tile. "Fit height to content" in the tile menu makes it as tall as its content again.
-- A badge shows the size while you drag; Esc cancels. Below 1100 px of width, tiles stack in one column.
-- **Chart** (tile menu): draws the same data another way. Over time: bars, line, area, pie, donut, histogram,
-  heatmap or table. A ranking (terminals, categories): bars, pie, donut, histogram or table. Attribute values: no
-  pie or donut, since averages do not add up. Asking the assistant for "a line graph of ..." or "a pie of ..." sets
-  it too (`chart` in the tile spec).
-- **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.
-- **Ask about this tile** (tile menu): starts a question about that tile in the chat.
-- **Remove** (tile menu): the tile goes at once, and "Undo" (or ⌘Z / Ctrl+Z) puts it back for 6 seconds.
-- Empty places at the end of the grid open the chat.
+- **Ask about this tile** (tile menu, and in the expanded view): starts a question about that tile in the chat.
+- Empty places at the end of the grid open "Add tile"; with an assistant, the empty dashboard also points to the chat.
 - One question can ask for several things ("an overview per terminal and a line graph of the exceptions"): the
   answer has one tile per part, and "Add all to my dashboard" keeps them together.
-- Changes show at once and save one after the other (`dashboards.ts`). A failed save puts the dashboard back.
+- Asking for "a line graph of ..." or "a pie of ..." sets the tile's chart (`chart` in the tile spec).
 
 ## The chat panel
 
@@ -121,35 +89,26 @@ the form is not the only protection.
 - daph sends the open dashboard with each question: each tile's title, kind and what it reads (`scope`), so the
   model can answer questions about it and does not propose a tile twice.
 
-## Dashboards
-
-- Dashboards are saved in fbmcp-c (`/api/v1/dashboards`), one owner each. Other users never see them.
-- The URL holds the open dashboard (`/ai/<id>`), so a reload or a link opens it again.
-- Double-click the title, or use Rename, to rename. Delete asks first.
-- Every change is a `PUT` with `If-Match`. When another tab saved first (412), daph reads the dashboard again and
-  applies the change once more (`dashboards.ts`).
-
 ## Files
 
-| File                      | Responsibility                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| `ai-page.ts`              | The page: the dashboard grid (left) and the chat (right).                                  |
-| `ai-chat.ts`              | The chat column and `ChatSession`, the conversation.                                       |
-| `ai-tile.ts`              | One tile, on the dashboard or in an answer.                                                |
-| `tile-loader.ts`          | Reads a tile spec's data from fbmcp-c.                                                     |
-| `tile-data.ts`            | Pure logic: ranges, the period before, and turning answers into what a tile draws. Tested. |
-| `assist.ts`               | The fbmcp-assist client: `/v1/info`, the `/v1/chat` event stream and the model settings.   |
-| `dashboards.ts`           | `DashboardStore`: list, open, create, change and delete dashboards.                        |
-| `mock-assist.ts`          | The demo assistant for mock mode.                                                          |
-| `../settings/ai-model.ts` | Settings > AI model: the admin form for the model.                                         |
+| File                      | Responsibility                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `ai-chat.ts`              | The chat column and `ChatSession`, the conversation.                                     |
+| `assist.ts`               | The fbmcp-assist client: `/v1/info`, the `/v1/chat` event stream and the model settings. |
+| `chat-memory.ts`          | What the chat sends as history, and the follow-up lines. Tested.                         |
+| `mock-assist.ts`          | The demo assistant for mock mode.                                                        |
+| `../settings/ai-model.ts` | Settings > AI model: the admin form for the model.                                       |
+
+The page, the tiles and the dashboard store are in `src/app/dashboards/` ([dashboards.md](dashboards.md)).
 
 ## Mock mode
 
 In mock mode a scripted demo assistant answers instead of fbmcp-assist (`mock-assist.ts`). It picks a tile from words
-in the question (terminals, faults, trend, latency, or a total), checks it at the mock `/tiles/check`, and writes a
+in the question (terminals, faults, trend, latency, payments or card reads, or a total), checks it at the mock `/tiles/check`, and writes a
 short answer from the demo data. It understands only a few kinds of question, and says so.
 
-The mock API keeps dashboards in memory, with one sample dashboard, "Operations". A reload of the page resets them.
+The mock API keeps dashboards in memory, with one sample dashboard, "Operations". A reload of the page resets them
+([dashboards.md](dashboards.md)).
 
 ## Settings
 

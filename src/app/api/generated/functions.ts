@@ -47,6 +47,14 @@ export type { ListCategoryTotals$Params as ListCategoryTotals$Params } from './f
 export { listCategoryTotals as listCategoryTotals } from './fn/categories/list-category-totals';
 export type { GetCategoryTotals$Params as GetCategoryTotals$Params } from './fn/categories/get-category-totals';
 export { getCategoryTotals as getCategoryTotals } from './fn/categories/get-category-totals';
+export type { ListRules$Params as ListRules$Params } from './fn/rules/list-rules';
+export { listRules as listRules } from './fn/rules/list-rules';
+export type { GetRuleTotals$Params as GetRuleTotals$Params } from './fn/rules/get-rule-totals';
+export { getRuleTotals as getRuleTotals } from './fn/rules/get-rule-totals';
+export type { GetRuleHistogram$Params as GetRuleHistogram$Params } from './fn/rules/get-rule-histogram';
+export { getRuleHistogram as getRuleHistogram } from './fn/rules/get-rule-histogram';
+export type { GetRuleDurations$Params as GetRuleDurations$Params } from './fn/rules/get-rule-durations';
+export { getRuleDurations as getRuleDurations } from './fn/rules/get-rule-durations';
 export type { GetMe$Params as GetMe$Params } from './fn/me/get-me';
 export { getMe as getMe } from './fn/me/get-me';
 export type { RevokeCredential$Params as RevokeCredential$Params } from './fn/credentials/revoke-credential';

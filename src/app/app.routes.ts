@@ -2,23 +2,47 @@
 // SPDX-License-Identifier: MIT
 
 import { inject } from '@angular/core';
-import { CanActivateFn, Router, Routes } from '@angular/router';
+import { CanActivateFn, RedirectFunction, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
 import { signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
+import { StartPage } from './core/start-page';
 
 /** AI mode exists only when an assistant is configured (or in mock mode, with the demo assistant). */
 const assistant: CanActivateFn = () =>
-  inject(AssistService).available || inject(Router).createUrlTree(['/graphs']);
+  inject(AssistService).available || inject(Router).createUrlTree(['/explore']);
 
-const aiPage = () => import('./ai/ai-page').then((m) => m.AiPage);
+/** Old links to /graphs keep working: same page, same query parameters. */
+const toExplore: RedirectFunction = ({ queryParams }) =>
+  inject(Router).createUrlTree(['/explore'], { queryParams });
+
+const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
+
+/** Old /ai links open the same dashboard, with the chat open when an assistant is configured. */
+const fromAi: RedirectFunction = ({ params, queryParams }) =>
+  inject(Router).createUrlTree(
+    params['dashboardId'] ? ['/dashboards', params['dashboardId']] : ['/dashboards'],
+    { queryParams: { ...queryParams, ...(inject(AssistService).available ? { ask: 1 } : {}) } },
+  );
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'graphs' },
+  // The start page: the Overview, or the dashboard picked in Settings > Appearance.
   {
-    path: 'graphs',
+    path: '',
+    pathMatch: 'full',
+    redirectTo: () => inject(Router).createUrlTree(inject(StartPage).path()),
+  },
+  {
+    path: 'overview',
     canActivate: [signedIn, licensed],
-    title: 'Graphs · daph',
+    title: 'Overview · daph',
+    loadComponent: () => import('./overview/overview-page').then((m) => m.OverviewPage),
+  },
+  { path: 'graphs', redirectTo: toExplore },
+  {
+    path: 'explore',
+    canActivate: [signedIn, licensed],
+    title: 'Explore · daph',
     loadComponent: () => import('./graphs/graphs-page').then((m) => m.GraphsPage),
   },
   {
@@ -33,17 +57,20 @@ export const routes: Routes = [
     title: 'Run · daph',
     loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
   },
+  { path: 'ai', redirectTo: fromAi },
+  { path: 'ai/:dashboardId', redirectTo: fromAi },
   {
-    path: 'ai',
-    canActivate: [signedIn, licensed, assistant],
-    title: 'AI · daph',
-    loadComponent: aiPage,
+    // Dashboards need no assistant: tiles can be added by hand or pinned from Explore.
+    path: 'dashboards',
+    canActivate: [signedIn, licensed],
+    title: 'Dashboards · daph',
+    loadComponent: dashboardPage,
   },
   {
-    path: 'ai/:dashboardId',
-    canActivate: [signedIn, licensed, assistant],
-    title: 'AI · daph',
-    loadComponent: aiPage,
+    path: 'dashboards/:dashboardId',
+    canActivate: [signedIn, licensed],
+    title: 'Dashboards · daph',
+    loadComponent: dashboardPage,
   },
   {
     path: 'settings',
@@ -91,5 +118,5 @@ export const routes: Routes = [
     title: 'License · daph',
     loadComponent: () => import('./license/license-page').then((m) => m.LicensePage),
   },
-  { path: '**', redirectTo: 'graphs' },
+  { path: '**', redirectTo: 'overview' },
 ];

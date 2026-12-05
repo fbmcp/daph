@@ -13,7 +13,7 @@ The editor is CodeMirror 6 with JSON support, loaded only on this route. It show
   fbmcp-c answers 412 and the editor tells you to reload and apply your edits again.
 - The text must be a JSON object; parse errors show before saving.
 - When the config counts categories (`categories.entries`), a **Categories** strip above the editor lists their names. Each links to
-  Graphs with that category picked (`/graphs?wf=…&cat=<name>`).
+  Explore with that category picked (`/explore?wf=…&cat=<name>`).
 - A successful save becomes a new revision. Agents pick it up on their next config sync.
 - **Revisions** lists every revision with who saved it and from where. Pick one to see its diff against the current
   one (`GET /workflows/{id}/diff?from=…&to=…`), as a list of changed JSON paths with old and new values.
@@ -28,6 +28,10 @@ agent gets no work and its calls are refused. Enabling and disabling needs the a
 `appearance.ts` picks the theme: system, light or dark. The choice is stored in `localStorage` under `daph.theme`
 (`core/theme.ts`). `src/index.html` applies it before the first paint, so there is no flash. The theme button in the
 top bar cycles through the same three choices.
+
+**Start page** picks what `/` and the logo open: the Overview (the default) or one of the user's dashboards. It is
+stored in `localStorage` under `daph.start` (`core/start-page.ts`), and the `''` route redirects with it
+(`app.routes.ts`). A dashboard that no longer exists falls back to the user's first dashboard.
 
 ## Licenses
 

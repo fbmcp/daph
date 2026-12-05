@@ -17,6 +17,7 @@ export interface GetRowAttrs$Params {
   File?: string;
   From?: string;
   To?: string;
+  Rule?: string;
 }
 
 export function getRowAttrs(http: HttpClient, rootUrl: string, params?: GetRowAttrs$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RowAttrDto>>> {
@@ -29,6 +30,7 @@ export function getRowAttrs(http: HttpClient, rootUrl: string, params?: GetRowAt
     rb.query('File', params.File, {});
     rb.query('From', params.From, {});
     rb.query('To', params.To, {});
+    rb.query('Rule', params.Rule, {});
   }
 
   return http.request(

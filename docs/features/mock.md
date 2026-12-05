@@ -15,7 +15,10 @@ Keycloak. Every screen works on generated data. It is for development and demos.
 
 `mock-api.ts` has three workflows (`atm-errors`, `printer-faults`, `network-timeouts`) and 48 terminals
 (`T-001` … `T-048`). Counts come from a rate model per workflow and terminal: a daily rhythm, a few quiet terminals
-that find nothing, and bursts on one terminal for an hour or two a few times a week (`mock-api.ts:126`).
+that find nothing, and bursts on one terminal for an hour or two a few times a week (`rate`, `mock-api.ts`).
+Two incidents are always going on (`INCIDENT`), so the Overview has something to list: from 10 hours before the page
+loaded, T-031's printer keeps faulting (printer-faults more than doubles); from 8 hours before, payments fail and
+time out 5× as often and card reads take 4× as long, on every terminal.
 The noise comes from a hash of the inputs, so the same question always gets the same answer, and every drill-down
 level adds up to the level above it. It produces more than a million matched rows a day.
 
@@ -23,12 +26,21 @@ Every workflow counts one category, `fault`: the row's message as is. Each messa
 matches (`messageShares`), so the category ranking, the daily category bars and the rows filtered by
 `Attrs={"fault":"…"}` agree with the other levels (`mock-api.ts:366`).
 
+`atm-errors` has two rules in its latest revision (`RULE_CONFIGS`, `mock-api.ts:521`): `payment`, a sequence with an
+expected `auth` step and a forbidden `error` step, and `card-read`, a duration. Their instances follow the workflow's
+matches (`RULE_MODELS`, `mock-api.ts:555`): about 92% complete, and while a terminal has a burst, more fail and time
+out, and the durations get much longer. `/rules`, `/rules/totals`, `/rules/histogram`, `/rules/durations` and
+`/rows?Rule=…` answer from that model (`mock-api.ts:664`–`mock-api.ts:905`), so the cards, charts, rankings and the
+listed instances agree. Rule rows carry the same attributes as fbmcp-w writes: `outcome`, `failed_step`,
+`duration_ms`, and per step `_ms`, `_file`, `_line` and `_raw`.
+
 The histogram uses the same bucket-width ladder as fbmcp-c, and lumps series past `MaxSeries` into one "Other"
 series with key `null`, like the server.
 
 AI mode works too: `mock-api.ts` keeps dashboards in memory (one sample, "Operations"), checks tile specs at
 `/tiles/check`, and answers `/rows/series` for attribute tiles. A scripted assistant (`ai/mock-assist.ts`) answers
-questions instead of fbmcp-assist. See [ai-mode.md](ai-mode.md).
+questions instead of fbmcp-assist. Questions about payments or card reads get rule tiles (outcomes, or durations
+for "how long" questions). See [ai-mode.md](ai-mode.md).
 
 Saving a workflow checks `If-Match` and answers 412 on a mismatch, like the server. Answers are delayed by 60–180 ms
 to look like a network.

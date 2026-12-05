@@ -13,6 +13,7 @@ import {
   TileSpec,
 } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
+import { DurationData } from '../graphs/rules';
 
 export const DAY = 86_400;
 
@@ -162,6 +163,30 @@ export function categoryTrendChart(rows: CategorySeriesDto[], r: Range): ChartDa
   };
 }
 
+/**
+ * A rule's duration percentiles as lines in seconds: p50, p95 and p99, in the duration chart's colors. Buckets
+ * without a timed instance are gaps; with none at all there are no series, so the tile says there is no data.
+ */
+export function durationChart(d: DurationData): ChartData {
+  const timed = d.count.some((c) => c > 0);
+  const lines = [
+    { label: 'p50', values: d.p50, colorToken: '--fg' },
+    { label: 'p95', values: d.p95, colorToken: '--s5' },
+    { label: 'p99', values: d.p99, colorToken: '--danger' },
+  ];
+  return {
+    x: d.x,
+    bucketSeconds: d.bucketSeconds,
+    series: timed
+      ? lines.map((l) => ({
+          label: l.label,
+          counts: Float64Array.from(l.values, (v) => (Number.isNaN(v) ? NaN : v / 1000)),
+          colorToken: l.colorToken,
+        }))
+      : [],
+  };
+}
+
 /** The change from `before` to `now`, as text: "+24%" or "-3.3%"; null when there was nothing before. */
 export function percentChange(now: number, before: number): string | null {
   if (before === 0) return null;
@@ -208,7 +233,13 @@ export const TILE_WIDTHS = [
 ] as const;
 
 export function defaultWidth(spec: TileSpec): number {
-  return spec.kind === 'total' ? 4 : 6;
+  if (spec.kind === 'workflows') return 12;
+  return spec.kind === 'total' || spec.kind === 'agents' || spec.kind === 'note' ? 4 : 6;
+}
+
+/** Kinds that show the present state or a text, not a range of data: no range, terminal or chart. */
+export function isStatus(kind: TileKind): boolean {
+  return kind === 'attention' || kind === 'runs' || kind === 'agents' || kind === 'note';
 }
 
 /** A chart type a tile can draw, with its name in the tile menu. */
@@ -236,6 +267,18 @@ export function chartsFor(kind: TileKind): Chart[] {
       return ['bar', 'line', 'area', 'pie', 'donut', 'histogram', 'heatmap', 'table'];
     case 'attribute':
       return ['line', 'area', 'bar', 'histogram', 'heatmap', 'table'];
+    case 'ruleOutcomes':
+      return ['bar', 'line', 'area', 'pie', 'donut', 'heatmap', 'table'];
+    case 'ruleDurations':
+      return ['line', 'area', 'bar', 'table'];
+    // Each row against its own usual: only cells read that way.
+    case 'workflows':
+      return ['heatmap'];
+    case 'attention':
+    case 'runs':
+    case 'agents':
+    case 'note':
+      return [];
     default:
       return ['bar', 'pie', 'donut', 'histogram', 'table'];
   }
@@ -244,17 +287,20 @@ export function chartsFor(kind: TileKind): Chart[] {
 /** The chart a spec draws: its own, or the usual one for its kind. */
 export function chartOf(spec: TileSpec): Chart {
   const fits = chartsFor(spec.kind);
-  return spec.chart && fits.includes(spec.chart) ? spec.chart : fits[0];
+  return spec.chart && fits.includes(spec.chart) ? spec.chart : (fits[0] ?? 'table');
 }
 
 /** A short text for a spec, for the model's context and the tile's tooltip. */
 export function describeSpec(spec: TileSpec): string {
   const parts: string[] = [spec.kind];
   if (spec.workflow) parts.push(spec.workflow);
+  if (spec.rule) parts.push(`rule ${spec.rule}`);
   if (spec.terminal) parts.push(spec.terminal);
   if (spec.category) parts.push(spec.category);
   if (spec.attr) parts.push(spec.attr);
-  parts.push(spec.range ?? `${spec.from} to ${spec.to}`);
+  if (spec.kind === 'note') parts.push(`“${(spec.note ?? '').slice(0, 60)}”`);
+  else if (spec.kind === 'attention') parts.push('last 24 hours');
+  else if (!isStatus(spec.kind)) parts.push(spec.range ?? `${spec.from} to ${spec.to}`);
   if (spec.chart) parts.push(`as ${spec.chart}`);
   return parts.join(' · ');
 }

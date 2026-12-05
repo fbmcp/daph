@@ -36,7 +36,7 @@ const numberFormat = new Intl.NumberFormat();
  * stacked bars, and the top values ranked. Picking a value filters the rows by it. Workflows without
  * categories show nothing here: the panel renders only once there are counts, or a category is picked.
  *
- * Categories are counted per UTC day and not per terminal, so a terminal filter does not narrow them.
+ * Categories are counted per UTC day and not per source, so a terminal filter does not narrow them.
  */
 @Component({
   selector: 'app-category-panel',
@@ -55,7 +55,7 @@ const numberFormat = new Intl.NumberFormat();
             </h2>
             <span class="faint hint">{{
               terminalFiltered()
-                ? 'All terminals · per UTC day'
+                ? 'All sources · per UTC day'
                 : 'Per UTC day · click a bar to drill in'
             }}</span>
           </div>
@@ -67,7 +67,7 @@ const numberFormat = new Intl.NumberFormat();
               </p>
             } @else if (chart(); as c) {
               @if (c.series.length === 0) {
-                <p class="muted empty">No category matches in this range.</p>
+                <p class="muted empty">No category events in this range.</p>
               } @else {
                 <app-time-chart
                   [data]="c"
@@ -104,7 +104,7 @@ const numberFormat = new Intl.NumberFormat();
         <section class="panel">
           <div class="panel-head">
             <h2>Top values</h2>
-            <span class="faint hint">by matches</span>
+            <span class="faint hint">by events</span>
           </div>
           <ol class="rank">
             @for (r of ranked(); track r.name + ':' + r.value) {
@@ -125,7 +125,7 @@ const numberFormat = new Intl.NumberFormat();
                 </button>
               </li>
             } @empty {
-              <li class="muted empty">No category matches in this range.</li>
+              <li class="muted empty">No category events in this range.</li>
             }
           </ol>
         </section>
@@ -189,8 +189,8 @@ export class CategoryPanel {
   readonly scale = input<'linear' | 'log'>('linear');
   /** Its tab is the open one. */
   readonly shown = input(false);
-  /** There is something to show here, so the page can offer the tab. */
-  readonly available = output<boolean>();
+  /** There is something to show here; null until the first answer, so the page does not say "none" too early. */
+  readonly available = output<boolean | null>();
 
   /** A value (or, picking the picked value again, the name alone) to filter by. */
   readonly pick = output<CategoryPick>();
@@ -228,6 +228,12 @@ export class CategoryPanel {
   private readonly topList = linkedSignal<CategoryRank[] | undefined, CategoryRank[]>({
     source: () => (this.tops.hasValue() ? this.tops.value() : this.tops.error() ? [] : undefined),
     computation: (next, prev) => next ?? prev?.value ?? [],
+  });
+
+  /** The first answer came (values or an error); stays true while later views load. */
+  private readonly answered = linkedSignal<boolean, boolean>({
+    source: () => this.tops.hasValue() || !!this.tops.error(),
+    computation: (next, prev) => next || (prev?.value ?? false),
   });
 
   /** Whether the shown workflows have category counts in this range (false while loading). */
@@ -271,7 +277,7 @@ export class CategoryPanel {
   });
 
   constructor() {
-    effect(() => this.available.emit(this.visible()));
+    effect(() => this.available.emit(this.answered() || this.category() ? this.visible() : null));
   }
 
   protected colorOf(c: CategoryChart, i: number): string {

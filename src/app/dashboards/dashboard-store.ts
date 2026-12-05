@@ -11,10 +11,25 @@ import {
   listDashboards,
   updateDashboard,
 } from '../api/generated/functions';
-import { DashboardDto, DashboardTile, TileChart } from '../api/generated/models';
+import {
+  DashboardDto,
+  DashboardFilters,
+  DashboardTile,
+  DashboardVisibility,
+  TileChart,
+} from '../api/generated/models';
+import { newTileId } from './spec';
+
+/** What one save changes: the title and tiles, and the filters when given (else they stay). */
+interface Save {
+  title: string;
+  tiles: DashboardTile[];
+  filters?: DashboardFilters | null;
+  visibility?: DashboardVisibility;
+}
 
 /**
- * The user's AI dashboards, saved in fbmcp-c (one owner each). Every change is a PUT with If-Match;
+ * The user's dashboards, and those others share read-only, saved in fbmcp-c (one owner each). Every change is a PUT with If-Match;
  * when another tab changed the dashboard first (412), the change is applied again to the newer copy.
  */
 @Injectable({ providedIn: 'root' })
@@ -43,9 +58,13 @@ export class DashboardStore {
     }
   }
 
-  async create(title: string, tiles: DashboardTile[] = []): Promise<DashboardDto | null> {
+  async create(
+    title: string,
+    tiles: DashboardTile[] = [],
+    filters: DashboardFilters | null = null,
+  ): Promise<DashboardDto | null> {
     try {
-      const d = await this.api.invoke(createDashboard, { body: { title, tiles } });
+      const d = await this.api.invoke(createDashboard, { body: { title, tiles, filters } });
       this.saved.set(d.id, d);
       this.list.update((l) => [...l, d]);
       this.current.set(d);
@@ -60,9 +79,12 @@ export class DashboardStore {
     this.current.set(this.list().find((d) => d.id === id) ?? null);
   }
 
-  /** Adds a tile to the open dashboard, or makes a first dashboard for it. */
+  /**
+   * Adds a tile to the open dashboard, or makes a first dashboard for it (also when the open one is another
+   * user's shared dashboard).
+   */
   async addTile(tile: DashboardTile): Promise<boolean> {
-    if (!this.current()) return (await this.create('My dashboard', [tile])) !== null;
+    if (!this.current()?.mine) return (await this.create('My dashboard', [tile])) !== null;
     return this.change((d) => ({ title: d.title, tiles: [...d.tiles, tile] }));
   }
 
@@ -109,6 +131,31 @@ export class DashboardStore {
     }));
   }
 
+  /** Shares the open dashboard read-only with everyone, or makes it private again. */
+  setVisibility(visibility: DashboardVisibility): Promise<boolean> {
+    return this.change((d) =>
+      d.visibility === visibility ? null : { title: d.title, tiles: d.tiles, visibility },
+    );
+  }
+
+  /** Makes the open dashboard (often another user's shared one) the user's own: same tiles and filters, private. */
+  async copy(): Promise<DashboardDto | null> {
+    const d = this.current();
+    if (!d) return null;
+    const title = (d.mine ? `${d.title} (copy)` : d.title).slice(0, 80);
+    const tiles = d.tiles.map((t) => ({ ...t, id: newTileId() }));
+    return this.create(title, tiles, d.filters ?? null);
+  }
+
+  /** Saves the filter bar with the open dashboard (null: none). */
+  setFilters(filters: DashboardFilters | null): Promise<boolean> {
+    return this.change((d) =>
+      JSON.stringify(d.filters ?? null) === JSON.stringify(filters)
+        ? null
+        : { title: d.title, tiles: d.tiles, filters },
+    );
+  }
+
   rename(title: string): Promise<boolean> {
     return this.change((d) =>
       title.trim() && title !== d.title ? { title: title.trim(), tiles: d.tiles } : null,
@@ -133,10 +180,12 @@ export class DashboardStore {
    * goes back if the save fails. Changes save one after the other, so quick changes never refuse each other.
    * On 412 (another tab saved first) it reads the dashboard again and applies the edit once more.
    */
-  private change(
-    edit: (d: DashboardDto) => { title: string; tiles: DashboardTile[] } | null,
-  ): Promise<boolean> {
+  private change(edit: (d: DashboardDto) => Save | null): Promise<boolean> {
     const shown = this.current();
+    if (shown && !shown.mine) {
+      this.error.set(`“${shown.title}” is shared by ${shown.ownerName}. Make a copy to change it.`);
+      return Promise.resolve(false);
+    }
     const preview = shown && edit(shown);
     if (shown && preview) this.put({ ...shown, ...preview });
     this.pending++;
@@ -152,13 +201,15 @@ export class DashboardStore {
   private saved = new Map<string, DashboardDto>();
 
   private async save(
-    edit: (d: DashboardDto) => { title: string; tiles: DashboardTile[] } | null,
+    edit: (d: DashboardDto) => Save | null,
     shown: DashboardDto | null,
   ): Promise<boolean> {
     let d = shown && (this.saved.get(shown.id) ?? shown);
     for (let attempt = 0; d && attempt < 2; attempt++) {
-      const body = edit(d);
-      if (!body) return true;
+      const changed = edit(d);
+      if (!changed) return true;
+      // Every save sends the whole dashboard: PUT replaces it, filters and sharing included.
+      const body = { filters: d.filters ?? null, visibility: d.visibility, ...changed };
       try {
         const saved = await this.api.invoke(updateDashboard, {
           dashboardId: d.id,
@@ -193,6 +244,8 @@ export class DashboardStore {
 function message(e: unknown): string {
   if (e instanceof HttpErrorResponse) {
     if (e.status === 409) return 'You have the most dashboards allowed. Delete one first.';
+    if (e.status === 403)
+      return 'Only its owner can change this dashboard. Make a copy to change it.';
     const errors = (e.error as { errors?: Record<string, string[]> } | null)?.errors;
     const first = errors && Object.entries(errors)[0];
     if (first) return `${first[0]}: ${first[1][0]}`;

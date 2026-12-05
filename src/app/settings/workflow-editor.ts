@@ -87,9 +87,9 @@ import { relativeTime } from './format';
               @for (name of categoryNames(); track name) {
                 <a
                   class="attr mono"
-                  [routerLink]="['/graphs']"
+                  [routerLink]="['/explore']"
                   [queryParams]="{ wf: workflowId(), cat: name, tab: 'categories' }"
-                  [title]="'Rank and chart the ' + name + ' values in Graphs'"
+                  [title]="'Rank and chart the ' + name + ' values in Explore'"
                   >{{ name }}</a
                 >
               }
