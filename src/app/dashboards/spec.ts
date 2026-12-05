@@ -4,7 +4,7 @@
 // The bridge between dashboards and Explore, both ways (docs/features/dashboards.md):
 // a tile opens Explore at the same scope, and a view in Explore becomes a tile ("Pin").
 
-import { RuleDto, TileKind, TileSpec } from '../api/generated/models';
+import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
 import { iso, isStatus, resolveRange } from './tile-data';
 
 /** A route and its query parameters, for routerLink or router.navigate. */
@@ -116,11 +116,11 @@ export function pinOptions(s: ExploreState): PinOption[] {
     const ruleBase = { workflow: s.rule.workflow, rule: s.rule.name };
     return [
       {
-        label: 'Outcomes over time',
+        label: 'Flow outcomes over time',
         spec: spec('ruleOutcomes', `${s.rule.name} outcomes${where}`, ruleBase),
       },
       {
-        label: 'Duration over time',
+        label: 'Flow duration over time',
         spec: spec('ruleDurations', `${s.rule.name} duration${where}`, ruleBase),
       },
     ];
@@ -299,23 +299,142 @@ export function templates(workflows: readonly string[], rules: readonly RuleDto[
   return out;
 }
 
-/** The kinds of tile "Add tile" offers, in plain words. */
-export const TILE_KINDS: { kind: TileKind; label: string; needs?: 'rule' | 'category' | 'attr' }[] =
-  [
-    { kind: 'total', label: 'Events: one number' },
-    { kind: 'timeline', label: 'Events over time' },
-    { kind: 'terminals', label: 'Top sources' },
-    { kind: 'categories', label: 'Category values, ranked', needs: 'category' },
-    { kind: 'categoryTrend', label: 'Category values per day', needs: 'category' },
-    { kind: 'attribute', label: 'A number from the log lines, over time', needs: 'attr' },
-    { kind: 'ruleOutcomes', label: 'Flow outcomes over time', needs: 'rule' },
-    { kind: 'ruleDurations', label: 'Flow duration over time', needs: 'rule' },
-    { kind: 'workflows', label: 'Every workflow against its usual' },
-    { kind: 'attention', label: 'What needs attention' },
-    { kind: 'runs', label: 'Newest runs' },
-    { kind: 'agents', label: 'Agents, online or not' },
-    { kind: 'note', label: 'A text note' },
+/** The groups the kinds of tile fall in, for the form's grouped list. */
+export type TileGroup = 'Events' | 'Sources' | 'Categories' | 'Numbers' | 'Flows' | 'Status';
+
+/** The kinds of tile "Add tile" offers, in plain words, by group. */
+export const TILE_KINDS: {
+  kind: TileKind;
+  label: string;
+  group: TileGroup;
+  needs?: 'rule' | 'category' | 'attr';
+  /** What it shows, under the list. */
+  hint: string;
+}[] = [
+  {
+    kind: 'total',
+    label: 'Events: one number',
+    group: 'Events',
+    hint: 'The events in the time, with the change on the period before.',
+  },
+  {
+    kind: 'timeline',
+    label: 'Events over time',
+    group: 'Events',
+    hint: 'Events over time, as one line or split by workflow, source, archive or file.',
+  },
+  {
+    kind: 'workflows',
+    label: 'Every workflow against its usual',
+    group: 'Events',
+    hint: 'One row per workflow, red where it is far above its own usual.',
+  },
+  {
+    kind: 'terminals',
+    label: 'Top sources, ranked',
+    group: 'Sources',
+    hint: 'The sources (terminals) with the most events, each with its change.',
+  },
+  {
+    kind: 'categories',
+    label: 'Category values, ranked',
+    group: 'Categories',
+    needs: 'category',
+    hint: 'The most common values of one category.',
+  },
+  {
+    kind: 'categoryTrend',
+    label: 'Category values per day',
+    group: 'Categories',
+    needs: 'category',
+    hint: 'The top values of one category, day by day.',
+  },
+  {
+    kind: 'attribute',
+    label: 'A number from the log lines, over time',
+    group: 'Numbers',
+    needs: 'attr',
+    hint: 'The average, highest, lowest or last value of a number the log lines carry.',
+  },
+  {
+    kind: 'ruleOutcomes',
+    label: 'Flow outcomes over time',
+    group: 'Flows',
+    needs: 'rule',
+    hint: "A flow rule's outcomes (completed, failed, timed out…) over time.",
+  },
+  {
+    kind: 'ruleDurations',
+    label: 'Flow duration over time',
+    group: 'Flows',
+    needs: 'rule',
+    hint: "A flow rule's p50, p95 and p99 duration over time.",
+  },
+  {
+    kind: 'attention',
+    label: 'What needs attention',
+    group: 'Status',
+    hint: 'The last 24 hours against the usual day.',
+  },
+  { kind: 'runs', label: 'Newest runs', group: 'Status', hint: 'The newest runs and their state.' },
+  {
+    kind: 'agents',
+    label: 'Agents, online or not',
+    group: 'Status',
+    hint: 'Every enabled agent, and when it was last seen.',
+  },
+  { kind: 'note', label: 'A text note', group: 'Status', hint: 'Text for the team.' },
+];
+
+/** The groups of TILE_KINDS, in order. */
+export const TILE_GROUPS: { group: TileGroup; kinds: typeof TILE_KINDS }[] = [
+  'Events',
+  'Sources',
+  'Categories',
+  'Numbers',
+  'Flows',
+  'Status',
+].map((g) => ({ group: g as TileGroup, kinds: TILE_KINDS.filter((k) => k.group === g) }));
+
+/** What a timeline can be split by. `none` is one line; the rest are fbmcp-c's `by`. */
+export type FormSplit = 'none' | Exclude<TileSplit, null>;
+
+/** The splits of a timeline, in plain words. "Workflow" only makes sense over all workflows. */
+export function splitChoices(workflow: string): { by: FormSplit; label: string }[] {
+  return [
+    { by: 'none', label: 'Nothing: one line' },
+    ...(workflow ? [] : [{ by: 'workflow' as const, label: 'Workflow' }]),
+    { by: 'terminal', label: 'Source (terminal)' },
+    { by: 'archive', label: 'Archive' },
+    { by: 'file', label: 'File' },
   ];
+}
+
+/** The split a form shows: its own, or over all workflows by workflow, and over one workflow none. */
+export function formSplit(f: Pick<TileForm, 'by' | 'workflow'>): FormSplit {
+  const by = f.by || (f.workflow ? 'none' : 'workflow');
+  return by === 'workflow' && f.workflow ? 'none' : by;
+}
+
+/** Kinds that show a list or several lines, so "how many" applies (fbmcp-c's `limit`, 1–20). */
+export function formLimited(f: Pick<TileForm, 'kind' | 'by' | 'workflow'>): boolean {
+  if (f.kind === 'timeline') return formSplit(f) !== 'none';
+  return f.kind === 'terminals' || f.kind === 'categories' || f.kind === 'workflows';
+}
+
+/** The default "how many" of a kind, as fbmcp-c fills it in. */
+export const defaultLimit = (kind: TileKind): number => (kind === 'timeline' ? 8 : 10);
+
+/** The "how many" choices. */
+export const LIMITS = [3, 5, 8, 10, 15, 20] as const;
+
+/** What a split is called in a title. */
+const SPLIT_NAMES: Record<Exclude<TileSplit, null>, string> = {
+  workflow: 'workflow',
+  terminal: 'source',
+  archive: 'archive',
+  file: 'file',
+};
 
 /** What "Open" on a tile's menu says: status tiles open their own page, the rest Explore. */
 export function openLabel(kind: TileKind): string | null {
@@ -367,6 +486,25 @@ export function customRange(from?: string, to?: string): { from: string; to: str
   return { from: iso(a), to: iso(b + 86_400) };
 }
 
+/**
+ * Two picked UTC days as a short label for a closed select: "29 Nov – 5 Dec", with the year only when it is not
+ * this year ("29 Dec 2025 – 5 Jan 2026"). Null when the days are not a valid range.
+ */
+export function customDaysLabel(from?: string, to?: string, now = Date.now()): string | null {
+  if (!customRange(from, to)) return null;
+  const year = new Date(now).getUTCFullYear();
+  const fmt = (d: string) => {
+    const x = new Date(`${d}T00:00:00Z`);
+    return x.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      ...(x.getUTCFullYear() === year ? {} : { year: 'numeric' }),
+      timeZone: 'UTC',
+    });
+  };
+  return from === to ? fmt(from!) : `${fmt(from!)} – ${fmt(to!)}`;
+}
+
 /** The picked days of a fixed from–to, for the date inputs: the first day and the last day included. */
 export function customDays(from?: string, to?: string): { from: string; to: string } {
   const a = Date.parse(from ?? '') / 1000;
@@ -415,6 +553,12 @@ export interface TileForm {
   chart: string;
   /** For a note tile: its text. */
   note?: string;
+  /** For a timeline: what to split it by; empty uses the default (formSplit). */
+  by?: FormSplit | '';
+  /** How many sources, values, workflows or lines; 0 or unset uses the kind's default. */
+  limit?: number;
+  /** For a timeline or a number: only the log lines that contain this text. */
+  text?: string;
   /** With `range` set to `custom`: the first and the last UTC day, both included, as `YYYY-MM-DD`. */
   from?: string;
   to?: string;
@@ -448,35 +592,46 @@ export function formSpec(f: TileForm): TileSpec {
   if (f.chart) spec.chart = f.chart as TileSpec['chart'];
   const comparable = f.kind === 'total' || f.kind === 'terminals';
   if (comparable && f.compare) spec.compare = 'previousPeriod';
+  const limit = f.limit || defaultLimit(f.kind);
+  const text = f.text?.trim();
+  if (text && (f.kind === 'timeline' || f.kind === 'attribute')) spec.text = text;
+  const containing = text && spec.text ? ` containing “${text}”` : '';
   switch (f.kind) {
     case 'total':
       spec.title = named('Events', wf) + where;
       break;
-    case 'timeline':
-      spec.title = named('Events over time', wf) + where;
-      if (!wf) {
-        spec.by = 'workflow';
-        spec.limit = 8;
+    case 'timeline': {
+      const by = formSplit(f);
+      spec.title =
+        (by === 'none'
+          ? named('Events over time', wf)
+          : `Events per ${SPLIT_NAMES[by]} · ${scope}`) +
+        where +
+        containing;
+      if (by !== 'none') {
+        spec.by = by;
+        spec.limit = limit;
       }
       break;
+    }
     case 'terminals':
       spec.title = `Top sources · ${scope}`;
-      spec.limit = 10;
+      spec.limit = limit;
       break;
     case 'categories':
       spec.category = f.category;
-      spec.limit = 10;
+      spec.limit = limit;
       spec.title = `Top ${f.category} · ${scope}`;
       break;
     case 'categoryTrend':
+      // fbmcp-c takes no limit for it: the tile shows the top values it returns.
       spec.category = f.category;
-      spec.limit = 8;
       spec.title = `${f.category} per day · ${scope}`;
       break;
     case 'attribute':
       spec.attr = f.attr;
       spec.agg = f.agg;
-      spec.title = `${f.agg} ${f.attr} · ${scope}${where}`;
+      spec.title = `${f.agg} ${f.attr} · ${scope}${where}${containing}`;
       break;
     case 'ruleOutcomes':
       spec.rule = f.rule;
@@ -488,10 +643,34 @@ export function formSpec(f: TileForm): TileSpec {
       break;
     case 'workflows':
       spec.title = `All workflows${where}`;
-      spec.limit = 10;
+      spec.limit = limit;
       break;
   }
   return spec;
+}
+
+/** The form a tile's spec fills, to change the tile ("Edit tile"). */
+export function specToForm(spec: TileSpec): TileForm {
+  const fixed = !spec.range && !!spec.from && !!spec.to;
+  const days = fixed ? customDays(spec.from ?? undefined, spec.to ?? undefined) : null;
+  const limit = Number(spec.limit ?? 0) || 0;
+  return {
+    kind: spec.kind,
+    workflow: spec.workflow ?? '',
+    terminal: spec.terminal ?? '',
+    rule: spec.rule ?? '',
+    category: spec.category ?? '',
+    attr: spec.attr ?? '',
+    agg: spec.agg ?? 'avg',
+    range: fixed ? CUSTOM_RANGE : (spec.range ?? 'last_7d'),
+    ...(days ? { from: days.from, to: days.to } : {}),
+    compare: spec.compare === 'previousPeriod',
+    chart: spec.chart ?? '',
+    note: spec.note ?? undefined,
+    by: spec.kind === 'timeline' ? (spec.by ?? 'none') : '',
+    limit: limit === defaultLimit(spec.kind) ? 0 : limit,
+    text: spec.text ?? '',
+  };
 }
 
 /** A status or note tile: no range, terminal or chart; attention and runs may name a workflow. */

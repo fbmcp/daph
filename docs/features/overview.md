@@ -12,29 +12,28 @@ today (`BASELINE_DAYS`, `overview/attention.ts`).
 
 ## What is on the page
 
-- **System status.** Enabled agents online, runs running, runs that failed or were abandoned in the last 24 hours,
-  and how old the newest data is. Each links to Settings > Agents or Runs. The agents' tooltip names the offline
-  ones. The newest-data dot turns amber after an hour without new data. System problems are only here, not in the
-  list below, which is about the data.
-- **One sentence.** "2 of 3 workflows look unusual in the last 24 hours", or "All 3 workflows look as usual…", so
-  the answer comes before any number.
-  When no workflow has any data in the last 15 days (archives of old logs), "as usual" would be wrong: the sentence
-  says "No data in the last 15 days. The newest data is from 15 May 2025." and links to Explore on the 7 days up to
-  that day. The newest data is read once for all workflows, however old (`newestDataEnd`, `graphs/view.ts`); the
-  status strip's "Newest data" uses it too.
-- **Workflows.** One row per workflow (`workflowRows`, `overview/attention.ts`), the most unusual first (by the
-  worst signal's score), then the rest by name. A row shows the events of the last 24 hours, "× usual" (for example
-  "2.7× usual", the exact percent in the tooltip) and a line of the 14 days plus the last 24 hours. Color only marks
-  what passes a threshold: the dot is red when the workflow has a signal, the "× usual" and the line are red when
-  the events themselves passed the events thresholds (`compareToUsual`). The row opens Explore on that workflow's
-  last 24 hours.
-  - Under an unusual workflow, one line per signal, worst first, without the workflow's name ("payment: 21% failed
-    or timed out (usually 7.0%)", "2.9× the usual events, mostly T-031"). Each opens Explore already filtered, as
-    in the table below.
-  - Workflows that look as usual fold into "N more workflows as usual · Show". With nothing unusual, the first 8
-    show. With more than 8 workflows, a search box finds one by name.
-- **Your dashboards.** Shortcuts to the user's dashboards and the shared ones (with their owner's name), and
-  "+ Add a tile", which opens the Add tile form ([dashboards.md](dashboards.md)).
+From top to bottom:
+
+- **The verdict.** One sentence in a colored box, so the answer comes before any number: "2 of 3 workflows look
+  unusual in the last 24 hours" (red), or "All 3 workflows look as usual…" (green).
+  When no workflow has any data in the last 15 days (archives of old logs), "as usual" would be wrong: the box is
+  grey, says "No data in the last 15 days. The newest data is from 15 May 2025." and links to Explore on the 7 days
+  up to that day. The newest data is read once for all workflows, however old (`newestDataEnd`, `graphs/view.ts`).
+- **Four number cards.**
+  - Events in the last 24 hours, for all workflows, with "× usual" and the usual day. Opens Explore on 24 hours.
+  - Agents online, out of the enabled ones, with the offline ones by name. Opens Settings > Agents.
+  - Runs that failed or were abandoned in the last 24 hours, and how many run now. Opens Runs.
+  - How old the newest data is. It turns amber after an hour without new data.
+  System problems are only here, not in the workflow lists below, which are about the data.
+- **Needs a look.** One card per unusual workflow (`workflowRows`, `overview/attention.ts`), the most unusual first
+  (by the worst signal's score). A card shows the events of the last 24 hours, "× usual" (the exact percent in the
+  tooltip) and a line of the 14 days plus the last 24 hours, with its two ends named. Under it, one line per signal,
+  worst first, with a tag that says its kind (Events, Source, Failures, Slow): "21% failed or timed out (usually
+  7.0%)", "2.9× the usual events, mostly T-031". Each opens Explore already filtered, as in the table below. The
+  card's head opens Explore on that workflow's last 24 hours.
+- **As usual.** The other workflows, as a table with named columns: workflow, events in 24 hours, against usual,
+  and the last 15 days. The first 8 show; "Show N more" shows the rest. With nothing unusual, it is called
+  "Workflows". With more than 8 workflows, a search box finds one by name, in both lists.
 - The signals also make the dashboards' `attention` tile ([dashboards.md](dashboards.md)): a list of at most 8,
   worst first, including offline agents and failed runs. Both read their numbers through
   `overview/overview-numbers.ts`.

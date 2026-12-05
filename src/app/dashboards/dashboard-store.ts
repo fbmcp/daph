@@ -88,6 +88,14 @@ export class DashboardStore {
     return this.change((d) => ({ title: d.title, tiles: [...d.tiles, tile] }));
   }
 
+  /** Puts a changed tile in place of the one with its id, keeping its place and size. */
+  replaceTile(tile: DashboardTile): Promise<boolean> {
+    return this.change((d) => ({
+      title: d.title,
+      tiles: d.tiles.map((t) => (t.id === tile.id ? tile : t)),
+    }));
+  }
+
   removeTile(id: string): Promise<boolean> {
     return this.change((d) => ({ title: d.title, tiles: d.tiles.filter((t) => t.id !== id) }));
   }

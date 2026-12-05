@@ -6,6 +6,11 @@ import { RuleDto, TileSpec } from '../api/generated/models';
 import {
   applyFilters,
   customDays,
+  customDaysLabel,
+  formLimited,
+  formSplit,
+  specToForm,
+  splitChoices,
   customRange,
   ExploreState,
   hasFilters,
@@ -294,6 +299,96 @@ describe('formSpec', () => {
     expect(
       formSpec(form({ kind: 'ruleOutcomes', workflow: 'w', rule: 'r' })).compare,
     ).toBeUndefined();
+  });
+});
+
+describe('timeline splits and limits', () => {
+  const form = (over: Partial<TileForm> = {}): TileForm => ({
+    kind: 'timeline',
+    workflow: '',
+    terminal: '',
+    rule: '',
+    category: '',
+    attr: '',
+    agg: 'avg',
+    range: 'last_7d',
+    compare: false,
+    chart: '',
+    ...over,
+  });
+
+  it('splits by source, with the picked limit and a title that says so', () => {
+    expect(formSpec(form({ workflow: 'atm-errors', by: 'terminal', limit: 5 }))).toMatchObject({
+      by: 'terminal',
+      limit: 5,
+      title: 'Events per source · atm-errors',
+    });
+  });
+
+  it('draws one line when asked, even over all workflows', () => {
+    const s = formSpec(form({ by: 'none' }));
+    expect(s.by).toBeUndefined();
+    expect(s.limit).toBeUndefined();
+  });
+
+  it('offers a workflow split only over all workflows', () => {
+    expect(splitChoices('').map((c) => c.by)).toContain('workflow');
+    expect(splitChoices('atm-errors').map((c) => c.by)).not.toContain('workflow');
+    expect(formSplit({ by: 'workflow', workflow: 'atm-errors' })).toBe('none');
+  });
+
+  it('asks "how many" only where there is a list or several lines', () => {
+    expect(formLimited(form({ workflow: 'w' }))).toBe(false);
+    expect(formLimited(form({ workflow: 'w', by: 'file' }))).toBe(true);
+    expect(formLimited(form({ kind: 'terminals' }))).toBe(true);
+    expect(formLimited(form({ kind: 'total' }))).toBe(false);
+  });
+
+  it('keeps the text filter for timelines and numbers only', () => {
+    expect(formSpec(form({ text: ' timeout ' })).text).toBe('timeout');
+    expect(formSpec(form({ kind: 'total', text: 'timeout' })).text).toBeUndefined();
+  });
+
+  it('takes no limit for a category trend (fbmcp-c refuses one)', () => {
+    expect(
+      formSpec(form({ kind: 'categoryTrend', workflow: 'w', category: 'fault' })).limit,
+    ).toBeUndefined();
+  });
+});
+
+describe('specToForm', () => {
+  it('fills the form a spec was made from, so editing changes nothing until asked', () => {
+    const specs: TileSpec[] = [
+      { kind: 'timeline', title: 't', workflow: 'w', range: 'last_7d', by: 'terminal', limit: 5 },
+      { kind: 'terminals', title: 't', range: 'last_24h', limit: 10, compare: 'previousPeriod' },
+      {
+        kind: 'attribute',
+        title: 't',
+        workflow: 'w',
+        attr: 'latency',
+        agg: 'max',
+        text: 'card',
+        from: '2026-11-29T00:00:00.000Z',
+        to: '2026-12-03T00:00:00.000Z',
+      },
+    ];
+    for (const spec of specs) {
+      const { title: _, ...again } = formSpec(specToForm(spec));
+      const { title: __, ...want } = spec;
+      expect(again).toEqual(want);
+    }
+  });
+});
+
+describe('customDaysLabel', () => {
+  const now = Date.parse('2026-12-06T12:00:00Z');
+  it('leaves out this year, and keeps another', () => {
+    expect(customDaysLabel('2026-11-29', '2026-12-05', now)).toMatch(/Nov.*Dec/);
+    expect(customDaysLabel('2026-11-29', '2026-12-05', now)).not.toContain('2026');
+    expect(customDaysLabel('2025-12-29', '2026-01-05', now)).toContain('2025');
+  });
+  it('is null for days out of order', () => {
+    expect(customDaysLabel('2026-12-05', '2026-11-29', now)).toBeNull();
   });
 });
 

@@ -138,6 +138,9 @@ import { Router } from '@angular/router';
               </button>
             }
             @if (!locked()) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit.emit()">
+                Edit tile…
+              </button>
               <div class="menu-sep"></div>
               <div class="menu-label">Width</div>
               <div class="menu-sizes" role="group" aria-label="Width">
@@ -714,6 +717,8 @@ export class TileCard {
   readonly rechart = output<Chart | null>();
   readonly expand = output<void>();
   readonly ask = output<void>();
+  /** Change what the tile shows: its kind, workflow, source, split, time… ("Edit tile"). */
+  readonly edit = output<void>();
   /** An assistant is configured, so the menu offers "Ask about this tile". */
   readonly askable = input(true);
   /** Another user's shared dashboard: the tile can be looked at and opened, not changed. */
@@ -828,7 +833,10 @@ export class TileCard {
     const host = this.host.nativeElement;
     const body = this.bodyEl()?.nativeElement;
     if (!body) return host.offsetHeight;
-    const height = (el: Element) => el.getBoundingClientRect().height;
+    // Layout heights, not getBoundingClientRect: a kept tile flies in from the chat scaled down (a transform), and
+    // the first measure lands mid-flight. A scaled measure would give it too few rows, and nothing measures again.
+    const height = (el: Element) =>
+      el instanceof HTMLElement ? el.offsetHeight : el.getBoundingClientRect().height;
     // The body's content: its children in flow, with the gaps between them.
     const kids = Array.from(body.children);
     const bodyGap = parseFloat(getComputedStyle(body).rowGap) || 0;

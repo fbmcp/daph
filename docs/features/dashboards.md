@@ -9,15 +9,25 @@ files are in `src/app/dashboards/`.
 
 ## Three ways to make a tile
 
-1. **Add tile** (the button on the dashboard, an empty place in the grid, or `/dashboards?add=1`, which the
-   Overview's "+ Add a tile" opens). A form asks, in plain words:
-   - what to show: events as one number, events over time, top terminals, category values (ranked or per day), a
-     number from the log lines over time, or a rule's flow outcomes or duration;
-   - the workflow (all workflows is allowed for events and top terminals), and then the rule, category or number
+1. **Add tile** (the button on the dashboard, an empty place in the grid, or `/dashboards?add=1`). A form asks, in
+   plain words:
+   - what to show, in groups (`TILE_KINDS`, `dashboards/spec.ts`), with one line under the list that says what it
+     shows: Events (one number, over time, every workflow against its usual), Sources (top sources, ranked),
+     Categories (values ranked, or per day), Numbers (a number from the log lines over time), Flows (a rule's
+     outcomes or duration) and Status (what needs attention, newest runs, agents, a note);
+   - the workflow (all workflows is allowed for events and top sources), and then the rule, category or number
      it needs, read from fbmcp-c for that workflow;
-   - an optional terminal, the time (last 24 hours, today, yesterday, last 7, 30 or 90 days, or **Custom dates**: a
-     first and a last UTC day, both included, at most 366 days apart, saved as a fixed from–to), the chart, and
-     whether to compare with the period before (one number and top terminals only);
+   - an optional source (one terminal), suggested from the workflow's sources of the last 30 days, most events first;
+   - for events over time, **Split by**: nothing (one line), workflow (over all workflows only), source, archive or
+     file (`by`; `splitChoices` and `formSplit`). Over all workflows it starts split by workflow;
+   - **how many** sources, values, workflows or lines to keep (3 to 20; `limit`), where the tile shows a list or
+     several lines (`formLimited`);
+   - for events over time and numbers from the log lines, an optional text: only the log lines that contain it
+     (`text`);
+   - the time (last 24 hours, today, yesterday, last 7, 30 or 90 days, or **Custom dates**: a first and a last UTC
+     day, both included, at most 366 days apart, saved as a fixed from–to). Once both days are set, the time list
+     shows them ("29 Nov – 5 Dec"), not "Custom dates…"; the dashboard's filter bar does the same. Then the chart,
+     and whether to compare with the period before (one number and top sources only);
    - a title, made from the choices until the user types their own.
 
    A preview draws the tile with real data while the user picks. "Add tile" has fbmcp-c check the tile
@@ -110,6 +120,10 @@ Every tile can be changed or removed afterwards.
   and view (`specToExplore`, `dashboards/spec.ts`). A rule tile opens its Flows; a category tile the Categories
   tab.
 - **Ask about this tile**: only with an assistant ([ai-mode.md](ai-mode.md)).
+- **Edit tile…** (tile menu): opens the same form, filled from the tile (`specToForm`, `dashboards/spec.ts`), to
+  change anything the form has: the kind, workflow, source, split, how many, text, time or chart. "Save tile" puts
+  it in place of the old one, at the same place and size. A title the user typed stays; a made one follows the
+  choices.
 - **Remove** (tile menu): the tile goes at once, and "Undo" (or ⌘Z / Ctrl+Z) puts it back for 6 seconds.
 - Empty places at the end of the grid open "Add tile".
 - Changes show at once and save one after the other (`dashboard-store.ts`). A failed save puts the dashboard back.

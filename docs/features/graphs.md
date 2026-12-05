@@ -123,12 +123,14 @@ The 3-day threshold is `DAILY_FROM` (`view.ts:26`). Daily ranges snap to whole U
 | Click an outcome or a source in Flows, or "Flows ›" | Open the rule's flows (`tab=rows`), of that outcome (`outcome`) or source (`t`), and scroll to them. |
 | Click a crumb | Back up to that level: the filters below it go, the time range stays. |
 | Search log lines (with the log lines open) | Log lines holding that text (`q`). It does not narrow the charts. |
-| Custom, then pick dates | A custom UTC day range. |
+| Custom, then pick dates | A custom UTC day range. While one is on (picked, zoomed or pinned), Custom is highlighted and the range shows next to it: the two days, or the exact times after a zoom under a day ("4 Dec 2026 06:00 – 18:00 UTC", click it to pick days). |
 | Reset | Events, all workflows, 30 days, no filters. The browser's Back undoes it, and steps through earlier views. |
 | Live switch | Shown when the view reaches the present. See [live-updates.md](live-updates.md). |
 
-When a preset ending now has no data (for example, old logs), the page jumps once to the latest days that have data
-(`graphs-page.ts:903`, `view.ts:299`).
+Explore never changes the time on its own. When the shown time has no events at all (for example, old logs), a notice
+under the views says so and where the newest data is: "No events in the last 90 days. The newest data is from 15 May
+2025." Its button shows the same length of time up to that day, as a custom range (`olderWindow` in `graphs-page.ts`,
+`latestWindow` in `view.ts`).
 
 ## The URL
 

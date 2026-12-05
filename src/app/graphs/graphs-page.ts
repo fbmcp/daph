@@ -165,12 +165,21 @@ const numberFormat = new Intl.NumberFormat();
           <button
             [class.on]="zoomed()"
             [attr.aria-expanded]="datesOpen()"
+            title="Pick two UTC days"
             (click)="datesOpen.set(!datesOpen())"
           >
             Custom
           </button>
         </div>
-        @if (datesOpen()) {
+        @if (zoomed() && !wholeDays() && !datesOpen()) {
+          <button
+            class="custom-range"
+            title="The custom range (UTC). Click to pick days instead."
+            (click)="datesOpen.set(true)"
+          >
+            {{ rangeText() }}
+          </button>
+        } @else if (datesOpen() || zoomed()) {
           <div class="dates fade-in" role="group" aria-label="Custom UTC date range">
             <input
               type="date"
@@ -233,10 +242,21 @@ const numberFormat = new Intl.NumberFormat();
       </button>
     </div>
 
+    @if (older(); as o) {
+      <div class="older fade-in" role="status">
+        <span>
+          No events in {{ o.where }}. The newest data is from <b>{{ o.newest }}</b>.
+        </span>
+        <button class="btn small" (click)="goTo(o.from, o.to)">Show {{ o.span }}</button>
+      </div>
+    }
+
     @if (events()) {
       <div class="explain-row">
         <p class="lead">
-          @if (heatMode()) {
+          @if (total() === 0) {
+            No events in this range.
+          } @else if (heatMode()) {
             @if (!heat().length) {
               <span class="faint">Reading the workflows…</span>
             } @else if (unusualCount() === 1) {
@@ -794,6 +814,37 @@ const numberFormat = new Intl.NumberFormat();
       align-items: center;
       gap: 6px;
     }
+    .older {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      font-size: 13px;
+      color: var(--fg-2);
+    }
+    .older b {
+      color: var(--fg);
+      font-weight: 500;
+    }
+    .custom-range {
+      padding: 0 4px;
+      border: 0;
+      background: none;
+      color: var(--fg-2);
+      font: inherit;
+      font-size: 12.5px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .custom-range:hover {
+      color: var(--fg);
+    }
     .input.date {
       width: auto;
       padding: 0 8px;
@@ -987,6 +1038,48 @@ export class GraphsPage {
   });
 
   protected readonly datesOpen = signal(false);
+  /**
+   * When the shown range has no events at all (old logs), where the newest data is: the same length of time, up to
+   * the newest day with data. Explore never moves there on its own; the notice offers it.
+   */
+  private readonly olderWindow = resource({
+    params: () => {
+      const c = this.freshChart();
+      if (!c || this.total() !== 0) return undefined;
+      return { wf: this.wf() ?? '', from: this.range().from, to: this.range().to, v: this.data.version() };
+    },
+    loader: async ({ params }) => {
+      const wfs = parseWorkflows(params.wf);
+      const rows =
+        wfs.length <= 1
+          ? await this.data.totals({ Workflow: wfs[0], By: 'day' })
+          : (await Promise.all(wfs.map((id) => this.data.totals({ Workflow: id, By: 'day' })))).flat();
+      const win = latestWindow(rows, params.to - params.from);
+      return win && win.to <= params.from ? win : null;
+    },
+  });
+  protected readonly older = computed(() => {
+    const w = this.olderWindow.value();
+    if (!w || !this.freshChart() || this.total() !== 0) return null;
+    const preset = PRESETS.find((p) => p.id === this.preset());
+    const names: Record<string, string> = {
+      '24h': 'the last 24 hours',
+      '7d': 'the last 7 days',
+      '30d': 'the last 30 days',
+      '90d': 'the last 90 days',
+    };
+    return {
+      ...w,
+      where: this.zoomed() ? 'this range' : (names[preset?.id ?? ''] ?? 'this range'),
+      newest: new Date((w.to - 1) * 1000).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+      span: formatRange(w.from, w.to),
+    };
+  });
   protected readonly terminalQuery = signal('');
   protected readonly allTerminals = signal(false);
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -1022,6 +1115,10 @@ export class GraphsPage {
   );
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
+  /** The range is whole UTC days, so the two date inputs show it exactly. */
+  protected readonly wholeDays = computed(
+    () => this.range().from % DAY === 0 && this.range().to % DAY === 0,
+  );
   protected readonly fromDate = computed(() => dateParam(this.range().from));
   protected readonly toDate = computed(() =>
     dateParam(Math.max(this.range().from, this.range().to - 1)),
@@ -1579,42 +1676,6 @@ export class GraphsPage {
     effect(() => {
       if (this.isLive()) untracked(() => this.stamp());
     });
-    // When a preset ending now has no data (e.g. historical logs), jump once to the latest available data.
-    let jumpedKey = '';
-    effect(() => {
-      const zoomed = this.zoomed();
-      const fresh = this.freshChart();
-      const total = this.total();
-      const wf = this.wf() ?? '';
-      const preset = this.preset();
-      // The component stays alive when the logo or Reset clears the URL, so forget the last jump once
-      // the view leaves the preset. Otherwise returning to the same empty preset would never jump again.
-      if (zoomed) {
-        jumpedKey = '';
-        return;
-      }
-      if (!fresh || total !== 0) return;
-      const key = `${wf}|${preset}`;
-      if (jumpedKey === key) return;
-      jumpedKey = key;
-      const presetSec = PRESETS.find((p) => p.id === preset)?.seconds ?? 30 * DAY;
-      const wfs = parseWorkflows(wf);
-      const req =
-        wfs.length <= 1
-          ? this.data.totals({ Workflow: wfs[0], By: 'day' })
-          : Promise.all(wfs.map((id) => this.data.totals({ Workflow: id, By: 'day' }))).then((a) =>
-              a.flat(),
-            );
-      void req
-        .then((rows) => {
-          if (this.zoomed() || (this.wf() ?? '') !== wf) return;
-          const win = latestWindow(rows, presetSec);
-          if (win) {
-            this.navigate({ from: isoParam(win.from), to: isoParam(win.to), row: null });
-          }
-        })
-        .catch(() => {});
-    });
   }
 
   /** Read the view again: a preset slides to now; a fixed range is read again as it is. */
@@ -1736,6 +1797,12 @@ export class GraphsPage {
     this.datesOpen.set(false);
     this.now.set(Math.floor(Date.now() / 1000));
     this.navigate({ range: id === '30d' ? null : id, from: null, to: null, row: null });
+  }
+
+  /** Shows a fixed range, e.g. the newest data from the "no events" notice. */
+  protected goTo(from: number, to: number): void {
+    this.datesOpen.set(false);
+    this.navigate({ from: isoParam(from), to: isoParam(to), row: null });
   }
 
   protected setDateRange(fromDay: string, toDay: string): void {

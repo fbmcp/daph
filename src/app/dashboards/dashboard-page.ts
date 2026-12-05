@@ -238,6 +238,7 @@ const PREFS = 'daph.ai.layout';
               (resize)="store.resizeTile(t.id, $event.width, $event.height)"
               (rechart)="store.setChart(t.id, $event)"
               (expand)="expanded.set(t.id)"
+              (edit)="editing.set(t)"
               (ask)="askAbout(v.tile)"
             >
               <div
@@ -293,6 +294,9 @@ const PREFS = 'daph.ai.layout';
 
     @if (adding()) {
       <app-tile-form (added)="addTile($event)" (closed)="adding.set(false)" />
+    }
+    @if (editing(); as t) {
+      <app-tile-form [tile]="t" (added)="saveTile($event)" (closed)="editing.set(null)" />
     }
 
     @if (choosing()) {
@@ -695,6 +699,8 @@ export class DashboardPage {
   /** Whether an assistant is configured: the chat and "Ask" show only then. */
   protected readonly ai = inject(AssistService).available;
   protected readonly adding = signal(false);
+  /** The tile "Edit tile" is changing. */
+  protected readonly editing = signal<DashboardTile | null>(null);
   protected readonly choosing = signal(false);
 
   protected readonly store = inject(DashboardStore);
@@ -962,6 +968,11 @@ export class DashboardPage {
     const added = this.store.addTile(tile);
     afterNextRender({ read: () => this.reveal(tile.id) }, { injector: this.injector });
     await added;
+  }
+  /** Puts an edited tile in place of the old one. */
+  protected async saveTile(tile: DashboardTile): Promise<void> {
+    this.editing.set(null);
+    await this.store.replaceTile(tile);
   }
   /** Shares the dashboard read-only with everyone, or stops sharing it. */
   protected async share(on: boolean): Promise<void> {

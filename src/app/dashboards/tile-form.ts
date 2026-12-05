@@ -6,6 +6,8 @@ import {
   Component,
   computed,
   inject,
+  input,
+  OnInit,
   output,
   resource,
   signal,
@@ -18,12 +20,20 @@ import { newestDataEnd } from '../graphs/view';
 import {
   CUSTOM_RANGE,
   customDays,
+  customDaysLabel,
   customRange,
+  defaultLimit,
+  formLimited,
   formReady,
   formSpec,
+  formSplit,
+  LIMITS,
   MAX_DAYS,
   newTileId,
   olderData,
+  specToForm,
+  splitChoices,
+  TILE_GROUPS,
   TILE_KINDS,
   TILE_RANGES,
   TileForm,
@@ -44,17 +54,24 @@ const DAY = 86_400_000;
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="scrim fade-in" (click)="closed.emit()"></div>
-    <div class="dialog fade-in" role="dialog" aria-modal="true" aria-label="Add a tile">
+    <div class="dialog fade-in" role="dialog" aria-modal="true" [attr.aria-label]="heading()">
       <div class="form">
-        <h2>Add a tile</h2>
+        <h2>{{ heading() }}</h2>
 
         <label class="field">
           <span>What to show</span>
           <select class="input" (change)="setKind($any($event.target).value)">
-            @for (k of kinds; track k.kind) {
-              <option [value]="k.kind" [selected]="form().kind === k.kind">{{ k.label }}</option>
+            @for (g of groups; track g.group) {
+              <optgroup [label]="g.group">
+                @for (k of g.kinds; track k.kind) {
+                  <option [value]="k.kind" [selected]="form().kind === k.kind">
+                    {{ k.label }}
+                  </option>
+                }
+              </optgroup>
             }
           </select>
+          <span class="faint kind-hint">{{ kindHint() }}</span>
         </label>
 
         @if (form().kind === 'note') {
@@ -150,15 +167,61 @@ const DAY = 86_400_000;
         }
 
         @if (!status()) {
-          <label class="field">
-            <span>Source <span class="faint">(optional)</span></span>
-            <input
-              class="input mono"
-              placeholder="All sources"
-              [value]="form().terminal"
-              (change)="set('terminal', $any($event.target).value.trim())"
-            />
-          </label>
+          @if (form().kind !== 'terminals') {
+            <label class="field">
+              <span>Source <span class="faint">(optional: one terminal)</span></span>
+              <input
+                class="input mono"
+                list="tile-form-sources"
+                placeholder="All sources"
+                [value]="form().terminal"
+                (change)="set('terminal', $any($event.target).value.trim())"
+              />
+              <datalist id="tile-form-sources">
+                @for (t of sources.value() ?? []; track t) {
+                  <option [value]="t"></option>
+                }
+              </datalist>
+            </label>
+          }
+
+          @if (form().kind === 'timeline' || limited()) {
+            <div class="pair">
+              @if (form().kind === 'timeline') {
+                <label class="field grow">
+                  <span>Split by</span>
+                  <select class="input" (change)="set('by', $any($event.target).value)">
+                    @for (c of splits(); track c.by) {
+                      <option [value]="c.by" [selected]="split() === c.by">{{ c.label }}</option>
+                    }
+                  </select>
+                </label>
+              }
+              @if (limited()) {
+                <label class="field" [class.grow]="form().kind !== 'timeline'">
+                  <span>{{ limitLabel() }}</span>
+                  <select class="input" (change)="set('limit', +$any($event.target).value)">
+                    @for (n of limits; track n) {
+                      <option [value]="n" [selected]="shownLimit() === n">{{ n }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            </div>
+          }
+
+          @if (form().kind === 'timeline' || form().kind === 'attribute') {
+            <label class="field">
+              <span>Only log lines containing <span class="faint">(optional)</span></span>
+              <input
+                class="input"
+                maxlength="200"
+                placeholder="Any text"
+                [value]="form().text ?? ''"
+                (change)="set('text', $any($event.target).value)"
+              />
+            </label>
+          }
 
           <div class="pair">
             <label class="field grow">
@@ -169,7 +232,9 @@ const DAY = 86_400_000;
                     {{ r.label }}
                   </option>
                 }
-                <option [value]="CUSTOM" [selected]="form().range === CUSTOM">Custom dates…</option>
+                <option [value]="CUSTOM" [selected]="form().range === CUSTOM">
+                  {{ customLabel() ?? 'Custom dates…' }}
+                </option>
               </select>
             </label>
             @if (charts().length > 1) {
@@ -260,7 +325,7 @@ const DAY = 86_400_000;
         <div class="actions">
           <button class="btn ghost small" (click)="closed.emit()">Cancel</button>
           <button class="btn primary small" [disabled]="!ready() || busy()" (click)="add()">
-            {{ busy() ? 'Adding…' : 'Add tile' }}
+            {{ busy() ? 'Saving…' : editing() ? 'Save tile' : 'Add tile' }}
           </button>
         </div>
       </div>
@@ -345,6 +410,10 @@ const DAY = 86_400_000;
       margin: 0;
       font-size: 12.5px;
     }
+    .kind-hint {
+      font-size: 12px;
+      line-height: 1.4;
+    }
     .older {
       display: flex;
       flex-wrap: wrap;
@@ -389,14 +458,17 @@ const DAY = 86_400_000;
     }
   `,
 })
-export class TileFormDialog {
-  /** The checked tile, ready to add. */
+export class TileFormDialog implements OnInit {
+  /** A tile to change; unset adds a new one. */
+  readonly tile = input<DashboardTile | null>(null);
+  /** The checked tile, ready to add (or, when editing, to put in place of the old one, with its id). */
   readonly added = output<DashboardTile>();
   readonly closed = output<void>();
 
   private readonly data = inject(DataService);
   private readonly api = inject(Api);
-  protected readonly kinds = TILE_KINDS;
+  protected readonly groups = TILE_GROUPS;
+  protected readonly limits = LIMITS;
   protected readonly ranges = TILE_RANGES;
   protected readonly CUSTOM = CUSTOM_RANGE;
   protected readonly MAX_DAYS = MAX_DAYS;
@@ -424,6 +496,32 @@ export class TileFormDialog {
   protected readonly title = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  protected readonly editing = computed(() => !!this.tile());
+  protected readonly heading = computed(() => (this.editing() ? 'Edit tile' : 'Add a tile'));
+  protected readonly kindHint = computed(
+    () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.hint ?? '',
+  );
+  protected readonly splits = computed(() => splitChoices(this.form().workflow));
+  protected readonly split = computed(() => formSplit(this.form()));
+  protected readonly limited = computed(() => formLimited(this.form()));
+  protected readonly shownLimit = computed(
+    () => this.form().limit || defaultLimit(this.form().kind),
+  );
+  protected readonly limitLabel = computed(() => {
+    switch (this.form().kind) {
+      case 'terminals':
+        return 'How many sources';
+      case 'categories':
+        return 'How many values';
+      case 'workflows':
+        return 'How many workflows';
+      default:
+        return 'At most lines';
+    }
+  });
+  /** The picked days as text, so the closed select says which range it is. */
+  protected readonly customLabel = computed(() => customDaysLabel(this.form().from, this.form().to));
 
   protected readonly needs = computed(
     () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.needs,
@@ -456,6 +554,24 @@ export class TileFormDialog {
   protected readonly key = computed(() => JSON.stringify({ ...this.spec(), title: '' }));
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  /** The sources (terminals) of the picked workflow, most events first, over the 30 days up to its newest data. */
+  protected readonly sources = resource({
+    params: () => ({ wf: this.form().workflow, end: this.newest.value() }),
+    loader: async ({ params }) => {
+      const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
+      const rows = await this.data.totals({
+        Workflow: params.wf || undefined,
+        From: new Date(end - 30 * DAY).toISOString(),
+        To: new Date(end).toISOString(),
+        By: 'terminal',
+        PageSize: 1000,
+      });
+      return rows
+        .filter((r) => r.terminal)
+        .sort((a, b) => Number(b.matched) - Number(a.matched))
+        .map((r) => r.terminal!);
+    },
+  });
   /** Where the newest data of the picked workflow (or of all) ends: old logs can be months old. */
   private readonly newest = resource({
     params: () => ({ wf: this.form().workflow }),
@@ -497,12 +613,23 @@ export class TileFormDialog {
       (await this.api.invoke(getRowAttrs, { Workflow: params })).map((a) => a.attr).sort(),
   });
 
+  ngOnInit(): void {
+    const t = this.tile();
+    if (!t) return;
+    const f = specToForm(t.spec);
+    this.form.set(f);
+    // Keep the user's own title; one made from the choices follows them again.
+    if (t.spec.title !== formSpec(f).title) this.title.set(t.spec.title);
+  }
+
   protected set<K extends keyof TileForm>(key: K, value: TileForm[K]): void {
     this.error.set(null);
     this.form.update((f) => {
       const next = { ...f, [key]: value };
       // A rule, category or number belongs to one workflow.
       if (key === 'workflow') Object.assign(next, { rule: '', category: '', attr: '' });
+      // Each kind has its own default "how many".
+      if (key === 'kind') Object.assign(next, { limit: 0 });
       return next;
     });
   }
@@ -541,7 +668,8 @@ export class TileFormDialog {
     this.error.set(null);
     try {
       const spec = await this.api.invoke(checkTile, { body: tile.spec });
-      this.added.emit({ id: newTileId(), spec, width: defaultWidth(spec) });
+      const old = this.tile();
+      this.added.emit(old ? { ...old, spec } : { id: newTileId(), spec, width: defaultWidth(spec) });
     } catch {
       this.error.set('fbmcp-c did not accept this tile. Check the choices and try again.');
     } finally {

@@ -16,6 +16,7 @@ import { newestDataEnd } from '../graphs/view';
 import {
   CUSTOM_RANGE,
   customDays,
+  customDaysLabel,
   customRange,
   DashboardFilters,
   hasFilters,
@@ -41,7 +42,7 @@ import { resolveRange } from './tile-data';
             {{ r.label }}
           </option>
         }
-        <option [value]="CUSTOM" [selected]="custom()">Custom dates…</option>
+        <option [value]="CUSTOM" [selected]="custom()">{{ customLabel() ?? 'Custom dates…' }}</option>
       </select>
     </label>
     @if (custom()) {
@@ -145,6 +146,9 @@ export class FilterBar {
   protected readonly days = computed(() =>
     this.picking() ? this.draft() : customDays(this.filters().from, this.filters().to),
   );
+
+  /** The picked days as text ("29 Nov 2026 – 5 Dec 2026"), so the closed select still says which range it is. */
+  protected readonly customLabel = computed(() => customDaysLabel(this.days().from, this.days().to));
 
   /** Where the newest data of the shown workflow ends, read again when new data arrives. */
   private readonly newest = resource({
