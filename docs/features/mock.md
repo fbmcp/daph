@@ -52,6 +52,11 @@ item after a few seconds, the run reports its stages and files, then its result.
 The list, the run page and the streams agree, because they all compute "now" the same way. `mock-stream.ts` checks
 for changes once a second, like fbmcp-c's streams.
 
+Also simulated: the activity log, five audit chains (agent-4's is broken), tokens per agent, run statistics (`run.resources`
+events and `result.stats`), two sources that went dark (T-009 for three days, T-022 since three days ago) and storage
+numbers in each agent's `native` object, so the Coverage and Fleet pages have something to show. They live in
+`mock-admin.ts`, `mock-work.ts` and `mock-api.ts`.
+
 ## Keeping it true
 
 When an operator endpoint the portal uses changes in fbmcp-c, change `mock-api.ts` too, so mock mode keeps

@@ -239,7 +239,13 @@ export function defaultWidth(spec: TileSpec): number {
 
 /** Kinds that show the present state or a text, not a range of data: no range, terminal or chart. */
 export function isStatus(kind: TileKind): boolean {
-  return kind === 'attention' || kind === 'runs' || kind === 'agents' || kind === 'note';
+  return (
+    kind === 'attention' ||
+    kind === 'runs' ||
+    kind === 'agents' ||
+    kind === 'coverage' ||
+    kind === 'note'
+  );
 }
 
 /** A chart type a tile can draw, with its name in the tile menu. */
@@ -277,6 +283,7 @@ export function chartsFor(kind: TileKind): Chart[] {
     case 'attention':
     case 'runs':
     case 'agents':
+    case 'coverage':
     case 'note':
       return [];
     default:

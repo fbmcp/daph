@@ -42,7 +42,9 @@ import { resolveRange } from './tile-data';
             {{ r.label }}
           </option>
         }
-        <option [value]="CUSTOM" [selected]="custom()">{{ customLabel() ?? 'Custom dates…' }}</option>
+        <option [value]="CUSTOM" [selected]="custom()">
+          {{ customLabel() ?? 'Custom dates…' }}
+        </option>
       </select>
     </label>
     @if (custom()) {
@@ -148,7 +150,9 @@ export class FilterBar {
   );
 
   /** The picked days as text ("29 Nov 2026 – 5 Dec 2026"), so the closed select still says which range it is. */
-  protected readonly customLabel = computed(() => customDaysLabel(this.days().from, this.days().to));
+  protected readonly customLabel = computed(() =>
+    customDaysLabel(this.days().from, this.days().to),
+  );
 
   /** Where the newest data of the shown workflow ends, read again when new data arrives. */
   private readonly newest = resource({
@@ -180,13 +184,21 @@ export class FilterBar {
       // Start from the days the dashboard shows now, so one changed day is enough.
       const now = Math.floor(Date.now() / 1000);
       const r = resolveRange({ range: this.filters().range || 'last_7d' }, now);
-      const d = customDays(new Date(r.from * 1000).toISOString(), new Date(r.to * 1000).toISOString());
+      const d = customDays(
+        new Date(r.from * 1000).toISOString(),
+        new Date(r.to * 1000).toISOString(),
+      );
       this.picking.set(true);
       this.setDays(d.from, d.to);
       return;
     }
     this.picking.set(false);
-    this.changed.emit({ ...this.filters(), range: value || undefined, from: undefined, to: undefined });
+    this.changed.emit({
+      ...this.filters(),
+      range: value || undefined,
+      from: undefined,
+      to: undefined,
+    });
   }
 
   /** Two UTC days, both included. Waits until both are set and in order. */

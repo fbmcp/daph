@@ -9,6 +9,7 @@ export interface DashboardDto {
   createdAt: string;
   eTag: string;
   filters: (null | DashboardFilters);
+  folder?: (string | null);
   id: string;
   mine: boolean;
   ownerName: string;

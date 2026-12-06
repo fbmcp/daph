@@ -18,6 +18,7 @@ import { getMe } from './api/generated/functions';
 import { forgetChat } from './ai/ai-chat';
 import { signOut } from './core/auth';
 import { PORTAL_CONFIG } from './core/config';
+import { Kiosk } from './core/kiosk';
 import { LiveService } from './core/live';
 import { ThemeService } from './core/theme';
 import { UsageTracker } from './core/usage';
@@ -29,132 +30,137 @@ import { portalName } from './core/brand';
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
+    '[class.kiosk]': 'kiosk.active()',
     '(document:click)': 'closeMenu($event)',
     '(document:keydown.escape)': 'menuOpen.set(false)',
   },
   imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
   template: `
-    <header class="top">
-      <a class="brand" routerLink="/" [attr.aria-label]="portal + ' home'">
-        @if (brand.logo) {
-          <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
-          <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
-          @if (brand.logoDark) {
-            <img class="brand-img dark" [src]="brand.logoDark" alt="" />
-          }
-          <!-- The portal name next to the logo; left empty when the logo already carries it. -->
-          @if (brand.name) {
-            <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
-          }
-        } @else {
-          <app-brand-logo [name]="portal" />
-        }
-      </a>
-      <nav>
-        <a routerLink="/overview" routerLinkActive="active">Overview</a>
-        <a routerLink="/explore" routerLinkActive="active">Explore</a>
-        <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
-        <a routerLink="/runs" routerLinkActive="active">Runs</a>
-        <a routerLink="/settings" routerLinkActive="active">Settings</a>
-        @if (isAdmin()) {
-          <a routerLink="/usage" routerLinkActive="active">Usage</a>
-        }
-      </nav>
-      <div class="right">
-        @if (aiAvailable()) {
-          <!-- Asks the assistant: opens the chat beside the dashboards, ready to type. -->
-          <a
-            class="btn small ask"
-            routerLink="/dashboards"
-            [queryParams]="{ ask: 1 }"
-            title="Ask the assistant a question in plain words"
-            >Ask</a
-          >
-        }
-        @if (mock) {
-          <span class="badge" title="config.json: mock is true. Data is generated in the browser."
-            >Demo data</span
-          >
-        }
-        <button
-          class="btn ghost icon theme-btn"
-          [attr.data-theme-choice]="theme.choice()"
-          (click)="theme.cycle()"
-          [attr.aria-label]="'Theme: ' + theme.choice()"
-          [title]="'Theme: ' + theme.choice()"
-        >
-          @switch (theme.choice()) {
-            @case ('light') {
-              <svg
-                class="theme-icon"
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-                />
-              </svg>
+    @if (!kiosk.active()) {
+      <header class="top">
+        <a class="brand" routerLink="/" [attr.aria-label]="portal + ' home'">
+          @if (brand.logo) {
+            <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
+            <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
+            @if (brand.logoDark) {
+              <img class="brand-img dark" [src]="brand.logoDark" alt="" />
             }
-            @case ('dark') {
-              <svg
-                class="theme-icon"
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-              </svg>
+            <!-- The portal name next to the logo; left empty when the logo already carries it. -->
+            @if (brand.name) {
+              <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
             }
-            @default {
-              <svg
-                class="theme-icon"
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-              >
-                <rect x="3" y="4" width="18" height="13" rx="2" />
-                <path d="M8 21h8M12 17v4" />
-              </svg>
-            }
+          } @else {
+            <app-brand-logo [name]="portal" />
           }
-        </button>
-        @if (userName(); as name) {
-          <div class="account">
-            <button
-              class="user"
-              aria-label="Account"
-              [title]="name"
-              [attr.aria-expanded]="menuOpen()"
-              (click)="menuOpen.set(!menuOpen())"
+        </a>
+        <nav>
+          <a routerLink="/overview" routerLinkActive="active">Overview</a>
+          <a routerLink="/explore" routerLinkActive="active">Explore</a>
+          <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
+          <a routerLink="/runs" routerLinkActive="active">Runs</a>
+          <a routerLink="/fleet" routerLinkActive="active">Fleet</a>
+          <a routerLink="/coverage" routerLinkActive="active">Coverage</a>
+          <a routerLink="/settings" routerLinkActive="active">Settings</a>
+          @if (isAdmin()) {
+            <a routerLink="/usage" routerLinkActive="active">Usage</a>
+          }
+        </nav>
+        <div class="right">
+          @if (aiAvailable()) {
+            <!-- Asks the assistant: opens the chat beside the dashboards, ready to type. -->
+            <a
+              class="btn small ask"
+              routerLink="/dashboards"
+              [queryParams]="{ ask: 1 }"
+              title="Ask the assistant a question in plain words"
+              >Ask</a
             >
-              <span class="avatar">{{ initials() }}</span>
-            </button>
-            @if (menuOpen()) {
-              <div class="menu fade-in">
-                <span class="menu-name mono">{{ name }}</span>
-                @if (mock) {
-                  <span class="faint menu-note">Demo data: there is no sign-in.</span>
-                } @else {
-                  <button class="btn small" (click)="signOut()">Sign out</button>
-                }
-              </div>
+          }
+          @if (mock) {
+            <span class="badge" title="config.json: mock is true. Data is generated in the browser."
+              >Demo data</span
+            >
+          }
+          <button
+            class="btn ghost icon theme-btn"
+            [attr.data-theme-choice]="theme.choice()"
+            (click)="theme.cycle()"
+            [attr.aria-label]="'Theme: ' + theme.choice()"
+            [title]="'Theme: ' + theme.choice()"
+          >
+            @switch (theme.choice()) {
+              @case ('light') {
+                <svg
+                  class="theme-icon"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path
+                    d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+                  />
+                </svg>
+              }
+              @case ('dark') {
+                <svg
+                  class="theme-icon"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                >
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+                </svg>
+              }
+              @default {
+                <svg
+                  class="theme-icon"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                >
+                  <rect x="3" y="4" width="18" height="13" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+              }
             }
-          </div>
-        }
-      </div>
-    </header>
-    <app-license-banner />
+          </button>
+          @if (userName(); as name) {
+            <div class="account">
+              <button
+                class="user"
+                aria-label="Account"
+                [title]="name"
+                [attr.aria-expanded]="menuOpen()"
+                (click)="menuOpen.set(!menuOpen())"
+              >
+                <span class="avatar">{{ initials() }}</span>
+              </button>
+              @if (menuOpen()) {
+                <div class="menu fade-in">
+                  <span class="menu-name mono">{{ name }}</span>
+                  @if (mock) {
+                    <span class="faint menu-note">Demo data: there is no sign-in.</span>
+                  } @else {
+                    <button class="btn small" (click)="signOut()">Sign out</button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </header>
+      <app-license-banner />
+    }
     <main>
       <router-outlet />
     </main>
@@ -308,6 +314,10 @@ import { portalName } from './core/brand';
       margin: 0 auto;
       padding: 20px 24px 48px;
     }
+    :host(.kiosk) main {
+      max-width: none;
+      padding: 16px 24px 24px;
+    }
     @media (max-width: 640px) {
       .top {
         gap: 12px;
@@ -325,6 +335,8 @@ import { portalName } from './core/brand';
 })
 export class App {
   protected readonly theme = inject(ThemeService);
+  /** TV mode (`?kiosk=1`): the header and the license banner are hidden, the page fills the screen. */
+  protected readonly kiosk = inject(Kiosk);
   constructor() {
     // Usage is measured once the user is known: before that, fbmcp-c would refuse the report.
     effect(() => {

@@ -171,6 +171,26 @@ export function getRun(runId: string): RunDto | null {
   };
 }
 
+/** Every run so far, newest first, for the history list. */
+export function listRuns(workflowId?: string, agentId?: string): RunDto[] {
+  return sims
+    .map((s) => getRun(s.runId))
+    .filter(
+      (r): r is RunDto =>
+        r !== null &&
+        (!workflowId || r.workflowId === workflowId) &&
+        (!agentId || r.agentId === agentId),
+    );
+}
+
+/** The run's result as the agent reported it (null while it runs), for `GET /runs/{id}`. */
+export function resultOf(runId: string): Record<string, unknown> | null {
+  const s = sims.find((x) => x.runId === runId);
+  if (!s) return null;
+  const done = runEvents(s, Date.now()).find((e) => e.type === 'run.result');
+  return done ? (done.data as Record<string, unknown>) : null;
+}
+
 export function eventsOf(runId: string, afterSeq = 0): RunEventDto[] | null {
   const s = sims.find((x) => x.runId === runId);
   return s ? runEvents(s, Date.now()).filter((e) => Number(e.seq) > afterSeq) : null;
@@ -257,6 +277,17 @@ function runEvents(s: Sim, now: number): RunEventDto[] {
   });
   const stageStart = start + 600 + s.archives.length * 300;
   all.push({ at: stageStart, type: 'stage.started', data: { stage: 'extract' } });
+  // The agent's own process, sampled every 1.5 s while it works (cpu and memory climb, then settle).
+  for (let t = start + 1500, i = 0; t < start + s.runFor - 400; t += 1500, i++) {
+    all.push({
+      at: t,
+      type: 'run.resources',
+      data: {
+        cpuPct: Math.round(30 + 45 * Math.abs(Math.sin(i * 0.9 + s.archives.length))),
+        ramBytes: (380 + Math.min(i, 8) * 55 + s.archives.length * 20) * 1024 * 1024,
+      },
+    });
+  }
   const files = s.archives.length * 4;
   const span = start + s.runFor - 1500 - stageStart;
   for (let i = 0; i < files; i++) {
@@ -285,6 +316,17 @@ function runEvents(s: Sim, now: number): RunEventDto[] {
     data: {
       status,
       rowsOut: s.archives.length * 1840,
+      // What the agent measured about itself (docs/features/runs.md, "Run statistics").
+      stats: {
+        files,
+        records: Array.from({ length: files }, (_, i) => 22_000 + i * 731).reduce(
+          (a, b) => a + b,
+          0,
+        ),
+        bytes: s.archives.reduce((a, _x, i) => a + 18_400_000 + i * 913_000, 0),
+        rows: s.archives.length * 1840,
+        rejected: 0,
+      },
       summary: [{ group: { terminal: 'T-001', day: '2026-11-30' }, matched: 1840 }],
     },
   });

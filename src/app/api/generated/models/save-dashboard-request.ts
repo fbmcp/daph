@@ -6,6 +6,7 @@ import { DashboardTile } from '../models/dashboard-tile';
 import { DashboardVisibility } from '../models/dashboard-visibility';
 export interface SaveDashboardRequest {
   filters?: (null | DashboardFilters);
+  folder?: (string | null);
   tiles: (Array<DashboardTile> | null);
   title: (string | null);
   visibility?: (null | DashboardVisibility);

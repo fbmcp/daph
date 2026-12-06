@@ -388,7 +388,11 @@ import { Router } from '@angular/router';
                               class="delta"
                               [class.up]="c.tone === 'up'"
                               [class.down]="c.tone === 'down'"
-                              [title]="signed(r.delta) + ' · ' + c.title.replace('usually', 'the period before:')"
+                              [title]="
+                                signed(r.delta) +
+                                ' · ' +
+                                c.title.replace('usually', 'the period before:')
+                              "
                               >{{ c.label }}</span
                             >
                           }
@@ -913,7 +917,12 @@ export class TileCard {
     const s = this.tile().spec;
     if (s.kind === 'note') return '';
     if (isStatus(s.kind)) {
-      const what = s.kind === 'attention' ? 'Last 24 hours, against the usual day' : 'Now';
+      const what =
+        s.kind === 'attention'
+          ? 'Last 24 hours, against the usual day'
+          : s.kind === 'coverage'
+            ? 'Last 30 days'
+            : 'Now';
       return [what, s.workflow].filter(Boolean).join(' · ');
     }
     const v = this.view.value();

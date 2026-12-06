@@ -2,22 +2,49 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
-import { disableAgent, enableAgent, listAgents } from '../api/generated/functions';
+import { createAgent, disableAgent, enableAgent, listAgents } from '../api/generated/functions';
 import { AgentDto } from '../api/generated/models';
+import { validAgentId } from './admin-model';
 import { relativeTime } from './format';
 
 @Component({
   selector: 'app-agents-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink],
   template: `
     <div class="intro">
-      <h2>Agents</h2>
+      <div class="title">
+        <h2>Agents</h2>
+        <button class="btn small" (click)="enrolling.set(!enrolling())">Enroll an agent</button>
+      </div>
       <p class="muted">
         The fbmcp-w instances that analyze archives. A disabled agent gets no work and its calls are
         refused.
       </p>
     </div>
+    @if (enrolling()) {
+      <form class="panel enroll" (submit)="$event.preventDefault(); enroll(id.value, label.value)">
+        <input
+          #id
+          class="input mono"
+          placeholder="id, e.g. agent-7"
+          maxlength="41"
+          aria-label="Agent id"
+          required
+        />
+        <input
+          #label
+          class="input"
+          placeholder="Name (optional)"
+          maxlength="80"
+          aria-label="Name"
+        />
+        <button class="btn primary" type="submit" [disabled]="busy() === '+'">Enroll</button>
+        <span class="faint">Then make its token on the agent's page.</span>
+      </form>
+    }
     @if (error(); as e) {
       <div class="error-box" style="margin-bottom: 12px">{{ e }}</div>
     }
@@ -38,7 +65,7 @@ import { relativeTime } from './format';
             @for (a of list.value(); track a.id) {
               <tr [class.off]="a.disabled">
                 <td>
-                  <div class="mono">{{ a.displayName ?? a.id }}</div>
+                  <a class="mono name" [routerLink]="[a.id]">{{ a.displayName ?? a.id }}</a>
                   <div class="mono faint">{{ a.id }}</div>
                 </td>
                 <td>
@@ -82,6 +109,22 @@ import { relativeTime } from './format';
     .intro p {
       margin: 4px 0 0;
     }
+    .title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .enroll {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+    }
+    .name {
+      color: var(--fg);
+    }
     .status {
       display: inline-flex;
       align-items: center;
@@ -104,6 +147,30 @@ export class AgentsSettings {
   protected readonly list = resource({ loader: () => this.api.invoke(listAgents) });
   protected readonly busy = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly enrolling = signal(false);
+
+  protected async enroll(id: string, displayName: string): Promise<void> {
+    const agentId = id.trim();
+    if (!validAgentId(agentId)) {
+      this.error.set('An agent id has lowercase letters, digits and dashes, e.g. agent-7.');
+      return;
+    }
+    this.busy.set('+');
+    this.error.set(null);
+    try {
+      await this.api.invoke(createAgent, {
+        body: { id: agentId, displayName: displayName.trim() || null },
+      });
+      this.enrolling.set(false);
+      this.list.reload();
+    } catch {
+      this.error.set(
+        `${agentId} could not be enrolled. The id may be taken, or it needs the admin role.`,
+      );
+    } finally {
+      this.busy.set(null);
+    }
+  }
 
   protected async toggle(a: AgentDto): Promise<void> {
     if (

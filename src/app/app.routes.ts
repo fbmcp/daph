@@ -76,6 +76,18 @@ export const routes: Routes = [
     loadComponent: dashboardPage,
   },
   {
+    path: 'fleet',
+    canActivate: [signedIn, licensed],
+    title: 'Fleet · daph',
+    loadComponent: () => import('./fleet/fleet-page').then((m) => m.FleetPage),
+  },
+  {
+    path: 'coverage',
+    canActivate: [signedIn, licensed],
+    title: 'Coverage · daph',
+    loadComponent: () => import('./coverage/coverage-page').then((m) => m.CoveragePage),
+  },
+  {
     path: 'settings',
     canActivate: [signedIn, licensed],
     loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
@@ -95,6 +107,22 @@ export const routes: Routes = [
         path: 'agents',
         title: 'Agents · daph',
         loadComponent: () => import('./settings/agents').then((m) => m.AgentsSettings),
+      },
+      {
+        path: 'agents/:agentId',
+        title: 'Agent · daph',
+        loadComponent: () => import('./settings/agent-detail').then((m) => m.AgentDetail),
+      },
+      {
+        path: 'activity',
+        title: 'Activity · daph',
+        loadComponent: () => import('./settings/activity').then((m) => m.ActivitySettings),
+      },
+      {
+        path: 'audit',
+        canActivate: [adminOnly],
+        title: 'Audit trail · daph',
+        loadComponent: () => import('./settings/audit').then((m) => m.AuditSettings),
       },
       {
         path: 'licenses',

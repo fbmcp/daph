@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
+import { Api } from '../api/generated/api';
+import { getMe } from '../api/generated/functions';
 
 @Component({
   selector: 'app-settings-page',
@@ -16,6 +18,10 @@ import { AssistService } from '../ai/assist';
         <a routerLink="workflows" routerLinkActive="active">Workflows</a>
         <a routerLink="agents" routerLinkActive="active">Agents</a>
         <a routerLink="licenses" routerLinkActive="active">Licenses</a>
+        <a routerLink="activity" routerLinkActive="active">Activity</a>
+        @if (isAdmin()) {
+          <a routerLink="audit" routerLinkActive="active">Audit trail</a>
+        }
         @if (aiMode) {
           <a routerLink="ai-model" routerLinkActive="active">AI model</a>
         }
@@ -71,4 +77,10 @@ import { AssistService } from '../ai/assist';
 export class SettingsPage {
   /** The AI model tab exists when daph has an assistant service, also while AI mode is off: admins switch it on there. */
   protected readonly aiMode = inject(AssistService).configured;
+  private readonly api = inject(Api);
+  private readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  /** The audit trail is for admins; the link shows only for them. */
+  protected readonly isAdmin = computed(
+    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
+  );
 }

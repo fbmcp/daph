@@ -15,10 +15,12 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
-import { cancelWork, getWork, listRunEvents, retryWork } from '../api/generated/functions';
-import { RunEventDto, WorkItemDto } from '../api/generated/models';
+import { cancelWork, getRun, getWork, listRunEvents, retryWork } from '../api/generated/functions';
+import { RunDetailDto, RunEventDto, WorkItemDto } from '../api/generated/models';
 import { LiveService } from '../core/live';
 import { relativeTime } from '../settings/format';
+import { Sparkline } from '../ui/sparkline';
+import { formatBytes, formatCount, formatPct, readRunStats } from './run-stats';
 import { active, duration, WorkStatus } from './status';
 
 const numberFormat = new Intl.NumberFormat();
@@ -27,7 +29,7 @@ const numberFormat = new Intl.NumberFormat();
 @Component({
   selector: 'app-run-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, WorkStatus],
+  imports: [RouterLink, WorkStatus, Sparkline],
   template: `
     <a routerLink="/runs" class="back muted">← Runs</a>
     @if (error(); as e) {
@@ -87,6 +89,64 @@ const numberFormat = new Intl.NumberFormat();
       <div class="bar" [class.moving]="w.status === 'claimed'" aria-hidden="true">
         <span [style.width.%]="progress().share * 100"></span>
       </div>
+
+      @if (w.runId) {
+        @let s = stats();
+        <section class="panel stats-panel" aria-label="Run statistics">
+          <div class="panel-head">
+            <h2>Statistics</h2>
+            <span class="faint hint">{{ w.finishedAt ? 'final' : 'so far' }}</span>
+          </div>
+          <dl class="metrics">
+            <div>
+              <dt>Log files parsed</dt>
+              <dd class="data">{{ count(s.files) }}</dd>
+            </div>
+            <div>
+              <dt>Records read</dt>
+              <dd class="data">{{ count(s.records) }}</dd>
+            </div>
+            <div>
+              <dt>Log size</dt>
+              <dd class="data">{{ bytes(s.bytes) }}</dd>
+            </div>
+            <div>
+              <dt>Rows out</dt>
+              <dd class="data">
+                {{ count(s.rows) }}
+                @if (s.rejected) {
+                  <span class="faint of">{{ count(s.rejected) }} refused</span>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Rows per second</dt>
+              <dd class="data">{{ count(s.rowsPerSec) }}</dd>
+            </div>
+            <div>
+              <dt>CPU</dt>
+              <dd class="data">
+                {{ pct(s.cpuAvgPct) }}<span class="faint of">peak {{ pct(s.cpuPeakPct) }}</span>
+              </dd>
+              @if (cpuLine().length > 1) {
+                <app-sparkline class="spark" [values]="cpuLine()" />
+              }
+            </div>
+            <div>
+              <dt>Memory</dt>
+              <dd class="data">{{ bytes(s.ramPeakBytes) }}<span class="faint of">peak</span></dd>
+              @if (ramLine().length > 1) {
+                <app-sparkline class="spark" [values]="ramLine()" />
+              }
+            </div>
+          </dl>
+          @if (s.cpuAvgPct === null && s.ramPeakBytes === null) {
+            <p class="faint note">
+              The agent did not report its CPU and memory for this run. A dash means “not reported”.
+            </p>
+          }
+        </section>
+      }
 
       <div class="grid">
         <section class="panel">
@@ -165,6 +225,34 @@ const numberFormat = new Intl.NumberFormat();
     }
     a.btn {
       text-decoration: none;
+    }
+    .stats-panel {
+      margin-top: 16px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 16px 20px;
+      margin: 0;
+      padding: 14px 20px 18px;
+    }
+    .metrics dt {
+      font-size: 12.5px;
+      color: var(--fg-2);
+    }
+    .metrics dd {
+      margin: 2px 0 0;
+      font-size: 20px;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+    }
+    .spark {
+      margin-top: 4px;
+      color: var(--fg-2);
+    }
+    .note {
+      margin: 0;
+      padding: 0 20px 14px;
     }
     .stats {
       display: grid;
@@ -329,6 +417,27 @@ export class RunDetail {
 
   protected readonly checked = computed(() => checkedArchives(this.events()));
 
+  /** The run and its result as the server has them: where the agent's own numbers come from. */
+  private readonly runDetail = signal<RunDetailDto | null>(null);
+  protected readonly stats = computed(() =>
+    readRunStats(this.runDetail()?.run ?? null, this.runDetail()?.result ?? null, this.events()),
+  );
+  protected readonly cpuLine = computed(() =>
+    this.stats()
+      .samples.map((s) => s.cpuPct)
+      .filter((v): v is number => v !== null),
+  );
+  protected readonly ramLine = computed(() =>
+    this.stats()
+      .samples.map((s) => s.ramBytes)
+      .filter((v): v is number => v !== null),
+  );
+  protected readonly count = formatCount;
+  protected readonly bytes = formatBytes;
+  protected readonly pct = formatPct;
+  /** Whether the run has reported its result: the numbers are final from then on. */
+  private readonly resulted = computed(() => this.events().some((e) => e.type === 'run.result'));
+
   protected readonly progress = computed(() => {
     const ev = this.events();
     const w = this.work();
@@ -362,6 +471,12 @@ export class RunDetail {
       const w = this.live.work();
       if (w && w.workId === untracked(() => this.workId())) untracked(() => this.setWork(w));
     });
+    // Read the run again when it starts and when its result arrives: the result holds the final numbers.
+    effect(() => {
+      const runId = this.work()?.runId;
+      this.resulted();
+      if (runId) untracked(() => void this.loadDetail(runId));
+    });
     const t = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(t);
@@ -373,6 +488,7 @@ export class RunDetail {
     this.abort?.abort();
     this.followedRun = null;
     this.work.set(null);
+    this.runDetail.set(null);
     this.events.set([]);
     this.error.set(null);
     try {
@@ -383,6 +499,15 @@ export class RunDetail {
           ? 'There is no such run.'
           : 'The run could not be loaded.',
       );
+    }
+  }
+
+  private async loadDetail(runId: string): Promise<void> {
+    try {
+      const d = await this.api.invoke(getRun, { runId });
+      if (this.work()?.runId === runId) this.runDetail.set(d);
+    } catch {
+      // The run may not have reported yet; the numbers then come from its events alone.
     }
   }
 
@@ -474,6 +599,7 @@ export class RunDetail {
         'file.finished': 'File done',
         'run.finished': 'Finished',
         'run.result': 'Result',
+        'run.resources': 'Resources',
       }[type] ?? type
     );
   }
@@ -516,6 +642,8 @@ export function eventDetail(e: RunEventDto): string {
         .join(' · ');
     case 'file.finished':
       return `${d['path'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? 0))} matched`;
+    case 'run.resources':
+      return `CPU ${Math.round(Number(d['cpuPct'] ?? 0))}% · memory ${formatBytes(Number(d['ramBytes'] ?? 0))}`;
     case 'run.finished':
     case 'run.result':
       return String(d['status'] ?? '');

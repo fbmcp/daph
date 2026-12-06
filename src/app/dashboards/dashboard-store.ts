@@ -20,6 +20,7 @@ import {
   DashboardVisibility,
   TileChart,
 } from '../api/generated/models';
+import { cleanFolder } from './folders';
 import { newTileId } from './spec';
 
 /** What one save changes: the title and tiles, and the filters when given (else they stay). */
@@ -28,6 +29,7 @@ interface Save {
   tiles: DashboardTile[];
   filters?: DashboardFilters | null;
   visibility?: DashboardVisibility;
+  folder?: string | null;
 }
 
 /** The owner and users the owner gave edit access change a dashboard; everyone else only reads it. */
@@ -151,7 +153,9 @@ export class DashboardStore {
     const d = this.current();
     if (!d) return false;
     try {
-      await this.api.invoke(storeDashboardShares, { dashboardId: d.id, body: { shares: shares.map((s) => ({ ...s, name: null })) },
+      await this.api.invoke(storeDashboardShares, {
+        dashboardId: d.id,
+        body: { shares: shares.map((s) => ({ ...s, name: null })) },
       });
       const next = { ...(this.saved.get(d.id) ?? d), sharedWith: shares.length };
       this.saved.set(d.id, next);
@@ -168,6 +172,14 @@ export class DashboardStore {
   setVisibility(visibility: DashboardVisibility): Promise<boolean> {
     return this.change((d) =>
       d.visibility === visibility ? null : { title: d.title, tiles: d.tiles, visibility },
+    );
+  }
+
+  /** Files the open dashboard in a folder (null: none). */
+  setFolder(name: string | null): Promise<boolean> {
+    const folder = cleanFolder(name);
+    return this.change((d) =>
+      (d.folder ?? null) === folder ? null : { title: d.title, tiles: d.tiles, folder },
     );
   }
 
@@ -242,7 +254,12 @@ export class DashboardStore {
       const changed = edit(d);
       if (!changed) return true;
       // Every save sends the whole dashboard: PUT replaces it, filters and sharing included.
-      const body = { filters: d.filters ?? null, visibility: d.visibility, ...changed };
+      const body = {
+        filters: d.filters ?? null,
+        visibility: d.visibility,
+        folder: d.folder ?? null,
+        ...changed,
+      };
       try {
         const saved = await this.api.invoke(updateDashboard, {
           dashboardId: d.id,

@@ -39,7 +39,7 @@ import { ThemeChoice, ThemeService } from '../core/theme';
       <option value="overview" [selected]="start.choice() === 'overview'">Overview</option>
       @for (d of dashboards.value() ?? []; track d.id) {
         <option [value]="d.id" [selected]="start.choice() === d.id">
-          Dashboard: {{ d.title }}
+          Dashboard: {{ d.folder ? d.folder + ' / ' : '' }}{{ d.title }}
         </option>
       }
       @if (missing()) {

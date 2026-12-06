@@ -35,6 +35,23 @@ It shows the latest revision's config.
 `agents.ts` lists agents with their status (`GET /api/v1/agents`). Disable asks for confirmation, because a disabled
 agent gets no work and its calls are refused. Enabling and disabling needs the admin role.
 
+`agent-detail.ts` (`/settings/agents/:agentId`, click a name) shows what `GET /agents/{id}` reports: host, version, how many
+runs at once, workflows and licenses. It also lists the agent's tokens (`GET /agents/{id}/credentials`) and makes
+(`POST`, a name and optional expiry) or revokes (`POST /credentials/{id}/revoke`, with confirmation) them. A new token is
+shown once, with a Copy button. "Enroll an agent" on the list calls `POST /agents` with an id (lowercase letters, digits,
+dashes) and an optional name.
+
+## Activity
+
+`activity.ts` lists what operators changed in the portal (`GET /activity`: when, who, what, on what), newest first, 25 a
+page, filtered by dashboards, workflows, agents or runs.
+
+## Audit trail
+
+`audit.ts` (admins) lists each agent's signed audit chain (`GET /audit/chains`), broken chains first. Click an agent for
+its entries (`GET /audit/{agentId}/entries`, filter by type, "Raw" shows the signed entry). "Mark resolved" on a broken
+chain (`POST /audit/{agentId}/resolve`) asks first: do it only after someone has checked why an entry did not match.
+
 ## Appearance
 
 `appearance.ts` picks the theme: system, light or dark. The choice is stored in `localStorage` under `daph.theme`
@@ -50,4 +67,3 @@ stored in `localStorage` under `daph.start` (`core/start-page.ts`), and the `''`
 `licenses.ts` shows every license of the installation: daph's (checked in the browser), fbmcp-c's, and each agent's
 fbmcp-w, fbme, fbmp and fbmdr as the agent reported them when it registered (`GET /api/v1/licenses`). Admins can upload a
 license for fbmcp-c or daph here. See [licensing.md](licensing.md).
-

@@ -127,7 +127,9 @@ describe('pinOptions', () => {
   });
 
   it('pins all workflows, split by workflow, when several or none are picked', () => {
-    const timeline = pinOptions(state({ workflows: [] })).find((o) => o.spec.kind === 'timeline')!.spec;
+    const timeline = pinOptions(state({ workflows: [] })).find(
+      (o) => o.spec.kind === 'timeline',
+    )!.spec;
     expect(timeline.workflow).toBeUndefined();
     expect(timeline.by).toBe('workflow');
     expect(timeline.title).toBe('Events over time · all workflows');
@@ -197,7 +199,7 @@ describe('templates', () => {
       'wf:atm-errors',
       'wf:printer-faults',
     ]);
-    expect(t[1].tiles).toHaveLength(4);
+    expect(t[1].tiles).toHaveLength(5);
   });
 
   it('shows all workflows in one heatmap tile, however many there are', () => {
@@ -598,6 +600,9 @@ describe('fixed time in the form and the filter bar', () => {
       to: '2026-11-02T00:00:00Z',
     };
     expect(applyFilters(own, f)).toEqual({ spec: own, kept: ['its own time'] });
-    expect(applyFilters({ kind: 'runs', title: 'x' }, f).spec).toEqual({ kind: 'runs', title: 'x' });
+    expect(applyFilters({ kind: 'runs', title: 'x' }, f).spec).toEqual({
+      kind: 'runs',
+      title: 'x',
+    });
   });
 });

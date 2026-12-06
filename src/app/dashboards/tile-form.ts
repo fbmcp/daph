@@ -275,14 +275,18 @@ const DAY = 86_400_000;
               </label>
             </div>
             @if (!datesOk()) {
-              <p class="faint hint">Pick two days, the first one first, at most {{ MAX_DAYS }} days apart.</p>
+              <p class="faint hint">
+                Pick two days, the first one first, at most {{ MAX_DAYS }} days apart.
+              </p>
             }
           }
           @if (older(); as o) {
             <p class="hint older">
               <span class="muted">
-                No data in this time. The newest data{{ form().workflow ? ' of ' + form().workflow : '' }} is
-                from {{ o.label }}.
+                No data in this time. The newest data{{
+                  form().workflow ? ' of ' + form().workflow : ''
+                }}
+                is from {{ o.label }}.
               </span>
               <button class="btn small" type="button" (click)="useDays(o.from, o.to)">
                 Use the 7 days up to {{ o.label }}
@@ -292,7 +296,11 @@ const DAY = 86_400_000;
         } @else if (form().kind !== 'note') {
           <p class="faint hint">
             Shows the present{{
-              form().kind === 'attention' ? ': the last 24 hours against the usual day' : ''
+              form().kind === 'attention'
+                ? ': the last 24 hours against the usual day'
+                : form().kind === 'coverage'
+                  ? ': the last 30 days, day by day'
+                  : ''
             }}, so it has no time range.
           </p>
         }
@@ -521,7 +529,9 @@ export class TileFormDialog implements OnInit {
     }
   });
   /** The picked days as text, so the closed select says which range it is. */
-  protected readonly customLabel = computed(() => customDaysLabel(this.form().from, this.form().to));
+  protected readonly customLabel = computed(() =>
+    customDaysLabel(this.form().from, this.form().to),
+  );
 
   protected readonly needs = computed(
     () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.needs,
@@ -638,7 +648,10 @@ export class TileFormDialog implements OnInit {
     if (range === CUSTOM_RANGE && !this.form().from) {
       // Start from the days the form showed, so one changed day is enough.
       const r = resolveRange({ range: this.form().range }, Math.floor(Date.now() / 1000));
-      const d = customDays(new Date(r.from * 1000).toISOString(), new Date(r.to * 1000).toISOString());
+      const d = customDays(
+        new Date(r.from * 1000).toISOString(),
+        new Date(r.to * 1000).toISOString(),
+      );
       this.form.update((f) => ({ ...f, from: d.from, to: d.to }));
     }
     this.set('range', range);
@@ -669,7 +682,9 @@ export class TileFormDialog implements OnInit {
     try {
       const spec = await this.api.invoke(checkTile, { body: tile.spec });
       const old = this.tile();
-      this.added.emit(old ? { ...old, spec } : { id: newTileId(), spec, width: defaultWidth(spec) });
+      this.added.emit(
+        old ? { ...old, spec } : { id: newTileId(), spec, width: defaultWidth(spec) },
+      );
     } catch {
       this.error.set('fbmcp-c did not accept this tile. Check the choices and try again.');
     } finally {

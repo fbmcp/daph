@@ -33,6 +33,7 @@ export function specToExplore(spec: TileSpec, now = Math.floor(Date.now() / 1000
   if (spec.kind === 'attention') return { path: ['/overview'], query: {} };
   if (spec.kind === 'runs') return { path: ['/runs'], query: {} };
   if (spec.kind === 'agents') return { path: ['/settings/agents'], query: {} };
+  if (spec.kind === 'coverage') return { path: ['/coverage'], query: {} };
   const q: Record<string, string> = {};
   if (spec.workflow) q['wf'] = spec.workflow;
   if (spec.terminal) q['t'] = spec.terminal;
@@ -216,6 +217,7 @@ export function templates(workflows: readonly string[], rules: readonly RuleDto[
         { spec: { kind: 'attention', title: 'Needs attention' }, width: 8 },
         { spec: { kind: 'agents', title: 'Agents' }, width: 4 },
         { spec: { kind: 'runs', title: 'Newest runs' }, width: 8 },
+        { spec: { kind: 'coverage', title: 'Data coverage' }, width: 6 },
         {
           spec: { kind: 'note', title: 'Note', note: 'Who to call, and what to check first.' },
           width: 4,
@@ -383,6 +385,12 @@ export const TILE_KINDS: {
     group: 'Status',
     hint: 'Every enabled agent, and when it was last seen.',
   },
+  {
+    kind: 'coverage',
+    label: 'Data coverage',
+    group: 'Status',
+    hint: 'The sources with days of data missing over the last 30 days.',
+  },
   { kind: 'note', label: 'A text note', group: 'Status', hint: 'Text for the team.' },
 ];
 
@@ -445,6 +453,8 @@ export function openLabel(kind: TileKind): string | null {
       return 'Open Runs';
     case 'agents':
       return 'Open Agents';
+    case 'coverage':
+      return 'Open Coverage';
     case 'note':
       return null;
     default:
@@ -675,7 +685,10 @@ export function specToForm(spec: TileSpec): TileForm {
 
 /** A status or note tile: no range, terminal or chart; attention and runs may name a workflow. */
 function statusSpec(f: TileForm): TileSpec {
-  const wf = f.kind === 'attention' || f.kind === 'runs' ? f.workflow || undefined : undefined;
+  const wf =
+    f.kind === 'attention' || f.kind === 'runs' || f.kind === 'coverage'
+      ? f.workflow || undefined
+      : undefined;
   const scope = wf ? ` · ${wf}` : '';
   switch (f.kind) {
     case 'attention':
@@ -688,6 +701,8 @@ function statusSpec(f: TileForm): TileSpec {
       return { kind: 'runs', title: `Newest runs${scope}`, ...(wf ? { workflow: wf } : {}) };
     case 'agents':
       return { kind: 'agents', title: 'Agents' };
+    case 'coverage':
+      return { kind: 'coverage', title: `Data coverage${scope}`, ...(wf ? { workflow: wf } : {}) };
     default:
       return { kind: 'note', title: 'Note', note: (f.note ?? '').trim() };
   }

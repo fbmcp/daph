@@ -21,6 +21,8 @@ import { Router } from '@angular/router';
 import { DashboardTile } from '../api/generated/models';
 import { AssistService } from '../ai/assist';
 import { DataService } from '../core/data';
+import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
+import { folderNames, groupByFolder } from './folders';
 import { AiChat, KeepEvent } from '../ai/ai-chat';
 import { TileCard } from './tile';
 import { DashboardContext } from '../ai/assist';
@@ -67,115 +69,134 @@ const PREFS = 'daph.ai.layout';
   },
   template: `
     <section class="board">
-      <header class="bar">
-        <div class="name">
-          <span class="crumb faint">
-            Dashboards
-            @if (store.list().length > 1) {
-              <span aria-hidden="true">/</span>
-              <button class="switch" [cdkMenuTriggerFor]="pick" aria-label="Open another dashboard">
-                {{ store.list().length }} dashboards
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
-                </svg>
+      @if (kiosk.active()) {
+        <!-- TV mode: the title and when the numbers are from, nothing to click. -->
+        <header class="bar kiosk-bar">
+          <h1>{{ store.current()?.title ?? 'My dashboard' }}</h1>
+          <span class="spacer"></span>
+          <span class="pill"><i class="live" aria-hidden="true"></i>Numbers to {{ stamp() }}</span>
+        </header>
+      } @else {
+        <header class="bar">
+          <div class="name">
+            <span class="crumb faint">
+              Dashboards
+              @if (store.list().length > 1) {
+                <span aria-hidden="true">/</span>
+                <button
+                  class="switch"
+                  [cdkMenuTriggerFor]="pick"
+                  aria-label="Open another dashboard"
+                >
+                  {{ store.list().length }} dashboards
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
+                  </svg>
+                </button>
+              }
+            </span>
+            @if (renaming()) {
+              <input
+                #name
+                class="input title-input"
+                maxlength="80"
+                aria-label="Dashboard name"
+                [value]="store.current()?.title ?? ''"
+                (keydown.enter)="rename(name.value)"
+                (keydown.escape)="renaming.set(false)"
+                (blur)="rename(name.value)"
+              />
+            } @else {
+              <h1
+                (dblclick)="store.current() && canEdit() && renaming.set(true)"
+                [title]="canEdit() ? 'Double-click to rename' : ''"
+              >
+                {{ store.current()?.title ?? 'My dashboard' }}
+              </h1>
+            }
+          </div>
+          @if (store.current(); as d) {
+            @if (!d.mine) {
+              <span
+                class="share-pill"
+                [title]="
+                  d.access === 'edit'
+                    ? 'You can change its title, tiles and filters; only its owner shares or deletes it'
+                    : 'Only its owner and people with edit access can change it'
+                "
+              >
+                Shared by {{ d.ownerName }} ·
+                {{ d.access === 'edit' ? 'you can edit' : 'read-only' }}
+              </span>
+            } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
+              <button
+                class="share-pill link"
+                type="button"
+                title="Change who it is shared with"
+                (click)="sharing.set(true)"
+              >
+                {{ shareLabel(d) }}
               </button>
             }
-          </span>
-          @if (renaming()) {
-            <input
-              #name
-              class="input title-input"
-              maxlength="80"
-              aria-label="Dashboard name"
-              [value]="store.current()?.title ?? ''"
-              (keydown.enter)="rename(name.value)"
-              (keydown.escape)="renaming.set(false)"
-              (blur)="rename(name.value)"
-            />
-          } @else {
-            <h1
-              (dblclick)="store.current() && canEdit() && renaming.set(true)"
-              [title]="canEdit() ? 'Double-click to rename' : ''"
-            >
-              {{ store.current()?.title ?? 'My dashboard' }}
-            </h1>
           }
-        </div>
-        @if (store.current(); as d) {
-          @if (!d.mine) {
-            <span
-              class="share-pill"
-              [title]="
-                d.access === 'edit'
-                  ? 'You can change its title, tiles and filters; only its owner shares or deletes it'
-                  : 'Only its owner and people with edit access can change it'
-              "
-            >
-              Shared by {{ d.ownerName }} · {{ d.access === 'edit' ? 'you can edit' : 'read-only' }}
-            </span>
-          } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
-            <button
-              class="share-pill link"
-              type="button"
-              title="Change who it is shared with"
-              (click)="sharing.set(true)"
-            >
-              {{ shareLabel(d) }}
+          <span class="spacer"></span>
+          <span class="faint count">{{ countLabel() }}</span>
+          <span class="pill" title="Tiles read again when new data arrives">
+            <i class="live" aria-hidden="true"></i>Numbers to {{ stamp() }}
+          </span>
+          <button
+            class="btn ghost small icon-btn"
+            aria-label="Dashboard actions"
+            [cdkMenuTriggerFor]="actions"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="3.5" cy="8" r="1.1" />
+              <circle cx="8" cy="8" r="1.1" />
+              <circle cx="12.5" cy="8" r="1.1" />
+            </svg>
+          </button>
+          @if (canEdit()) {
+            <button class="btn small" (click)="adding.set(true)">
+              <span aria-hidden="true">+</span> Add tile
+            </button>
+          } @else {
+            <button class="btn small" (click)="copy()">Make a copy</button>
+          }
+          @if (ai() && collapsed()) {
+            <button class="btn small" (click)="setCollapsed(false)">
+              <svg class="spark" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" />
+              </svg>
+              Ask
             </button>
           }
-        }
-        <span class="spacer"></span>
-        <span class="faint count">{{ countLabel() }}</span>
-        <span class="pill" title="Tiles read again when new data arrives">
-          <i class="live" aria-hidden="true"></i>Numbers to {{ stamp() }}
-        </span>
-        <button
-          class="btn ghost small icon-btn"
-          aria-label="Dashboard actions"
-          [cdkMenuTriggerFor]="actions"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="3.5" cy="8" r="1.1" />
-            <circle cx="8" cy="8" r="1.1" />
-            <circle cx="12.5" cy="8" r="1.1" />
-          </svg>
-        </button>
-        @if (canEdit()) {
-          <button class="btn small" (click)="adding.set(true)">
-            <span aria-hidden="true">+</span> Add tile
-          </button>
-        } @else {
-          <button class="btn small" (click)="copy()">Make a copy</button>
-        }
-        @if (ai() && collapsed()) {
-          <button class="btn small" (click)="setCollapsed(false)">
-            <svg class="spark" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" />
-            </svg>
-            Ask
-          </button>
-        }
-      </header>
+        </header>
 
-      <app-filter-bar [filters]="filters()" (changed)="setFilters($event)" />
+        <app-filter-bar [filters]="filters()" (changed)="setFilters($event)" />
+      }
 
       <ng-template #pick>
         <div class="pop-menu" cdkMenu>
-          @for (d of store.list(); track d.id) {
-            <button
-              class="menu-item"
-              cdkMenuItem
-              [class.on]="d.id === store.current()?.id"
-              (cdkMenuItemTriggered)="open(d.id)"
-            >
-              <span class="grow">{{ d.title }}</span>
-              @if (!d.mine) {
-                <span class="faint">{{ d.ownerName }}</span>
-              } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
-                <span class="faint">shared</span>
-              }
-              <span class="faint">{{ d.tiles.length }}</span>
-            </button>
+          @for (g of groups(); track g.folder) {
+            @if (g.folder; as f) {
+              <div class="menu-head faint">{{ f }}</div>
+            }
+            @for (d of g.items; track d.id) {
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [class.on]="d.id === store.current()?.id"
+                (cdkMenuItemTriggered)="open(d.id)"
+              >
+                <span class="grow">{{ d.title }}</span>
+                @if (!d.mine) {
+                  <span class="faint">{{ d.ownerName }}</span>
+                } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
+                  <span class="faint">shared</span>
+                }
+                <span class="faint">{{ d.tiles.length }}</span>
+              </button>
+            }
           }
         </div>
       </ng-template>
@@ -194,7 +215,16 @@ const PREFS = 'daph.ai.layout';
                 Rename
               </button>
             }
+            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="openKiosk(0)">
+              TV mode
+            </button>
+            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="openKiosk(60)">
+              TV mode, rotate every minute
+            </button>
             @if (d.mine) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="moveToFolder()">
+                {{ d.folder ? 'Move to folder… (' + d.folder + ')' : 'Move to folder…' }}
+              </button>
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="sharing.set(true)">
                 Share…
               </button>
@@ -222,7 +252,7 @@ const PREFS = 'daph.ai.layout';
           class="grid packed"
           #grid
           cdkDropList
-          [cdkDropListDisabled]="!canEdit()"
+          [cdkDropListDisabled]="!canEdit() || kiosk.active()"
           cdkDropListOrientation="mixed"
           [cdkDropListData]="tiles()"
           (cdkDropListDropped)="drop($event)"
@@ -236,9 +266,9 @@ const PREFS = 'daph.ai.layout';
               [class.fresh]="fresh() === t.id"
               [tile]="v.tile"
               [kept]="v.kept"
-              [editable]="true"
+              [editable]="!kiosk.active()"
               [askable]="ai()"
-              [locked]="!canEdit()"
+              [locked]="!canEdit() || kiosk.active()"
               [first]="first"
               [last]="last"
               (remove)="removeTile(t)"
@@ -257,7 +287,7 @@ const PREFS = 'daph.ai.layout';
               ></div>
             </app-tile>
           }
-          @for (s of canEdit() ? slots() : []; track $index) {
+          @for (s of canEdit() && !kiosk.active() ? slots() : []; track $index) {
             <button
               class="slot"
               [style.grid-column]="'span ' + s"
@@ -405,6 +435,18 @@ const PREFS = 'daph.ai.layout';
     }
     :host(.collapsed) {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .menu-head {
+      padding: 6px 12px 2px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kiosk-bar {
+      align-items: center;
+    }
+    .kiosk-bar h1 {
+      margin: 0;
     }
     .board {
       display: flex;
@@ -719,8 +761,11 @@ export class DashboardPage {
       }),
     );
   });
-  /** Whether an assistant is configured: the chat and "Ask" show only then. */
-  protected readonly ai = inject(AssistService).available;
+  /** TV mode (`?kiosk=1`): no controls, and no chat. */
+  protected readonly kiosk = inject(Kiosk);
+  /** Whether an assistant is configured: the chat and "Ask" show only then. Never in TV mode. */
+  private readonly assist = inject(AssistService);
+  protected readonly ai = computed(() => this.assist.available() && !this.kiosk.active());
   protected readonly adding = signal(false);
   /** The tile "Edit tile" is changing. */
   protected readonly editing = signal<DashboardTile | null>(null);
@@ -869,10 +914,42 @@ export class DashboardPage {
         });
       });
     });
+    // TV mode with `rotate=<seconds>`: show each dashboard in turn, wrapping around.
+    effect((onCleanup) => {
+      const seconds = this.kiosk.rotate();
+      if (!this.kiosk.active() || seconds <= 0) return;
+      const timer = setInterval(() => {
+        const next = nextDashboard(
+          this.store.list().map((d) => d.id),
+          this.store.current()?.id ?? null,
+        );
+        if (next && next !== this.store.current()?.id) this.store.select(next);
+      }, seconds * 1000);
+      onCleanup(() => clearInterval(timer));
+    });
   }
 
   protected open(id: string): void {
     this.store.select(id);
+  }
+
+  protected readonly groups = computed(() => groupByFolder(this.store.list()));
+
+  /** Asks for a folder name (an existing one, or a new one); empty takes the dashboard out of its folder. */
+  protected moveToFolder(): void {
+    const d = this.store.current();
+    if (!d) return;
+    const known = folderNames(this.store.list());
+    const hint = known.length > 0 ? `\nFolders so far: ${known.join(', ')}` : '';
+    const answer = prompt(`Folder for “${d.title}” (empty: no folder)${hint}`, d.folder ?? '');
+    if (answer !== null) void this.store.setFolder(answer);
+  }
+
+  /** Opens the open dashboard in TV mode, optionally rotating through all dashboards. */
+  protected openKiosk(rotate: number): void {
+    const id = this.store.current()?.id;
+    if (!id) return;
+    void this.router.navigate(['/dashboards', id], { queryParams: kioskParams(rotate) });
   }
 
   protected drop(e: CdkDragDrop<DashboardTile[]>): void {

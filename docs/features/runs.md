@@ -43,6 +43,34 @@ Each event is shown with a short label and detail, for example `file.finished` b
 "File done · logs/app.log · 1,204 matched" (`run-detail.ts:488`). A progress bar estimates how far it is: archive
 checks count for the first tenth, finished files for the rest.
 
+### Run statistics
+
+Under the counters, a Statistics panel shows what the run cost: log files parsed, records read, log size, rows out (and
+refused), rows per second, CPU and memory (with a small line over time). `run-stats.ts` reads them from the run's
+`result` (`GET /runs/{runId}`) and its events, whichever the agent sends. **None of these is typed by the API**, so each
+is optional and shows "—" ("not reported"). For each number the first source wins:
+
+| Number          | `result.stats.<key>` / `result.<key>`     | Else                                                                          |
+| --------------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
+| Files parsed    | `files`                                   | count of `file.finished` events                                               |
+| Records read    | `records`                                 | sum of `recordsSeen` on `file.finished`                                       |
+| Log size        | `bytes`                                   | sum of `size` on `archive.checked`                                            |
+| Rows out        | `rows`, `rowsOut`                         | `rowsOut` of the last `stage.finished` that has it, then the run's `rowCount` |
+| Refused         | `rejected`                                | sum of `rowsRejected`                                                         |
+| Time            | `durationMs`                              | first event to finish (`firstEventAt` to `finishedAt`)                        |
+| Rows per second | `rowsPerSec`                              | rows ÷ time (needs a run of at least 1 s)                                     |
+| CPU, memory     | `cpuAvgPct`, `cpuPeakPct`, `ramPeakBytes` | mean and peak of `cpuPct`, peak of `ramBytes` over `run.resources` events     |
+
+For CPU and memory the agent should send a `run.resources` event every few seconds with `{ "cpuPct": 41, "ramBytes":
+512000000 }` (its own process). fbmcp-w sends all of these (`stats` in the `run.result`, and `run.resources` events every 3 seconds; see its
+`docs/features/run-stats.md`), and fbmcp-c stores them as they come. The CPU and memory are the whole agent process's, so
+overlapping runs share them. An older agent shows only what its events carry.
+
+### History
+
+"History" (`/runs?view=history`) lists every run, not only the work list's newest 200: `GET /runs`, 25 a page, with rows
+and rows per second. A row opens its work item when the run came from one.
+
 - **Cancel run** (while waiting or running) asks for confirmation, then `POST /work/{id}/cancel`. A running agent stops
   at its next lease check.
 - **Run again** (for abandoned or cancelled work) calls `POST /work/{id}/retry` and opens the new work item.

@@ -48,32 +48,33 @@ line; only the one-number tile adds every workflow's events together.
 
 The ⋯ menu's **New dashboard** offers templates (`dashboards/template-chooser.ts`, `templates` in `dashboards/spec.ts`), all over the last 7 days:
 
-| Template         | Tiles                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------- |
-| Blank            | None.                                                                                              |
-| Operations       | What needs attention, the agents, the newest runs, and a note for the team.                        |
+| Template         | Tiles                                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Blank            | None.                                                                                                                              |
+| Operations       | What needs attention, the agents, the newest runs, and a note for the team.                                                        |
 | All workflows    | One `workflows` heatmap tile for every workflow, what needs attention, and the agents. One tile, however many workflows there are. |
-| One per workflow | The events number, the events over time, the top terminals, and each rule's outcomes and duration. |
+| One per workflow | The events number, the events over time, the top terminals, and each rule's outcomes and duration.                                 |
 
 Every tile can be changed or removed afterwards.
 
 ## Tiles
 
-| Kind            | Shows                                                           | Read from                                                                           |
-| --------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `total`         | One number, "× the period before", a daily sparkline           | `/summaries/totals?By=day`                                                          |
-| `timeline`      | Matches over time, split by workflow, terminal, archive or file | `/rows/histogram`                                                                   |
-| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off) | `/summaries/totals?By=terminal`                                                     |
-| `categories`    | Values of one category, ranked                                  | `/categories`                                                                       |
-| `categoryTrend` | Values of one category per day                                  | `/categories/totals?By=day`                                                         |
-| `attribute`     | An attribute's avg, min, max or last value over time            | `/rows/series`                                                                      |
-| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome` |
-| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                 | `/rules/durations`                                                                  |
-| `workflows`     | Every workflow against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10) | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
-| `attention`     | The Overview's "Needs attention" list, for all workflows or one | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`        |
-| `runs`          | The newest runs (8 by default), for all workflows or one        | `/work`                                                                             |
-| `agents`        | Every enabled agent: online, or when it was last seen           | `/agents`                                                                           |
-| `note`          | A text note, up to 2000 characters                              | Nothing: the text is in the tile                                                    |
+| Kind            | Shows                                                                                                                                     | Read from                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `total`         | One number, "× the period before", a daily sparkline                                                                                      | `/summaries/totals?By=day`                                                                           |
+| `timeline`      | Matches over time, split by workflow, terminal, archive or file                                                                           | `/rows/histogram`                                                                                    |
+| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off)                                                           | `/summaries/totals?By=terminal`                                                                      |
+| `categories`    | Values of one category, ranked                                                                                                            | `/categories`                                                                                        |
+| `categoryTrend` | Values of one category per day                                                                                                            | `/categories/totals?By=day`                                                                          |
+| `attribute`     | An attribute's avg, min, max or last value over time                                                                                      | `/rows/series`                                                                                       |
+| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                                           | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
+| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                                           | `/rules/durations`                                                                                   |
+| `coverage`      | A status tile: sources with days of data missing over the last 30 days, worst first (may name a workflow; see [coverage.md](coverage.md)) | `/summaries/totals?By=terminal,day`                                                                  |
+| `workflows`     | Every workflow against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10)                               | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
+| `attention`     | The Overview's "Needs attention" list, for all workflows or one                                                                           | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
+| `runs`          | The newest runs (8 by default), for all workflows or one                                                                                  | `/work`                                                                                              |
+| `agents`        | Every enabled agent: online, or when it was last seen                                                                                     | `/agents`                                                                                            |
+| `note`          | A text note, up to 2000 characters                                                                                                        | Nothing: the text is in the tile                                                                     |
 
 - **Status tiles** (`attention`, `runs`, `agents`, `note`) show the present, so they have no range, terminal or chart
   (`dashboards/status-tile.ts`). Attention compares the last 24 hours against the usual day, like the Overview.
@@ -177,11 +178,11 @@ A dashboard is private until its owner shares it. **Share…** in the ⋯ menu (
 
 What each access can do (`access` on the dashboard, `canEdit` in `dashboard-store.ts`):
 
-| Access | Sees | Changes tiles, title, filters | Shares, deletes |
-| --- | --- | --- | --- |
-| owner | yes | yes | yes |
-| can edit | yes ("Shared by <name> · you can edit") | yes: Add tile, moving, resizing, tile edits, Rename, the saved filter bar | no (403) |
-| can view | yes ("Shared by <name> · read-only") | no: fbmcp-c answers a `PUT` with 403; the filter bar still works, its choice stays in the URL | no (403) |
+| Access   | Sees                                    | Changes tiles, title, filters                                                                 | Shares, deletes |
+| -------- | --------------------------------------- | --------------------------------------------------------------------------------------------- | --------------- |
+| owner    | yes                                     | yes                                                                                           | yes             |
+| can edit | yes ("Shared by <name> · you can edit") | yes: Add tile, moving, resizing, tile edits, Rename, the saved filter bar                     | no (403)        |
+| can view | yes ("Shared by <name> · read-only")    | no: fbmcp-c answers a `PUT` with 403; the filter bar still works, its choice stays in the URL | no (403)        |
 
 - An editor's save never changes the visibility or the owner's name. Two people saving at once is the usual 412, and daph
   applies the change again to the newer copy.
@@ -189,6 +190,20 @@ What each access can do (`access` on the dashboard, `canEdit` in `dashboard-stor
   which the user can change.
 - Pin and the assistant's "Keep" add to dashboards the user owns. Pin's list shows only those.
 - The Overview's shortcuts show the owner of a shared dashboard.
+
+## TV mode
+
+For a NOC screen, open a dashboard with `?kiosk=1` (⋯ menu: "TV mode"). The header, the license banner, the filter bar, the
+chat and every edit control are hidden; the title and "Numbers to …" stay, and tiles read again when new data arrives.
+Add `&rotate=60` (⋯ menu: "TV mode, rotate every minute") to show each dashboard you can see in turn, wrapping around;
+the shortest interval is 10 seconds. The flag lives in the URL, so a reload keeps it. `core/kiosk.ts` holds the parsing,
+so the Fleet page honors `kiosk=1` too.
+
+## Folders
+
+A dashboard may sit in a folder: ⋯ menu > "Move to folder…" (an existing name, or a new one; empty takes it out). The
+dashboard picker and Settings > Appearance group by folder. The folder is `folder` on the dashboard (`GET/PUT
+/dashboards`), at most 40 characters; every save sends it, because `PUT` replaces the whole dashboard. fbmcp-c stores it (migration `DashboardFolders`); the owner's folder is kept when a user with edit access saves.
 
 ## Where dashboards are kept
 

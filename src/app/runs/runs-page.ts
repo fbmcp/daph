@@ -17,12 +17,20 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
-import { createWork, listAgents, listWork, listWorkflows } from '../api/generated/functions';
+import {
+  createWork,
+  listAgents,
+  listRuns,
+  listWork,
+  listWorkflows,
+} from '../api/generated/functions';
 import { WorkItemDto } from '../api/generated/models';
 import { LiveService } from '../core/live';
 import { relativeTime } from '../settings/format';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
+import { pageCount } from '../settings/admin-model';
+import { rowsPerSecond, runDurationMs } from './run-stats';
 import { duration, WorkStatus } from './status';
 
 /** Runs shown at first, and added by each "Show more". */
@@ -142,77 +150,154 @@ const FILTERS = [
       </section>
     }
 
-    <div class="filters seg" appSegPill role="group" aria-label="Filter by state">
-      @for (f of filters; track f.id) {
-        <button [class.on]="(status() ?? '') === f.id" (click)="setStatus(f.id)">
-          {{ f.label }}
-        </button>
-      }
+    <div class="views seg" appSegPill role="group" aria-label="Queue or history">
+      <button [class.on]="!history()" (click)="setView('')">Queue</button>
+      <button [class.on]="history()" (click)="setView('history')">History</button>
     </div>
 
-    <section class="panel">
-      @if (list.error()) {
-        <div class="error-box" style="margin: 16px">The runs could not be loaded.</div>
-      } @else if (list.hasValue()) {
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Run</th>
-              <th>Workflow</th>
-              <th>Archives</th>
-              <th>Agent</th>
-              <th>State</th>
-              <th>By</th>
-              <th>Started</th>
-              <th>Took</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (w of items(); track w.workId) {
-              <tr
-                class="clickable"
-                [routerLink]="['/runs', w.workId]"
-                tabindex="0"
-                (keydown.enter)="open(w.workId)"
-              >
-                <td data-label="Run" class="mono">{{ w.workId.slice(-8) }}</td>
-                <td data-label="Workflow">
-                  <span class="mono">{{ w.workflowId }}</span>&ngsp;
-                  <span class="faint mono">{{
-                    w.revision === null ? 'latest' : 'r' + w.revision
-                  }}</span>
-                </td>
-                <td data-label="Archives" class="mono">{{ w.archives.length }}</td>
-                <td data-label="Agent" class="mono muted">
-                  {{ w.claimedBy ?? w.targetAgentId ?? 'any' }}
-                </td>
-                <td data-label="State"><app-work-status [work]="w" /></td>
-                <td data-label="By" class="mono muted">{{ w.requestedBy }}</td>
-                <td data-label="Started" class="mono faint">{{ ago(w.createdAt) }}</td>
-                <td data-label="Took" class="mono faint">{{ took(w) }}</td>
-              </tr>
-            } @empty {
+    @if (history()) {
+      <section class="panel">
+        @if (past.error()) {
+          <div class="error-box" style="margin: 16px">The run history could not be loaded.</div>
+        } @else if (past.hasValue()) {
+          <table class="table">
+            <thead>
               <tr>
-                <td colspan="8" class="muted none">
-                  No runs{{ status() ? ' in this state' : ' yet' }}.
-                </td>
+                <th>Run</th>
+                <th>Workflow</th>
+                <th>Agent</th>
+                <th>Status</th>
+                <th>Rows</th>
+                <th>Rows/s</th>
+                <th>Started</th>
+                <th>Took</th>
               </tr>
-            }
-          </tbody>
-        </table>
-        @if (hidden() > 0) {
-          <div style="padding: 12px 16px">
-            <button class="btn" (click)="size.set(size() + RUNS_STEP)">
-              Show more ({{ hidden() }} older)
+            </thead>
+            <tbody>
+              @for (r of past.value().items; track r.runId) {
+                @let ms = runMs(r);
+                <tr
+                  [class.clickable]="!!r.workId"
+                  [routerLink]="r.workId ? ['/runs', r.workId] : null"
+                >
+                  <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
+                  <td data-label="Workflow" class="mono">{{ r.workflowId }}</td>
+                  <td data-label="Agent" class="mono muted">{{ r.agentId }}</td>
+                  <td data-label="Status">{{ r.status }}</td>
+                  <td data-label="Rows" class="mono">{{ r.rowCount }}</td>
+                  <td data-label="Rows/s" class="mono faint">{{ perSecond(r.rowCount, ms) }}</td>
+                  <td data-label="Started" class="mono faint">{{ ago(r.firstEventAt) }}</td>
+                  <td data-label="Took" class="mono faint">{{ ms === null ? '—' : tookMs(ms) }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="muted none">No runs yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="pager">
+            <span class="faint">{{ past.value().total }} runs</span>
+            <span class="grow"></span>
+            <button class="btn small" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+              Newer
+            </button>
+            <span class="faint">{{ page() }} / {{ pages() }}</span>
+            <button class="btn small" [disabled]="page() >= pages()" (click)="page.set(page() + 1)">
+              Older
             </button>
           </div>
+        } @else {
+          <div style="padding: 16px"><div class="skeleton" style="height: 200px"></div></div>
         }
-      } @else {
-        <div style="padding: 16px"><div class="skeleton" style="height: 200px"></div></div>
-      }
-    </section>
+      </section>
+    } @else {
+      <div class="filters seg" appSegPill role="group" aria-label="Filter by state">
+        @for (f of filters; track f.id) {
+          <button [class.on]="(status() ?? '') === f.id" (click)="setStatus(f.id)">
+            {{ f.label }}
+          </button>
+        }
+      </div>
+
+      <section class="panel">
+        @if (list.error()) {
+          <div class="error-box" style="margin: 16px">The runs could not be loaded.</div>
+        } @else if (list.hasValue()) {
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Workflow</th>
+                <th>Archives</th>
+                <th>Agent</th>
+                <th>State</th>
+                <th>By</th>
+                <th>Started</th>
+                <th>Took</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (w of items(); track w.workId) {
+                <tr
+                  class="clickable"
+                  [routerLink]="['/runs', w.workId]"
+                  tabindex="0"
+                  (keydown.enter)="open(w.workId)"
+                >
+                  <td data-label="Run" class="mono">{{ w.workId.slice(-8) }}</td>
+                  <td data-label="Workflow">
+                    <span class="mono">{{ w.workflowId }}</span>&ngsp;
+                    <span class="faint mono">{{
+                      w.revision === null ? 'latest' : 'r' + w.revision
+                    }}</span>
+                  </td>
+                  <td data-label="Archives" class="mono">{{ w.archives.length }}</td>
+                  <td data-label="Agent" class="mono muted">
+                    {{ w.claimedBy ?? w.targetAgentId ?? 'any' }}
+                  </td>
+                  <td data-label="State"><app-work-status [work]="w" /></td>
+                  <td data-label="By" class="mono muted">{{ w.requestedBy }}</td>
+                  <td data-label="Started" class="mono faint">{{ ago(w.createdAt) }}</td>
+                  <td data-label="Took" class="mono faint">{{ took(w) }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="muted none">
+                    No runs{{ status() ? ' in this state' : ' yet' }}.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (hidden() > 0) {
+            <div style="padding: 12px 16px">
+              <button class="btn" (click)="size.set(size() + RUNS_STEP)">
+                Show more ({{ hidden() }} older)
+              </button>
+            </div>
+          }
+        } @else {
+          <div style="padding: 16px"><div class="skeleton" style="height: 200px"></div></div>
+        }
+      </section>
+    }
   `,
   styles: `
+    .views {
+      margin-bottom: 12px;
+      width: fit-content;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+    }
+    .grow {
+      flex: 1;
+    }
     .head {
       display: flex;
       justify-content: space-between;
@@ -347,6 +432,8 @@ const FILTERS = [
 })
 export class RunsPage {
   readonly status = input<string>();
+  /** `history`: every run the server has, paged, instead of the live work list. */
+  readonly view = input<string>();
 
   private readonly api = inject(Api);
   private readonly router = inject(Router);
@@ -366,6 +453,27 @@ export class RunsPage {
     loader: ({ params }) =>
       this.api.invoke(listWork, { Status: params.status, PageSize: params.size }),
   });
+
+  protected readonly history = computed(() => this.view() === 'history');
+  protected readonly page = signal(1);
+  protected readonly past = resource({
+    params: () => (this.history() ? { page: this.page() } : undefined),
+    loader: ({ params }) => this.api.invoke(listRuns, { Page: params.page, PageSize: 25 }),
+  });
+  protected readonly pages = computed(() =>
+    this.past.hasValue() ? pageCount(this.past.value().total, 25) : 1,
+  );
+  protected readonly runMs = runDurationMs;
+
+  protected perSecond(rows: number | string, ms: number | null): string {
+    const v = rowsPerSecond(Number(rows), ms);
+    return v === null ? '—' : Math.round(v).toLocaleString();
+  }
+
+  protected tookMs(ms: number): string {
+    const from = new Date(0).toISOString();
+    return duration(from, new Date(ms).toISOString());
+  }
 
   /** Runs the server has that are not shown yet. */
   protected readonly hidden = computed(() =>
@@ -419,6 +527,14 @@ export class RunsPage {
   protected took(w: WorkItemDto): string {
     this.tick();
     return w.claimedAt ? duration(w.claimedAt, w.finishedAt) : '—';
+  }
+
+  protected setView(v: string): void {
+    this.page.set(1);
+    void this.router.navigate([], {
+      queryParams: { view: v || null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected setStatus(id: string): void {

@@ -23,6 +23,7 @@ import {
   ruleSignals,
   runSignals,
 } from '../overview/attention';
+import { buildCoverage, coverageText, utcToday, windowStart } from '../coverage/coverage-model';
 import { OverviewNumbers } from '../overview/overview-numbers';
 import { workState } from '../runs/status';
 
@@ -145,6 +146,8 @@ export class StatusTile {
         return 'Nothing unusual in the last 24 hours.';
       case 'runs':
         return 'No runs yet.';
+      case 'coverage':
+        return 'Every source sent its data on every day.';
       default:
         return 'No agents registered.';
     }
@@ -163,6 +166,26 @@ export class StatusTile {
           },
     loader: async ({ params }): Promise<Line[]> => {
       const now = Math.floor(Date.now() / 1000);
+      if (params.kind === 'coverage') {
+        const today = utcToday();
+        const totals = await this.data.totals({
+          By: 'terminal,day',
+          Workflow: params.wf,
+          From: `${windowStart(today)}T00:00:00Z`,
+          To: `${today}T00:00:00Z`,
+          PageSize: 5000,
+        });
+        return buildCoverage(totals, today)
+          .filter((r) => r.state !== 'ok')
+          .slice(0, params.limit)
+          .map((r) => ({
+            text: coverageText(r),
+            side: r.state === 'stale' ? `last ${r.lastDay}` : `${r.covered}/${r.expected} days`,
+            tone: r.state === 'stale' ? 'bad' : 'warn',
+            path: ['/explore'],
+            query: { t: r.terminal, ...(params.wf ? { wf: params.wf } : {}), range: '30d' },
+          }));
+      }
       if (params.kind === 'agents') {
         const agents = await this.api.invoke(listAgents);
         return agents

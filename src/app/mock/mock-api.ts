@@ -9,6 +9,8 @@ import {
   HttpResponse,
 } from '@angular/common/http';
 import { delay, Observable, of, throwError } from 'rxjs';
+import { cleanFolder } from '../dashboards/folders';
+import * as admin from './mock-admin';
 import * as work from './mock-work';
 import { chartsFor } from '../dashboards/tile-data';
 import type {
@@ -163,10 +165,26 @@ function within(from: number, a: number, b: number): number {
   return (b - from) / (b - a);
 }
 
+/**
+ * Sources that sent nothing for a while, so the coverage page has something to show: T-009 was dark for three
+ * days a week ago, and T-022 stopped three days ago and has not come back. Epoch seconds, from the start of today.
+ */
+const OUTAGES = (() => {
+  const today = Math.floor(Math.floor(Date.now() / 1000) / DAY) * DAY;
+  return [
+    { terminal: 'T-009', from: today - 6 * DAY, to: today - 3 * DAY },
+    { terminal: 'T-022', from: today - 3 * DAY, to: Infinity },
+  ];
+})();
+
+function inOutage(terminal: string, a: number, b = a): boolean {
+  return OUTAGES.some((o) => o.terminal === terminal && a >= o.from && b <= o.to);
+}
+
 /** Matches per second of one terminal, at time t (epoch seconds). */
 function rate(workflow: string, terminal: string, t: number): number {
   const wf = WORKFLOWS.find((w) => w.id === workflow);
-  if (!wf) return 0;
+  if (!wf || inOutage(terminal, t)) return 0;
   const p = INCIDENT.printer;
   const incident = workflow === p.workflow && terminal === p.terminal && t >= p.from ? p.rate : 0;
   return incident + normalRate(wf, workflow, terminal, t);
@@ -274,7 +292,9 @@ function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
     for (const t of terminalsFor(req)) {
       for (let d = firstDay; d < to; d += DAY) {
         const n = count(w, t, Math.max(d, from), Math.min(d + DAY, to));
-        const day = n > 0 && byDay ? dayOf(d) : null;
+        // A source that was up has a summary for the day even when it matched nothing; a dark one has none.
+        const up = !inOutage(t, d, d + DAY);
+        const day = up && byDay ? dayOf(d) : null;
         const terminal = byTerminal ? t : null;
         const workflow = byWorkflow ? w : null;
         const key = `${workflow}|${terminal}|${day}`;
@@ -288,7 +308,7 @@ function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
           lastTs: null,
         };
         g.matched = Number(g.matched) + n;
-        g.runs = Number(g.runs) + 1;
+        g.runs = Number(g.runs) + (up ? 1 : 0);
         if (n > 0) {
           g.firstTs = g.firstTs && g.firstTs < iso(d) ? g.firstTs : iso(Math.max(d, from) + 60);
           g.lastTs = g.lastTs && g.lastTs > iso(d) ? g.lastTs : iso(Math.min(d + DAY, to) - 60);
@@ -1105,7 +1125,15 @@ const agents: AgentDto[] = Array.from({ length: 6 }, (_, i) => ({
   displayName: ['Athens DC', 'Thessaloniki', 'Patras', 'Heraklion', 'Larissa', 'Volos'][i],
   host: `fbm-w${String(i + 1).padStart(2, '0')}.corp.local`,
   fbmcpVersion: i === 4 ? '1.3.2' : '1.4.0',
-  native: null,
+  // What an agent reports about its archive store (docs/features/coverage.md).
+  native:
+    i === 5
+      ? null
+      : {
+          retentionDays: i < 3 ? 90 : 30,
+          storageBytes: (18 + i * 41) * 2 ** 30,
+          archives: 900 + i * 410,
+        },
   online: i !== 3,
   disabled: i === 5,
   lastSeenAt: iso(Math.floor(Date.now() / 1000) - (i === 3 ? 7200 : 20 + i * 7)),
@@ -1292,6 +1320,11 @@ const dashboards: DashboardDto[] = [
       },
       { id: 'tseed000012', width: 4, spec: { kind: 'agents', title: 'Agents' } },
       {
+        id: 'tseed000015',
+        width: 6,
+        spec: { kind: 'coverage', title: 'Data coverage', limit: 8 },
+      },
+      {
         id: 'tseed000013',
         width: 8,
         spec: { kind: 'runs', title: 'Newest runs', limit: 8 },
@@ -1349,6 +1382,7 @@ function checkTileSpec(spec: TileSpec | null): {
     spec.kind === 'attention' ||
     spec.kind === 'runs' ||
     spec.kind === 'agents' ||
+    spec.kind === 'coverage' ||
     spec.kind === 'note';
   if (status && (spec.range || spec.from || spec.to))
     errors['range'] = [`${spec.kind} tiles have no range; leave it out`];
@@ -1374,7 +1408,10 @@ function checkTileSpec(spec: TileSpec | null): {
     spec.limit ??
     (spec.kind === 'terminals' || spec.kind === 'categories' || spec.kind === 'workflows'
       ? 10
-      : spec.kind === 'timeline' || spec.kind === 'attention' || spec.kind === 'runs'
+      : spec.kind === 'timeline' ||
+          spec.kind === 'attention' ||
+          spec.kind === 'runs' ||
+          spec.kind === 'coverage'
         ? 8
         : null);
   const agg = spec.kind === 'attribute' ? (spec.agg ?? 'avg') : spec.agg;
@@ -1434,6 +1471,7 @@ function saveDashboard(
       mine: true,
       access: 'owner',
       sharedWith: 0,
+      folder: cleanFolder(body.folder),
       ownerName: 'ops.maria',
       eTag: '"d1"',
       createdAt: at,
@@ -1451,6 +1489,7 @@ function saveDashboard(
     tiles,
     filters,
     visibility: d.mine ? visibility : d.visibility,
+    folder: d.mine ? cleanFolder(body.folder) : d.folder,
     eTag: `"d${version}"`,
     updatedAt: at,
   });
@@ -1942,7 +1981,7 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   }
   if (req.method === 'GET' && (r = m(/^\/runs\/([^/]+)$/))) {
     const run = work.getRun(decodeURIComponent(r[1]));
-    return run ? ok({ run, result: null }) : fail(404, req.url);
+    return run ? ok({ run, result: work.resultOf(decodeURIComponent(r[1])) }) : fail(404, req.url);
   }
   if (req.method === 'GET' && (r = m(/^\/runs\/([^/]+)\/events$/))) {
     const ev = work.eventsOf(decodeURIComponent(r[1]), Number(q(req, 'afterSeq') ?? 0));
@@ -1963,6 +2002,76 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     if (!a) return fail(404, req.url);
     a.disabled = r[2] === 'disable';
     return ok(null, 150);
+  }
+
+  if (req.method === 'POST' && path === '/agents') {
+    const body = req.body as { id?: string; displayName?: string | null };
+    const id = (body?.id ?? '').trim();
+    if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
+      return fail(400, req.url, { errors: { id: ['lowercase letters, digits and dashes'] } });
+    if (agents.some((x) => x.id === id)) return fail(409, req.url);
+    const t = iso(now());
+    const created: AgentDto = {
+      id,
+      displayName: body.displayName || null,
+      host: null,
+      fbmcpVersion: null,
+      native: null,
+      online: false,
+      disabled: false,
+      lastSeenAt: null,
+      registeredAt: null,
+      createdAt: t,
+      maxConcurrentRuns: 2,
+      workflows: [],
+      licenses: null,
+    };
+    agents.push(created);
+    return ok(created, 150);
+  }
+  if (req.method === 'GET' && (r = m(/^\/agents\/([^/]+)$/))) {
+    const a = agents.find((x) => x.id === decodeURIComponent(r![1]));
+    return a ? ok(a) : fail(404, req.url);
+  }
+  if ((r = m(/^\/agents\/([^/]+)\/credentials$/))) {
+    const id = decodeURIComponent(r[1]);
+    if (!agents.some((x) => x.id === id)) return fail(404, req.url);
+    if (req.method === 'GET') return ok(admin.listCredentials(id));
+    if (req.method === 'POST') {
+      const body = req.body as { name?: string; expiresAt?: string | null };
+      if (!body?.name?.trim()) return fail(400, req.url, { errors: { name: ['required'] } });
+      return ok(admin.createCredential(id, body.name.trim(), body.expiresAt ?? null), 150);
+    }
+  }
+  if (req.method === 'POST' && (r = m(/^\/credentials\/([^/]+)\/revoke$/))) {
+    return admin.revokeCredential(decodeURIComponent(r[1])) ? ok(null, 150) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && path === '/activity') {
+    return ok(
+      admin.listActivity(
+        q(req, 'TargetType'),
+        q(req, 'TargetId'),
+        Number(q(req, 'Page') ?? 1),
+        Number(q(req, 'PageSize') ?? 25),
+      ),
+    );
+  }
+  if (req.method === 'GET' && path === '/audit/chains') return ok(admin.listChains());
+  if (req.method === 'GET' && (r = m(/^\/audit\/([^/]+)\/entries$/))) {
+    const page = admin.listEntries(
+      decodeURIComponent(r[1]),
+      q(req, 'Type'),
+      Number(q(req, 'Page') ?? 1),
+      Number(q(req, 'PageSize') ?? 25),
+    );
+    return page ? ok(page) : fail(404, req.url);
+  }
+  if (req.method === 'POST' && (r = m(/^\/audit\/([^/]+)\/resolve$/))) {
+    return admin.resolveChain(decodeURIComponent(r[1])) ? ok(null, 150) : fail(404, req.url);
+  }
+  if (req.method === 'GET' && path === '/runs') {
+    const all = work.listRuns(q(req, 'WorkflowId'), q(req, 'AgentId'));
+    return ok(admin.paged(all, Number(q(req, 'Page') ?? 1), Number(q(req, 'PageSize') ?? 25)));
   }
 
   return fail(404, req.url);
