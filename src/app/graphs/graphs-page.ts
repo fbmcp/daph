@@ -204,9 +204,9 @@ const numberFormat = new Intl.NumberFormat();
       <nav class="trail" aria-label="Where you are">
         @for (c of trail(); track $index; let last = $last) {
           @if (c.params === null) {
-            <span class="here" aria-current="location" [class.mono]="c.kind === 'source'"
-              >{{ c.label }}</span
-            >
+            <span class="here" aria-current="location" [class.mono]="c.kind === 'source'">{{
+              c.label
+            }}</span>
           } @else if (c.path) {
             <a [routerLink]="c.path">{{ c.label }}</a>
           } @else {
@@ -260,25 +260,28 @@ const numberFormat = new Intl.NumberFormat();
             @if (!heat().length) {
               <span class="faint">Reading the workflows…</span>
             } @else if (unusualCount() === 1) {
-              <b class="data">{{ heat()[0].label }}</b> had times far above its usual; the rest look as
-              usual.
+              <b class="data">{{ heat()[0].label }}</b> had times far above its usual; the rest look
+              as usual.
             } @else if (unusualCount()) {
-              <b>{{ unusualCount() }}</b> of {{ heat().length }} workflows had times far above
-              their usual.
+              <b>{{ unusualCount() }}</b> of {{ heat().length }} workflows had times far above their
+              usual.
             } @else {
               All {{ heat().length }} workflows look as usual.
             }
           } @else if (total() === null) {
             <span class="faint">Reading the events…</span>
           } @else {
-            <b class="data">{{ fmt(total()) }}</b> events{{ sourceText() }}@if (change(); as c) {,
+            <b class="data">{{ fmt(total()) }}</b> events{{ sourceText() }}
+            @if (change(); as c) {
+              ,
               <span
                 class="change"
                 [class.up]="c.tone === 'up'"
                 [class.down]="c.tone === 'down'"
                 [title]="c.title.replace('usually', previousText() + ':')"
-                >{{ c.label }}</span
-              >&nbsp;{{ previousText() }}}.
+                >{{ c.label }}</span>&nbsp;{{ previousText() }}
+            }
+            .
           }
         </p>
         <app-pin [options]="pins()" />
@@ -474,147 +477,145 @@ const numberFormat = new Intl.NumberFormat();
       </section>
 
       @if (heatMode()) {
-        <p class="pick-hint faint">
-          Pick a workflow to see its sources, categories and log lines.
-        </p>
+        <p class="pick-hint faint">Pick a workflow to see its sources, categories and log lines.</p>
       } @else {
-      @if (shownTab() === 'rows') {
-        <h2 class="level">Log lines</h2>
-      } @else {
-        <div class="breakdown">
-          <span class="muted">Break down by</span>
-          <div class="seg" appSegPill role="tablist" aria-label="Break down by">
-            <button
-              role="tab"
-              [class.on]="shownTab() === 'terminals'"
-              [attr.aria-selected]="shownTab() === 'terminals'"
-              (click)="setTab('terminals')"
-            >
-              Sources
-            </button>
-            @if (hasCategories() !== false || shownTab() === 'categories') {
+        @if (shownTab() === 'rows') {
+          <h2 class="level">Log lines</h2>
+        } @else {
+          <div class="breakdown">
+            <span class="muted">Break down by</span>
+            <div class="seg" appSegPill role="tablist" aria-label="Break down by">
               <button
                 role="tab"
-                [class.on]="shownTab() === 'categories'"
-                [attr.aria-selected]="shownTab() === 'categories'"
-                (click)="setTab('categories')"
+                [class.on]="shownTab() === 'terminals'"
+                [attr.aria-selected]="shownTab() === 'terminals'"
+                (click)="setTab('terminals')"
               >
-                Categories
+                Sources
               </button>
-            }
-          </div>
-          <button class="text-btn to-rows" (click)="setTab('rows')">Log lines ›</button>
-        </div>
-      }
-
-      @if (shownTab() === 'terminals') {
-        <section class="panel terminals">
-          <div class="panel-head">
-            <h2>Sources <span class="faint hint">unusual first, then by events</span></h2>
-            <input
-              class="input small mono"
-              type="search"
-              placeholder="Find a source…"
-              aria-label="Find a source"
-              [value]="terminalQuery()"
-              (input)="terminalQuery.set($any($event.target).value)"
-            />
-          </div>
-          <ol class="rank">
-            @for (r of terminalList().items; track r.label) {
-              <li>
-                <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
-                  <span class="name">{{ r.label }}</span>
-                  <span class="mono num">{{ fmt(r.total) }}</span>
-                  <span class="bar"
-                    ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
-                  ></span>
-                  <span class="cmp">
-                    @if (r.cmp; as c) {
-                      <span
-                        class="change"
-                        [class.up]="c.tone === 'up'"
-                        [class.down]="c.tone === 'down'"
-                        [title]="c.title.replace('usually', previousText() + ':')"
-                        >{{ c.label }}</span
-                      >
-                    }
-                  </span>
+              @if (hasCategories() !== false || shownTab() === 'categories') {
+                <button
+                  role="tab"
+                  [class.on]="shownTab() === 'categories'"
+                  [attr.aria-selected]="shownTab() === 'categories'"
+                  (click)="setTab('categories')"
+                >
+                  Categories
                 </button>
-              </li>
-            } @empty {
-              @if (terminalsLoading()) {
-                @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-                  <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
-                }
-              } @else {
-                <li class="muted none">
-                  {{ terminalQuery() ? 'No listed source matches.' : 'No events in this range.' }}
-                </li>
-              }
-            }
-          </ol>
-          @if (terminalList().expandable || hasOtherTerminals()) {
-            <div class="more">
-              @if (terminalList().expandable) {
-                <button class="btn small" (click)="allTerminals.set(!allTerminals())">
-                  @if (allTerminals()) {
-                    Show top <span class="data">10</span>
-                  } @else {
-                    Show all <span class="data">{{ ranked().length }}</span>
-                  }
-                </button>
-              }
-              @if (hasOtherTerminals()) {
-                <span class="faint hint">Under 3 days, only the biggest sources are listed.</span>
               }
             </div>
-          }
-        </section>
-      }
+            <button class="text-btn to-rows" (click)="setTab('rows')">Log lines ›</button>
+          </div>
+        }
 
-      @if (shownTab() === 'categories' && hasCategories() === false) {
-        <section class="panel empty-state fade-in">
-          <h2>No categories here</h2>
-          <p class="muted">
-            Categories rank the values of a field, such as error codes or levels. A workflow counts
-            them only when its config has a <span class="mono">categories</span> block, and
-            {{ singleWorkflow() ?? 'the shown workflows' }} counted none in this range.
-          </p>
-          <a class="btn small" [routerLink]="configLink()">Open the workflow config</a>
-        </section>
-      }
+        @if (shownTab() === 'terminals') {
+          <section class="panel terminals">
+            <div class="panel-head">
+              <h2>Sources <span class="faint hint">unusual first, then by events</span></h2>
+              <input
+                class="input small mono"
+                type="search"
+                placeholder="Find a source…"
+                aria-label="Find a source"
+                [value]="terminalQuery()"
+                (input)="terminalQuery.set($any($event.target).value)"
+              />
+            </div>
+            <ol class="rank">
+              @for (r of terminalList().items; track r.label) {
+                <li>
+                  <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
+                    <span class="name">{{ r.label }}</span>
+                    <span class="mono num">{{ fmt(r.total) }}</span>
+                    <span class="bar"
+                      ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
+                    ></span>
+                    <span class="cmp">
+                      @if (r.cmp; as c) {
+                        <span
+                          class="change"
+                          [class.up]="c.tone === 'up'"
+                          [class.down]="c.tone === 'down'"
+                          [title]="c.title.replace('usually', previousText() + ':')"
+                          >{{ c.label }}</span
+                        >
+                      }
+                    </span>
+                  </button>
+                </li>
+              } @empty {
+                @if (terminalsLoading()) {
+                  @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+                    <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
+                  }
+                } @else {
+                  <li class="muted none">
+                    {{ terminalQuery() ? 'No listed source matches.' : 'No events in this range.' }}
+                  </li>
+                }
+              }
+            </ol>
+            @if (terminalList().expandable || hasOtherTerminals()) {
+              <div class="more">
+                @if (terminalList().expandable) {
+                  <button class="btn small" (click)="allTerminals.set(!allTerminals())">
+                    @if (allTerminals()) {
+                      Show top <span class="data">10</span>
+                    } @else {
+                      Show all <span class="data">{{ ranked().length }}</span>
+                    }
+                  </button>
+                }
+                @if (hasOtherTerminals()) {
+                  <span class="faint hint">Under 3 days, only the biggest sources are listed.</span>
+                }
+              </div>
+            }
+          </section>
+        }
 
-      <div [hidden]="shownTab() !== 'rows'">
-        <div class="rows-bar">
-          <input
-            class="input search"
-            type="search"
-            placeholder="Search log lines…"
-            aria-label="Search log lines by text"
-            [value]="q() ?? ''"
-            (input)="onSearch($any($event.target).value)"
-          />
-          @if (selectedWorkflows().length > 1) {
-            <span class="muted note">
-              Log lines come from all workflows: they can be filtered by only one workflow at a
-              time.
-            </span>
+        @if (shownTab() === 'categories' && hasCategories() === false) {
+          <section class="panel empty-state fade-in">
+            <h2>No categories here</h2>
+            <p class="muted">
+              Categories rank the values of a field, such as error codes or levels. A workflow
+              counts them only when its config has a <span class="mono">categories</span> block, and
+              {{ singleWorkflow() ?? 'the shown workflows' }} counted none in this range.
+            </p>
+            <a class="btn small" [routerLink]="configLink()">Open the workflow config</a>
+          </section>
+        }
+
+        <div [hidden]="shownTab() !== 'rows'">
+          <div class="rows-bar">
+            <input
+              class="input search"
+              type="search"
+              placeholder="Search log lines…"
+              aria-label="Search log lines by text"
+              [value]="q() ?? ''"
+              (input)="onSearch($any($event.target).value)"
+            />
+            @if (selectedWorkflows().length > 1) {
+              <span class="muted note">
+                Log lines come from all workflows: they can be filtered by only one workflow at a
+                time.
+              </span>
+            }
+          </div>
+          @if (shownTab() === 'rows') {
+            <app-rows-table
+              [workflow]="singleWorkflow()"
+              [terminal]="t()"
+              [from]="range().from"
+              [to]="range().to"
+              [text]="q()?.trim() ?? ''"
+              [selected]="row()"
+              [attrs]="rowAttrs()"
+              (open)="openRow($event)"
+            />
           }
         </div>
-        @if (shownTab() === 'rows') {
-          <app-rows-table
-            [workflow]="singleWorkflow()"
-            [terminal]="t()"
-            [from]="range().from"
-            [to]="range().to"
-            [text]="q()?.trim() ?? ''"
-            [selected]="row()"
-            [attrs]="rowAttrs()"
-            (open)="openRow($event)"
-          />
-        }
-      </div>
       }
     } @else {
       @if (hasRules() === false) {
@@ -1046,14 +1047,21 @@ export class GraphsPage {
     params: () => {
       const c = this.freshChart();
       if (!c || this.total() !== 0) return undefined;
-      return { wf: this.wf() ?? '', from: this.range().from, to: this.range().to, v: this.data.version() };
+      return {
+        wf: this.wf() ?? '',
+        from: this.range().from,
+        to: this.range().to,
+        v: this.data.version(),
+      };
     },
     loader: async ({ params }) => {
       const wfs = parseWorkflows(params.wf);
       const rows =
         wfs.length <= 1
           ? await this.data.totals({ Workflow: wfs[0], By: 'day' })
-          : (await Promise.all(wfs.map((id) => this.data.totals({ Workflow: id, By: 'day' })))).flat();
+          : (await this.data.totals({ By: 'workflow,day' })).filter((r) =>
+              wfs.includes(r.workflow ?? ''),
+            );
       const win = latestWindow(rows, params.to - params.from);
       return win && win.to <= params.from ? win : null;
     },
@@ -1184,19 +1192,16 @@ export class GraphsPage {
         ? { wfs, t: this.t(), v: this.data.version(), ...this.range() }
         : undefined;
     },
-    loader: ({ params }) =>
-      Promise.all(
-        params.wfs.map(async (wf) => ({
-          label: wf,
-          totals: await this.data.totals({
-            Workflow: wf,
-            Terminal: params.t,
-            From: isoParam(params.from),
-            To: isoParam(params.to),
-            By: 'day',
-          }),
-        })),
-      ),
+    // One request for all the shown workflows, split by workflow on the server.
+    loader: async ({ params }) => {
+      const rows = await this.data.totals({
+        Terminal: params.t,
+        From: isoParam(params.from),
+        To: isoParam(params.to),
+        By: 'workflow,day',
+      });
+      return params.wfs.map((wf) => ({ label: wf, totals: rows.filter((r) => r.workflow === wf) }));
+    },
   });
 
   /** Per terminal, from the summaries (long ranges), for the side list. */
@@ -1215,35 +1220,33 @@ export class GraphsPage {
           By: 'terminal',
         });
       }
-      const lists = await Promise.all(
-        params.wfs.map((wf) =>
-          this.data.totals({
-            Workflow: wf,
-            Terminal: params.t,
-            From: isoParam(params.from),
-            To: isoParam(params.to),
-            By: 'terminal',
-          }),
-        ),
-      );
+      // One request for all workflows; the selected ones are added up here.
+      const rows = (
+        await this.data.totals({
+          Terminal: params.t,
+          From: isoParam(params.from),
+          To: isoParam(params.to),
+          By: 'workflow,terminal',
+        })
+      ).filter((r) => params.wfs.includes(r.workflow ?? ''));
       const byTerminal = new Map<string, number>();
-      for (const list of lists) {
-        for (const r of list) {
-          const key = r.terminal ?? '';
-          byTerminal.set(key, (byTerminal.get(key) ?? 0) + Number(r.matched));
-        }
+      for (const r of rows) {
+        const key = r.terminal ?? '';
+        byTerminal.set(key, (byTerminal.get(key) ?? 0) + Number(r.matched));
       }
       return Array.from(byTerminal, ([terminal, matched]) => ({ terminal, matched, runs: 0 }));
     },
   });
 
   /**
-   * Per bucket and workflow, from the rows (short ranges). With all workflows, one request each, so every workflow
+   * Per bucket and workflow, from the rows (short ranges). With all workflows, one request split by workflow, so every workflow
    * has its own row in the heatmap and none is lumped into "Other".
    */
   private readonly histogram = resource({
     params: () => {
-      const wfs = this.selectedWorkflows().length ? this.selectedWorkflows() : this.shownWorkflows();
+      const wfs = this.selectedWorkflows().length
+        ? this.selectedWorkflows()
+        : this.shownWorkflows();
       return this.daily() || !wfs
         ? undefined
         : { wfs, t: this.t(), v: this.data.version(), ...this.range() };
@@ -1258,13 +1261,7 @@ export class GraphsPage {
       if (params.wfs.length === 0) {
         return this.data.histogram({ ...base, By: 'workflow', MaxSeries: 8 });
       }
-      const parts = await Promise.all(
-        params.wfs.map(async (wf) => ({
-          label: wf,
-          histogram: await this.data.histogram({ ...base, Workflow: wf, By: '', MaxSeries: 1 }),
-        })),
-      );
-      return mergeHistograms(parts);
+      return mergeHistograms(await this.data.workflowHistograms(base, params.wfs));
     },
   });
 
@@ -1283,29 +1280,8 @@ export class GraphsPage {
         By: 'terminal' as const,
         MaxSeries: 20,
       };
-      if (params.wfs.length <= 1) {
-        return this.data.histogram({ ...base, Workflow: params.wfs[0] });
-      }
-      const parts = await Promise.all(
-        params.wfs.map((wf) => this.data.histogram({ ...base, Workflow: wf })),
-      );
-      const totals = new Map<string | null, number>();
-      for (const h of parts) {
-        for (const s of h.series) {
-          totals.set(s.key, (totals.get(s.key) ?? 0) + s.total);
-        }
-      }
-      const series = Array.from(totals, ([key, total]) => ({
-        key,
-        total,
-        counts: new Float64Array([total]),
-      }));
-      return {
-        x: parts[0].x,
-        bucketSeconds: parts[0].bucketSeconds,
-        total: series.reduce((a, s) => a + s.total, 0),
-        series,
-      };
+      // fbmcp-c adds up the picked workflows: one request, whatever their number.
+      return this.data.histogram({ ...base, Workflow: params.wfs.join(',') || undefined });
     },
   });
 
@@ -1363,13 +1339,7 @@ export class GraphsPage {
         To: isoParam(params.to - DAY),
         Buckets: bucketsFor(window.innerWidth),
       };
-      const parts = await Promise.all(
-        params.wfs.map(async (wf) => ({
-          label: wf,
-          histogram: await this.data.histogram({ ...base, Workflow: wf, By: '', MaxSeries: 1 }),
-        })),
-      );
-      return histogramChart(mergeHistograms(parts));
+      return histogramChart(mergeHistograms(await this.data.workflowHistograms(base, params.wfs)));
     },
   });
   protected readonly heat = computed(() => {
@@ -1451,11 +1421,12 @@ export class GraphsPage {
     loader: async ({ params }) => {
       const base = { Terminal: params.t, From: isoParam(params.from), To: isoParam(params.to) };
       if (params.daily) {
-        const lists = await Promise.all(
-          params.wfs.map((wf) => this.data.totals({ ...base, Workflow: wf, By: 'day' })),
-        );
+        const rows = await this.data.totals({ ...base, By: 'workflow' });
         return byWorkflow(
-          params.wfs.map((wf, i) => [wf, lists[i].reduce((sum, r) => sum + Number(r.matched), 0)]),
+          params.wfs.map((wf) => [
+            wf,
+            rows.filter((r) => r.workflow === wf).reduce((sum, r) => sum + Number(r.matched), 0),
+          ]),
         );
       }
       if (!params.wfs.length) {
@@ -1463,12 +1434,8 @@ export class GraphsPage {
         const h = await this.data.histogram({ ...base, Buckets: 1, By: 'workflow', MaxSeries: 8 });
         return byWorkflow(h.series.map((s) => [s.key ?? '', s.total]));
       }
-      const hs = await Promise.all(
-        params.wfs.map((wf) =>
-          this.data.histogram({ ...base, Workflow: wf, Buckets: 1, By: '', MaxSeries: 1 }),
-        ),
-      );
-      return byWorkflow(params.wfs.map((wf, i) => [wf, hs[i].total]));
+      const hs = await this.data.workflowHistograms({ ...base, Buckets: 1 }, params.wfs);
+      return byWorkflow(hs.map((h) => [h.label, h.histogram.total]));
     },
   });
   /** Each source's events in the period before, to rank the sources by how far they moved. */
@@ -1485,31 +1452,29 @@ export class GraphsPage {
         : undefined,
     loader: async ({ params }) => {
       const base = { Terminal: params.t, From: isoParam(params.from), To: isoParam(params.to) };
-      const wfs: (string | undefined)[] = params.wfs.length ? params.wfs : [undefined];
       const out = new Map<string, number>();
       const add = (key: string, n: number) => out.set(key, (out.get(key) ?? 0) + n);
       // Under 3 days only the 20 biggest sources are listed: one missing from the list may still have had events.
       let complete = true;
-      await Promise.all(
-        wfs.map(async (wf) => {
-          if (params.daily) {
-            for (const r of await this.data.totals({ ...base, Workflow: wf, By: 'terminal' }))
-              add(r.terminal ?? '', Number(r.matched));
-          } else {
-            const h = await this.data.histogram({
-              ...base,
-              Workflow: wf,
-              Buckets: 1,
-              By: 'terminal',
-              MaxSeries: 20,
-            });
-            for (const x of h.series) {
-              if (x.key) add(x.key, x.total);
-              else if (x.total > 0) complete = false;
-            }
-          }
-        }),
-      );
+      if (params.daily) {
+        // One request for all workflows; the picked ones (all, when none) are added up here.
+        const rows = await this.data.totals({ ...base, By: 'workflow,terminal' });
+        for (const r of rows)
+          if (!params.wfs.length || params.wfs.includes(r.workflow ?? ''))
+            add(r.terminal ?? '', Number(r.matched));
+      } else {
+        const h = await this.data.histogram({
+          ...base,
+          Workflow: params.wfs.join(',') || undefined,
+          Buckets: 1,
+          By: 'terminal',
+          MaxSeries: 20,
+        });
+        for (const x of h.series) {
+          if (x.key) add(x.key, x.total);
+          else if (x.total > 0) complete = false;
+        }
+      }
       return { by: out, complete };
     },
   });
@@ -1528,9 +1493,7 @@ export class GraphsPage {
     source: () => (this.previousTerminals.hasValue() ? this.previousTerminals.value() : undefined),
     computation: (next, prev) => next ?? prev?.value ?? null,
   });
-  protected readonly previousTotal = computed(() =>
-    this.previousKept()?.total ?? null,
-  );
+  protected readonly previousTotal = computed(() => this.previousKept()?.total ?? null);
   /** "1.2×" the period before, grey unless far off; null while loading or when there was nothing before. */
   protected readonly change = computed(() => {
     const now = this.total();
@@ -1549,13 +1512,15 @@ export class GraphsPage {
     const one = this.singleWorkflow();
     const bucket = this.bucketLabel();
     const per = bucket === '…' ? '' : ` per ${bucket}`;
-    const band = this.usual() ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.' : '';
+    const band = this.usual()
+      ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.'
+      : '';
     if (one) return `Each bar counts the log lines that matched ${one}${per}.${band}`;
     if (this.heatMode())
       return `One row per workflow, one cell${per}. Each cell is that workflow's events against ${this.daily() ? 'its own usual day' : 'the same time the day before'}, so a small workflow's spike shows as clearly as a big one's.`;
     return this.stacked()
       ? `Each bar counts the log lines each workflow matched${per}, one color per workflow, stacked.`
-      : `One chart per workflow, each with its own scale. Each bar counts the log lines that workflow matched${per}.${this.daily() ? ' The grey band is that workflow\'s usual day: the middle half of the days shown, the dashed line their median.' : ''}`;
+      : `One chart per workflow, each with its own scale. Each bar counts the log lines that workflow matched${per}.${this.daily() ? " The grey band is that workflow's usual day: the middle half of the days shown, the dashed line their median." : ''}`;
   });
 
   protected readonly noRulesText = computed(() => {
@@ -1605,7 +1570,12 @@ export class GraphsPage {
     return withCmp.map(({ lift: _, ...x }) => ({
       ...x,
       share: x.total / max,
-      color: x.cmp?.tone === 'up' ? 'var(--danger)' : x.label === 'Other' ? 'var(--s-other)' : 'var(--fg)',
+      color:
+        x.cmp?.tone === 'up'
+          ? 'var(--danger)'
+          : x.label === 'Other'
+            ? 'var(--s-other)'
+            : 'var(--fg)',
     }));
   });
 

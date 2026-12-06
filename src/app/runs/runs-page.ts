@@ -10,6 +10,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   resource,
   signal,
   untracked,
@@ -23,6 +24,9 @@ import { relativeTime } from '../settings/format';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
 import { duration, WorkStatus } from './status';
+
+/** Runs shown at first, and added by each "Show more". */
+const RUNS_STEP = 200;
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -196,6 +200,13 @@ const FILTERS = [
             }
           </tbody>
         </table>
+        @if (hidden() > 0) {
+          <div style="padding: 12px 16px">
+            <button class="btn" (click)="size.set(size() + RUNS_STEP)">
+              Show more ({{ hidden() }} older)
+            </button>
+          </div>
+        }
       } @else {
         <div style="padding: 16px"><div class="skeleton" style="height: 200px"></div></div>
       }
@@ -341,12 +352,25 @@ export class RunsPage {
   private readonly router = inject(Router);
   private readonly live = inject(LiveService);
   protected readonly filters = FILTERS;
+  protected readonly RUNS_STEP = RUNS_STEP;
   protected readonly ago = relativeTime;
 
-  protected readonly list = resource({
-    params: () => ({ status: this.status() }),
-    loader: ({ params }) => this.api.invoke(listWork, { Status: params.status, PageSize: 200 }),
+  /** How many runs to load: one more step each time "Show more" is pressed, back to one step per filter. */
+  protected readonly size = linkedSignal<string | undefined, number>({
+    source: () => this.status(),
+    computation: () => RUNS_STEP,
   });
+
+  protected readonly list = resource({
+    params: () => ({ status: this.status(), size: this.size() }),
+    loader: ({ params }) =>
+      this.api.invoke(listWork, { Status: params.status, PageSize: params.size }),
+  });
+
+  /** Runs the server has that are not shown yet. */
+  protected readonly hidden = computed(() =>
+    this.list.hasValue() ? Math.max(0, Number(this.list.value().total) - this.size()) : 0,
+  );
 
   /** The loaded list with live changes applied: changed items replace theirs, new ones go on top. */
   private readonly changes = signal(new Map<string, WorkItemDto>());

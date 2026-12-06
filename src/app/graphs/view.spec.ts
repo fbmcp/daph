@@ -68,6 +68,7 @@ describe('dailyChart', () => {
     day,
     matched,
     terminal,
+    workflow: null,
     runs: 1,
     firstTs: null,
     lastTs: null,
@@ -178,6 +179,7 @@ describe('latestWindow & dateParam', () => {
       [
         {
           day: null,
+          workflow: null,
           terminal: null,
           matched: 100,
           runs: 1,

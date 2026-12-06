@@ -51,6 +51,9 @@ export type TileView =
 /** The cells of a workflows tile under 3 days: about one per half hour of a day. */
 const HEAT_BUCKETS = 48;
 
+const sumMatched = (rows: { matched: number | string }[]) =>
+  rows.reduce((a, r) => a + Number(r.matched), 0);
+
 /**
  * Reads the data of a tile spec. The model only chose the spec; every number here comes from fbmcp-c's
  * aggregate endpoints (the same ones the classic graphs use, through the same cache).
@@ -207,54 +210,39 @@ export class TileLoader {
         return { kind: 'chart', range, chart, measure };
       }
       case 'workflows': {
-        const ids = (await this.data.workflows()).map((w) => w.id).sort((a, b) => a.localeCompare(b));
+        const ids = (await this.data.workflows())
+          .map((w) => w.id)
+          .sort((a, b) => a.localeCompare(b));
         const daily = range.to - range.from >= 3 * DAY;
         const t = scope.Terminal;
-        const per = <T>(f: (wf: string) => Promise<T>) => Promise.all(ids.map(f));
         // The same buckets, shifted: the day before (under 3 days), or the period before (for "× before").
+        // Every read is one request for all workflows, split by workflow on the server.
         const histograms = (r: Pick<Range, 'from' | 'to'>) =>
-          per(async (wf) => ({
-            label: wf,
-            histogram: await this.data.histogram({
-              Workflow: wf,
-              Terminal: t,
-              ...span(r),
-              Buckets: HEAT_BUCKETS,
-              By: '',
-              MaxSeries: 1,
-            }),
-          }));
+          this.data.workflowHistograms({ Terminal: t, ...span(r), Buckets: HEAT_BUCKETS }, ids);
         const before = previousRange(range);
-        const [chart, dayBefore, previous] = await Promise.all([
+        const [chart, dayBefore, previousTotals] = await Promise.all([
           daily
-            ? per(async (wf) => ({
-                label: wf,
-                totals: await this.data.totals({ Workflow: wf, Terminal: t, ...span(range), By: 'day' }),
-              })).then((g) => dailyChart(g, range))
+            ? this.data.totals({ Terminal: t, ...span(range), By: 'workflow,day' }).then((rows) =>
+                dailyChart(
+                  ids.map((wf) => ({ label: wf, totals: rows.filter((r) => r.workflow === wf) })),
+                  range,
+                ),
+              )
             : histograms(range).then((h) => histogramChart(mergeHistograms(h))),
           daily
             ? Promise.resolve(undefined)
             : histograms({ from: range.from - DAY, to: range.to - DAY }).then((h) =>
                 histogramChart(mergeHistograms(h)),
               ),
-          per(async (wf) =>
-            daily
-              ? (await this.data.totals({ Workflow: wf, Terminal: t, ...span(before), By: 'day' })).reduce(
-                  (a, r) => a + Number(r.matched),
-                  0,
-                )
-              : (
-                  await this.data.histogram({
-                    Workflow: wf,
-                    Terminal: t,
-                    ...span(before),
-                    Buckets: 1,
-                    By: '',
-                    MaxSeries: 1,
-                  })
-                ).total,
-          ),
+          daily
+            ? this.data
+                .totals({ Terminal: t, ...span(before), By: 'workflow' })
+                .then((rows) => ids.map((wf) => sumMatched(rows.filter((r) => r.workflow === wf))))
+            : this.data
+                .workflowHistograms({ Terminal: t, ...span(before), Buckets: 1 }, ids)
+                .then((h) => h.map((x) => x.histogram.total)),
         ]);
+        const previous = previousTotals;
         const all = heatRows(chart, dayBefore);
         const changes = new Map(
           all.map((r) => [r.label, compareToUsual(r.total, previous[ids.indexOf(r.label)] ?? 0)]),

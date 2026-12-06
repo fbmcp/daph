@@ -232,7 +232,7 @@ Dashboards stay as they are: they are the user's fixed view, not the drill-down.
 With many workflows the browser cannot ask per workflow. The Overview today makes 3 requests per workflow, plus 4 per
 workflow with rules (`docs/features/overview.md`). With 100 workflows that is about 500 requests.
 
-- **`GET /api/v1/overview`**: per workflow, the last 24 hours, the usual day, the top source and the attention items,
+- **`GET /api/v1/overview`** (built; the Overview reads it): per workflow, the last 24 hours, the usual day, the top source and the attention items,
   in one answer. portal-ux.md said "measure first"; this plan needs it.
 - **`GET /api/v1/summaries/totals?By=workflow,day`** for all workflows in one request, for the L0 heatmap. If `By`
   already accepts `workflow` across workflows, nothing is needed; check in fbmcp-c.

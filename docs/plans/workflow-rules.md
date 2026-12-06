@@ -1,6 +1,6 @@
 # Plan: business rules on workflows
 
-Status: M1 (fbmp tags), M2 (fbmcp-w engine), M3 (fbmcp-c storage and API), M4 (daph) and M5 (fbmcp-ai and rule tiles) implemented, not released. Checked against mock data and unit, integration and contract tests; not yet run end to end against a real fbmcp-c and a real model. Written 2026-12-05.
+Status: M1 (fbmp tags), M2 (fbmcp-w engine), M3 (fbmcp-c storage and API), M4 (daph) and M5 (fbmcp-ai and rule tiles) implemented, not released. Checked against mock data and unit, integration and contract tests, and run end to end on 2026-12-06 against the docker stack (real fbmcp-w, fbmcp-c, Postgres, Keycloak) on 47 real ALWAYS ON archives: the engine's counts, durations and outcomes match an independent script on one archive, summaries, rollups and rule rows agree for all 9 rules, and the portal's Flows view shows them. The assistant (fbmcp-assist with kimi-k3) answered a question about a rule with numbers that match the API (flows, outcomes, p95). It also proposed a `ruleOutcomes` and a `ruleDurations` tile that drew correctly and saved to a dashboard. Not yet run: the Overview's rule signals (the data is from 2025, so the last 24 hours are empty). Written 2026-12-05.
 
 As built in M2 (fbmcp-w `docs/features/rules.md`), differing from the text below:
 

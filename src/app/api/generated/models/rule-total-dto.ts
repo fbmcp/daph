@@ -12,4 +12,5 @@ export interface RuleTotalDto {
   rule: string;
   runs: (number | string);
   terminal: (string | null);
+  workflow: (string | null);
 }

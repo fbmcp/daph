@@ -19,6 +19,7 @@ import {
 import { SummaryTotalDto } from '../api/generated/models';
 
 const row = (r: Partial<SummaryTotalDto>): SummaryTotalDto => ({
+  workflow: null,
   day: null,
   firstTs: null,
   lastTs: null,

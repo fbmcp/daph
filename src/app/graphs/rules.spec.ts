@@ -26,6 +26,7 @@ const none = { count: 0, min: null, avg: null, max: null, p50: null, p95: null, 
 function total(t: Partial<RuleTotalDto>): RuleTotalDto {
   return {
     rule: 'payment',
+    workflow: null,
     day: null,
     terminal: null,
     outcome: null,

@@ -15,6 +15,8 @@ import {
   GetRuleHistogram$Params,
   getRuleTotals,
   GetRuleTotals$Params,
+  getOverview,
+  GetOverview$Params,
   getSummaryTotals,
   GetSummaryTotals$Params,
   listCategoryTotals,
@@ -27,6 +29,7 @@ import {
 import {
   CategorySeriesDto,
   CategoryTotalDto,
+  OverviewDto,
   PageOfOfRowDto,
   RowDto,
   RowHistogramDto,
@@ -71,6 +74,13 @@ export class DataService {
     );
   }
 
+  /** Every workflow's Overview numbers (or one's) in one request. */
+  overview(params: GetOverview$Params): Promise<OverviewDto> {
+    return this.cached('overview:' + JSON.stringify(params), () =>
+      this.api.invoke(getOverview, params),
+    );
+  }
+
   totals(params: GetSummaryTotals$Params): Promise<SummaryTotalDto[]> {
     return this.cached('totals:' + JSON.stringify(params), () =>
       this.api.invoke(getSummaryTotals, params),
@@ -81,6 +91,29 @@ export class DataService {
     return this.cached('hist:' + JSON.stringify(params), () =>
       this.api.invoke(getRowHistogram, params).then(toHistogram),
     );
+  }
+
+  /**
+   * One histogram per workflow, from one request split by workflow (fbmcp-c allows 200 series then). A workflow
+   * without events gets an empty one, so every workflow asked for has an entry.
+   */
+  async workflowHistograms(
+    params: Omit<GetRowHistogram$Params, 'By' | 'MaxSeries' | 'Workflow'>,
+    workflows: readonly string[],
+  ): Promise<{ label: string; histogram: Histogram }[]> {
+    const h = await this.histogram({ ...params, By: 'workflow', MaxSeries: 200 });
+    return workflows.map((label) => {
+      const s = h.series.find((x) => x.key === label);
+      return {
+        label,
+        histogram: {
+          x: h.x,
+          bucketSeconds: h.bucketSeconds,
+          total: s?.total ?? 0,
+          series: s ? [s] : [],
+        },
+      };
+    });
   }
 
   /** The top category values of a range, most matches first. */

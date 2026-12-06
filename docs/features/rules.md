@@ -62,8 +62,8 @@ The terminal filter narrows everything in the view. The workflow filter picks wh
 
 | What                               | Request                                                                       |
 | ---------------------------------- | ----------------------------------------------------------------------------- |
-| The rules                          | `GET /api/v1/rules?workflow=…` per shown workflow, or once without `workflow` |
-| The rules' numbers                 | `GET /api/v1/rules/totals` per workflow, and again with `By=outcome`          |
+| The rules                          | `GET /api/v1/rules`, once; with `workflow=…` when one workflow is shown       |
+| The rules' numbers                 | `GET /api/v1/rules/totals?By=workflow`, and again with `By=workflow,outcome`  |
 | The same, for "× before"           | The same two requests over the period before                                  |
 | Outcomes over time, 3 days or more | `GET /api/v1/rules/totals?Rule=…&By=day,outcome`                              |
 | Outcomes over time, under 3 days   | `GET /api/v1/rules/histogram?Rule=…&By=outcome&Buckets=160`                   |

@@ -214,12 +214,10 @@ export class CategoryPanel {
         To: isoParam(params.to),
         Max: CATEGORY_TOP,
       };
-      const lists =
-        params.wfs.length === 0
-          ? [await this.data.categories(base)]
-          : await Promise.all(
-              params.wfs.map((wf) => this.data.categories({ ...base, Workflow: wf })),
-            );
+      // One request for the picked workflows (fbmcp-c ranks them together), or for all.
+      const lists = [
+        await this.data.categories({ ...base, Workflow: params.wfs.join(',') || undefined }),
+      ];
       return mergeCategoryTops(lists, CATEGORY_TOP);
     },
   });
@@ -260,12 +258,9 @@ export class CategoryPanel {
         By: 'day',
         MaxSeries: CATEGORY_SERIES,
       };
-      const parts =
-        params.wfs.length === 0
-          ? [await this.data.categoryTotals(base)]
-          : await Promise.all(
-              params.wfs.map((wf) => this.data.categoryTotals({ ...base, Workflow: wf })),
-            );
+      const parts = [
+        await this.data.categoryTotals({ ...base, Workflow: params.wfs.join(',') || undefined }),
+      ];
       return categoryChart(parts, { from: params.from, to: params.to }, CATEGORY_SERIES);
     },
   });

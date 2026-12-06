@@ -24,7 +24,7 @@ From top to bottom:
   - Agents online, out of the enabled ones, with the offline ones by name. Opens Settings > Agents.
   - Runs that failed or were abandoned in the last 24 hours, and how many run now. Opens Runs.
   - How old the newest data is. It turns amber after an hour without new data.
-  System problems are only here, not in the workflow lists below, which are about the data.
+    System problems are only here, not in the workflow lists below, which are about the data.
 - **Needs a look.** One card per unusual workflow (`workflowRows`, `overview/attention.ts`), the most unusual first
   (by the worst signal's score). A card shows the events of the last 24 hours, "× usual" (the exact percent in the
   tooltip) and a line of the 14 days plus the last 24 hours, with its two ends named. Under it, one line per signal,
@@ -43,29 +43,33 @@ From top to bottom:
 The rules are pure functions in `overview/attention.ts`, tested in `attention.spec.ts`. The thresholds are constants
 at the top of that file.
 
-| Signal            | Listed when                                                                                                                                                                                             | Score (sort order)                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Events spike      | The last 24 hours have at least 2× the usual day, and at least 100 events more. When one terminal holds more than half of the extra events, the item names it ("mostly T-031") and opens Explore on it. | the ratio                            |
-| Terminal          | A terminal has at least 4× its own usual day, and at least 200 events more (or 200 where it usually has none). Not repeated when the spike already names it.                                            | the ratio                            |
-| Flows fail | The failed and timed-out share is at least 2× the usual share, with at least 20 of them. It says "failed", "timed out" or both, and opens the bigger of the two outcomes.                               | the ratio                            |
-| Flows slow | p95 is at least 1.5× the usual p95, over at least 20 timed flows.                                                                                                                                | the ratio                            |
-| Agent offline     | An enabled agent is offline, or unseen for 15 minutes.                                                                                                                                                  | first: its workflows get no new data |
-| Run failed        | A run failed or was abandoned in the last 24 hours; three or more become one item.                                                                                                                      | after the data signals               |
+| Signal        | Listed when                                                                                                                                                                                             | Score (sort order)                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Events spike  | The last 24 hours have at least 2× the usual day, and at least 100 events more. When one terminal holds more than half of the extra events, the item names it ("mostly T-031") and opens Explore on it. | the ratio                            |
+| Terminal      | A terminal has at least 4× its own usual day, and at least 200 events more (or 200 where it usually has none). Not repeated when the spike already names it.                                            | the ratio                            |
+| Flows fail    | The failed and timed-out share is at least 2× the usual share, with at least 20 of them. It says "failed", "timed out" or both, and opens the bigger of the two outcomes.                               | the ratio                            |
+| Flows slow    | p95 is at least 1.5× the usual p95, over at least 20 timed flows.                                                                                                                                       | the ratio                            |
+| Agent offline | An enabled agent is offline, or unseen for 15 minutes.                                                                                                                                                  | first: its workflows get no new data |
+| Run failed    | A run failed or was abandoned in the last 24 hours; three or more become one item.                                                                                                                      | after the data signals               |
 
 ## Where the numbers come from
 
-Per workflow, in parallel, through `DataService` (so its cache and `version` apply):
+One request, through `DataService` (so its cache and `version` apply): `GET /api/v1/overview?at=…`, read by
+`OverviewNumbers.load` (`overview/overview-numbers.ts`). fbmcp-c answers for every workflow at once (or one, with
+`workflow=`), from the same data as `/summaries/totals`, `/rows/histogram` and `/rules/totals`
+(`OverviewQueries.cs` in fbmcp-c):
 
-| What                                  | Request                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| The baseline days and the newest data | `GET /summaries/totals?Workflow=…&By=day`, from 14 days before today to now            |
-| The last 24 hours, and its terminals  | `GET /rows/histogram?Workflow=…&Buckets=1&By=terminal&MaxSeries=20`                    |
-| Each terminal's baseline              | `GET /summaries/totals?Workflow=…&By=terminal` over the 14 days                        |
-| Rules (workflows that have some)      | `GET /rules/totals`, plain and `By=outcome`, for the last 24 hours and for the 14 days |
-| Agents, runs, dashboards              | `GET /agents`, `GET /work?PageSize=200`, `GET /dashboards`                             |
+| What, per workflow                                                             | Field                                  |
+| ------------------------------------------------------------------------------ | -------------------------------------- |
+| The baseline days (whole UTC days before today)                                | `days`                                 |
+| The newest data                                                                | `lastTs`                               |
+| The last 24 hours, and its terminals                                           | `last24h`, `terminals24h` (20 at most) |
+| Each terminal's baseline                                                       | `terminalBaseline`                     |
+| Rules in the config: the last 24 hours and the baseline, with outcomes and p95 | `rules[].last24h`, `rules[].baseline`  |
 
-That is 3 requests per workflow, plus 4 per workflow with rules. If the page gets slow with many workflows, the plan
-is one `GET /api/v1/overview` in fbmcp-c that returns the same numbers ([../plans/portal-ux.md](../plans/portal-ux.md)).
+The server only gathers the numbers. The thresholds that turn them into "needs a look" stay in
+`overview/attention.ts`. Agents, runs and dashboards are read separately: `GET /agents`, `GET /work?PageSize=200`,
+`GET /dashboards`.
 
 The page reads again when a run finishes, and every minute while it shows.
 

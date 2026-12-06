@@ -50,14 +50,14 @@ From top to bottom:
   - A cell is that workflow's events against its own usual, never against the other workflows. For 3 days or more
     (one cell per day), the usual is the median day of the row, from its first to its last day with events (empty
     days before and after are time without data, not quiet days). Under 3 days, it is the same bucket the day before
-    (or its busier neighbour), read with one more request per workflow, so the daily rhythm does not look unusual.
+    (or its busier neighbour), read with one more request for all workflows, so the daily rhythm does not look unusual.
   - Grey is as usual, darker with more events. Red is at least 2× the usual and 100 events more per day (scaled to
     the bucket, at least 5 under a day): the Overview's events thresholds. Empty is no events.
   - The most unusual rows come first, then by name. Each row ends with its events and "× before" (the period
     before, `compareToUsual`). With more than 8 workflows, a search box finds one.
   - Click a name to show only that workflow; click a cell to open that workflow at that time.
   - "Break down by" is hidden: the page says to pick a workflow first.
-  - fbmcp-c is asked once per workflow (`summaries/totals?By=day` or `rows/histogram`), so no workflow is lumped
+  - fbmcp-c is asked once for all workflows (`summaries/totals?By=workflow,day` or `rows/histogram?By=workflow&MaxSeries=200`), so no workflow is lumped
     into "Other".
 - **Several picked workflows** (`wf=a,b`). **One chart each** (the default) draws one small chart per workflow, each with its
   own scale (`splitChart` in `graphs/view.ts`). Each small chart names its workflow, its events and its change on the
@@ -78,8 +78,7 @@ From top to bottom:
     `docs/features/categories.md`). A stacked bar chart of the top 8 values per UTC day, everything else as "Other",
     and the top 20 values ranked (`category-panel.ts`). Click a value to filter the log lines by it; click it again to
     keep only the category name. Categories are counted per UTC day and not per terminal: a terminal filter does not
-    narrow them, and below 3 days only the ranking shows. With several workflows selected, one list per workflow is
-    merged and ranked again (`view.ts`). When there are none, the choice is hidden; an old link to it says why and
+    narrow them, and below 3 days only the ranking shows. With several workflows selected, fbmcp-c ranks them together in one list. When there are none, the choice is hidden; an old link to it says why and
     links to the workflow config.
   - **Log lines.** A search box (`q`; it filters only the log lines, not the charts), then the log lines of the
     current view, see below.
@@ -95,12 +94,12 @@ the view says what a rule is and links to the workflow config.
 
 | Range on screen | Source | Request |
 |---|---|---|
-| 3 days or more (presets 7d, 30d, 90d) | Summaries, one number per workflow and UTC day | `GET /api/v1/summaries/totals?Workflow=…&By=day` per workflow; `By=terminal` for the ranking |
+| 3 days or more (presets 7d, 30d, 90d) | Summaries, one number per workflow and UTC day | `GET /api/v1/summaries/totals?By=workflow,day` (all workflows in one request); `By=terminal` for the ranking |
 | Less than 3 days (preset 24h, or zoomed in) | Row histogram | `GET /api/v1/rows/histogram?Buckets=…&By=workflow&MaxSeries=8` |
 | The current view | Rows, page by page | `GET /api/v1/rows?Page=…&PageSize=…` |
 | One row | The row | `GET /api/v1/rows/{id}` |
-| Category ranking | Category counts | `GET /api/v1/categories?Name=…&Max=20` per shown workflow |
-| Categories over time (3 days or more) | Category counts | `GET /api/v1/categories/totals?By=day&MaxSeries=8` per shown workflow |
+| Category ranking | Category counts | `GET /api/v1/categories?Name=…&Max=20` (the shown workflows in one request, `Workflow=a,b`) |
+| Categories over time (3 days or more) | Category counts | `GET /api/v1/categories/totals?By=day&MaxSeries=8` (the shown workflows in one request) |
 | The rows of a category value | Rows | `GET /api/v1/rows?Attrs={"<name>":"<value>"}` |
 | Rules | Rule summaries and rollups | `GET /api/v1/rules`, `rules/totals`, `rules/histogram`, `rules/durations`; see [rules.md](rules.md) |
 | The instances of a rule | Rule rows | `GET /api/v1/rows?Rule=…&Attrs={"outcome":"…"}` |

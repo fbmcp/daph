@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse, HttpEvent, HttpRequest, HttpResponse } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  HttpEvent,
+  HttpParams,
+  HttpRequest,
+  HttpResponse,
+} from '@angular/common/http';
 import { delay, Observable, of, throwError } from 'rxjs';
 import * as work from './mock-work';
 import { chartsFor } from '../dashboards/tile-data';
@@ -28,6 +34,9 @@ import type {
   RuleDto,
   RuleDurationsDto,
   RuleDurationSeriesDto,
+  OverviewDto,
+  OverviewRuleWindowDto,
+  OverviewWorkflowDto,
   RuleTotalDto,
   SummaryTotalDto,
 } from '../api/generated/models';
@@ -213,8 +222,10 @@ function seconds(iso: string | undefined, fallback: number): number {
 }
 
 function workflowsFor(req: HttpRequest<unknown>): string[] {
-  const w = q(req, 'Workflow');
-  return w ? WORKFLOWS.filter((x) => x.id === w).map((x) => x.id) : WORKFLOWS.map((x) => x.id);
+  const w = q(req, 'Workflow')?.split(',');
+  return w
+    ? WORKFLOWS.filter((x) => w.includes(x.id)).map((x) => x.id)
+    : WORKFLOWS.map((x) => x.id);
 }
 
 function terminalsFor(req: HttpRequest<unknown>): string[] {
@@ -251,6 +262,7 @@ function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
   const by = q(req, 'By') ?? 'terminal';
   const byDay = by.includes('day');
   const byTerminal = by.includes('terminal');
+  const byWorkflow = by.includes('workflow');
   const groups = new Map<string, SummaryTotalDto>();
   const firstDay = Math.floor(from / DAY) * DAY;
   for (const w of workflowsFor(req)) {
@@ -259,8 +271,10 @@ function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
         const n = count(w, t, Math.max(d, from), Math.min(d + DAY, to));
         const day = n > 0 && byDay ? dayOf(d) : null;
         const terminal = byTerminal ? t : null;
-        const key = `${terminal}|${day}`;
+        const workflow = byWorkflow ? w : null;
+        const key = `${workflow}|${terminal}|${day}`;
         const g = groups.get(key) ?? {
+          workflow,
           terminal,
           day,
           matched: 0,
@@ -281,6 +295,7 @@ function totals(req: HttpRequest<unknown>): SummaryTotalDto[] {
   return [...groups.values()].sort(
     (a, b) =>
       (a.day ?? '').localeCompare(b.day ?? '') ||
+      (a.workflow ?? '').localeCompare(b.workflow ?? '') ||
       (a.terminal ?? '').localeCompare(b.terminal ?? ''),
   );
 }
@@ -749,9 +764,11 @@ function ruleTotals(req: HttpRequest<unknown>): RuleTotalDto[] {
           const day = by.includes('day') ? dayOf(d) : null;
           const terminal = by.includes('terminal') ? t : null;
           const outcome = by.includes('outcome') ? o : null;
-          const key = `${name}|${day}|${terminal}|${outcome}`;
+          const workflow = by.includes('workflow') ? RULE_MODELS[name].workflow : null;
+          const key = `${name}|${workflow}|${day}|${terminal}|${outcome}`;
           const g = groups.get(key) ?? {
             rule: name,
+            workflow,
             day,
             terminal,
             outcome,
@@ -785,6 +802,7 @@ function ruleTotals(req: HttpRequest<unknown>): RuleTotalDto[] {
     .map(({ acc, runSet, ...g }) => ({ ...g, runs: runSet.size, durations: acc.dto() }))
     .sort(
       (a, b) =>
+        (a.workflow ?? '').localeCompare(b.workflow ?? '') ||
         a.rule.localeCompare(b.rule) ||
         (a.day ?? '').localeCompare(b.day ?? '') ||
         (a.terminal ?? '').localeCompare(b.terminal ?? '') ||
@@ -1429,6 +1447,83 @@ function rowSeries(req: HttpRequest<unknown>): RowSeriesDto | null {
   };
 }
 
+// ---------- Overview ----------
+
+/** A request to one of the mock handlers above, so the overview is built from the same numbers. */
+function sub(params: Record<string, string | number>): HttpRequest<unknown> {
+  return new HttpRequest('GET', '/mock', { params: new HttpParams({ fromObject: params }) });
+}
+
+/** GET /overview: every workflow's baseline days, last 24 hours, terminals and rules (docs/features/overview.md). */
+function overview(req: HttpRequest<unknown>): OverviewDto {
+  const at = seconds(q(req, 'At'), Math.floor(Date.now() / 1000));
+  const only = q(req, 'Workflow');
+  const today = Math.floor(at / DAY) * DAY;
+  const baseFrom = today - 14 * DAY;
+  const win = (from: number, to: number) => ({ From: iso(from), To: iso(to) });
+  const rw = (w: RuleTotalDto[], by: RuleTotalDto[], name: string): OverviewRuleWindowDto => {
+    const p = w.find((t) => t.rule === name);
+    const of = (o: string) =>
+      by.filter((t) => t.rule === name && t.outcome === o).reduce((a, t) => a + Number(t.count), 0);
+    const p95 = p?.durations.p95;
+    return {
+      count: p ? Number(p.count) : 0,
+      completed: of('completed'),
+      failures: of('failed') + of('timeout'),
+      failed: of('failed'),
+      timed: p ? Number(p.durations.count) : 0,
+      p95: p95 === null || p95 === undefined ? null : Number(p95),
+    };
+  };
+  const workflows = WORKFLOWS.filter((w) => !only || w.id === only).map(
+    (w): OverviewWorkflowDto => {
+      const wf = { Workflow: w.id };
+      const days = totals(sub({ ...wf, ...win(baseFrom, at), By: 'day' }));
+      const base = totals(sub({ ...wf, ...win(baseFrom, today), By: 'terminal' }));
+      const day = histogram(
+        sub({ ...wf, ...win(at - DAY, at), Buckets: 1, By: 'terminal', MaxSeries: 20 }),
+      );
+      const configured = ruleList(sub({ workflow: w.id })).filter((r) => r.inConfig !== false);
+      const names = new Set(configured.map((r) => r.name));
+      const ruleWin = (from: number, to: number) => [
+        ruleTotals(sub({ ...wf, ...win(from, to) })),
+        ruleTotals(sub({ ...wf, ...win(from, to), By: 'outcome' })),
+      ];
+      const [dayP, dayO] = ruleWin(at - DAY, at);
+      const [baseP, baseO] = ruleWin(baseFrom, today);
+      const todayKey = dayOf(today);
+      return {
+        workflow: w.id,
+        description: w.description,
+        days: days
+          .filter((d) => d.day && d.day < todayKey)
+          .map((d) => ({ day: d.day!, matched: Number(d.matched) })),
+        lastTs: days.reduce<string | null>(
+          (m, d) => (d.lastTs && (!m || d.lastTs > m) ? d.lastTs : m),
+          null,
+        ),
+        last24h: day?.total ?? 0,
+        terminals24h: (day?.series ?? [])
+          .filter((x) => x.key)
+          .map((x) => ({ terminal: x.key!, count: Number(x.total) })),
+        terminalBaseline: base
+          .filter((t) => t.terminal)
+          .map((t) => ({ terminal: t.terminal!, count: Number(t.matched) })),
+        rules: [...new Set([...dayP, ...baseP].map((t) => t.rule))]
+          .filter((n) => names.has(n))
+          .sort()
+          .map((name) => ({
+            rule: name,
+            kind: configured.find((r) => r.name === name)?.kind ?? null,
+            last24h: rw(dayP, dayO, name),
+            baseline: rw(baseP, baseO, name),
+          })),
+      };
+    },
+  );
+  return { at: iso(at), baselineDays: 14, workflows };
+}
+
 // ---------- Router ----------
 
 export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
@@ -1443,6 +1538,7 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
       roles: ['viewer', 'operator', 'admin'],
     });
   }
+  if (req.method === 'GET' && path === '/overview') return ok(overview(req));
   if (req.method === 'GET' && path === '/summaries/totals') return ok(totals(req));
   if (req.method === 'GET' && path === '/rows/histogram') {
     const h = histogram(req);

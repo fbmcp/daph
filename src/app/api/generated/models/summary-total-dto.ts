@@ -8,4 +8,5 @@ export interface SummaryTotalDto {
   matched: (number | string);
   runs: (number | string);
   terminal: (string | null);
+  workflow: (string | null);
 }

@@ -74,20 +74,35 @@ export interface RuleFilter {
           <p class="lead">
             @if (openCard(); as c) {
               <b class="data">{{ fmt(c.count) }}</b> flows of
-              <span class="mono">{{ c.rule.name }}</span>@if (c.count) {,
-                <b class="data">{{ pct(failShare(c)) }}</b> failed or timed out}@if (openCmp()?.fails; as x) {&nbsp;<span
+              <span class="mono">{{ c.rule.name }}</span>
+              @if (c.count) {
+                , <b class="data">{{ pct(failShare(c)) }}</b> failed or timed out
+              }
+              @if (openCmp()?.fails; as x) {
+                &nbsp;<span
                   class="change"
                   [class.up]="x.tone === 'up'"
                   [class.down]="x.tone === 'down'"
                   [title]="x.title"
                   >{{ x.label }}</span
-                >}@if (c.durations) {, 95% took up to <b class="data">{{ dur(c.durations.p95) }}</b>}@if (openCmp()?.slow; as x) {&nbsp;<span
+                >
+              }
+              @if (c.durations) {
+                , 95% took up to <b class="data">{{ dur(c.durations.p95) }}</b>
+              }
+              @if (openCmp()?.slow; as x) {
+                &nbsp;<span
                   class="change"
                   [class.up]="x.tone === 'up'"
                   [class.down]="x.tone === 'down'"
                   [title]="x.title"
                   >{{ x.label }}</span
-                >}@if (openCmp()?.fails || openCmp()?.slow) {, against {{ previousText() }}}.
+                >
+              }
+              @if (openCmp()?.fails || openCmp()?.slow) {
+                , against {{ previousText() }}
+              }
+              .
             } @else if (!answered()) {
               <span class="faint">Reading the rules…</span>
             } @else if (!compared()) {
@@ -171,8 +186,8 @@ export interface RuleFilter {
                         >
                       }
                       <span class="item"
-                        ><span class="swatch" style="background: var(--s5)"></span>p95: 95% of
-                        flows took up to this</span
+                        ><span class="swatch" style="background: var(--s5)"></span>p95: 95% of flows
+                        took up to this</span
                       >
                       @if (allLines()) {
                         <span class="item"
@@ -530,24 +545,26 @@ export class RulesPanel {
     from: number,
     to: number,
   ): Promise<RuleCard[]> {
-    const lists = wfs.length
-      ? await Promise.all(wfs.map((wf) => this.data.rules(wf)))
-      : [await this.data.rules()];
-    // Totals are asked per workflow: two workflows may have rules of the same name.
+    // One request for the rules of every workflow and two for their totals, split by workflow on the server;
+    // a picked subset is cut out here. A single workflow is asked for by name: it keeps the answer small.
+    const only = wfs.length === 1 ? wfs[0] : undefined;
+    const picked = (w: string) => !wfs.length || wfs.includes(w);
+    const list = (await this.data.rules(only)).filter((r) => picked(r.workflow));
+    const base = { Workflow: only, Terminal: t, From: isoParam(from), To: isoParam(to) };
+    const [perRule, perOutcome] = await Promise.all([
+      this.data.ruleTotals({ ...base, By: 'workflow' }),
+      this.data.ruleTotals({ ...base, By: 'workflow,outcome' }),
+    ]);
+    // Two workflows may have rules of the same name: each card reads the totals of its own workflow.
     const byWorkflow = new Map<string, RuleDto[]>();
-    for (const r of lists.flat())
-      byWorkflow.set(r.workflow, [...(byWorkflow.get(r.workflow) ?? []), r]);
-    const parts = await Promise.all(
-      [...byWorkflow].map(async ([wf, rules]) => {
-        const base = { Workflow: wf, Terminal: t, From: isoParam(from), To: isoParam(to) };
-        const [perRule, perOutcome] = await Promise.all([
-          this.data.ruleTotals(base),
-          this.data.ruleTotals({ ...base, By: 'outcome' }),
-        ]);
-        return ruleCards(rules, perRule, perOutcome);
-      }),
+    for (const r of list) byWorkflow.set(r.workflow, [...(byWorkflow.get(r.workflow) ?? []), r]);
+    return [...byWorkflow].flatMap(([wf, rules]) =>
+      ruleCards(
+        rules,
+        perRule.filter((x) => x.workflow === wf),
+        perOutcome.filter((x) => x.workflow === wf),
+      ),
     );
-    return parts.flat();
   }
 
   /** The cards of the view, kept while the next ones load so the tab does not come and go. */
