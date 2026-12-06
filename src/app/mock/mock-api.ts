@@ -26,6 +26,11 @@ import type {
   ConfigChange,
   HistogramSeriesDto,
   MeDto,
+  UsageActionStat,
+  UsagePageStat,
+  UsageReport,
+  UsageSessionStat,
+  UsageUserStat,
   PageOfOfRowDto,
   PageOfOfWorkflowDto,
   RevisionDto,
@@ -1570,6 +1575,160 @@ function overview(req: HttpRequest<unknown>): OverviewDto {
   return { at: iso(at), baselineDays: 14, workflows };
 }
 
+// ---------- Usage ----------
+
+/** A repeatable 0..1 from a text, so the demo's usage does not change on every reload. */
+function hash01(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 10_000) / 10_000;
+}
+
+const USAGE_PAGES: { page: string; section: string; weight: number }[] = [
+  { page: 'overview', section: '', weight: 3 },
+  { page: 'explore', section: 'events', weight: 5 },
+  { page: 'explore', section: 'flows', weight: 4 },
+  { page: 'explore', section: 'events-categories', weight: 1 },
+  { page: 'explore', section: 'events-lines', weight: 2 },
+  { page: 'dashboards', section: '', weight: 3 },
+  { page: 'runs', section: '', weight: 2 },
+  { page: 'runs', section: 'detail', weight: 2 },
+  { page: 'settings', section: 'workflows', weight: 1.2 },
+  { page: 'settings', section: 'agents', weight: 0.5 },
+];
+
+const USAGE_ACTIONS: { name: string; target: string; weight: number }[] = [
+  { name: 'explore.workflow', target: 'payments', weight: 9 },
+  { name: 'explore.workflow', target: 'settlement', weight: 5 },
+  { name: 'explore.range', target: '7d', weight: 6 },
+  { name: 'explore.range', target: 'custom', weight: 4 },
+  { name: 'explore.rule', target: 'payments:authorize', weight: 5 },
+  { name: 'explore.search', target: '', weight: 7 },
+  { name: 'run.opened', target: '', weight: 4 },
+  { name: 'dashboard.opened', target: '', weight: 6 },
+  { name: 'ai.asked', target: '', weight: 3 },
+];
+
+/** What admins see in Usage: demo users, each with their own habits (fbmcp-c: GET /usage). */
+function usageReport(req: HttpRequest<unknown>): UsageReport {
+  const to = Date.parse(q(req, 'To') ?? '') || Date.now();
+  const from = Date.parse(q(req, 'From') ?? '') || to - 30 * 86_400_000;
+  const only = q(req, 'UserId');
+  const days = Math.max(1, Math.round((to - from) / 86_400_000));
+  const people = [{ userId: 'mock-user', name: 'ops.maria' }, ...MOCK_USERS].filter(
+    (u) => !only || u.userId === only,
+  );
+
+  const users: UsageUserStat[] = [];
+  const pageSeconds = new Map<string, UsagePageStat & { who: Set<string> }>();
+  const actionCounts = new Map<string, UsageActionStat & { who: Set<string> }>();
+  const daySeconds = new Map<string, { seconds: number; who: Set<string> }>();
+  let total = 0;
+  let sessions = 0;
+
+  for (const u of people) {
+    const habit = 0.4 + hash01(u.userId) * 1.2;
+    let seconds = 0;
+    let userSessions = 0;
+    let actions = 0;
+    const byPage = new Map<string, number>();
+    for (let d = 0; d < days; d++) {
+      const day = new Date(to - d * 86_400_000);
+      const dow = day.getUTCDay();
+      const key = day.toISOString().slice(0, 10);
+      // Weekends are quiet, and nobody comes every day.
+      if (dow === 0 || dow === 6 || hash01(u.userId + key) < 0.25) continue;
+      const active = Math.round((900 + hash01(key + u.userId) * 5400) * habit);
+      userSessions += 1 + Math.floor(hash01(u.userId + key + 's') * 3);
+      seconds += active;
+      const entry = daySeconds.get(key) ?? { seconds: 0, who: new Set<string>() };
+      entry.seconds += active;
+      entry.who.add(u.userId);
+      daySeconds.set(key, entry);
+      const wsum = USAGE_PAGES.reduce(
+        (a, p) => a + p.weight * (0.5 + hash01(u.userId + p.section + p.page)),
+        0,
+      );
+      for (const p of USAGE_PAGES) {
+        const share = (p.weight * (0.5 + hash01(u.userId + p.section + p.page))) / wsum;
+        const s = Math.round(active * share);
+        const k = p.page + '|' + p.section;
+        const row = pageSeconds.get(k) ?? {
+          ...p,
+          seconds: 0,
+          views: 0,
+          users: 0,
+          who: new Set<string>(),
+        };
+        row.seconds = Number(row.seconds) + s;
+        row.views = Number(row.views) + 1 + Math.floor(s / 240);
+        row.who.add(u.userId);
+        pageSeconds.set(k, row);
+        byPage.set(p.page, (byPage.get(p.page) ?? 0) + s);
+      }
+      for (const a of USAGE_ACTIONS) {
+        const n = Math.round(a.weight * hash01(u.userId + key + a.name + a.target) * habit);
+        if (!n) continue;
+        const k = a.name + '|' + a.target;
+        const row = actionCounts.get(k) ?? {
+          name: a.name,
+          target: a.target,
+          count: 0,
+          users: 0,
+          who: new Set<string>(),
+        };
+        row.count = Number(row.count) + n;
+        row.who.add(u.userId);
+        actionCounts.set(k, row);
+        actions += n;
+      }
+    }
+    total += seconds;
+    sessions += userSessions;
+    users.push({
+      userId: u.userId,
+      userName: u.name,
+      seconds,
+      sessions: userSessions,
+      actions,
+      lastSeen: iso(Date.now() / 1000 - hash01(u.userId) * 86_400 * 2),
+      topPage: [...byPage.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    });
+  }
+  const recent: UsageSessionStat[] = only
+    ? Array.from({ length: 8 }, (_, i) => {
+        const start = to - (i * 26 + 3 + hash01(only + i) * 10) * 3_600_000;
+        const seconds = Math.round(300 + hash01(only + 'x' + i) * 3600);
+        return {
+          sessionId: `s-${only}-${i}`,
+          start: new Date(start).toISOString(),
+          end: new Date(start + seconds * 1300).toISOString(),
+          seconds,
+          pages: 2 + Math.floor(hash01(only + 'p' + i) * 5),
+          actions: Math.floor(hash01(only + 'a' + i) * 14),
+        };
+      })
+    : [];
+  return {
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    totalSeconds: total,
+    sessions,
+    activeUsers: users.filter((u) => Number(u.seconds) > 0).length,
+    users: users.sort((a, b) => Number(b.seconds) - Number(a.seconds)),
+    pages: [...pageSeconds.values()]
+      .map(({ who, ...p }) => ({ ...p, users: who.size }))
+      .sort((a, b) => Number(b.seconds) - Number(a.seconds)),
+    days: [...daySeconds.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([day, v]) => ({ day, seconds: v.seconds, users: v.who.size })),
+    actions: [...actionCounts.values()]
+      .map(({ who, ...a }) => ({ ...a, users: who.size }))
+      .sort((a, b) => Number(b.count) - Number(a.count)),
+    recentSessions: recent,
+  };
+}
+
 // ---------- Router ----------
 
 export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
@@ -1584,6 +1743,8 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
       roles: ['viewer', 'operator', 'admin'],
     });
   }
+  if (req.method === 'GET' && path === '/usage') return ok(usageReport(req));
+  if (req.method === 'POST' && path === '/usage') return ok(null, 20);
   if (req.method === 'GET' && path === '/overview') return ok(overview(req));
   if (req.method === 'GET' && path === '/summaries/totals') return ok(totals(req));
   if (req.method === 'GET' && path === '/rows/histogram') {

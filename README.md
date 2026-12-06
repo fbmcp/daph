@@ -46,6 +46,7 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant: ask in plain words, keep the proposed tiles on your dashboards.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
+  - [docs/features/usage.md](docs/features/usage.md): admins see how long each user was active, where, and what they did.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events over `fetch`, reconnects, live graphs.
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.
   - [docs/features/branding.md](docs/features/branding.md): a customer's portal name, logo, accent color and fonts, set in the delivered `config.json`.

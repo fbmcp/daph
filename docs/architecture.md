@@ -10,7 +10,7 @@ For the whole system see [system.md](system.md).
 src/main.ts               reads config.json, then starts the app
 src/app/
   app.config.ts           providers: router, HttpClient (fetch), license, OIDC or mock interceptors, API base URL
-  app.routes.ts           lazy routes: / (the start page: /overview or a dashboard), /overview, /explore (/graphs redirects there), /dashboards (/ai redirects there), /runs, /runs/:workId, /settings/..., /license
+  app.routes.ts           lazy routes: / (the start page: /overview or a dashboard), /overview, /explore (/graphs redirects there), /dashboards (/ai redirects there), /runs, /runs/:workId, /settings/..., /usage (admins), /license
   app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
   core/                   services shared by every screen
   charts/                 uPlot charts and their pure helpers
@@ -18,6 +18,7 @@ src/app/
   graphs/                 the drill-down page (Explore)
   runs/                   work items and their live runs
   settings/               workflows, agents, licenses, appearance
+  usage/                  the admin Usage page: time per user, page and action
   license/                the portal's license check, the license page, guard and banner
   ui/                     small decorative components and directives
   mock/                   an in-browser stand-in for fbmcp-c (only with "mock": true)
@@ -34,6 +35,7 @@ src/app/
 | `live.ts` | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff. |
 | `sse.ts` | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header. |
 | `theme.ts` | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing. |
+| `usage.ts`, `usage-model.ts` | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md). |
 | `start-page.ts` | `StartPage`: the Overview or a dashboard, saved in `localStorage`. |
 
 ### charts/

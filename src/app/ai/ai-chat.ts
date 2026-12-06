@@ -16,6 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DashboardTile } from '../api/generated/models';
+import { UsageTracker } from '../core/usage';
 import { TileCard } from '../dashboards/tile';
 import { AssistService, ChatMessage, DashboardContext } from './assist';
 import { followUps, parseChat, remembered, serializeChat, Turn, withoutNotes } from './chat-memory';
@@ -62,6 +63,7 @@ export function forgetChat(): void {
 @Injectable({ providedIn: 'root' })
 export class ChatSession {
   private readonly assist = inject(AssistService);
+  private readonly usage = inject(UsageTracker);
   readonly turns = signal<Turn[]>([]);
   readonly busy = signal(false);
   private abort: AbortController | null = null;
@@ -84,6 +86,8 @@ export class ChatSession {
 
   async ask(question: string, dashboard: DashboardContext | null): Promise<void> {
     if (this.busy() || !question.trim()) return;
+    // Only that a question was asked, never its text.
+    this.usage.action('ai.asked');
     // Questions that got no answer are left out: an assistant message of only notes teaches a small model to answer
     // with only notes again.
     const answered = this.turns().filter((t) => t.tiles.length || withoutNotes(t.text));

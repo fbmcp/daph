@@ -4,7 +4,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, RedirectFunction, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
-import { signedIn } from './core/auth';
+import { adminOnly, signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
 import { StartPage } from './core/start-page';
 
@@ -113,6 +113,13 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/appearance').then((m) => m.AppearanceSettings),
       },
     ],
+  },
+  {
+    // Admins read how long users were active, where, and what they did (docs/features/usage.md).
+    path: 'usage',
+    canActivate: [signedIn, licensed, adminOnly],
+    title: 'Usage · daph',
+    loadComponent: () => import('./usage/usage-page').then((m) => m.UsagePage),
   },
   {
     // Not behind `licensed`: it is where the portal says why a license is not usable.

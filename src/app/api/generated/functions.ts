@@ -113,3 +113,7 @@ export type { GetDaphLicenseToken$Params as GetDaphLicenseToken$Params } from '.
 export { getDaphLicenseToken as getDaphLicenseToken } from './fn/licenses/get-daph-license-token';
 export type { PutLicense$Params as PutLicense$Params } from './fn/licenses/put-license';
 export { putLicense as putLicense } from './fn/licenses/put-license';
+export type { GetUsage$Params as GetUsage$Params } from './fn/usage/get-usage';
+export { getUsage as getUsage } from './fn/usage/get-usage';
+export type { RecordUsage$Params as RecordUsage$Params } from './fn/usage/record-usage';
+export { recordUsage as recordUsage } from './fn/usage/record-usage';

@@ -84,7 +84,8 @@ fbmcp-c.) daph never talks to agents, libraries or the database. Everything it s
 | Dashboards | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile") |
 | Runs | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}` |
 | Settings | `GET /workflows…`, `PUT /workflows/{id}/config`, `GET /workflows/{id}/diff`, `GET /agents`, `POST /agents/{id}/enable` and `/disable` |
-| Whole app | `GET /me`, `GET /stream/work` |
+| Usage (admins) | `GET /usage` |
+| Whole app | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker) |
 
 fbmcp-c can serve daph's built files itself: set `Portal:Path` to daph's `dist/daph/browser`
 (`fbmcp-c/src/Fbmcp.Api/Program.cs:114`). Then the portal and the API share one origin. If daph is hosted elsewhere,

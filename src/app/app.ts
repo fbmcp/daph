@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   Injector,
   resource,
@@ -19,6 +20,7 @@ import { signOut } from './core/auth';
 import { PORTAL_CONFIG } from './core/config';
 import { LiveService } from './core/live';
 import { ThemeService } from './core/theme';
+import { UsageTracker } from './core/usage';
 import { LicenseBanner } from './license/license-banner';
 import { BrandLogo } from './ui/brand-logo';
 import { portalName } from './core/brand';
@@ -54,6 +56,9 @@ import { portalName } from './core/brand';
         <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
         <a routerLink="/runs" routerLinkActive="active">Runs</a>
         <a routerLink="/settings" routerLinkActive="active">Settings</a>
+        @if (isAdmin()) {
+          <a routerLink="/usage" routerLinkActive="active">Usage</a>
+        }
       </nav>
       <div class="right">
         @if (aiAvailable()) {
@@ -321,6 +326,10 @@ import { portalName } from './core/brand';
 export class App {
   protected readonly theme = inject(ThemeService);
   constructor() {
+    // Usage is measured once the user is known: before that, fbmcp-c would refuse the report.
+    effect(() => {
+      if (this.me.hasValue()) this.usage.start();
+    });
     // One connection to fbmcp-c's work stream for the whole app.
     inject(LiveService).start();
     // Whether AI mode is on: off until fbmcp-assist says so.
@@ -336,6 +345,11 @@ export class App {
   private readonly api = inject(Api);
 
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  private readonly usage = inject(UsageTracker);
+  /** Whether the user may read other users' usage (Keycloak role `admin`). */
+  protected readonly isAdmin = computed(
+    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
+  );
   protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().name : null));
   protected readonly initials = computed(() =>
     (this.userName() ?? '')
