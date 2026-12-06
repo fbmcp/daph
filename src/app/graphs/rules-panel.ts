@@ -16,6 +16,7 @@ import {
 import { RuleDto } from '../api/generated/models';
 import { DurationChart } from '../charts/duration-chart';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
+import { sumCounts, usualBand, usualOfEarlierDays, UsualSeries } from '../charts/usual';
 import { DataService } from '../core/data';
 import { SegPill } from '../ui/seg-pill';
 import {
@@ -143,6 +144,7 @@ export interface RuleFilter {
                     <app-time-chart
                       [data]="oc"
                       [height]="220"
+                      [usual]="usual()"
                       [scale]="scale()"
                       (bucketClick)="drill.emit($event)"
                       (rangeSelect)="zoom.emit($event)"
@@ -682,6 +684,35 @@ export class RulesPanel {
     source: () => (this.outcomes.hasValue() ? this.outcomes.value() : undefined),
     computation: (next, prev) => next ?? prev?.value,
   });
+  /** Under 3 days: the flows per bucket at the same time of day over the last week (charts/usual.ts). */
+  private readonly usualShort = resource({
+    params: () => {
+      const p = this.chartParams();
+      return p && !p.daily ? p : undefined;
+    },
+    loader: ({ params: p }): Promise<UsualSeries | null> =>
+      usualOfEarlierDays(async (shift) => {
+        const h = await this.data.ruleHistogram({
+          Workflow: p.workflow,
+          Rule: p.name,
+          Terminal: p.t,
+          From: isoParam(p.from - shift),
+          To: isoParam(p.to - shift),
+          Buckets: RULE_BUCKETS,
+        });
+        return sumCounts(h.series.map((s) => s.counts));
+      }),
+  });
+
+  /** The usual number of flows, behind the outcomes: per day on long ranges, per time of day on short ones. */
+  protected readonly usual = computed(() => {
+    const c = this.outcomeChart();
+    if (!c || c.series.length === 0) return null;
+    const total = sumCounts(c.series.map((s) => s.counts));
+    if (this.daily()) return usualBand(total);
+    const u = this.usualShort.hasValue() ? this.usualShort.value() : null;
+    return u && u.mid.length === c.x.length ? u : null;
+  });
   protected readonly durationChart = linkedSignal<
     DurationData | undefined,
     DurationData | undefined
@@ -757,7 +788,14 @@ export class RulesPanel {
     const within = c.rule.within ? ` A flow has ${c.rule.within} to complete.` : '';
     return this.byDuration()
       ? `${what}Each point is how long the flows that started then took.${within}`
-      : `${what}Each bar counts the flows that started then, by how they ended.${within}`;
+      : `${what}Each bar counts the flows that started then, by how they ended.${within}${this.usual() ? this.usualText() : ''}`;
+  }
+
+  /** The caption's sentence on the grey band: per day on long ranges, per time of day on short ones. */
+  private usualText(): string {
+    return this.daily()
+      ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.'
+      : ' The grey band is the usual for that time of day: the middle half of the last 7 days, the dashed line their median.';
   }
 
   /** The rule's flows, of the picked outcome and source if any. */

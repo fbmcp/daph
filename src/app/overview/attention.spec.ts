@@ -9,12 +9,14 @@ import {
   attention,
   AttentionItem,
   compareToUsual,
+  DEFAULT_THRESHOLDS,
   eventSignals,
   isOnline,
   MAX_ITEMS,
   ruleSignals,
   RuleNumbers,
   runSignals,
+  thresholdsOf,
   usualDay,
   WorkflowNumbers,
   workflowRows,
@@ -321,7 +323,14 @@ describe('workflowRows', () => {
         ...workflow({ id: 'atm-errors' }),
         rules: [
           rule({
-            last24h: { count: 1000, completed: 900, failures: 100, failed: 100, timed: 1000, p95: 4000 },
+            last24h: {
+              count: 1000,
+              completed: 900,
+              failures: 100,
+              failed: 100,
+              timed: 1000,
+              p95: 4000,
+            },
           }),
         ],
       },
@@ -330,6 +339,28 @@ describe('workflowRows', () => {
     expect(rows[0].reasons.map((i) => i.kind)).toEqual(['failures']);
     expect(rows[1].reasons[0].short).toBe('3.0× the usual events, mostly T-031');
     expect(rows[1].compare).toMatchObject({ label: '3.0×', tone: 'up' });
-    expect(rows[2]).toMatchObject({ score: 0, reasons: [], spark: [...Array(14).fill(1000), 1000] });
+    expect(rows[2]).toMatchObject({
+      score: 0,
+      reasons: [],
+      spark: [...Array(14).fill(1000), 1000],
+    });
+  });
+});
+
+describe('per-workflow thresholds', () => {
+  it("start from the defaults and take a workflow's own numbers on top", () => {
+    expect(thresholdsOf(null)).toEqual(DEFAULT_THRESHOLDS);
+    expect(thresholdsOf({ eventsRatio: 3, bogus: 9, failMin: 'x' })).toEqual({
+      ...DEFAULT_THRESHOLDS,
+      eventsRatio: 3,
+    });
+  });
+
+  it('change when a workflow is flagged', () => {
+    const w = workflow({ last24h: 2500 });
+    expect(eventSignals(w)).toHaveLength(1);
+    expect(eventSignals({ ...w, thresholds: thresholdsOf({ eventsRatio: 3 }) })).toEqual([]);
+    expect(compareToUsual(2500, 1000)?.tone).toBe('up');
+    expect(compareToUsual(2500, 1000, thresholdsOf({ eventsRatio: 3 }))?.tone).toBe('none');
   });
 });

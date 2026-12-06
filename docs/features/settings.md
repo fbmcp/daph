@@ -6,7 +6,19 @@ Settings has four pages under `/settings` (`src/app/settings/`).
 
 `workflows.ts` lists the workflows (`GET /api/v1/workflows`). Opening one shows `workflow-editor.ts`.
 
-The editor is CodeMirror 6 with JSON support, loaded only on this route. It shows the latest revision's config.
+The editor has two tabs over the same text: **Form** (the default) and **JSON**. A change in one shows in the other, and
+Save, Discard and the revision check work the same for both.
+
+- **Form** (`config-form.ts`, `config-schema.ts`) is drawn from fbmcp-w's workflow schema, which daph carries as
+  `settings/workflow.schema.json` (copy it again with `npm run schema` when fbmcp-w's schema changes). Text, number, true/false
+  and choice fields, one-per-line lists, and lists of objects with Add and Remove (rules, categories, steps). Sections open on
+  demand and start open when they hold something. The schema's recursive filters only draw what is opened. A field the schema
+  gives no shape for (parser settings, reporters, `report`) is a JSON text box that keeps your last valid value while it is
+  invalid. Keys the schema does not know stay as they are. `$schema` and `revision` are not shown, and `id` is read-only.
+  Emptying a field removes its key, and a section left empty goes with it.
+- **JSON** is CodeMirror 6, loaded only on this route. If the text does not parse, the Form tab says to fix it first.
+
+It shows the latest revision's config.
 
 - **Save** (button or Cmd/Ctrl+S) sends `PUT /api/v1/workflows/{id}/config` with `If-Match: <eTag of the loaded revision>`
   (`workflow-editor.ts:414`). So a save only lands on top of the revision you opened. If someone saved in between,

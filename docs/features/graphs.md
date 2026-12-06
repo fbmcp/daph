@@ -9,7 +9,7 @@ redirect to `/explore` with the same parameters (`app.routes.ts`).
 Every screen uses the same words:
 
 | Word | Means |
-|---|---|
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Events** | Log lines a workflow matched. Earlier called "matches". |
 | **Flows** | One pass through a rule's steps, such as one request from start to end, with an outcome and a duration. Earlier called "instances", then "transactions". |
 | **Sources** | The machines the archives came from (servers, devices, …). The API and the URL call them `terminal` (`t=`); only the words on screen say "source". |
@@ -39,7 +39,12 @@ From top to bottom:
   A day far above the line is unusual at a glance; the tooltip says "Usually 171,680 (169,091–173,168)". The empty
   days before the first and after the last day with data are left out, and with fewer than 5 days there is no band.
   Percentiles, not the mean, so one spike in the range does not move it. Each small chart has its own band. There is
-  none under 3 days (it would need a usual per hour of the day) and none on a stack of workflows.
+  none on a stack of workflows.
+  Under 3 days the band follows the time of day: each bucket's band is the middle half of the same bucket on the 7
+  days before (`usualOfEarlierDays`, one request per earlier day, same buckets as the chart), so the daily rhythm sits
+  inside it. A day with no data at all is left out, and with fewer than 3 days of data there is no band. The Flows tab
+  draws the same band behind the outcomes, for the total number of flows (per day on long ranges, per time of day on
+  short ones). The band does not know weekdays: a Monday is compared with the 7 days before it.
 - **The "⋯" menu** on the chart holds what is used less: zoom in, zoom out, move earlier or later, Linear | Log, and
   for several workflows "One chart each" | "Stacked in one chart". Click a bar to drill in and drag to zoom stay on the
   chart itself.
@@ -93,7 +98,7 @@ the view says what a rule is and links to the workflow config.
 ## Drill-down levels
 
 | Range on screen | Source | Request |
-|---|---|---|
+| ------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 3 days or more (presets 7d, 30d, 90d) | Summaries, one number per workflow and UTC day | `GET /api/v1/summaries/totals?By=workflow,day` (all workflows in one request); `By=terminal` for the ranking |
 | Less than 3 days (preset 24h, or zoomed in) | Row histogram | `GET /api/v1/rows/histogram?Buckets=…&By=workflow&MaxSeries=8` |
 | The current view | Rows, page by page | `GET /api/v1/rows?Page=…&PageSize=…` |
@@ -109,7 +114,7 @@ The 3-day threshold is `DAILY_FROM` (`view.ts:26`). Daily ranges snap to whole U
 ## Moving around
 
 | Action | Effect |
-|---|---|
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Click a bar | Its bucket becomes the range. A day opens its smaller buckets, and so on down to seconds. |
 | Drag across a chart | That range. |
 | Zoom out | A range three times as wide around the same middle; 90 days or more ending now becomes the 90d preset (`graphs-page.ts:1068`). |
@@ -136,7 +141,7 @@ under the views says so and where the newest data is: "No events in the last 90 
 Example: `/explore?wf=atm-errors,printer-faults&t=T-007&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&row=123&scale=log`
 
 | Parameter | Meaning |
-|---|---|
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `wf` | Comma-separated workflow ids. Empty means all. |
 | `t` | Terminal filter. |
 | `from`, `to` | A fixed UTC range (ISO 8601). Without them, `range` decides. |

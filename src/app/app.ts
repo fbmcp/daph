@@ -14,6 +14,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from './ai/assist';
 import { Api } from './api/generated/api';
 import { getMe } from './api/generated/functions';
+import { forgetChat } from './ai/ai-chat';
 import { signOut } from './core/auth';
 import { PORTAL_CONFIG } from './core/config';
 import { LiveService } from './core/live';
@@ -353,6 +354,7 @@ export class App {
   }
 
   protected signOut(): void {
+    forgetChat();
     signOut(this.injector);
   }
 }

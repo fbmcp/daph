@@ -59,3 +59,42 @@ export function followUps(text: string): string[] {
   }
   return out.slice(0, 3);
 }
+
+/** At most this many questions are kept across a reload. */
+export const KEPT_TURNS = 20;
+
+/** The conversation as saved in the browser: its id and the answered questions. */
+export interface SavedChat {
+  id: string;
+  turns: Turn[];
+}
+
+/**
+ * The conversation as text for sessionStorage. Only finished questions are kept: one still streaming would come back
+ * as an answer that never ends.
+ */
+export function serializeChat(id: string, turns: Turn[]): string {
+  const done = turns.filter((t) => t.done).slice(-KEPT_TURNS);
+  return JSON.stringify({ id, turns: done } satisfies SavedChat);
+}
+
+/** Reads what `serializeChat` wrote. Anything else (empty, old, damaged) is no conversation. */
+export function parseChat(text: string | null): SavedChat | null {
+  if (!text) return null;
+  try {
+    const v = JSON.parse(text) as Partial<SavedChat> | null;
+    if (!v || typeof v.id !== 'string' || !Array.isArray(v.turns)) return null;
+    const turns = v.turns.filter(
+      (t): t is Turn =>
+        !!t &&
+        typeof t.question === 'string' &&
+        typeof t.text === 'string' &&
+        Array.isArray(t.steps) &&
+        Array.isArray(t.tiles) &&
+        t.done === true,
+    );
+    return { id: v.id, turns: turns.slice(-KEPT_TURNS) };
+  } catch {
+    return null;
+  }
+}

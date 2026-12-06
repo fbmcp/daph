@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { followUps, remembered, withoutNotes } from './chat-memory';
+import {
+  followUps,
+  KEPT_TURNS,
+  parseChat,
+  remembered,
+  serializeChat,
+  Turn,
+  withoutNotes,
+} from './chat-memory';
 
 describe('remembered', () => {
   it('keeps what an answer read and showed, so a follow-up knows the workflow and dates', () => {
@@ -63,5 +71,44 @@ describe('followUps', () => {
 
   it('is empty when the answer suggests nothing', () => {
     expect(followUps('No data for that week.')).toEqual([]);
+  });
+});
+
+const turn = (q: string, done = true): Turn => ({
+  question: q,
+  steps: ['Counting'],
+  text: 'Answer',
+  tiles: [],
+  error: null,
+  done,
+});
+
+describe('saved conversation', () => {
+  it('comes back as it was saved', () => {
+    const back = parseChat(serializeChat('c1', [turn('a'), turn('b')]));
+    expect(back?.id).toBe('c1');
+    expect(back?.turns.map((t) => t.question)).toEqual(['a', 'b']);
+  });
+
+  it('leaves out an answer that was still streaming', () => {
+    const back = parseChat(serializeChat('c1', [turn('a'), turn('b', false)]));
+    expect(back?.turns.map((t) => t.question)).toEqual(['a']);
+  });
+
+  it('keeps only the latest questions', () => {
+    const many = Array.from({ length: KEPT_TURNS + 5 }, (_, i) => turn(`q${i}`));
+    const back = parseChat(serializeChat('c1', many));
+    expect(back?.turns).toHaveLength(KEPT_TURNS);
+    expect(back?.turns.at(-1)?.question).toBe(`q${KEPT_TURNS + 4}`);
+  });
+
+  it.each([null, '', 'not json', '{}', '{"id":1,"turns":[]}', '{"id":"x","turns":5}'])(
+    'is no conversation for %s',
+    (text) => expect(parseChat(text)).toBeNull(),
+  );
+
+  it('drops damaged turns', () => {
+    const text = JSON.stringify({ id: 'c', turns: [turn('ok'), { question: 5 }, null] });
+    expect(parseChat(text)?.turns.map((t) => t.question)).toEqual(['ok']);
   });
 });

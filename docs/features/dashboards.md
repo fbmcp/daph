@@ -165,20 +165,34 @@ Archives can hold logs that are months old, so "the last 7 days" can be empty wh
 
 ## Sharing
 
-- A dashboard is private until its owner picks **Share with everyone (read-only)** in the ⋯ menu (it asks first).
-  Then every signed-in user sees it in their list (`visibility: everyone` on fbmcp-c's dashboard). **Stop sharing**
-  makes it private again.
-- A dashboard shared by someone else shows "Shared by <name> · read-only". It cannot be changed: no Add tile, no
-  moving or resizing, no tile edits, and fbmcp-c refuses a `PUT` or `DELETE` with 403. The filter bar still works;
-  its choice stays in the URL instead of being saved. The same holds before the user has any dashboard.
-- **Make a copy** (⋯ menu, or the button on a shared dashboard) makes a private copy with the same tiles and filters,
+A dashboard is private until its owner shares it. **Share…** in the ⋯ menu (owner only) opens `share-dialog.ts`:
+
+- **Named people**, each **can view** or **can edit**. Type a name to find people: the list is everyone who has signed in
+  to the portal (fbmcp-c remembers a user when the portal asks `GET /me` at sign-in), so someone who never opened the
+  portal cannot be added yet. Change the access in the list, or **Remove** them. **Save** sends the whole list
+  (`PUT /dashboards/{id}/shares`).
+- **Everyone who signs in can view it**: `visibility: everyone`, read-only for every signed-in user. It can be combined
+  with named people; a person's own **can edit** beats it.
+- The owner's pill says who it is shared with ("Shared with 2 people", "Shared with everyone"), and opens the dialog.
+
+What each access can do (`access` on the dashboard, `canEdit` in `dashboard-store.ts`):
+
+| Access | Sees | Changes tiles, title, filters | Shares, deletes |
+| --- | --- | --- | --- |
+| owner | yes | yes | yes |
+| can edit | yes ("Shared by <name> · you can edit") | yes: Add tile, moving, resizing, tile edits, Rename, the saved filter bar | no (403) |
+| can view | yes ("Shared by <name> · read-only") | no: fbmcp-c answers a `PUT` with 403; the filter bar still works, its choice stays in the URL | no (403) |
+
+- An editor's save never changes the visibility or the owner's name. Two people saving at once is the usual 412, and daph
+  applies the change again to the newer copy.
+- **Make a copy** (⋯ menu, or the button on a read-only dashboard) makes a private copy with the same tiles and filters,
   which the user can change.
-- Pin and the assistant's "Keep" only add to the user's own dashboards. On a shared one, they start a new dashboard.
+- Pin and the assistant's "Keep" add to dashboards the user owns. Pin's list shows only those.
 - The Overview's shortcuts show the owner of a shared dashboard.
 
 ## Where dashboards are kept
 
-- Dashboards are saved in fbmcp-c (`/api/v1/dashboards`), one owner each. Others see one only once it is shared.
+- Dashboards are saved in fbmcp-c (`/api/v1/dashboards`), one owner each. Others see one only once it is shared with them.
 - The URL holds the open dashboard (`/dashboards/<id>`), so a reload or a link opens it again.
 - Double-click the title, or use Rename (⋯ menu), to rename. Delete asks first.
 - Every change is a `PUT` with `If-Match`. When another tab saved first (412), daph reads the dashboard again and

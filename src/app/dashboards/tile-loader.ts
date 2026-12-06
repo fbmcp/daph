@@ -10,7 +10,7 @@ import { DataService } from '../core/data';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
 import { HeatRow, heatRows } from '../graphs/heatmap';
 import { dailyChart, histogramChart, mergeHistograms } from '../graphs/view';
-import { Comparison, compareToUsual } from '../overview/attention';
+import { Comparison, compareToUsual, thresholdsOf } from '../overview/attention';
 import {
   categoryRanking,
   categoryTrendChart,
@@ -210,9 +210,8 @@ export class TileLoader {
         return { kind: 'chart', range, chart, measure };
       }
       case 'workflows': {
-        const ids = (await this.data.workflows())
-          .map((w) => w.id)
-          .sort((a, b) => a.localeCompare(b));
+        const known = (await this.data.workflows()).sort((a, b) => a.id.localeCompare(b.id));
+        const ids = known.map((w) => w.id);
         const daily = range.to - range.from >= 3 * DAY;
         const t = scope.Terminal;
         // The same buckets, shifted: the day before (under 3 days), or the period before (for "× before").
@@ -245,7 +244,13 @@ export class TileLoader {
         const previous = previousTotals;
         const all = heatRows(chart, dayBefore);
         const changes = new Map(
-          all.map((r) => [r.label, compareToUsual(r.total, previous[ids.indexOf(r.label)] ?? 0)]),
+          all.map((r) => {
+            const i = ids.indexOf(r.label);
+            return [
+              r.label,
+              compareToUsual(r.total, previous[i] ?? 0, thresholdsOf(known[i]?.thresholds)),
+            ];
+          }),
         );
         return {
           kind: 'heat',

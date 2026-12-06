@@ -31,7 +31,9 @@ In mock mode the scripted demo assistant starts on, since it needs no model or k
   below the dashboard.
 - The old `/ai` and `/ai/<id>` addresses redirect to `/dashboards` and `/dashboards/<id>`, with `ask=1` when an
   assistant is configured (`app.routes.ts`).
-- The conversation is kept while the page is open, so going to Explore and back keeps it.
+- The conversation is kept for the tab: going to Explore and back, or reloading the page, keeps it (the last 20
+  answered questions and the conversation id, in `sessionStorage`). "New chat", closing the tab and signing out
+  forget it. Nothing is stored on the server.
 
 ## How an answer works
 
@@ -112,7 +114,7 @@ the form is not the only protection.
 | ------------------------- | ---------------------------------------------------------------------------------------- |
 | `ai-chat.ts`              | The chat column and `ChatSession`, the conversation.                                     |
 | `assist.ts`               | The fbmcp-assist client: `/v1/info`, the `/v1/chat` event stream and the model settings. |
-| `chat-memory.ts`          | What the chat sends as history, and the follow-up lines. Tested.                         |
+| `chat-memory.ts`          | What the chat sends as history, the follow-up lines, the saved conversation. Tested.     |
 | `mock-assist.ts`          | The demo assistant for mock mode.                                                        |
 | `../settings/ai-model.ts` | Settings > AI model: the admin form for the model.                                       |
 

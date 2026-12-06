@@ -62,6 +62,9 @@ The landing page. See [features/overview.md](features/overview.md).
 |---|---|
 | `graphs-page.ts` | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, filter bar and tabs. |
 | `view.ts` | Pure view logic: range resolution, which source to use, building chart data, workflow toggling, row summaries, paging. |
+| `events-chart.ts` | The data behind the Events chart: per workflow and day (summaries) or per bucket (histogram), the heatmap rows with their day-before comparison, and the usual band of one workflow. |
+| `terminals-panel.ts` | The Sources list of the Events view: search, "Show all", change badges. It draws what the page hands it. |
+| `terminal-ranking.ts` | Ranks the sources: their events in the range and the period before, from summaries (long ranges) or one histogram bucket (short ones), unusual first. |
 | `category-panel.ts` | The Categories tab. |
 | `rules-panel.ts` | The Flows view: rule cards, outcomes and durations over time, terminal rankings ([features/rules.md](features/rules.md)). |
 | `rules.ts` | Pure rule logic: the `rule` URL parameter, rule cards, outcome and duration chart data, rankings, rule row summaries and timelines. |
@@ -81,7 +84,9 @@ The landing page. See [features/overview.md](features/overview.md).
 | File | Responsibility |
 |---|---|
 | `workflows.ts` | The list of workflows. |
-| `workflow-editor.ts` | A CodeMirror JSON editor that saves a new revision with `If-Match`; revisions and their diff. |
+| `workflow-editor.ts` | The workflow editor: a Form and a CodeMirror JSON tab over one text, saved as a new revision with `If-Match`; revisions and their diff. |
+| `config-form.ts`, `config-schema.ts` | The Form tab: fields drawn from `workflow.schema.json` (fbmcp-w's schema, copied by `npm run schema`), and the pure schema and path helpers. |
+| `workflow-thresholds.ts` | One workflow's attention thresholds (`PUT /workflows/{id}/thresholds`). |
 | `agents.ts` | Agents with their status; enable and disable. |
 | `licenses.ts` | daph's, fbmcp-c's and every agent's licenses; admins upload fbmcp-c's and daph's. |
 | `appearance.ts` | The theme and the start page. |
@@ -111,6 +116,7 @@ Dashboards. See [features/dashboards.md](features/dashboards.md).
 | `status-tile.ts` | The status tiles: what needs attention, the newest runs, the agents, a note. |
 | `pin.ts` | Explore's Pin button. |
 | `template-chooser.ts` | "New dashboard": the templates to start from. |
+| `share-dialog.ts` | "Share…": named people with view or edit access, and "everyone can view". Owner only. |
 | `filter-bar.ts` | The dashboard's filter bar: one time, workflow and terminal for the tiles. |
 | `spec.ts` | Pure and tested: a tile spec to an Explore link, Explore's view to pin options, the templates, the form to a spec. |
 | `tile-loader.ts`, `tile-data.ts`, `tile-charts.ts` | Read a tile spec's data from fbmcp-c and shape it. `tile-data.ts` and `tile-charts.ts` are pure and tested. |

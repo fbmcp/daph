@@ -244,7 +244,13 @@ describe('rule rows', () => {
 });
 
 /** A card of `payment` (or another rule) with these outcome counts and this p95. */
-function card(o: { completed?: number; failed?: number; timeout?: number; p95?: number; name?: string }) {
+function card(o: {
+  completed?: number;
+  failed?: number;
+  timeout?: number;
+  p95?: number;
+  name?: string;
+}) {
   const rule = { ...payment, name: o.name ?? 'payment' };
   const n = (o.completed ?? 0) + (o.failed ?? 0) + (o.timeout ?? 0);
   const durations = o.p95 === undefined ? none : { ...none, count: n, p95: o.p95 };
@@ -261,23 +267,30 @@ describe('rule comparisons', () => {
     const worse = compareFailures(card({ completed: 850, failed: 100, timeout: 50 }), before);
     expect(worse).toMatchObject({ label: '3.0×', tone: 'up' });
     // Twice the share, but only 4 such flows: grey.
-    const few = compareFailures(card({ completed: 96, failed: 4 }), card({ completed: 98, failed: 2 }));
+    const few = compareFailures(
+      card({ completed: 96, failed: 4 }),
+      card({ completed: 98, failed: 2 }),
+    );
     expect(few).toMatchObject({ label: '2.0×', tone: 'none' });
     expect(compareFailures(card({ completed: 10 }), undefined)).toBeNull();
-    expect(compareFailures(card({ completed: 70, failed: 30 }), card({ completed: 100 }))).toMatchObject({
+    expect(
+      compareFailures(card({ completed: 70, failed: 30 }), card({ completed: 100 })),
+    ).toMatchObject({
       label: 'new',
       tone: 'up',
     });
   });
 
   it('compares the p95, red at 1.5× with enough timed flows', () => {
-    expect(compareP95(card({ completed: 100, p95: 3000 }), card({ completed: 100, p95: 1000 }))).toMatchObject({
+    expect(
+      compareP95(card({ completed: 100, p95: 3000 }), card({ completed: 100, p95: 1000 })),
+    ).toMatchObject({
       label: '3.0×',
       tone: 'up',
     });
-    expect(compareP95(card({ completed: 100, p95: 1200 }), card({ completed: 100, p95: 1000 }))?.tone).toBe(
-      'none',
-    );
+    expect(
+      compareP95(card({ completed: 100, p95: 1200 }), card({ completed: 100, p95: 1000 }))?.tone,
+    ).toBe('none');
     expect(compareP95(card({ completed: 100 }), card({ completed: 100, p95: 1000 }))).toBeNull();
   });
 

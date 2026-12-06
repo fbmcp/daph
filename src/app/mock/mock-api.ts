@@ -1001,6 +1001,9 @@ function ruleRows(req: HttpRequest<unknown>, name: string): PageOfOfRowDto {
 
 // ---------- Settings ----------
 
+/** Workflows with their own attention thresholds (gap 2), by workflow id. */
+const thresholdOverrides = new Map<string, Record<string, number>>();
+
 const revisions = new Map<string, RevisionDto[]>(
   WORKFLOWS.map((w) => [
     w.id,
@@ -1208,6 +1211,8 @@ const dashboards: DashboardDto[] = [
     filters: null,
     visibility: 'private',
     mine: true,
+    access: 'owner',
+    sharedWith: 0,
     ownerName: 'ops.maria',
     eTag: '"d1"',
     createdAt: iso(now() - 3 * DAY),
@@ -1268,6 +1273,8 @@ const dashboards: DashboardDto[] = [
     filters: { range: 'last_24h', workflow: null, terminal: null, from: null, to: null },
     visibility: 'everyone',
     mine: false,
+    access: 'view',
+    sharedWith: 0,
     ownerName: 'ops.nikos',
     eTag: '"d3"',
     createdAt: iso(now() - 9 * DAY),
@@ -1295,7 +1302,35 @@ const dashboards: DashboardDto[] = [
       },
     ],
   },
+  // Shared by name with edit access: the demo user may change its tiles, not share or delete it.
+  {
+    id: '0193f000-0000-7000-8000-000000000003',
+    title: 'Night shift',
+    filters: null,
+    visibility: 'private',
+    mine: false,
+    access: 'edit',
+    sharedWith: 0,
+    ownerName: 'ops.eleni',
+    eTag: '"d1"',
+    createdAt: iso(now() - 5 * DAY),
+    updatedAt: iso(now() - 1 * DAY),
+    tiles: [
+      { id: 'tseed000021', width: 6, spec: { kind: 'agents', title: 'Agents' } },
+      { id: 'tseed000022', width: 6, spec: { kind: 'runs', title: 'Newest runs', limit: 6 } },
+    ],
+  },
 ];
+
+/** People who have signed in, for the share dialog (fbmcp-c: /users). */
+const MOCK_USERS = [
+  { userId: 'user-nikos', name: 'ops.nikos' },
+  { userId: 'user-eleni', name: 'ops.eleni' },
+  { userId: 'user-dimitra', name: 'ops.dimitra' },
+  { userId: 'user-petros', name: 'ops.petros' },
+];
+/** Who each of the demo user's dashboards is shared with by name (fbmcp-c: /dashboards/{id}/shares). */
+const shareRows = new Map<string, { userId: string; access: string }[]>();
 
 /** A small part of fbmcp-c's tile rules: enough for the demo; fbmcp-c checks all of them. */
 function checkTileSpec(spec: TileSpec | null): {
@@ -1392,6 +1427,8 @@ function saveDashboard(
       filters,
       visibility,
       mine: true,
+      access: 'owner',
+      sharedWith: 0,
       ownerName: 'ops.maria',
       eTag: '"d1"',
       createdAt: at,
@@ -1403,7 +1440,15 @@ function saveDashboard(
   if (req.headers.has('If-Match') && req.headers.get('If-Match') !== d.eTag)
     return fail(412, req.url);
   const version = Number(d.eTag.replace(/\D/g, '')) + 1;
-  Object.assign(d, { title, tiles, filters, visibility, eTag: `"d${version}"`, updatedAt: at });
+  // A user with edit access changes the title, tiles and filters; the visibility stays the owner's.
+  Object.assign(d, {
+    title,
+    tiles,
+    filters,
+    visibility: d.mine ? visibility : d.visibility,
+    eTag: `"d${version}"`,
+    updatedAt: at,
+  });
   return ok({ ...d });
 }
 
@@ -1495,6 +1540,7 @@ function overview(req: HttpRequest<unknown>): OverviewDto {
       return {
         workflow: w.id,
         description: w.description,
+        thresholds: thresholdOverrides.get(w.id) ?? null,
         days: days
           .filter((d) => d.day && d.day < todayKey)
           .map((d) => ({ day: d.day!, matched: Number(d.matched) })),
@@ -1592,12 +1638,52 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     const d = dashboards.find((x) => x.id === r![1]);
     if (!d) return fail(404, req.url);
     if (req.method === 'GET') return ok({ ...d });
-    // Another user's shared dashboard is read-only (fbmcp-c: 403).
-    if (!d.mine) return fail(403, req.url);
+    // Read access is read-only, and only the owner deletes (fbmcp-c: 403).
+    if (d.access === 'view') return fail(403, req.url);
     if (req.method === 'PUT') return saveDashboard(req, d);
     if (req.method === 'DELETE') {
+      if (!d.mine) return fail(403, req.url);
       dashboards.splice(dashboards.indexOf(d), 1);
+      shareRows.delete(d.id);
       return ok(null);
+    }
+  }
+  if (req.method === 'GET' && path === '/users') {
+    const needle = (q(req, 'q') ?? '').toLowerCase();
+    return ok(MOCK_USERS.filter((u) => u.name.toLowerCase().includes(needle)).slice(0, 20));
+  }
+  if ((r = m(/^\/dashboards\/([0-9a-f-]+)\/shares$/))) {
+    const d = dashboards.find((x) => x.id === r![1]);
+    if (!d) return fail(404, req.url);
+    if (!d.mine) return fail(403, req.url);
+    if (req.method === 'GET')
+      return ok(
+        (shareRows.get(d.id) ?? []).map((x) => ({
+          ...x,
+          name: MOCK_USERS.find((u) => u.userId === x.userId)?.name ?? x.userId,
+        })),
+      );
+    if (req.method === 'PUT') {
+      const shares = (req.body as { shares?: { userId: string; access: string }[] }).shares ?? [];
+      const bad = shares.find(
+        (x) =>
+          !MOCK_USERS.some((u) => u.userId === x.userId) || !['view', 'edit'].includes(x.access),
+      );
+      if (bad || new Set(shares.map((x) => x.userId)).size !== shares.length)
+        return fail(400, req.url, {
+          errors: { shares: ['every user must have signed in to the portal'] },
+        });
+      shareRows.set(
+        d.id,
+        shares.map((x) => ({ userId: x.userId, access: x.access })),
+      );
+      d.sharedWith = shares.length;
+      return ok(
+        shares.map((x) => ({
+          ...x,
+          name: MOCK_USERS.find((u) => u.userId === x.userId)?.name ?? x.userId,
+        })),
+      );
     }
   }
 
@@ -1609,9 +1695,18 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
         description: w.description,
         latestRevision: last.revision,
         updatedAt: last.updatedAt,
+        thresholds: thresholdOverrides.get(w.id) ?? null,
       };
     });
     return ok<PageOfOfWorkflowDto>({ items, page: 1, pageSize: 50, total: items.length });
+  }
+  if (req.method === 'PUT' && (r = m(/^\/workflows\/([^/]+)\/thresholds$/))) {
+    const id = decodeURIComponent(r[1]);
+    if (!revisions.has(id)) return fail(404, req.url);
+    const t = (req.body as { thresholds?: Record<string, number> }).thresholds ?? {};
+    if (Object.keys(t).length) thresholdOverrides.set(id, t);
+    else thresholdOverrides.delete(id);
+    return ok({ id, thresholds: t });
   }
   if (req.method === 'GET' && (r = m(/^\/workflows\/([^/]+)$/))) {
     const list = revisions.get(decodeURIComponent(r[1]));

@@ -25,6 +25,39 @@ export const FAIL_MIN = 20;
 /** Flows: p95 at least 1.5 times the usual p95, over at least this many timed flows. */
 export const SLOW_RATIO = 1.5;
 export const SLOW_MIN = 20;
+
+/** The thresholds above as one object. A workflow may override any of them (`thresholdsOf`). */
+export interface Thresholds {
+  eventsRatio: number;
+  eventsMinExtra: number;
+  terminalRatio: number;
+  terminalMinExtra: number;
+  failRatio: number;
+  failMin: number;
+  slowRatio: number;
+  slowMin: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  eventsRatio: EVENTS_RATIO,
+  eventsMinExtra: EVENTS_MIN_EXTRA,
+  terminalRatio: TERMINAL_RATIO,
+  terminalMinExtra: TERMINAL_MIN_EXTRA,
+  failRatio: FAIL_RATIO,
+  failMin: FAIL_MIN,
+  slowRatio: SLOW_RATIO,
+  slowMin: SLOW_MIN,
+};
+
+/** The defaults with a workflow's own values on top; values that are not numbers are ignored. */
+export function thresholdsOf(overrides: object | null | undefined): Thresholds {
+  const out = { ...DEFAULT_THRESHOLDS };
+  for (const [k, v] of Object.entries(overrides ?? {})) {
+    if (k in out && typeof v === 'number' && Number.isFinite(v)) out[k as keyof Thresholds] = v;
+  }
+  return out;
+}
+
 /** An enabled agent unseen for this long counts as offline. */
 export const AGENT_STALE_SECONDS = 15 * 60;
 /**
@@ -47,6 +80,8 @@ export interface WorkflowNumbers {
   terminals24h: { terminal: string; count: number }[];
   /** Each terminal's events over the baseline days. */
   terminalBaseline: Record<string, number>;
+  /** This workflow's thresholds; the defaults when absent. */
+  thresholds?: Thresholds;
 }
 
 /** One rule's flows: the last 24 hours and the baseline days. */
@@ -56,6 +91,8 @@ export interface RuleNumbers {
   kind: string | null;
   last24h: RuleWindow;
   baseline: RuleWindow;
+  /** The workflow's thresholds; the defaults when absent. */
+  thresholds?: Thresholds;
 }
 
 export interface RuleWindow {
@@ -113,15 +150,16 @@ function explore(workflow: string, extra: Record<string, string> = {}): Link {
  */
 export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
   const out: AttentionItem[] = [];
+  const t = w.thresholds ?? DEFAULT_THRESHOLDS;
   const usual = usualDay(w.days);
   const extra = w.last24h - usual;
   const days = Math.max(1, w.days.length);
   let named: string | undefined;
-  if (usual > 0 && w.last24h >= EVENTS_RATIO * usual && extra >= EVENTS_MIN_EXTRA) {
+  if (usual > 0 && w.last24h >= t.eventsRatio * usual && extra >= t.eventsMinExtra) {
     const top = w.terminals24h.reduce<{ terminal: string; extra: number } | undefined>(
-      (best, t) => {
-        const e = t.count - (w.terminalBaseline[t.terminal] ?? 0) / days;
-        return !best || e > best.extra ? { terminal: t.terminal, extra: e } : best;
+      (best, x) => {
+        const e = x.count - (w.terminalBaseline[x.terminal] ?? 0) / days;
+        return !best || e > best.extra ? { terminal: x.terminal, extra: e } : best;
       },
       undefined,
     );
@@ -133,31 +171,33 @@ export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
         `${w.id}: ${times(ratio)} more events than usual in the last 24 hours` +
         (named ? `, mostly ${named}` : ''),
       why: `${fmt(w.last24h)} events; usually ${fmt(usual)} a day`,
-      short: named ? `${times(ratio)} the usual events, mostly ${named}` : `${times(ratio)} the usual events`,
+      short: named
+        ? `${times(ratio)} the usual events, mostly ${named}`
+        : `${times(ratio)} the usual events`,
       score: ratio,
       link: explore(w.id, named ? { t: named } : {}),
       spark: [...w.days, w.last24h],
     });
   }
-  for (const t of w.terminals24h) {
-    if (t.terminal === named) continue;
-    const tUsual = (w.terminalBaseline[t.terminal] ?? 0) / days;
-    if (t.count - tUsual < TERMINAL_MIN_EXTRA) continue;
-    if (tUsual > 0 && t.count < TERMINAL_RATIO * tUsual) continue;
-    const ratio = tUsual > 0 ? t.count / tUsual : TERMINAL_RATIO * 2;
+  for (const tm of w.terminals24h) {
+    if (tm.terminal === named) continue;
+    const tUsual = (w.terminalBaseline[tm.terminal] ?? 0) / days;
+    if (tm.count - tUsual < t.terminalMinExtra) continue;
+    if (tUsual > 0 && tm.count < t.terminalRatio * tUsual) continue;
+    const ratio = tUsual > 0 ? tm.count / tUsual : t.terminalRatio * 2;
     out.push({
       kind: 'terminal',
       text:
         tUsual > 0
-          ? `${t.terminal}: ${times(ratio)} its usual ${w.id} events`
-          : `${t.terminal}: ${w.id} events, where there usually are none`,
-      why: `${fmt(t.count)} in the last 24 hours; usually ${fmt(tUsual)} a day`,
+          ? `${tm.terminal}: ${times(ratio)} its usual ${w.id} events`
+          : `${tm.terminal}: ${w.id} events, where there usually are none`,
+      why: `${fmt(tm.count)} in the last 24 hours; usually ${fmt(tUsual)} a day`,
       short:
         tUsual > 0
-          ? `${t.terminal}: ${times(ratio)} its usual events`
-          : `${t.terminal}: events, where there usually are none`,
+          ? `${tm.terminal}: ${times(ratio)} its usual events`
+          : `${tm.terminal}: events, where there usually are none`,
       score: ratio,
-      link: explore(w.id, { t: t.terminal }),
+      link: explore(w.id, { t: tm.terminal }),
     });
   }
   return out;
@@ -166,30 +206,35 @@ export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
 /** A rule whose flows fail more often, or take longer, than usual. */
 export function ruleSignals(r: RuleNumbers): AttentionItem[] {
   const out: AttentionItem[] = [];
+  const t = r.thresholds ?? DEFAULT_THRESHOLDS;
   const now = r.last24h;
   const base = r.baseline;
   const link = (extra: Record<string, string> = {}): Link =>
     explore(r.workflow, { view: 'flows', rule: `${r.workflow}:${r.name}`, ...extra });
-  if (now.count > 0 && now.failures >= FAIL_MIN) {
+  if (now.count > 0 && now.failures >= t.failMin) {
     const share = now.failures / now.count;
     const usual = base.count > 0 ? base.failures / base.count : 0;
-    if (usual === 0 || share >= FAIL_RATIO * usual) {
+    if (usual === 0 || share >= t.failRatio * usual) {
       const how =
-        now.failed === 0 ? 'timed out' : now.failed === now.failures ? 'failed' : 'failed or timed out';
+        now.failed === 0
+          ? 'timed out'
+          : now.failed === now.failures
+            ? 'failed'
+            : 'failed or timed out';
       out.push({
         kind: 'failures',
         text: `${r.workflow} › ${r.name}: ${pct(share)} of flows ${how}`,
         why: usual > 0 ? `usually ${pct(usual)}` : 'usually none',
         short: `${r.name}: ${pct(share)} ${how} (usually ${usual > 0 ? pct(usual) : 'none'})`,
-        score: usual > 0 ? share / usual : FAIL_RATIO * 2,
+        score: usual > 0 ? share / usual : t.failRatio * 2,
         // The list shows one outcome: the bigger of the two.
         link: link({ outcome: now.failed * 2 >= now.failures ? 'failed' : 'timeout' }),
       });
     }
   }
-  if (now.p95 !== null && base.p95 !== null && base.p95 > 0 && now.timed >= SLOW_MIN) {
+  if (now.p95 !== null && base.p95 !== null && base.p95 > 0 && now.timed >= t.slowMin) {
     const ratio = now.p95 / base.p95;
-    if (ratio >= SLOW_RATIO) {
+    if (ratio >= t.slowRatio) {
       out.push({
         kind: 'slow',
         text: `${r.workflow} › ${r.name}: 95% of flows took up to ${formatDuration(now.p95)}`,
@@ -279,13 +324,17 @@ export interface Comparison {
   title: string;
 }
 
-export function compareToUsual(now: number, usual: number): Comparison | null {
+export function compareToUsual(
+  now: number,
+  usual: number,
+  t: Thresholds = DEFAULT_THRESHOLDS,
+): Comparison | null {
   if (!Number.isFinite(now) || !Number.isFinite(usual) || usual < 0) return null;
   if (usual === 0) {
     if (now <= 0) return null;
     return {
       label: 'new',
-      tone: now >= EVENTS_MIN_EXTRA ? 'up' : 'none',
+      tone: now >= t.eventsMinExtra ? 'up' : 'none',
       title: `${fmt(now)}; usually none`,
     };
   }
@@ -294,9 +343,9 @@ export function compareToUsual(now: number, usual: number): Comparison | null {
   const p = (diff / usual) * 100;
   const change = `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0)}%`;
   const tone =
-    ratio >= EVENTS_RATIO && diff >= EVENTS_MIN_EXTRA
+    ratio >= t.eventsRatio && diff >= t.eventsMinExtra
       ? 'up'
-      : ratio <= 1 / EVENTS_RATIO && -diff >= EVENTS_MIN_EXTRA
+      : ratio <= 1 / t.eventsRatio && -diff >= t.eventsMinExtra
         ? 'down'
         : 'none';
   return { label: times(ratio), tone, title: `${change} · usually ${fmt(usual)}` };
@@ -335,7 +384,7 @@ export function workflowRows(
         description: w.description ?? null,
         last24h: w.last24h,
         usual,
-        compare: compareToUsual(w.last24h, usual),
+        compare: compareToUsual(w.last24h, usual, w.thresholds),
         spark: [...w.days, w.last24h],
         reasons,
         score: reasons[0]?.score ?? 0,

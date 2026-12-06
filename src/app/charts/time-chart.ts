@@ -19,7 +19,7 @@ import { ThemeService, token } from '../core/theme';
 import { groupedBarSlot, stackedSegments } from './bars';
 import { compact, formatRange } from './format';
 import { otherColor, seriesColor } from './palette';
-import { UsualBand } from './usual';
+import { UsualBand, UsualSeries } from './usual';
 
 /** Data for a time chart: bucket starts (epoch seconds) and one count per bucket and series. */
 export interface ChartData {
@@ -83,7 +83,7 @@ export class TimeChart {
    * The usual bucket, drawn as a faint band behind the bars (the middle half) with a dashed line at the median
    * (charts/usual.ts). Null draws none.
    */
-  readonly usual = input<UsualBand | null>(null);
+  readonly usual = input<UsualBand | UsualSeries | null>(null);
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -244,7 +244,7 @@ export class TimeChart {
             : {
                 range: (_u, min, max) => {
                   // Room for the usual band too, so a quiet range still shows where usual is.
-                  const top = Math.max(max, this.usual()?.high ?? 0);
+                  const top = Math.max(max, usualTop(this.usual()));
                   return [Math.min(0, min), top > 0 ? top * 1.08 : top < 0 ? 0 : 1];
                 },
               },
@@ -324,26 +324,54 @@ export class TimeChart {
     this.plot = new uPlot(opts, this.toAlignedData(d, scale, style), this.plotEl().nativeElement);
   }
 
-  /** The usual band: a faint fill from `low` to `high` behind the bars, or a dashed line at `mid` over them. */
+  /**
+   * The usual band: a faint fill from `low` to `high` behind the bars, or a dashed line at `mid` over them. One band
+   * for the whole chart (days), or one per bucket (the same time of day on earlier days).
+   */
   private drawUsual(u: uPlot, part: 'band' | 'line'): void {
     const b = this.usual();
-    if (!b || !(b.high > 0)) return;
+    if (!b || !(usualTop(b) > 0)) return;
     const floor = this.scale() === 'log' ? 0.5 : 0;
     const y = (v: number) => u.valToPos(Math.max(floor, v), 'y', true);
     const { left, width } = u.bbox;
     const fg = token('--fg');
     const ctx = u.ctx;
     ctx.save();
+    if (part === 'band') ctx.fillStyle = withAlpha(fg, 0.07);
+    else {
+      ctx.strokeStyle = withAlpha(fg, 0.55);
+      ctx.lineWidth = Math.max(1, devicePixelRatio);
+      ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
+    }
+    if (isUsualSeries(b)) {
+      const d = this.data();
+      const w = d.bucketSeconds;
+      ctx.beginPath();
+      let pen = false;
+      for (let i = 0; i < d.x.length && i < b.mid.length; i++) {
+        const x0 = u.valToPos(d.x[i], 'x', true);
+        const x1 = u.valToPos(d.x[i] + w, 'x', true);
+        if (part === 'band') {
+          const top = y(b.high[i]);
+          ctx.fillRect(x0, top, Math.max(1, x1 - x0), Math.max(1, y(b.low[i]) - top));
+        } else {
+          const ym = Math.round(y(b.mid[i])) + 0.5;
+          if (!pen) ctx.moveTo(x0, ym);
+          else ctx.lineTo(x0, ym);
+          ctx.lineTo(x1, ym);
+          pen = true;
+        }
+      }
+      if (part === 'line') ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (part === 'band') {
-      ctx.fillStyle = withAlpha(fg, 0.07);
       const top = y(b.high);
       ctx.fillRect(left, top, width, Math.max(1, y(b.low) - top));
       ctx.restore();
       return;
     }
-    ctx.strokeStyle = withAlpha(fg, 0.55);
-    ctx.lineWidth = Math.max(1, devicePixelRatio);
-    ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
     ctx.beginPath();
     ctx.moveTo(left, Math.round(y(b.mid)) + 0.5);
     ctx.lineTo(left + width, Math.round(y(b.mid)) + 0.5);
@@ -377,8 +405,8 @@ export class TimeChart {
       (d.series.length > 1
         ? `<div class="r sum"><span>Total</span><span class="v">${numberFormat.format(sum)}</span></div>`
         : '') +
-      (this.usual()
-        ? `<div class="r sum faint"><span>Usually</span><span class="v">${usualText(this.usual()!)}</span></div>`
+      (usualAt(this.usual(), i)
+        ? `<div class="r sum faint"><span>Usually</span><span class="v">${usualText(usualAt(this.usual(), i)!)}</span></div>`
         : '');
     tip.classList.add('on');
 
@@ -517,6 +545,23 @@ function groupedBarPaths(getData: () => ChartData): uPlot.Series.PathBuilder {
     }
     return { fill };
   };
+}
+
+function isUsualSeries(b: UsualBand | UsualSeries): b is UsualSeries {
+  return b.mid instanceof Float64Array;
+}
+
+/** The highest edge of the band, to leave room for it. */
+function usualTop(b: UsualBand | UsualSeries | null): number {
+  if (!b) return 0;
+  return isUsualSeries(b) ? b.high.reduce((m, v) => Math.max(m, v), 0) : b.high;
+}
+
+/** The band at bucket `i`: the one band, or that bucket's own. */
+function usualAt(b: UsualBand | UsualSeries | null, i: number): UsualBand | null {
+  if (!b) return null;
+  if (!isUsualSeries(b)) return b;
+  return i < b.mid.length ? { low: b.low[i], mid: b.mid[i], high: b.high[i] } : null;
 }
 
 /** "172,000 (150,000–190,000)": the median, and the middle half. */

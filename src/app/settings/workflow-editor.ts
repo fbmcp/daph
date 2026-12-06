@@ -29,12 +29,16 @@ import {
 } from '../api/generated/functions';
 import { ConfigChange, JsonObject, RevisionDto } from '../api/generated/models';
 import { relativeTime } from './format';
+import { SegPill } from '../ui/seg-pill';
+import { ConfigForm } from './config-form';
+import { Schema } from './config-schema';
+import { WorkflowThresholds } from './workflow-thresholds';
 
 /** A workflow's config as JSON: edit, save as a new revision, and compare with earlier ones. */
 @Component({
   selector: 'app-workflow-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, WorkflowThresholds, ConfigForm, SegPill],
   template: `
     <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
     <div class="head">
@@ -75,7 +79,10 @@ import { relativeTime } from './format';
     <div class="grid">
       <section class="panel editor-panel">
         <div class="panel-head">
-          <span class="muted">config.json</span>
+          <div class="seg" appSegPill role="group" aria-label="Editor">
+            <button [class.on]="mode() === 'form'" (click)="setMode('form')">Form</button>
+            <button [class.on]="mode() === 'json'" (click)="setMode('json')">JSON</button>
+          </div>
           <span class="status" [class.data]="parseError()" [class.bad]="parseError()">{{
             parseError() ?? (dirty() ? 'Edited' : 'Saved')
           }}</span>
@@ -96,7 +103,16 @@ import { relativeTime } from './format';
             </div>
           }
         }
-        <div class="editor" #editor></div>
+        @if (mode() === 'form') {
+          @if (parseError()) {
+            <p class="muted pad">Fix the JSON first, then the form can show it.</p>
+          } @else if (schema(); as sc) {
+            <app-config-form [schema]="sc" [value]="config()" (valueChange)="fromForm($event)" />
+          } @else if (current()) {
+            <div style="padding: 16px"><div class="skeleton" style="height: 240px"></div></div>
+          }
+        }
+        <div class="editor" #editor [hidden]="mode() !== 'json'"></div>
         @if (!current()) {
           <div style="padding: 16px"><div class="skeleton" style="height: 360px"></div></div>
         }
@@ -140,6 +156,7 @@ import { relativeTime } from './format';
             }
           </div>
         }
+        <app-workflow-thresholds [workflowId]="workflowId()" />
       </section>
     </div>
   `,
@@ -177,6 +194,9 @@ import { relativeTime } from './format';
     .note.warn {
       border-color: color-mix(in srgb, var(--s4) 45%, transparent);
       color: var(--s4);
+    }
+    .pad {
+      padding: 16px;
     }
     .grid {
       display: grid;
@@ -301,6 +321,15 @@ export class WorkflowEditor {
   protected readonly message = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
   protected readonly compareTo = signal<number | string | null>(null);
 
+  /** The form or the JSON text: both edit the same text, so a change in one shows in the other. */
+  protected readonly mode = signal<'form' | 'json'>('form');
+  /** fbmcp-w's workflow schema, loaded when the form first shows (it is 35 KB). */
+  protected readonly schema = signal<Schema | null>(null);
+  /** The text as an object, for the form; empty while the text does not parse. */
+  protected readonly config = computed(() =>
+    this.parseError() ? {} : JSON.parse(this.text() || '{}'),
+  );
+
   protected readonly dirty = computed(() => this.current() !== null && this.text() !== this.saved);
   /** The category names this config counts, live from the editor text, so edits show at once. */
   protected readonly categoryNames = computed(() =>
@@ -335,6 +364,9 @@ export class WorkflowEditor {
   });
 
   constructor() {
+    void import('./workflow.schema.json').then((m) =>
+      this.schema.set(m.default as unknown as Schema),
+    );
     afterNextRender(() => {
       this.view = new EditorView({
         parent: this.editorEl().nativeElement,
@@ -390,6 +422,20 @@ export class WorkflowEditor {
     this.view?.dispatch({
       changes: { from: 0, to: this.view.state.doc.length, insert: this.saved },
     });
+  }
+
+  protected setMode(mode: 'form' | 'json'): void {
+    this.mode.set(mode);
+    // The JSON editor measured itself while hidden.
+    if (mode === 'json') queueMicrotask(() => this.view?.requestMeasure());
+  }
+
+  /** A change in the form: the config as text, through the editor so the JSON tab and undo stay in step. */
+  protected fromForm(config: unknown): void {
+    const next = JSON.stringify(config, null, 2);
+    if (this.view) {
+      this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: next } });
+    } else this.text.set(next);
   }
 
   protected revert(): void {

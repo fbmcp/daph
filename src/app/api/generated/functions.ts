@@ -13,6 +13,8 @@ export type { DiffWorkflowRevisions$Params as DiffWorkflowRevisions$Params } fro
 export { diffWorkflowRevisions as diffWorkflowRevisions } from './fn/workflows/diff-workflow-revisions';
 export type { StoreWorkflowConfig$Params as StoreWorkflowConfig$Params } from './fn/workflows/store-workflow-config';
 export { storeWorkflowConfig as storeWorkflowConfig } from './fn/workflows/store-workflow-config';
+export type { StoreWorkflowThresholds$Params as StoreWorkflowThresholds$Params } from './fn/workflows/store-workflow-thresholds';
+export { storeWorkflowThresholds as storeWorkflowThresholds } from './fn/workflows/store-workflow-thresholds';
 export type { ListWork$Params as ListWork$Params } from './fn/work/list-work';
 export { listWork as listWork } from './fn/work/list-work';
 export type { CreateWork$Params as CreateWork$Params } from './fn/work/create-work';
@@ -51,6 +53,8 @@ export type { CreateCredential$Params as CreateCredential$Params } from './fn/cr
 export { createCredential as createCredential } from './fn/credentials/create-credential';
 export type { ListActivity$Params as ListActivity$Params } from './fn/activity/list-activity';
 export { listActivity as listActivity } from './fn/activity/list-activity';
+export type { ListPortalUsers$Params as ListPortalUsers$Params } from './fn/dashboards/list-portal-users';
+export { listPortalUsers as listPortalUsers } from './fn/dashboards/list-portal-users';
 export type { CheckTile$Params as CheckTile$Params } from './fn/dashboards/check-tile';
 export { checkTile as checkTile } from './fn/dashboards/check-tile';
 export type { ListDashboards$Params as ListDashboards$Params } from './fn/dashboards/list-dashboards';
@@ -63,6 +67,10 @@ export type { UpdateDashboard$Params as UpdateDashboard$Params } from './fn/dash
 export { updateDashboard as updateDashboard } from './fn/dashboards/update-dashboard';
 export type { DeleteDashboard$Params as DeleteDashboard$Params } from './fn/dashboards/delete-dashboard';
 export { deleteDashboard as deleteDashboard } from './fn/dashboards/delete-dashboard';
+export type { ListDashboardShares$Params as ListDashboardShares$Params } from './fn/dashboards/list-dashboard-shares';
+export { listDashboardShares as listDashboardShares } from './fn/dashboards/list-dashboard-shares';
+export type { StoreDashboardShares$Params as StoreDashboardShares$Params } from './fn/dashboards/store-dashboard-shares';
+export { storeDashboardShares as storeDashboardShares } from './fn/dashboards/store-dashboard-shares';
 export type { ListSummaries$Params as ListSummaries$Params } from './fn/summaries/list-summaries';
 export { listSummaries as listSummaries } from './fn/summaries/list-summaries';
 export type { GetSummaryTotals$Params as GetSummaryTotals$Params } from './fn/summaries/get-summary-totals';

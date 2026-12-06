@@ -18,7 +18,7 @@ import {
 import { DashboardTile } from '../api/generated/models';
 import { TileCard } from '../dashboards/tile';
 import { AssistService, ChatMessage, DashboardContext } from './assist';
-import { followUps, remembered, Turn, withoutNotes } from './chat-memory';
+import { followUps, parseChat, remembered, serializeChat, Turn, withoutNotes } from './chat-memory';
 
 export type { Turn } from './chat-memory';
 
@@ -31,7 +31,34 @@ export interface KeepEvent {
   from: DOMRect | null;
 }
 
-/** The conversation; it lives as long as the page is open, so switching modes keeps it. */
+const CHAT_KEY = 'daph.chat';
+
+function read(): string | null {
+  try {
+    return sessionStorage.getItem(CHAT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function write(text: string): void {
+  try {
+    sessionStorage.setItem(CHAT_KEY, text);
+  } catch {
+    // Storage full or blocked: the chat works, it just does not survive a reload.
+  }
+}
+
+/** Forgets the saved conversation, for sign-out. */
+export function forgetChat(): void {
+  try {
+    sessionStorage.removeItem(CHAT_KEY);
+  } catch {
+    // Nothing to forget.
+  }
+}
+
+/** The conversation; it lives as long as the tab is open, so switching pages or reloading keeps it. */
 @Injectable({ providedIn: 'root' })
 export class ChatSession {
   private readonly assist = inject(AssistService);
@@ -39,7 +66,21 @@ export class ChatSession {
   readonly busy = signal(false);
   private abort: AbortController | null = null;
   /** Stays the same for one conversation; the model's server may route and cache by it. */
-  private conversationId = crypto.randomUUID();
+  private conversationId: string = crypto.randomUUID();
+
+  constructor() {
+    // A reload keeps the conversation (for this tab only: sessionStorage ends with it).
+    const saved = parseChat(read());
+    if (saved) {
+      this.conversationId = saved.id;
+      this.turns.set(saved.turns);
+    }
+    effect(() => {
+      const turns = this.turns();
+      // Saved once an answer is done, not on every streamed word.
+      if (!this.busy()) write(serializeChat(this.conversationId, turns));
+    });
+  }
 
   async ask(question: string, dashboard: DashboardContext | null): Promise<void> {
     if (this.busy() || !question.trim()) return;

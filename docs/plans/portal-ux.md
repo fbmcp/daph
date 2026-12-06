@@ -348,7 +348,7 @@ M1 and M2 fix most of the confusion and need no backend. M3 is the biggest visib
 - A new "Operations" template uses them.
 - Opening a dashboard by its link now works for any dashboard, not only the first one: the page used to read the
   route's id before Angular set it.
-- fbmcp-assist (fbmcp-ai) still has its own list of tile kinds, so the assistant does not propose the new ones yet.
+- fbmcp-assist (fbmcp-ai) had its own list of tile kinds; it now has the new ones too (`TileSchema.cs`).
 
 ## Tests and docs
 

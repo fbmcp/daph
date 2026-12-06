@@ -5,7 +5,7 @@ import { inject, Injectable } from '@angular/core';
 import { OverviewRuleWindowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
 import { isoParam } from '../graphs/view';
-import { RuleNumbers, RuleWindow, usualDay, WorkflowNumbers } from './attention';
+import { RuleNumbers, RuleWindow, thresholdsOf, usualDay, WorkflowNumbers } from './attention';
 
 /** One workflow's numbers on the Overview: the last 24 hours against the usual day, and its rules. */
 export interface WorkflowCard extends WorkflowNumbers {
@@ -30,6 +30,7 @@ export class OverviewNumbers {
     return o.workflows
       .map((w): WorkflowCard => {
         const daily = w.days.map((d) => Number(d.matched));
+        const thresholds = thresholdsOf(w.thresholds);
         return {
           id: w.workflow,
           description: w.description,
@@ -42,6 +43,7 @@ export class OverviewNumbers {
           terminalBaseline: Object.fromEntries(
             w.terminalBaseline.map((t) => [t.terminal, Number(t.count)]),
           ),
+          thresholds,
           usual: usualDay(daily),
           lastTs: w.lastTs,
           rules: w.rules.map((r) => ({
@@ -50,6 +52,7 @@ export class OverviewNumbers {
             kind: r.kind,
             last24h: ruleWindow(r.last24h),
             baseline: ruleWindow(r.baseline),
+            thresholds,
           })),
         };
       })

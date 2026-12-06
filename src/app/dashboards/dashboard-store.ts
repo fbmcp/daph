@@ -9,11 +9,13 @@ import {
   deleteDashboard,
   getDashboard,
   listDashboards,
+  storeDashboardShares,
   updateDashboard,
 } from '../api/generated/functions';
 import {
   DashboardDto,
   DashboardFilters,
+  DashboardShareDto,
   DashboardTile,
   DashboardVisibility,
   TileChart,
@@ -28,8 +30,13 @@ interface Save {
   visibility?: DashboardVisibility;
 }
 
+/** The owner and users the owner gave edit access change a dashboard; everyone else only reads it. */
+export function canEdit(d: Pick<DashboardDto, 'access'> | null | undefined): boolean {
+  return !d || d.access === 'owner' || d.access === 'edit';
+}
+
 /**
- * The user's dashboards, and those others share read-only, saved in fbmcp-c (one owner each). Every change is a PUT with If-Match;
+ * The user's dashboards, and those others share with them (to read, or to edit), saved in fbmcp-c (one owner each). Every change is a PUT with If-Match;
  * when another tab changed the dashboard first (412), the change is applied again to the newer copy.
  */
 @Injectable({ providedIn: 'root' })
@@ -84,7 +91,7 @@ export class DashboardStore {
    * user's shared dashboard).
    */
   async addTile(tile: DashboardTile): Promise<boolean> {
-    if (!this.current()?.mine) return (await this.create('My dashboard', [tile])) !== null;
+    if (!canEdit(this.current())) return (await this.create('My dashboard', [tile])) !== null;
     return this.change((d) => ({ title: d.title, tiles: [...d.tiles, tile] }));
   }
 
@@ -139,6 +146,24 @@ export class DashboardStore {
     }));
   }
 
+  /** Who the open dashboard is shared with by name (owner only): replaces the list. */
+  async setShares(shares: Pick<DashboardShareDto, 'userId' | 'access'>[]): Promise<boolean> {
+    const d = this.current();
+    if (!d) return false;
+    try {
+      await this.api.invoke(storeDashboardShares, { dashboardId: d.id, body: { shares: shares.map((s) => ({ ...s, name: null })) },
+      });
+      const next = { ...(this.saved.get(d.id) ?? d), sharedWith: shares.length };
+      this.saved.set(d.id, next);
+      this.put({ ...d, sharedWith: shares.length });
+      this.error.set(null);
+      return true;
+    } catch (e) {
+      this.error.set(message(e));
+      return false;
+    }
+  }
+
   /** Shares the open dashboard read-only with everyone, or makes it private again. */
   setVisibility(visibility: DashboardVisibility): Promise<boolean> {
     return this.change((d) =>
@@ -190,7 +215,7 @@ export class DashboardStore {
    */
   private change(edit: (d: DashboardDto) => Save | null): Promise<boolean> {
     const shown = this.current();
-    if (shown && !shown.mine) {
+    if (shown && !canEdit(shown)) {
       this.error.set(`“${shown.title}” is shared by ${shown.ownerName}. Make a copy to change it.`);
       return Promise.resolve(false);
     }
@@ -253,7 +278,7 @@ function message(e: unknown): string {
   if (e instanceof HttpErrorResponse) {
     if (e.status === 409) return 'You have the most dashboards allowed. Delete one first.';
     if (e.status === 403)
-      return 'Only its owner can change this dashboard. Make a copy to change it.';
+      return 'You do not have the access for that. Only its owner shares or deletes a dashboard, and only people with edit access change it. Make a copy to change it.';
     const errors = (e.error as { errors?: Record<string, string[]> } | null)?.errors;
     const first = errors && Object.entries(errors)[0];
     if (first) return `${first[0]}: ${first[1][0]}`;

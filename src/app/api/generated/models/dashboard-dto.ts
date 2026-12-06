@@ -5,12 +5,14 @@ import { DashboardFilters } from '../models/dashboard-filters';
 import { DashboardTile } from '../models/dashboard-tile';
 import { DashboardVisibility } from '../models/dashboard-visibility';
 export interface DashboardDto {
+  access: string;
   createdAt: string;
   eTag: string;
   filters: (null | DashboardFilters);
   id: string;
   mine: boolean;
   ownerName: string;
+  sharedWith: (number | string);
   tiles: Array<DashboardTile>;
   title: string;
   updatedAt: string;

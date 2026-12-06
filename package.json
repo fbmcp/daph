@@ -7,6 +7,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "api": "cp ../fbmcp-c/docs/api/operator.openapi.json api/operator.openapi.json && ng-openapi-gen",
+    "schema": "cp ../fbmcp-w/docs/schema/workflow.schema.json src/app/settings/workflow.schema.json",
     "ng": "ng"
   },
   "private": true,

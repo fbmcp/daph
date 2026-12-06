@@ -40,8 +40,12 @@ From top to bottom:
 
 ## What needs attention
 
-The rules are pure functions in `overview/attention.ts`, tested in `attention.spec.ts`. The thresholds are constants
-at the top of that file.
+The rules are pure functions in `overview/attention.ts`, tested in `attention.spec.ts`. The defaults are constants at the
+top of that file. A workflow can override any of them: an operator sets them in the workflow editor (**Attention
+thresholds**), fbmcp-c stores them on the workflow (`PUT /workflows/{id}/thresholds`) and returns them as `thresholds` on
+`GET /overview` and `GET /workflows`. Keys: `eventsRatio`, `eventsMinExtra`, `terminalRatio`, `terminalMinExtra`,
+`failRatio`, `failMin`, `slowRatio`, `slowMin`. A missing key uses the default. The Overview list, each workflow's change
+badge and the workflows tile use them; the heatmap colors, the Explore pages and the all-workflows total keep the defaults.
 
 | Signal        | Listed when                                                                                                                                                                                             | Score (sort order)                   |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
@@ -67,7 +71,7 @@ One request, through `DataService` (so its cache and `version` apply): `GET /api
 | Each terminal's baseline                                                       | `terminalBaseline`                     |
 | Rules in the config: the last 24 hours and the baseline, with outcomes and p95 | `rules[].last24h`, `rules[].baseline`  |
 
-The server only gathers the numbers. The thresholds that turn them into "needs a look" stay in
+The server only gathers the numbers, and each workflow's threshold overrides. The rules that turn them into "needs a look" stay in
 `overview/attention.ts`. Agents, runs and dashboards are read separately: `GET /agents`, `GET /work?PageSize=200`,
 `GET /dashboards`.
 

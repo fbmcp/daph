@@ -20,12 +20,11 @@ import { Router, RouterLink } from '@angular/router';
 import { Pin } from '../dashboards/pin';
 import { pinOptions } from '../dashboards/spec';
 import { Comparison, compareToUsual } from '../overview/attention';
-import { heatRows } from './heatmap';
 import { usualBand } from '../charts/usual';
 import { CdkMenu, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { WorkflowHeatmap } from './workflow-heatmap';
 import { formatRange } from '../charts/format';
-import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
+import { TimeChart, TimeRange } from '../charts/time-chart';
 import { seriesToken, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
 import { LiveService } from '../core/live';
@@ -36,6 +35,9 @@ import { RowDrawer } from './row-drawer';
 import { RowsTable } from './rows-table';
 import { isOutcome, parseRule, RulePick, ruleParam } from './rules';
 import { RuleFilter, RulesPanel } from './rules-panel';
+import { TerminalsPanel } from './terminals-panel';
+import { terminalRanking } from './terminal-ranking';
+import { eventsChart } from './events-chart';
 import {
   activeTab,
   categoryParam,
@@ -44,14 +46,11 @@ import {
   crumbs,
   DAILY_FROM,
   DAY,
-  dailyChart,
   dateParam,
   exploreView,
-  histogramChart,
   isoParam,
   latestWindow,
   listTerminals,
-  mergeHistograms,
   parseCategory,
   parseWorkflows,
   PRESETS,
@@ -60,15 +59,6 @@ import {
   widthLabel,
   splitChart,
 } from './view';
-
-interface Ranked {
-  label: string;
-  total: number;
-  share: number;
-  color: string;
-  /** Against the period before; null for "Other", or while it loads. */
-  cmp: Comparison | null;
-}
 
 const numberFormat = new Intl.NumberFormat();
 
@@ -85,6 +75,7 @@ const numberFormat = new Intl.NumberFormat();
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RulesPanel,
+    TerminalsPanel,
     TimeChart,
     RowsTable,
     RowDrawer,
@@ -509,69 +500,17 @@ const numberFormat = new Intl.NumberFormat();
         }
 
         @if (shownTab() === 'terminals') {
-          <section class="panel terminals">
-            <div class="panel-head">
-              <h2>Sources <span class="faint hint">unusual first, then by events</span></h2>
-              <input
-                class="input small mono"
-                type="search"
-                placeholder="Find a source…"
-                aria-label="Find a source"
-                [value]="terminalQuery()"
-                (input)="terminalQuery.set($any($event.target).value)"
-              />
-            </div>
-            <ol class="rank">
-              @for (r of terminalList().items; track r.label) {
-                <li>
-                  <button (click)="setTerminal(r.label)" [disabled]="r.label === 'Other' || !!t()">
-                    <span class="name">{{ r.label }}</span>
-                    <span class="mono num">{{ fmt(r.total) }}</span>
-                    <span class="bar"
-                      ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
-                    ></span>
-                    <span class="cmp">
-                      @if (r.cmp; as c) {
-                        <span
-                          class="change"
-                          [class.up]="c.tone === 'up'"
-                          [class.down]="c.tone === 'down'"
-                          [title]="c.title.replace('usually', previousText() + ':')"
-                          >{{ c.label }}</span
-                        >
-                      }
-                    </span>
-                  </button>
-                </li>
-              } @empty {
-                @if (terminalsLoading()) {
-                  @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-                    <li class="skeleton" style="height: 34px; margin: 6px 16px"></li>
-                  }
-                } @else {
-                  <li class="muted none">
-                    {{ terminalQuery() ? 'No listed source matches.' : 'No events in this range.' }}
-                  </li>
-                }
-              }
-            </ol>
-            @if (terminalList().expandable || hasOtherTerminals()) {
-              <div class="more">
-                @if (terminalList().expandable) {
-                  <button class="btn small" (click)="allTerminals.set(!allTerminals())">
-                    @if (allTerminals()) {
-                      Show top <span class="data">10</span>
-                    } @else {
-                      Show all <span class="data">{{ ranked().length }}</span>
-                    }
-                  </button>
-                }
-                @if (hasOtherTerminals()) {
-                  <span class="faint hint">Under 3 days, only the biggest sources are listed.</span>
-                }
-              </div>
-            }
-          </section>
+          <app-terminals-panel
+            [list]="terminalList()"
+            [total]="ranked().length"
+            [loading]="terminalsLoading()"
+            [hasOther]="hasOtherTerminals()"
+            [picked]="t()"
+            [previousText]="previousText()"
+            [(query)]="terminalQuery"
+            [(all)]="allTerminals"
+            (pick)="setTerminal($event)"
+          />
         }
 
         @if (shownTab() === 'categories' && hasCategories() === false) {
@@ -890,35 +829,6 @@ const numberFormat = new Intl.NumberFormat();
       font-weight: 400;
       color: var(--fg-3);
     }
-    .terminals .rank button {
-      grid-template-columns: minmax(72px, 28%) minmax(0, 1fr) minmax(72px, auto) 52px;
-      grid-template-areas: 'name bar num cmp';
-    }
-    .terminals .cmp {
-      grid-area: cmp;
-      text-align: right;
-    }
-    .terminals .change {
-      font-size: 11.5px;
-      padding: 1px 6px;
-    }
-    .terminals {
-      margin-top: 16px;
-    }
-    .terminals .rank {
-      max-height: none;
-    }
-    .none {
-      padding: 10px 16px;
-    }
-    .more {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 10px 16px;
-      border-top: 1px solid var(--line);
-    }
     .note {
       font-size: 12.5px;
     }
@@ -1045,7 +955,7 @@ export class GraphsPage {
    */
   private readonly olderWindow = resource({
     params: () => {
-      const c = this.freshChart();
+      const c = this.events$.freshChart();
       if (!c || this.total() !== 0) return undefined;
       return {
         wf: this.wf() ?? '',
@@ -1068,7 +978,7 @@ export class GraphsPage {
   });
   protected readonly older = computed(() => {
     const w = this.olderWindow.value();
-    if (!w || !this.freshChart() || this.total() !== 0) return null;
+    if (!w || !this.events$.freshChart() || this.total() !== 0) return null;
     const preset = PRESETS.find((p) => p.id === this.preset());
     const names: Record<string, string> = {
       '24h': 'the last 24 hours',
@@ -1153,8 +1063,8 @@ export class GraphsPage {
     collectWorkflowIds(
       this.allWorkflowIds(),
       this.selectedWorkflows(),
-      !this.daily() && this.histogram.hasValue()
-        ? this.histogram
+      !this.daily() && this.events$.histogram.hasValue()
+        ? this.events$.histogram
             .value()
             .series.map((s) => s.key)
             .filter((k): k is string => !!k)
@@ -1184,136 +1094,6 @@ export class GraphsPage {
     () => this.chart()?.series.some((s) => s.other) ?? false,
   );
 
-  /** Per workflow and day, from the summaries (long ranges). */
-  private readonly totals = resource({
-    params: () => {
-      const wfs = this.shownWorkflows();
-      return this.daily() && wfs
-        ? { wfs, t: this.t(), v: this.data.version(), ...this.range() }
-        : undefined;
-    },
-    // One request for all the shown workflows, split by workflow on the server.
-    loader: async ({ params }) => {
-      const rows = await this.data.totals({
-        Terminal: params.t,
-        From: isoParam(params.from),
-        To: isoParam(params.to),
-        By: 'workflow,day',
-      });
-      return params.wfs.map((wf) => ({ label: wf, totals: rows.filter((r) => r.workflow === wf) }));
-    },
-  });
-
-  /** Per terminal, from the summaries (long ranges), for the side list. */
-  private readonly terminalTotals = resource({
-    params: () =>
-      this.daily()
-        ? { wfs: this.selectedWorkflows(), t: this.t(), v: this.data.version(), ...this.range() }
-        : undefined,
-    loader: async ({ params }) => {
-      if (params.wfs.length <= 1) {
-        return this.data.totals({
-          Workflow: params.wfs[0],
-          Terminal: params.t,
-          From: isoParam(params.from),
-          To: isoParam(params.to),
-          By: 'terminal',
-        });
-      }
-      // One request for all workflows; the selected ones are added up here.
-      const rows = (
-        await this.data.totals({
-          Terminal: params.t,
-          From: isoParam(params.from),
-          To: isoParam(params.to),
-          By: 'workflow,terminal',
-        })
-      ).filter((r) => params.wfs.includes(r.workflow ?? ''));
-      const byTerminal = new Map<string, number>();
-      for (const r of rows) {
-        const key = r.terminal ?? '';
-        byTerminal.set(key, (byTerminal.get(key) ?? 0) + Number(r.matched));
-      }
-      return Array.from(byTerminal, ([terminal, matched]) => ({ terminal, matched, runs: 0 }));
-    },
-  });
-
-  /**
-   * Per bucket and workflow, from the rows (short ranges). With all workflows, one request split by workflow, so every workflow
-   * has its own row in the heatmap and none is lumped into "Other".
-   */
-  private readonly histogram = resource({
-    params: () => {
-      const wfs = this.selectedWorkflows().length
-        ? this.selectedWorkflows()
-        : this.shownWorkflows();
-      return this.daily() || !wfs
-        ? undefined
-        : { wfs, t: this.t(), v: this.data.version(), ...this.range() };
-    },
-    loader: async ({ params }) => {
-      const base = {
-        Terminal: params.t,
-        From: isoParam(params.from),
-        To: isoParam(params.to),
-        Buckets: bucketsFor(window.innerWidth),
-      };
-      if (params.wfs.length === 0) {
-        return this.data.histogram({ ...base, By: 'workflow', MaxSeries: 8 });
-      }
-      return mergeHistograms(await this.data.workflowHistograms(base, params.wfs));
-    },
-  });
-
-  /** Every terminal's total for the side list (short ranges): the histogram can only hold a few series. */
-  private readonly ranking = resource({
-    params: () =>
-      this.daily()
-        ? undefined
-        : { wfs: this.selectedWorkflows(), t: this.t(), v: this.data.version(), ...this.range() },
-    loader: async ({ params }) => {
-      const base = {
-        Terminal: params.t,
-        From: isoParam(params.from),
-        To: isoParam(params.to),
-        Buckets: 1,
-        By: 'terminal' as const,
-        MaxSeries: 20,
-      };
-      // fbmcp-c adds up the picked workflows: one request, whatever their number.
-      return this.data.histogram({ ...base, Workflow: params.wfs.join(',') || undefined });
-    },
-  });
-
-  protected readonly error = computed(() => {
-    const e = this.daily() ? this.totals.error() : this.histogram.error();
-    return e
-      ? 'The data could not be loaded. ' + ((e as { message?: string }).message ?? '')
-      : null;
-  });
-
-  private readonly freshChart = computed<ChartData | undefined>(() => {
-    let c: ChartData | undefined;
-    if (this.daily()) {
-      c = this.totals.hasValue() ? dailyChart(this.totals.value(), this.range()) : undefined;
-    } else {
-      c = this.histogram.hasValue() ? histogramChart(this.histogram.value()) : undefined;
-    }
-    if (!c) return undefined;
-    return {
-      ...c,
-      series: c.series.map((s) =>
-        s.other ? s : { ...s, colorToken: this.workflowToken(s.label) },
-      ),
-    };
-  });
-
-  /** Keep the previous chart visible while the next view loads so toggling workflows never flashes a skeleton or unmounts the legend. */
-  protected readonly chart = linkedSignal<ChartData | undefined, ChartData | undefined>({
-    source: this.freshChart,
-    computation: (next, prev) => next ?? prev?.value,
-  });
-
   /**
    * Explore with all workflows (and more than one): a heatmap, one row per workflow against its own usual, instead
    * of one chart each and a sum that has no meaning (docs/plans/data-viz-simplification.md, D3).
@@ -1321,34 +1101,21 @@ export class GraphsPage {
   protected readonly heatMode = computed(
     () => this.selectedWorkflows().length === 0 && this.allWorkflowIds().length > 1,
   );
-  /**
-   * Under 3 days, the heatmap compares each cell with the same time the day before (graphs/heatmap.ts), so the
-   * daily rhythm does not look unusual: the same buckets, one day earlier, one request per workflow.
-   */
-  private readonly dayBefore = resource({
-    params: () => {
-      const wfs = this.shownWorkflows();
-      return this.heatMode() && !this.daily() && wfs
-        ? { wfs, t: this.t(), v: this.data.version(), ...this.range() }
-        : undefined;
-    },
-    loader: async ({ params }) => {
-      const base = {
-        Terminal: params.t,
-        From: isoParam(params.from - DAY),
-        To: isoParam(params.to - DAY),
-        Buckets: bucketsFor(window.innerWidth),
-      };
-      return histogramChart(mergeHistograms(await this.data.workflowHistograms(base, params.wfs)));
-    },
+  private readonly events$ = eventsChart(this.data, {
+    daily: this.daily,
+    range: this.range,
+    t: this.t,
+    selectedWorkflows: this.selectedWorkflows,
+    shownWorkflows: this.shownWorkflows,
+    heatMode: this.heatMode,
+    workflowToken: (id) => this.workflowToken(id),
   });
-  protected readonly heat = computed(() => {
-    const c = this.chart();
-    if (!this.heatMode() || !c) return [];
-    if (this.daily()) return heatRows(c);
-    // Wait for the day before, so the cells do not flash red against the wrong usual.
-    return this.dayBefore.hasValue() ? heatRows(c, this.dayBefore.value()) : [];
-  });
+  protected readonly chart = this.events$.chart;
+  protected readonly error = this.events$.error;
+  protected readonly heat = this.events$.heat;
+  protected readonly usual = this.events$.usual;
+  protected readonly total = this.events$.total;
+
   /** Each workflow's events against the period before, for the heatmap's last column. */
   protected readonly heatChanges = computed(() => {
     const before = this.previousKept()?.by ?? null;
@@ -1378,21 +1145,6 @@ export class GraphsPage {
         usual: this.daily() && !m.other ? usualBand(m.data.series[0]?.counts ?? []) : null,
       };
     });
-  });
-
-  /**
-   * The usual day behind one workflow's chart (charts/usual.ts), from the days on screen: only for days (under 3 days
-   * it would need a usual per hour of the day), and only for one series (a stack of workflows has no one usual).
-   */
-  protected readonly usual = computed(() => {
-    const c = this.chart();
-    if (!this.daily() || !c || c.series.length !== 1 || c.series[0].other) return null;
-    return usualBand(c.series[0].counts);
-  });
-
-  protected readonly total = computed(() => {
-    const c = this.chart();
-    return c ? c.series.reduce((sum, s) => sum + s.counts.reduce((a, b) => a + b, 0), 0) : null;
   });
 
   /** Heatmap rows with at least one cell far above their usual. */
@@ -1438,59 +1190,12 @@ export class GraphsPage {
       return byWorkflow(hs.map((h) => [h.label, h.histogram.total]));
     },
   });
-  /** Each source's events in the period before, to rank the sources by how far they moved. */
-  private readonly previousTerminals = resource({
-    params: () =>
-      this.events() && !this.heatMode()
-        ? {
-            wfs: this.selectedWorkflows(),
-            daily: this.daily(),
-            t: this.t(),
-            v: this.data.version(),
-            ...this.previousRange(),
-          }
-        : undefined,
-    loader: async ({ params }) => {
-      const base = { Terminal: params.t, From: isoParam(params.from), To: isoParam(params.to) };
-      const out = new Map<string, number>();
-      const add = (key: string, n: number) => out.set(key, (out.get(key) ?? 0) + n);
-      // Under 3 days only the 20 biggest sources are listed: one missing from the list may still have had events.
-      let complete = true;
-      if (params.daily) {
-        // One request for all workflows; the picked ones (all, when none) are added up here.
-        const rows = await this.data.totals({ ...base, By: 'workflow,terminal' });
-        for (const r of rows)
-          if (!params.wfs.length || params.wfs.includes(r.workflow ?? ''))
-            add(r.terminal ?? '', Number(r.matched));
-      } else {
-        const h = await this.data.histogram({
-          ...base,
-          Workflow: params.wfs.join(',') || undefined,
-          Buckets: 1,
-          By: 'terminal',
-          MaxSeries: 20,
-        });
-        for (const x of h.series) {
-          if (x.key) add(x.key, x.total);
-          else if (x.total > 0) complete = false;
-        }
-      }
-      return { by: out, complete };
-    },
-  });
   /** The period before, kept while the next one loads, so the comparisons do not blink on each live refresh. */
   private readonly previousKept = linkedSignal<
     { total: number; by: Map<string, number> } | undefined,
     { total: number; by: Map<string, number> } | null
   >({
     source: () => (this.previous.hasValue() ? this.previous.value() : undefined),
-    computation: (next, prev) => next ?? prev?.value ?? null,
-  });
-  private readonly previousTerminalsKept = linkedSignal<
-    { by: Map<string, number>; complete: boolean } | undefined,
-    { by: Map<string, number>; complete: boolean } | null
-  >({
-    source: () => (this.previousTerminals.hasValue() ? this.previousTerminals.value() : undefined),
     computation: (next, prev) => next ?? prev?.value ?? null,
   });
   protected readonly previousTotal = computed(() => this.previousKept()?.total ?? null);
@@ -1513,7 +1218,9 @@ export class GraphsPage {
     const bucket = this.bucketLabel();
     const per = bucket === '…' ? '' : ` per ${bucket}`;
     const band = this.usual()
-      ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.'
+      ? this.daily()
+        ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.'
+        : ' The grey band is the usual for that time of day: the middle half of the last 7 days, the dashed line their median.'
       : '';
     if (one) return `Each bar counts the log lines that matched ${one}${per}.${band}`;
     if (this.heatMode())
@@ -1538,74 +1245,28 @@ export class GraphsPage {
     return one ? ['/settings/workflows', one] : ['/settings/workflows'];
   });
 
-  protected readonly ranked = computed<Ranked[]>(() => {
-    let list: { label: string; total: number }[] = [];
-    if (this.daily() && this.terminalTotals.hasValue()) {
-      list = this.terminalTotals
-        .value()
-        .map((r) => ({ label: r.terminal ?? '', total: Number(r.matched) }));
-    } else if (!this.daily() && this.ranking.hasValue()) {
-      list = this.ranking.value().series.map((s) => ({ label: s.key ?? 'Other', total: s.total }));
-    }
-    const before = this.previousTerminalsKept();
-    const withCmp = list
-      .filter((x) => x.total > 0)
-      .map((x) => {
-        const b = before?.by.get(x.label);
-        const known = !!before && x.label !== 'Other' && (b !== undefined || before.complete);
-        const cmp = known ? compareToUsual(x.total, b ?? 0) : null;
-        // How far above the period before, for sorting: only a change past the thresholds counts.
-        return { ...x, cmp, lift: cmp?.tone !== 'up' ? 0 : b ? x.total / b : Infinity };
-      });
-    // Far above the period before first (the furthest first), then the biggest; "Other" (sources past the
-    // histogram's series limit) always last.
-    withCmp.sort(
-      (a, b) =>
-        Number(a.label === 'Other') - Number(b.label === 'Other') ||
-        b.lift - a.lift ||
-        b.total - a.total ||
-        a.label.localeCompare(b.label),
-    );
-    const max = Math.max(1, ...withCmp.map((x) => x.total));
-    return withCmp.map(({ lift: _, ...x }) => ({
-      ...x,
-      share: x.total / max,
-      color:
-        x.cmp?.tone === 'up'
-          ? 'var(--danger)'
-          : x.label === 'Other'
-            ? 'var(--s-other)'
-            : 'var(--fg)',
-    }));
+  private readonly sources = terminalRanking(this.data, {
+    daily: this.daily,
+    selectedWorkflows: this.selectedWorkflows,
+    t: this.t,
+    range: this.range,
+    previousRange: this.previousRange,
+    events: this.events,
+    heatMode: this.heatMode,
   });
+  protected readonly ranked = this.sources.ranked;
+  protected readonly hasOtherTerminals = this.sources.hasOther;
+  protected readonly terminalsLoading = this.sources.loading;
+  protected readonly knownTerminals = this.sources.known;
+  protected readonly terminalsWithMatches = this.sources.withMatches;
 
   protected readonly terminalList = computed(() =>
     listTerminals(this.ranked(), this.terminalQuery(), this.allTerminals()),
   );
-  protected readonly hasOtherTerminals = computed(() =>
-    this.ranked().some((r) => r.label === 'Other'),
-  );
-  protected readonly terminalsLoading = computed(() =>
-    this.daily() ? this.terminalTotals.isLoading() : this.ranking.isLoading(),
-  );
-
-  protected readonly knownTerminals = computed(() =>
-    this.ranked()
-      .map((r) => r.label)
-      .filter((l) => l && l !== 'Other'),
-  );
-
-  /** With "Other" in the list (the histogram's series limit), the count is a lower bound. */
-  protected readonly terminalsWithMatches = computed(() => {
-    const list = this.ranked();
-    if (!list.length) return null;
-    const named = list.filter((r) => r.label !== 'Other').length;
-    return named === list.length ? numberFormat.format(named) : `${named}+`;
-  });
-
   protected readonly bucketLabel = computed(() => {
     if (this.daily()) return 'day';
-    return this.histogram.hasValue() ? widthLabel(this.histogram.value().bucketSeconds) : '…';
+    const h = this.events$.histogram;
+    return h.hasValue() ? widthLabel(h.value().bucketSeconds) : '…';
   });
 
   protected fmt(n: number | null): string {
@@ -1889,11 +1550,6 @@ export class GraphsPage {
   protected navigate(queryParams: Record<string, string | null>): void {
     void this.router.navigate([], { queryParams, queryParamsHandling: 'merge' });
   }
-}
-
-/** About one bucket per 6 pixels of chart. */
-function bucketsFor(viewport: number): number {
-  return Math.max(48, Math.min(400, Math.round((viewport - 420) / 6)));
 }
 
 /** Events per workflow, and all of them together. */

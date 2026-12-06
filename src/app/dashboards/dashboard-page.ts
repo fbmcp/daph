@@ -24,7 +24,9 @@ import { DataService } from '../core/data';
 import { AiChat, KeepEvent } from '../ai/ai-chat';
 import { TileCard } from './tile';
 import { DashboardContext } from '../ai/assist';
-import { DashboardStore } from './dashboard-store';
+import { DashboardStore, canEdit } from './dashboard-store';
+import { ShareDialog } from './share-dialog';
+import { DashboardDto } from '../api/generated/models';
 import { describeSpec, GRID_COLUMNS, GRID_GAP, ROW_PX } from './tile-data';
 import { TileFormDialog } from './tile-form';
 import { applyFilters, DashboardFilters, hasFilters, specToExplore } from './spec';
@@ -45,6 +47,7 @@ const PREFS = 'daph.ai.layout';
   selector: 'app-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ShareDialog,
     TileCard,
     TileFormDialog,
     TemplateChooser,
@@ -91,8 +94,8 @@ const PREFS = 'daph.ai.layout';
             />
           } @else {
             <h1
-              (dblclick)="store.current() && mine() && renaming.set(true)"
-              [title]="mine() ? 'Double-click to rename' : ''"
+              (dblclick)="store.current() && canEdit() && renaming.set(true)"
+              [title]="canEdit() ? 'Double-click to rename' : ''"
             >
               {{ store.current()?.title ?? 'My dashboard' }}
             </h1>
@@ -100,16 +103,25 @@ const PREFS = 'daph.ai.layout';
         </div>
         @if (store.current(); as d) {
           @if (!d.mine) {
-            <span class="share-pill" title="Only its owner can change it">
-              Shared by {{ d.ownerName }} · read-only
-            </span>
-          } @else if (d.visibility === 'everyone') {
             <span
               class="share-pill"
-              title="Everyone who signs in can see it; only you can change it"
+              [title]="
+                d.access === 'edit'
+                  ? 'You can change its title, tiles and filters; only its owner shares or deletes it'
+                  : 'Only its owner and people with edit access can change it'
+              "
             >
-              Shared with everyone
+              Shared by {{ d.ownerName }} · {{ d.access === 'edit' ? 'you can edit' : 'read-only' }}
             </span>
+          } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
+            <button
+              class="share-pill link"
+              type="button"
+              title="Change who it is shared with"
+              (click)="sharing.set(true)"
+            >
+              {{ shareLabel(d) }}
+            </button>
           }
         }
         <span class="spacer"></span>
@@ -128,7 +140,7 @@ const PREFS = 'daph.ai.layout';
             <circle cx="12.5" cy="8" r="1.1" />
           </svg>
         </button>
-        @if (mine()) {
+        @if (canEdit()) {
           <button class="btn small" (click)="adding.set(true)">
             <span aria-hidden="true">+</span> Add tile
           </button>
@@ -159,7 +171,7 @@ const PREFS = 'daph.ai.layout';
               <span class="grow">{{ d.title }}</span>
               @if (!d.mine) {
                 <span class="faint">{{ d.ownerName }}</span>
-              } @else if (d.visibility === 'everyone') {
+              } @else if (d.visibility === 'everyone' || +d.sharedWith > 0) {
                 <span class="faint">shared</span>
               }
               <span class="faint">{{ d.tiles.length }}</span>
@@ -177,18 +189,14 @@ const PREFS = 'daph.ai.layout';
             <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">
               Make a copy
             </button>
-            @if (d.mine) {
+            @if (canEdit()) {
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="renaming.set(true)">
                 Rename
               </button>
-              <button
-                class="menu-item"
-                cdkMenuItem
-                (cdkMenuItemTriggered)="share(d.visibility !== 'everyone')"
-              >
-                {{
-                  d.visibility === 'everyone' ? 'Stop sharing' : 'Share with everyone (read-only)'
-                }}
+            }
+            @if (d.mine) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="sharing.set(true)">
+                Share…
               </button>
               <div class="menu-sep"></div>
               <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove()">
@@ -214,7 +222,7 @@ const PREFS = 'daph.ai.layout';
           class="grid packed"
           #grid
           cdkDropList
-          [cdkDropListDisabled]="!mine()"
+          [cdkDropListDisabled]="!canEdit()"
           cdkDropListOrientation="mixed"
           [cdkDropListData]="tiles()"
           (cdkDropListDropped)="drop($event)"
@@ -230,7 +238,7 @@ const PREFS = 'daph.ai.layout';
               [kept]="v.kept"
               [editable]="true"
               [askable]="ai()"
-              [locked]="!mine()"
+              [locked]="!canEdit()"
               [first]="first"
               [last]="last"
               (remove)="removeTile(t)"
@@ -249,7 +257,7 @@ const PREFS = 'daph.ai.layout';
               ></div>
             </app-tile>
           }
-          @for (s of mine() ? slots() : []; track $index) {
+          @for (s of canEdit() ? slots() : []; track $index) {
             <button
               class="slot"
               [style.grid-column]="'span ' + s"
@@ -303,6 +311,9 @@ const PREFS = 'daph.ai.layout';
 
     @if (choosing()) {
       <app-template-chooser (closed)="choosing.set(false)" />
+    }
+    @if (sharing() && store.current(); as d) {
+      <app-share-dialog [dashboard]="d" (closed)="sharing.set(false)" />
     }
 
     @if (expandedTile(); as t) {
@@ -376,6 +387,16 @@ const PREFS = 'daph.ai.layout';
       border-radius: 999px;
       color: var(--fg-2);
       font-size: 12px;
+    }
+    button.share-pill.link {
+      background: none;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.share-pill.link:hover {
+      border-color: var(--line-strong);
+      color: var(--fg);
     }
     :host {
       display: grid;
@@ -719,7 +740,11 @@ export class DashboardPage {
   protected readonly SLOT_SPAN = SLOT_SPAN;
   protected readonly tiles = computed(() => this.store.current()?.tiles ?? []);
   /** The open dashboard is the user's own; another user's shared dashboard is read-only. */
-  protected readonly mine = computed(() => this.store.current()?.mine ?? true);
+  /** The owner, or someone with edit access: may change tiles, title and filters. */
+  protected readonly canEdit = computed(() => canEdit(this.store.current()));
+  /** Only the owner shares, renames-by-menu and deletes. */
+  protected readonly isOwner = computed(() => this.store.current()?.mine ?? true);
+  protected readonly sharing = signal(false);
   protected readonly countLabel = computed(() => {
     const n = this.tiles().length;
     return n === 1 ? '1 tile' : `${n} tiles`;
@@ -976,14 +1001,13 @@ export class DashboardPage {
     this.editing.set(null);
     await this.store.replaceTile(tile);
   }
-  /** Shares the dashboard read-only with everyone, or stops sharing it. */
-  protected async share(on: boolean): Promise<void> {
-    if (
-      on &&
-      !confirm('Everyone who signs in will see this dashboard. Only you can change it. Share it?')
-    )
-      return;
-    await this.store.setVisibility(on ? 'everyone' : 'private');
+  /** What the pill says about who a dashboard of the user's own is shared with. */
+  protected shareLabel(d: DashboardDto): string {
+    const n = Number(d.sharedWith);
+    const people = n === 1 ? '1 person' : `${n} people`;
+    if (d.visibility === 'everyone')
+      return n > 0 ? `Everyone can view · ${people} by name` : 'Shared with everyone';
+    return `Shared with ${people}`;
   }
   /** Makes the open dashboard the user's own, then opens the copy. */
   protected async copy(): Promise<void> {
@@ -994,7 +1018,7 @@ export class DashboardPage {
    * user's shared dashboard, or before the user has any dashboard to save them in, the filters stay in the URL only.
    */
   protected setFilters(f: DashboardFilters): void {
-    if (!this.mine() || !this.store.current()) {
+    if (!this.canEdit() || !this.store.current()) {
       void this.router.navigate([], {
         queryParams: {
           range: f.range ?? null,
