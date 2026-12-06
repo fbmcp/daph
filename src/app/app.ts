@@ -55,7 +55,7 @@ import { portalName } from './core/brand';
         <a routerLink="/settings" routerLinkActive="active">Settings</a>
       </nav>
       <div class="right">
-        @if (aiAvailable) {
+        @if (aiAvailable()) {
           <!-- Asks the assistant: opens the chat beside the dashboards, ready to type. -->
           <a
             class="btn small ask"
@@ -322,12 +322,14 @@ export class App {
   constructor() {
     // One connection to fbmcp-c's work stream for the whole app.
     inject(LiveService).start();
+    // Whether AI mode is on: off until fbmcp-assist says so.
+    void inject(AssistService).check();
   }
   protected readonly mock = inject(PORTAL_CONFIG).mock;
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
 
-  /** Ask needs an assistant (or mock mode, with the demo assistant). Dashboards do not. */
+  /** Ask needs AI mode switched on (or mock mode, with the demo assistant). Dashboards do not. */
   protected readonly aiAvailable = inject(AssistService).available;
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);

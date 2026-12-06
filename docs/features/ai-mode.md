@@ -7,10 +7,25 @@ The chat sits beside the dashboard grid on `/dashboards`. Dashboards themselves 
 [dashboards.md](dashboards.md). The chat's files are in `src/app/ai/`; Explore, Runs and Settings do not depend on
 them.
 
+## On or off
+
+AI mode is **off by default**. It is on only when `assistUrl` is set in `config.json` and fbmcp-assist has a model
+set up: a local server's address and model, or an API key (`GET /v1/info` says `enabled`). daph asks once per page
+load (`AssistService.check()`, called from `app.ts`); `AssistService.available` is the answer, as a signal.
+
+While it is off, there is no Ask, no chat and no "Ask about this tile". Dashboards, Explore and the rest work as
+always.
+
+Admins switch it off for everyone in **Settings > AI model** ("Switch AI mode off", after a confirmation). fbmcp-assist
+then stops running answers, closes its connections to the model's server, and wipes the saved address, model and API
+key. It stays off after a restart, and the deployment's own model settings are ignored until an admin saves a model
+and key again ("Save and switch AI mode on").
+
+In mock mode the scripted demo assistant starts on, since it needs no model or key; switching it off works the same.
+
 ## Getting there
 
-- The header has an **Ask** button (`app.ts`). It shows only when `assistUrl` is set in `config.json`, or in mock
-  mode (`AssistService.available`). Without an assistant, the Dashboards page has no chat and no Ask.
+- The header has an **Ask** button (`app.ts`). It shows only while AI mode is on (`AssistService.available`).
 - **Ask** opens `/dashboards?ask=1`: the page opens the chat (even when it was hidden) with the cursor in the
   question box, then drops `ask` from the URL (`dashboards/dashboard-page.ts`). On phones Ask is hidden; the chat is
   below the dashboard.
@@ -47,8 +62,9 @@ provider.
 
 ## Choosing the model (Settings > AI model)
 
-Admins choose the model in **Settings > AI model** (`settings/ai-model.ts`). The tab shows only when AI mode is
-available. Other users see which model runs, but cannot change it.
+Admins choose the model in **Settings > AI model** (`settings/ai-model.ts`). The tab shows whenever daph has an
+assistant service (`assistUrl`, or mock mode), also while AI mode is off. The top of the page says whether AI mode is
+on. Other users see that, and which model runs, but cannot change it.
 
 - **Where the model runs**: a local server (llama.cpp, Ollama, vLLM, LM Studio), a cloud API with the OpenAI chat
   format (OpenCode, OpenAI), or the Claude API.
@@ -58,9 +74,10 @@ available. Other users see which model runs, but cannot change it.
   saved key. A new provider or address needs the key again, so a saved key is never sent somewhere new.
 - **Model**: the name the server knows. "List models" asks the server for the models that can call tools.
 - **Try it** asks the model for one word, without saving. **Save** stores the settings in fbmcp-assist, and the
-  next answer uses them.
+  next answer uses them. While AI mode is off, the button says **Save and switch AI mode on**.
+- **Switch AI mode off**: see [On or off](#on-or-off).
 
-fbmcp-assist keeps these settings (`GET/PUT /v1/settings`, admin role only). It checks the role itself, so hiding
+fbmcp-assist keeps these settings (`GET/PUT/DELETE /v1/settings`, admin role only). It checks the role itself, so hiding
 the form is not the only protection.
 
 ## Working with tiles from the chat
@@ -112,8 +129,8 @@ The mock API keeps dashboards in memory, with one sample dashboard, "Operations"
 
 ## Settings
 
-| `config.json` | Meaning                                                                                               |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| `assistUrl`   | fbmcp-assist's address, for example `http://localhost:5100`. Empty: no AI mode (except in mock mode). |
+| `config.json` | Meaning                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assistUrl`   | fbmcp-assist's address, for example `http://localhost:5100`. Empty: no AI mode (except in mock mode). With it, AI mode is on only while fbmcp-assist has a model and no admin switched it off. |
 
 In fbmcp-docker, `ASSIST_URL` sets it.

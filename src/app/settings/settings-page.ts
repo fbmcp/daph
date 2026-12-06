@@ -69,6 +69,6 @@ import { AssistService } from '../ai/assist';
   `,
 })
 export class SettingsPage {
-  /** The AI model tab exists only when daph has an assistant. */
-  protected readonly aiMode = inject(AssistService).available;
+  /** The AI model tab exists when daph has an assistant service, also while AI mode is off: admins switch it on there. */
+  protected readonly aiMode = inject(AssistService).configured;
 }

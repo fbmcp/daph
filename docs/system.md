@@ -14,7 +14,7 @@ is the portal (this repository, daph), and one gives AI assistants access (fbmcp
 | fbmcp-w | The agent. A .NET 10 program that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), calls the three libraries through their C# bindings (`bindings/csharp` in each library's repo), loaded by `fbmcp-w/src/Fbmcp.Native/` |
 | fbmcp-c | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries and a copy of every agent's audit trail. Serves the portal's API. | ASP.NET Core (.NET 10), PostgreSQL, Keycloak |
 | daph | The portal. Charts of the matched rows, the runs, and the settings. | Angular 22 single-page app |
-| fbmcp-ai | AI access. fbmcp-assist is the backend of daph's AI mode: a model answers questions through fbmcp-query and proposes dashboard tiles. Its MCP servers: fbmcp-query answers questions such as "errors per terminal last week" from fbmcp-c's data (read-only, keeps no data); fbme-mcp, fbmp-mcp and fbmdr-mcp run fbme, fbmp and fbmdr on local archives, log files and JSON, so agents can write and test a workflow's `extract`, `parse` and `report` sections. | ASP.NET Core and .NET 10, C# MCP SDK |
+| fbmcp-ai | AI access. fbmcp-assist is the backend of daph's AI mode: a model answers questions through fbmcp-query and proposes dashboard tiles. Its MCP servers: fbmcp-query answers questions such as "errors per terminal last week" from fbmcp-c's data (read-only, keeps no data); fbmcp-admin configures the portal (workflows and rules, agents, licenses, AI mode) as the signed-in user; fbme-mcp, fbmp-mcp and fbmdr-mcp run fbme, fbmp and fbmdr on local archives, log files and JSON, so agents can write and test a workflow's `extract`, `parse` and `report` sections. | ASP.NET Core and .NET 10, C# MCP SDK |
 
 ## How they talk
 
@@ -56,6 +56,10 @@ is the portal (this repository, daph), and one gives AI assistants access (fbmcp
   from it. Live updates are Server-Sent Events from `/api/v1/stream/work` and `/api/v1/stream/runs/{runId}`.
 - **AI access.** fbmcp-query, the MCP server in fbmcp-ai, reads the same operator API under `/api/v1/` for AI assistants.
   It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
+- **Configuring by AI.** fbmcp-admin, another MCP server in fbmcp-ai, changes what daph's Settings change (workflow
+  configs and rules, agents and credentials, licenses) through the same operator API, and AI mode through
+  fbmcp-assist. It signs in the same way, so fbmcp-c and fbmcp-assist check the user's roles. See
+  [fbmcp-admin](../../fbmcp-ai/mcp/fbmcp-admin).
   fbme-mcp, fbmp-mcp and fbmdr-mcp, also in fbmcp-ai, are separate from the running system: an MCP client starts them
   on its own machine, and they call libfbme, libfbmp or libfbmdr in the same process on local files. Each is standalone:
   it builds from its own library's repo only, not from fbmcp-w. See
@@ -63,7 +67,8 @@ is the portal (this repository, daph), and one gives AI assistants access (fbmcp
 - **AI mode.** daph's AI mode asks fbmcp-assist (fbmcp-ai) over Server-Sent Events. fbmcp-assist lets a model read data
   through fbmcp-query and propose tiles; fbmcp-c checks each tile and stores the dashboards. The model never supplies
   numbers: daph reads every tile's data from fbmcp-c itself. The model is an OpenAI-compatible server (llama.cpp,
-  Ollama, vLLM) or the Claude API. See [features/ai-mode.md](features/ai-mode.md) and
+  Ollama, vLLM) or the Claude API. It is off until a model is set up, and admins can switch it off. See
+  [features/ai-mode.md](features/ai-mode.md) and
   [fbmcp-assist](../../fbmcp-ai/assist/fbmcp-assist).
 - **Sign-in.** People sign in to Keycloak. daph sends the access token to fbmcp-c, and to fbmcp-assist in AI mode. Agents use their own tokens.
 

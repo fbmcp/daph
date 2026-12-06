@@ -58,7 +58,7 @@ const PREFS = 'daph.ai.layout';
     CdkMenuItem,
   ],
   host: {
-    '[class.collapsed]': 'collapsed() || !ai',
+    '[class.collapsed]': 'collapsed() || !ai()',
     '[style.--chat-w.px]': 'chatWidth()',
     '(document:keydown)': 'key($event)',
   },
@@ -135,7 +135,7 @@ const PREFS = 'daph.ai.layout';
         } @else {
           <button class="btn small" (click)="copy()">Make a copy</button>
         }
-        @if (ai && collapsed()) {
+        @if (ai() && collapsed()) {
           <button class="btn small" (click)="setCollapsed(false)">
             <svg class="spark" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" />
@@ -229,7 +229,7 @@ const PREFS = 'daph.ai.layout';
               [tile]="v.tile"
               [kept]="v.kept"
               [editable]="true"
-              [askable]="ai"
+              [askable]="ai()"
               [locked]="!mine()"
               [first]="first"
               [last]="last"
@@ -259,7 +259,9 @@ const PREFS = 'daph.ai.layout';
               <span class="plus" aria-hidden="true">+</span>
               @if ($first && tiles().length === 0) {
                 <span class="muted">
-                  Add a tile{{ ai ? ', or ask a question on the right and keep the answer' : '' }}.
+                  Add a tile{{
+                    ai() ? ', or ask a question on the right and keep the answer' : ''
+                  }}.
                 </span>
               }
             </button>
@@ -268,7 +270,7 @@ const PREFS = 'daph.ai.layout';
       }
     </section>
 
-    @if (ai && !collapsed()) {
+    @if (ai() && !collapsed()) {
       <div
         class="divider"
         role="separator"
@@ -281,7 +283,7 @@ const PREFS = 'daph.ai.layout';
         (dblclick)="setChatWidth(CHAT_WIDTH.initial)"
       ></div>
     }
-    @if (ai) {
+    @if (ai()) {
       <app-ai-chat
         [class.hidden]="collapsed()"
         [dashboard]="context()"
@@ -315,7 +317,7 @@ const PREFS = 'daph.ai.layout';
           <span class="faint">{{ expandedIndex() + 1 }} of {{ tiles().length }}</span>
           <span class="spacer"></span>
           <button class="btn ghost small" (click)="openInExplore(t)">Open in Explore</button>
-          @if (ai) {
+          @if (ai()) {
             <button class="btn ghost small" (click)="askAbout(t); expanded.set(null)">
               Ask about this tile
             </button>
@@ -832,7 +834,7 @@ export class DashboardPage {
     });
     // Ask: open the chat once, then drop the parameter so a reload does not open it again.
     effect(() => {
-      if (!this.ask() || !this.dashboardId() || !this.ai) return;
+      if (!this.ask() || !this.dashboardId() || !this.ai()) return;
       untracked(() => {
         this.focusChat();
         void this.router.navigate([], {
@@ -913,7 +915,7 @@ export class DashboardPage {
     const typing =
       e.target instanceof HTMLElement &&
       e.target.closest('input, textarea, select, [contenteditable]');
-    if (e.key === '/' && this.ai && !typing && !e.metaKey && !e.ctrlKey) {
+    if (e.key === '/' && this.ai() && !typing && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       this.focusChat();
     } else if (

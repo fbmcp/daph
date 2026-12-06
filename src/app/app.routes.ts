@@ -8,9 +8,9 @@ import { signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
 import { StartPage } from './core/start-page';
 
-/** AI mode exists only when an assistant is configured (or in mock mode, with the demo assistant). */
+/** Settings > AI model exists when daph has an assistant service (or in mock mode), also while AI mode is off. */
 const assistant: CanActivateFn = () =>
-  inject(AssistService).available || inject(Router).createUrlTree(['/explore']);
+  inject(AssistService).configured || inject(Router).createUrlTree(['/explore']);
 
 /** Old links to /graphs keep working: same page, same query parameters. */
 const toExplore: RedirectFunction = ({ queryParams }) =>
@@ -18,12 +18,15 @@ const toExplore: RedirectFunction = ({ queryParams }) =>
 
 const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
 
-/** Old /ai links open the same dashboard, with the chat open when an assistant is configured. */
-const fromAi: RedirectFunction = ({ params, queryParams }) =>
-  inject(Router).createUrlTree(
+/** Old /ai links open the same dashboard, with the chat open when AI mode is on. */
+const fromAi: RedirectFunction = async ({ params, queryParams }) => {
+  const router = inject(Router);
+  const on = await inject(AssistService).check();
+  return router.createUrlTree(
     params['dashboardId'] ? ['/dashboards', params['dashboardId']] : ['/dashboards'],
-    { queryParams: { ...queryParams, ...(inject(AssistService).available ? { ask: 1 } : {}) } },
+    { queryParams: { ...queryParams, ...(on ? { ask: 1 } : {}) } },
   );
+};
 
 export const routes: Routes = [
   // The start page: the Overview, or the dashboard picked in Settings > Appearance.
