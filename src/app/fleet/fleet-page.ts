@@ -310,7 +310,7 @@ export class FleetPage {
       const now = Math.floor(Date.now() / 60_000) * 60_000;
       const today = Math.floor(now / DAY_MS) * DAY_MS;
       const wf = params.workflow || undefined;
-      const [now24, baseline, overview] = await Promise.all([
+      const [now24, baseline, overview, known] = await Promise.all([
         this.data.totals({
           By: 'workflow,terminal',
           Workflow: wf,
@@ -324,11 +324,12 @@ export class FleetPage {
           To: new Date(today).toISOString(),
         }),
         this.data.overview({ workflow: wf }),
+        this.data.totals({ By: 'terminal', Workflow: wf }),
       ]);
       const thresholds: Record<string, Thresholds> = Object.fromEntries(
         overview.workflows.map((w) => [w.workflow, thresholdsOf(w.thresholds)]),
       );
-      return buildFleet(now24, baseline, BASELINE_DAYS, thresholds);
+      return buildFleet(now24, baseline, BASELINE_DAYS, thresholds, known);
     },
   });
 

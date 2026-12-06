@@ -13,7 +13,7 @@ including a workflow's own thresholds), so a red cell is a terminal the Overview
 
 Click a cell for the reason and a link to Explore on that terminal. Pick one workflow, or all (the worst workflow names the
 cell). Data: `GET /summaries/totals?By=workflow,terminal` for the last 24 hours and for the 14 whole days before today, plus
-`GET /overview` for thresholds. It reads the full terminal list, not the Overview's "biggest terminals".
+`GET /overview` for thresholds and `GET /summaries/totals?By=terminal` (all time), so a terminal that sent nothing in either window still shows as normal. It reads the full terminal list, not the Overview's "biggest terminals".
 
 ## Where terminals are
 

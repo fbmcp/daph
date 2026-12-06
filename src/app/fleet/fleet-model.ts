@@ -47,13 +47,15 @@ export function cellState(count: number, usual: number, t: Thresholds): FleetSta
 
 /**
  * The cells, worst first. `now24` and `baseline` are summary totals by workflow and terminal (the last 24
- * hours; and the `baselineDays` whole days before today). `thresholds` are per workflow, by id.
+ * hours; and the `baselineDays` whole days before today). `thresholds` are per workflow, by id. `known` are
+ * totals over all time: a terminal that sent nothing in either window still gets a (normal) cell.
  */
 export function buildFleet(
   now24: readonly SummaryTotalDto[],
   baseline: readonly SummaryTotalDto[],
   baselineDays: number,
   thresholds: Readonly<Record<string, Thresholds>> = {},
+  known: readonly SummaryTotalDto[] = [],
 ): FleetCell[] {
   const days = Math.max(1, baselineDays);
   const key = (w: string | null, t: string) => `${w ?? ''}\u0000${t}`;
@@ -104,6 +106,18 @@ export function buildFleet(
       count: prev.count + cell.count,
       usual: prev.usual + cell.usual,
     });
+  }
+  for (const r of known) {
+    if (r.terminal && !byTerminal.has(r.terminal)) {
+      byTerminal.set(r.terminal, {
+        terminal: r.terminal,
+        state: 'normal',
+        count: 0,
+        usual: 0,
+        workflow: null,
+        ratio: 0,
+      });
+    }
   }
   return [...byTerminal.values()].sort(
     (a, b) =>

@@ -49,6 +49,12 @@ describe('cellState', () => {
 });
 
 describe('buildFleet', () => {
+  it('lists a terminal that sent nothing in either window as normal', () => {
+    const c = buildFleet([row('a', 'T-001', 0)], [], 14, {}, [row('a', 'T-001', 9), row('a', 'T-002', 9)]);
+    expect(c.map((x) => x.terminal).sort()).toEqual(['T-001', 'T-002']);
+    expect(c.find((x) => x.terminal === 'T-002')?.state).toBe('normal');
+  });
+
   const now24 = [row('a', 'T-001', 1000), row('a', 'T-002', 5000), row('a', 'T-003', 0)];
   const baseline = [
     row('a', 'T-001', 14_000),
