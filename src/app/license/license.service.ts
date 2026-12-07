@@ -11,7 +11,7 @@ import { PRODUCTION_PUBLIC_KEYS } from './pubkeys.generated';
 import { LicenseCheck, verifyLicense } from './verifier';
 
 /** daph's major version (package.json). A license covers versions up to its max_major. */
-export const DAPH_MAJOR = 2;
+export const DAPH_MAJOR = 3;
 
 export interface DaphLicense {
   check: LicenseCheck;
