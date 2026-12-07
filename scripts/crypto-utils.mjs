@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -76,47 +76,20 @@ function derivePublicKeyHex(privateKey) {
 }
 
 /**
- * Loads the Ed25519 manifest signing key from `INTEGRITY_SIGNING_KEY` / `INTEGRITY_KEY_ID`,
- * or falls back to a cached local dev key under `.angular/local-integrity-key.json` when allowed.
+ * Loads the Ed25519 manifest signing key from `INTEGRITY_SIGNING_KEY` / `INTEGRITY_KEY_ID`.
  */
-export function loadIntegritySigningKey(rootDir) {
+export function loadIntegritySigningKey(_rootDir) {
   const envKey = process.env.INTEGRITY_SIGNING_KEY?.trim();
   const envKid = process.env.INTEGRITY_KEY_ID?.trim() || 'int-2026-01';
-  if (envKey) {
-    const privateKey = parsePrivateKey(envKey);
-    return {
-      kid: envKid,
-      privateKey,
-      publicKeyHex: derivePublicKeyHex(privateKey),
-      ephemeral: false,
-    };
+  if (!envKey) {
+    throw new Error('INTEGRITY_SIGNING_KEY environment variable is required.');
   }
-  if (process.env.REQUIRE_INTEGRITY_KEY === 'true') {
-    throw new Error('INTEGRITY_SIGNING_KEY is required when REQUIRE_INTEGRITY_KEY=true.');
-  }
-
-  const localPath = path.join(rootDir, '.angular/cache/local-integrity-key.json');
-  if (fs.existsSync(localPath)) {
-    const saved = JSON.parse(fs.readFileSync(localPath, 'utf8'));
-    const privateKey = createPrivateKey({ key: saved.privateKeyPem, format: 'pem', type: 'pkcs8' });
-    return {
-      kid: saved.kid,
-      privateKey,
-      publicKeyHex: derivePublicKeyHex(privateKey),
-      ephemeral: true,
-    };
-  }
-
-  const { privateKey } = generateKeyPairSync('ed25519');
-  const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
-  const publicKeyHex = derivePublicKeyHex(privateKey);
-  fs.mkdirSync(path.dirname(localPath), { recursive: true });
-  fs.writeFileSync(
-    localPath,
-    JSON.stringify({ kid: envKid, privateKeyPem, publicKeyHex }, null, 2),
-    'utf8',
-  );
-  return { kid: envKid, privateKey, publicKeyHex, ephemeral: true };
+  const privateKey = parsePrivateKey(envKey);
+  return {
+    kid: envKid,
+    privateKey,
+    publicKeyHex: derivePublicKeyHex(privateKey),
+  };
 }
 
 /** Signs an integrity manifest payload object into a `{ v: 1, kid, payload, sig }` envelope. */
