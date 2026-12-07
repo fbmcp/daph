@@ -8,10 +8,11 @@ import {
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { delay, Observable, of, throwError } from 'rxjs';
+import { delay, from, map, Observable, of, throwError } from 'rxjs';
 import { cleanFolder } from '../dashboards/folders';
 import * as admin from './mock-admin';
 import * as work from './mock-work';
+import * as sandbox from './mock-sandbox';
 import { chartsFor } from '../dashboards/tile-data';
 import type {
   DashboardDto,
@@ -1768,6 +1769,32 @@ function usageReport(req: HttpRequest<unknown>): UsageReport {
   };
 }
 
+/** Workflows made in the portal (the sandbox's "Save as workflow"): no generated data. */
+const createdWorkflows: string[] = [];
+
+function createWorkflow(id: string, req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) return fail(400, req.url);
+  const config = (req.body as { config: RevisionDto['config'] }).config;
+  if ((config as { id?: unknown }).id !== id)
+    return fail(400, req.url, { errors: { config: [`id must be the string "${id}"`] } });
+  const first: RevisionDto = {
+    ...revisions.values().next().value!.at(-1)!,
+    workflowId: id,
+    revision: 1,
+    eTag: '"1"',
+    config,
+    source: 'portal',
+    agentId: null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'ops.maria',
+    hash: 'sha256:' + Math.floor(hash(JSON.stringify(config)) * 2 ** 48).toString(16),
+    warnings: [],
+  };
+  revisions.set(id, [first]);
+  createdWorkflows.push(id);
+  return ok(first, 250);
+}
+
 // ---------- Router ----------
 
 export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
@@ -1781,6 +1808,13 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
       name: 'ops.maria',
       roles: ['viewer', 'operator', 'admin'],
     });
+  }
+  if (req.method === 'GET' && path === '/sandbox/status') return ok(sandbox.status());
+  if (req.method === 'POST' && path === '/sandbox/run') {
+    return from(sandbox.run(req.body as FormData)).pipe(
+      map((body) => new HttpResponse({ status: 200, body })),
+      delay(700),
+    );
   }
   if (req.method === 'GET' && path === '/usage') return ok(usageReport(req));
   if (req.method === 'POST' && path === '/usage') return ok(null, 20);
@@ -1888,7 +1922,8 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
   }
 
   if (req.method === 'GET' && path === '/workflows') {
-    const items = WORKFLOWS.map((w) => {
+    const all = [...WORKFLOWS, ...createdWorkflows.map((id) => ({ id, description: null }))];
+    const items = all.map((w) => {
       const last = revisions.get(w.id)!.at(-1)!;
       return {
         id: w.id,
@@ -1924,7 +1959,10 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
     return ok(diff(a, b));
   }
   if (req.method === 'PUT' && (r = m(/^\/workflows\/([^/]+)\/config$/))) {
-    const list = revisions.get(decodeURIComponent(r[1]));
+    const id = decodeURIComponent(r[1]);
+    const list = revisions.get(id);
+    if (!list && req.headers.get('If-None-Match') === '*') return createWorkflow(id, req);
+    if (list && req.headers.get('If-None-Match') === '*') return fail(412, req.url);
     if (!list) return fail(404, req.url);
     const last = list.at(-1)!;
     if (req.headers.get('If-Match') !== last.eTag) return fail(412, req.url);

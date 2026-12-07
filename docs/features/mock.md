@@ -45,6 +45,11 @@ for "how long" questions). See [ai-mode.md](ai-mode.md).
 Saving a workflow checks `If-Match` and answers 412 on a mismatch, like the server. Answers are delayed by 60–180 ms
 to look like a network.
 
+The sandbox (`mock-sandbox.ts`) does not run fbmcp-w: a line matches when its level is ERROR or WARN, card lines
+are steps of a `card` rule, and the rows come back in the engine's NDJSON shape so the page's mapping is used. The
+terminal comes from the file name (`ATM-0412_app.log` → `ATM-0412`) or the machine name. Saving as a new workflow
+works until the page reloads.
+
 ## Simulated runs
 
 `mock-work.ts` keeps work items and computes their state from wall-clock time on every read: an agent claims a pending

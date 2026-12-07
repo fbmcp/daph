@@ -116,5 +116,8 @@ in the rule's order:
 - The step's line and where it came from (file and line).
 - A step that was not seen is drawn dashed. The failed step is red.
 
+The [sandbox](sandbox.md) opens the same drawer for its flows; there the steps are ordered by their times, since the
+rule may not be saved yet.
+
 The step order and modes come from the rule's config (`GET /rules`). If the rule is no longer configured, the steps are
 ordered by their times (`rules.ts:257`).

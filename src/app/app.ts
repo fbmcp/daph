@@ -25,6 +25,7 @@ import { UsageTracker } from './core/usage';
 import { LicenseBanner } from './license/license-banner';
 import { BrandLogo } from './ui/brand-logo';
 import { portalName } from './core/brand';
+import { SandboxService } from './sandbox/sandbox-service';
 
 @Component({
   selector: 'app-root',
@@ -60,6 +61,9 @@ import { portalName } from './core/brand';
           <a routerLink="/runs" routerLinkActive="active">Runs</a>
           <a routerLink="/fleet" routerLinkActive="active">Fleet</a>
           <a routerLink="/coverage" routerLinkActive="active">Coverage</a>
+          @if (sandbox.visible()) {
+            <a routerLink="/sandbox" routerLinkActive="active">Sandbox</a>
+          }
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
           @if (isAdmin()) {
             <a routerLink="/usage" routerLinkActive="active">Usage</a>
@@ -338,6 +342,7 @@ export class App {
   /** TV mode (`?kiosk=1`): the header and the license banner are hidden, the page fills the screen. */
   protected readonly kiosk = inject(Kiosk);
   constructor() {
+    void this.sandbox.check();
     // Usage is measured once the user is known: before that, fbmcp-c would refuse the report.
     effect(() => {
       if (this.me.hasValue()) this.usage.start();
@@ -357,6 +362,8 @@ export class App {
   private readonly api = inject(Api);
 
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
+  protected readonly sandbox = inject(SandboxService);
   private readonly usage = inject(UsageTracker);
   /** Whether the user may read other users' usage (Keycloak role `admin`). */
   protected readonly isAdmin = computed(

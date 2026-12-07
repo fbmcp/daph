@@ -6,7 +6,10 @@ import { RowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
 import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './rules';
 
-/** One row in full. The bottom of the drill-down. A rule row also shows its instance's steps as a timeline. */
+/**
+ * One row in full. The bottom of the drill-down. A rule row also shows its instance's steps as a timeline.
+ * With `given` it shows that row (the sandbox's, which were never stored) instead of loading `rowId`.
+ */
 @Component({
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,7 +24,9 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
           } @else {
             Log line
           }
-          &ngsp;<span class="mono faint">#{{ rowId() }}</span>
+          @if (!given()) {
+            &ngsp;<span class="mono faint">#{{ rowId() }}</span>
+          }
         </h2>
         <button class="btn ghost icon" aria-label="Close" (click)="closed.emit()">
           <svg
@@ -90,7 +95,9 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
           <dd class="mono">{{ r.ts ?? '—' }}</dd>
           <dt>Source</dt>
           <dd>
-            @if (r.terminal) {
+            @if (r.terminal && given()) {
+              <span class="mono">{{ r.terminal }}</span>
+            } @else if (r.terminal) {
               <button class="link mono" (click)="showTerminal.emit(r.terminal); closed.emit()">
                 {{ r.terminal }}
               </button>
@@ -316,19 +323,23 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
   `,
 })
 export class RowDrawer {
-  readonly rowId = input.required<string>();
+  readonly rowId = input<string>('');
+  /** The row itself: nothing is loaded, and the terminal is not a link (there is no stored data to narrow). */
+  readonly given = input<RowDto>();
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
 
   private readonly data = inject(DataService);
   protected readonly row = resource({
-    params: () => this.rowId(),
-    loader: ({ params }) => this.data.row(params),
+    params: () => ({ id: this.rowId(), given: this.given() }),
+    loader: ({ params }) =>
+      params.given ? Promise.resolve(params.given) : this.data.row(params.id),
   });
 
   /** The config of a rule row's rule, for its step order and modes (the row's attributes alone otherwise). */
   private readonly ruleDto = resource({
-    params: () => (this.row.hasValue() && this.row.value().rule ? this.row.value() : undefined),
+    params: () =>
+      this.row.hasValue() && this.row.value().rule && !this.given() ? this.row.value() : undefined,
     loader: async ({ params: r }) =>
       (await this.data.rules(r.workflow)).find((x) => x.name === r.rule),
   });

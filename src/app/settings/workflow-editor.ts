@@ -7,19 +7,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
-  ElementRef,
   inject,
   input,
   resource,
   signal,
-  viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { json } from '@codemirror/lang-json';
-import { EditorState } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
-import { basicSetup } from 'codemirror';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
 import {
   diffWorkflowRevisions,
@@ -29,16 +22,15 @@ import {
 } from '../api/generated/functions';
 import { ConfigChange, JsonObject, RevisionDto } from '../api/generated/models';
 import { relativeTime } from './format';
-import { SegPill } from '../ui/seg-pill';
-import { ConfigForm } from './config-form';
-import { Schema } from './config-schema';
+import { SandboxService } from '../sandbox/sandbox-service';
+import { ConfigEditor, configParseError } from './config-editor';
 import { WorkflowThresholds } from './workflow-thresholds';
 
 /** A workflow's config as JSON: edit, save as a new revision, and compare with earlier ones. */
 @Component({
   selector: 'app-workflow-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, WorkflowThresholds, ConfigForm, SegPill],
+  imports: [RouterLink, WorkflowThresholds, ConfigEditor],
   template: `
     <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
     <div class="head">
@@ -54,6 +46,16 @@ import { WorkflowThresholds } from './workflow-thresholds';
         }
       </div>
       <div class="actions">
+        @if (sandbox.visible() && current()) {
+          <button
+            class="btn ghost"
+            [disabled]="!!parseError()"
+            title="Run this config, with your edits, on a sample log in the sandbox. Nothing is saved."
+            (click)="test()"
+          >
+            Test in sandbox
+          </button>
+        }
         @if (dirty()) {
           <button class="btn ghost" (click)="revert()">Discard</button>
         }
@@ -78,17 +80,13 @@ import { WorkflowThresholds } from './workflow-thresholds';
 
     <div class="grid">
       <section class="panel editor-panel">
-        <div class="panel-head">
-          <div class="seg" appSegPill role="group" aria-label="Editor">
-            <button [class.on]="mode() === 'form'" (click)="setMode('form')">Form</button>
-            <button [class.on]="mode() === 'json'" (click)="setMode('json')">JSON</button>
-          </div>
-          <span class="status" [class.data]="parseError()" [class.bad]="parseError()">{{
-            parseError() ?? (dirty() ? 'Edited' : 'Saved')
-          }}</span>
-        </div>
-        @if (current() && !parseError()) {
-          @if (categoryNames().length) {
+        <app-config-editor
+          [(text)]="text"
+          [ready]="!!current()"
+          [status]="dirty() ? 'Edited' : 'Saved'"
+          (save)="save()"
+        >
+          @if (current() && !parseError() && categoryNames().length) {
             <div class="attrs">
               <span class="muted label">Categories</span>
               @for (name of categoryNames(); track name) {
@@ -102,17 +100,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
               }
             </div>
           }
-        }
-        @if (mode() === 'form') {
-          @if (parseError()) {
-            <p class="muted pad">Fix the JSON first, then the form can show it.</p>
-          } @else if (schema(); as sc) {
-            <app-config-form [schema]="sc" [value]="config()" (valueChange)="fromForm($event)" />
-          } @else if (current()) {
-            <div style="padding: 16px"><div class="skeleton" style="height: 240px"></div></div>
-          }
-        }
-        <div class="editor" #editor [hidden]="mode() !== 'json'"></div>
+        </app-config-editor>
         @if (!current()) {
           <div style="padding: 16px"><div class="skeleton" style="height: 360px"></div></div>
         }
@@ -195,22 +183,12 @@ import { WorkflowThresholds } from './workflow-thresholds';
       border-color: color-mix(in srgb, var(--s4) 45%, transparent);
       color: var(--s4);
     }
-    .pad {
-      padding: 16px;
-    }
     .grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 300px;
       gap: 16px;
       margin-top: 16px;
       align-items: start;
-    }
-    .status {
-      font-size: 12px;
-      color: var(--fg-3);
-    }
-    .status.bad {
-      color: var(--danger);
     }
     .attrs {
       display: flex;
@@ -234,10 +212,6 @@ import { WorkflowThresholds } from './workflow-thresholds';
     .attr:hover {
       background: var(--hover);
       color: var(--fg);
-    }
-    .editor :is(.cm-editor) {
-      height: 560px;
-      font-size: 12.5px;
     }
     .revs {
       list-style: none;
@@ -310,8 +284,8 @@ export class WorkflowEditor {
   readonly workflowId = input.required<string>();
 
   private readonly api = inject(Api);
-  private readonly editorEl = viewChild.required<ElementRef<HTMLDivElement>>('editor');
-  private view?: EditorView;
+  private readonly router = inject(Router);
+  protected readonly sandbox = inject(SandboxService);
   private saved = '';
 
   protected readonly ago = relativeTime;
@@ -321,28 +295,12 @@ export class WorkflowEditor {
   protected readonly message = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
   protected readonly compareTo = signal<number | string | null>(null);
 
-  /** The form or the JSON text: both edit the same text, so a change in one shows in the other. */
-  protected readonly mode = signal<'form' | 'json'>('form');
-  /** fbmcp-w's workflow schema, loaded when the form first shows (it is 35 KB). */
-  protected readonly schema = signal<Schema | null>(null);
-  /** The text as an object, for the form; empty while the text does not parse. */
-  protected readonly config = computed(() =>
-    this.parseError() ? {} : JSON.parse(this.text() || '{}'),
-  );
-
   protected readonly dirty = computed(() => this.current() !== null && this.text() !== this.saved);
   /** The category names this config counts, live from the editor text, so edits show at once. */
   protected readonly categoryNames = computed(() =>
     this.parseError() ? [] : categoryNames(JSON.parse(this.text() || '{}')),
   );
-  protected readonly parseError = computed(() => {
-    try {
-      const v = JSON.parse(this.text() || '{}');
-      return v && typeof v === 'object' && !Array.isArray(v) ? null : 'Must be a JSON object';
-    } catch (e) {
-      return (e as Error).message.replace(/^JSON\.parse: /, '');
-    }
-  });
+  protected readonly parseError = computed(() => configParseError(this.text()));
 
   protected readonly revisions = resource({
     params: () => ({ id: this.workflowId(), rev: this.current()?.revision }),
@@ -364,40 +322,9 @@ export class WorkflowEditor {
   });
 
   constructor() {
-    void import('./workflow.schema.json').then((m) =>
-      this.schema.set(m.default as unknown as Schema),
-    );
-    afterNextRender(() => {
-      this.view = new EditorView({
-        parent: this.editorEl().nativeElement,
-        state: EditorState.create({ doc: '', extensions: this.extensions() }),
-      });
-      void this.load();
-    });
-    inject(DestroyRef).onDestroy(() => this.view?.destroy());
-  }
-
-  private extensions() {
-    return [
-      basicSetup,
-      json(),
-      keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => (void this.save(), true) }]),
-      EditorView.updateListener.of((u) => {
-        if (u.docChanged) this.text.set(u.state.doc.toString());
-      }),
-      // Colors from the portal's tokens, so the editor follows light and dark.
-      EditorView.theme({
-        '&': { backgroundColor: 'var(--surface)', color: 'var(--fg)' },
-        '.cm-content': { fontFamily: 'var(--ub-mono)', caretColor: 'var(--fg)' },
-        '.cm-gutters': { backgroundColor: 'var(--surface)', color: 'var(--fg-3)', border: 'none' },
-        '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--hover)' },
-        '&.cm-focused': { outline: 'none' },
-        '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
-          backgroundColor: 'color-mix(in srgb, var(--focus) 22%, transparent) !important',
-        },
-        '.cm-cursor': { borderLeftColor: 'var(--fg)' },
-      }),
-    ];
+    // The route sets workflowId after construction.
+    afterNextRender(() => void this.load());
+    void this.sandbox.check();
   }
 
   private async load(): Promise<void> {
@@ -419,30 +346,25 @@ export class WorkflowEditor {
     this.saved = JSON.stringify(rev.config, null, 2);
     this.current.set(rev);
     this.text.set(this.saved);
-    this.view?.dispatch({
-      changes: { from: 0, to: this.view.state.doc.length, insert: this.saved },
-    });
-  }
-
-  protected setMode(mode: 'form' | 'json'): void {
-    this.mode.set(mode);
-    // The JSON editor measured itself while hidden.
-    if (mode === 'json') queueMicrotask(() => this.view?.requestMeasure());
-  }
-
-  /** A change in the form: the config as text, through the editor so the JSON tab and undo stay in step. */
-  protected fromForm(config: unknown): void {
-    const next = JSON.stringify(config, null, 2);
-    if (this.view) {
-      this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: next } });
-    } else this.text.set(next);
   }
 
   protected revert(): void {
-    this.view?.dispatch({
-      changes: { from: 0, to: this.view.state.doc.length, insert: this.saved },
-    });
+    this.text.set(this.saved);
     this.message.set(null);
+  }
+
+  /** Opens the sandbox with this config, edits included; saving there makes a new revision of this workflow. */
+  protected test(): void {
+    const cur = this.current();
+    if (!cur || this.parseError()) return;
+    this.sandbox.give({
+      workflowId: this.workflowId(),
+      revision: cur.revision,
+      eTag: cur.eTag,
+      text: this.text(),
+      savedText: this.saved,
+    });
+    void this.router.navigate(['/sandbox']);
   }
 
   protected compare(r: RevisionDto): void {

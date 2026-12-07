@@ -117,3 +117,7 @@ export type { GetUsage$Params as GetUsage$Params } from './fn/usage/get-usage';
 export { getUsage as getUsage } from './fn/usage/get-usage';
 export type { RecordUsage$Params as RecordUsage$Params } from './fn/usage/record-usage';
 export { recordUsage as recordUsage } from './fn/usage/record-usage';
+export type { GetSandboxStatus$Params as GetSandboxStatus$Params } from './fn/sandbox/get-sandbox-status';
+export { getSandboxStatus as getSandboxStatus } from './fn/sandbox/get-sandbox-status';
+export type { RunSandbox$Params as RunSandbox$Params } from './fn/sandbox/run-sandbox';
+export { runSandbox as runSandbox } from './fn/sandbox/run-sandbox';

@@ -6,7 +6,8 @@ Settings has four pages under `/settings` (`src/app/settings/`).
 
 `workflows.ts` lists the workflows (`GET /api/v1/workflows`). Opening one shows `workflow-editor.ts`.
 
-The editor has two tabs over the same text: **Form** (the default) and **JSON**. A change in one shows in the other, and
+The editor has two tabs over the same text: **Form** (the default) and **JSON**. Both are `config-editor.ts`, which
+the sandbox uses too. A change in one shows in the other, and
 Save, Discard and the revision check work the same for both.
 
 - **Form** (`config-form.ts`, `config-schema.ts`) is drawn from fbmcp-w's workflow schema, which daph carries as
@@ -21,12 +22,14 @@ Save, Discard and the revision check work the same for both.
 It shows the latest revision's config.
 
 - **Save** (button or Cmd/Ctrl+S) sends `PUT /api/v1/workflows/{id}/config` with `If-Match: <eTag of the loaded revision>`
-  (`workflow-editor.ts:414`). So a save only lands on top of the revision you opened. If someone saved in between,
+  (`workflow-editor.ts`, `save()`). So a save only lands on top of the revision you opened. If someone saved in between,
   fbmcp-c answers 412 and the editor tells you to reload and apply your edits again.
 - The text must be a JSON object; parse errors show before saving.
 - When the config counts categories (`categories.entries`), a **Categories** strip above the editor lists their names. Each links to
   Explore with that category picked (`/explore?wf=…&cat=<name>`).
 - A successful save becomes a new revision. Agents pick it up on their next config sync.
+- **Test in sandbox** (operators) opens the [sandbox](sandbox.md) with this config, edits included. Saving there makes
+  the next revision of this workflow, with the same `If-Match` check.
 - **Revisions** lists every revision with who saved it and from where. Pick one to see its diff against the current
   one (`GET /workflows/{id}/diff?from=…&to=…`), as a list of changed JSON paths with old and new values.
 

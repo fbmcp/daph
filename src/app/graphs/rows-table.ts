@@ -40,7 +40,8 @@ interface RowView {
 
 /**
  * Paginated table of matched rows, newest first. It has no filters of its own: the page's filter bar
- * decides what it lists.
+ * decides what it lists. With `source` it pages through rows it is given instead (the sandbox's matches)
+ * and never calls the API.
  */
 @Component({
   selector: 'app-rows-table',
@@ -93,7 +94,7 @@ interface RowView {
         <div class="empty muted">
           <p>
             No {{ rule() ? 'flows' : 'log lines' }}
-            {{ narrowed() ? 'match these filters.' : 'in this range.' }}
+            {{ narrowed() ? 'match these filters.' : source() ? 'in this run.' : 'in this range.' }}
           </p>
         </div>
       } @else {
@@ -559,8 +560,11 @@ export class RowsTable {
   /** A rule's name: the table lists its rule rows, one per instance (sent as `Rule`). */
   readonly rule = input<string>();
   readonly terminal = input<string>();
-  readonly from = input.required<number>();
-  readonly to = input.required<number>();
+  /** The time range; needed unless `source` is set. */
+  readonly from = input<number>(0);
+  readonly to = input<number>(0);
+  /** Rows to show instead of loading them: the table only pages through these. */
+  readonly source = input<readonly RowDto[]>();
   /** Free text every row must hold (sent as `Text`). */
   readonly text = input('');
   readonly selected = input<string>();
@@ -595,6 +599,7 @@ export class RowsTable {
     to: this.to(),
     text: this.text(),
     attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
+    source: this.source(),
   }));
 
   protected readonly bounds = computed(() =>
@@ -643,7 +648,8 @@ export class RowsTable {
       const pageSize = this.pageSize();
       untracked(() => {
         this.generation++;
-        void this.load(f, page, pageSize);
+        if (f.source) this.show(f.source, page, pageSize);
+        else void this.load(f, page, pageSize);
       });
     });
   }
@@ -675,6 +681,15 @@ export class RowsTable {
     this.copyTimer = setTimeout(() => {
       if (this.copiedId() === id) this.copiedId.set(null);
     }, 1500);
+  }
+
+  /** One page of given rows: no request, no loading state. */
+  private show(source: readonly RowDto[], pageNum: number, pageSize: number): void {
+    this.loading.set(false);
+    this.error.set(null);
+    this.items.set(source.slice((pageNum - 1) * pageSize, pageNum * pageSize));
+    this.total.set(source.length);
+    this.listEl()?.nativeElement.scrollTo({ top: 0 });
   }
 
   private async load(

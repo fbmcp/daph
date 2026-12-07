@@ -7,6 +7,7 @@ import { AssistService } from './ai/assist';
 import { adminOnly, signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
 import { StartPage } from './core/start-page';
+import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
 /** Settings > AI model exists when daph has an assistant service (or in mock mode), also while AI mode is off. */
 const assistant: CanActivateFn = () =>
@@ -86,6 +87,14 @@ export const routes: Routes = [
     canActivate: [signedIn, licensed],
     title: 'Coverage · daph',
     loadComponent: () => import('./coverage/coverage-page').then((m) => m.CoveragePage),
+  },
+  {
+    // Operators try a workflow config on a sample log; nothing is stored (docs/features/sandbox.md).
+    path: 'sandbox',
+    canActivate: [signedIn, licensed],
+    canDeactivate: [sandboxLeaveGuard],
+    title: 'Sandbox · daph',
+    loadComponent: () => import('./sandbox/sandbox-page').then((m) => m.SandboxPage),
   },
   {
     path: 'settings',
