@@ -1466,7 +1466,6 @@ function checkTileSpec(spec: TileSpec | null): {
     spec.kind === 'attention' ||
     spec.kind === 'runs' ||
     spec.kind === 'agents' ||
-    spec.kind === 'coverage' ||
     spec.kind === 'note';
   if (status && (spec.range || spec.from || spec.to))
     errors['range'] = [`${spec.kind} tiles have no range; leave it out`];
@@ -1502,10 +1501,7 @@ function checkTileSpec(spec: TileSpec | null): {
     spec.limit ??
     (spec.kind === 'terminals' || spec.kind === 'categories' || spec.kind === 'workflows'
       ? 10
-      : spec.kind === 'timeline' ||
-          spec.kind === 'attention' ||
-          spec.kind === 'runs' ||
-          spec.kind === 'coverage'
+      : spec.kind === 'timeline' || spec.kind === 'attention' || spec.kind === 'runs'
         ? 8
         : null);
   const agg = spec.kind === 'attribute' ? (spec.agg ?? 'avg') : spec.agg;

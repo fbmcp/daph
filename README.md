@@ -36,7 +36,7 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
 
 ## Documentation
 
-- [docs/system.md](docs/system.md): the six fbmcp repositories, how they talk, and where daph fits.
+- [docs/system.md](docs/system.md): the architecture of the whole fbmcp system: every repository, how they talk, deployment, and where daph fits.
 - [docs/architecture.md](docs/architecture.md): daph's modules and how they connect.
 - [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
 - Features
@@ -47,10 +47,13 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/fleet.md](docs/features/fleet.md): every terminal against its usual day, the ones that need a look first, with sparklines and latest events.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
+  - [docs/features/rules.md](docs/features/rules.md): the Flows view: a workflow's business rules, their outcomes and durations.
+  - [docs/features/sandbox.md](docs/features/sandbox.md): try a workflow config on a sample log before it goes to the agents.
   - [docs/features/usage.md](docs/features/usage.md): admins see how long each user was active, where, and what they did.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events over `fetch`, reconnects, live graphs.
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.
   - [docs/features/branding.md](docs/features/branding.md): a customer's portal name, logo, accent color and fonts, set in the delivered `config.json`.
+  - [docs/features/licensing.md](docs/features/licensing.md): the portal's offline license and the license banner.
   - [docs/features/mock.md](docs/features/mock.md): running with generated data and simulated runs.
 - Performance
   - [docs/performance/aggregates-only.md](docs/performance/aggregates-only.md): why charts never get rows.

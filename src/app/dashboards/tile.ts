@@ -917,7 +917,7 @@ export class TileCard {
   protected readonly about = computed(() => describeSpec(this.tile().spec));
   protected readonly subtitle = computed(() => {
     const s = this.tile().spec;
-    if (s.kind === 'note' || s.kind === 'coverage') return '';
+    if (s.kind === 'note') return '';
     const list = specWorkflows(s);
     const wfs = list.length ? workflowsText(list) : '';
     if (isStatus(s.kind)) {

@@ -1,94 +1,356 @@
 # The fbmcp system
 
 fbmcp finds events in log files that sit inside archives on many machines, and shows them to people.
-It is seven repositories. Three are native libraries, one is the agent that runs them, one is the server, one
-is the portal (this repository, daph), and one gives AI assistants access (fbmcp-ai).
+This page is the architecture of the whole system. Each repository's own `docs/architecture.md` describes its inside.
 
-## The seven repositories
+## The repositories
+
+All repositories are siblings in one folder.
 
 | Repository | What it is | Language |
 |---|---|---|
-| fbme | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder. | C++20 library with a C API |
-| fbmp | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Filters with combinable predicates. | C++20 library with a C API |
-| fbmdr | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API. | C++17 library with a C API |
-| fbmcp-w | The agent. A .NET 10 program that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), calls the three libraries through their C# bindings (`bindings/csharp` in each library's repo), loaded by `fbmcp-w/src/Fbmcp.Native/` |
-| fbmcp-c | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries and a copy of every agent's audit trail. Serves the portal's API. | ASP.NET Core (.NET 10), PostgreSQL, Keycloak |
-| daph | The portal. Charts of the matched rows, the runs, and the settings. | Angular 22 single-page app |
-| fbmcp-ai | AI access. fbmcp-assist is the backend of daph's AI mode: a model answers questions through fbmcp-query and proposes dashboard tiles. Its MCP servers: fbmcp-query answers questions such as "errors per terminal last week" from fbmcp-c's data (read-only, keeps no data); fbmcp-admin configures the portal (workflows and rules, agents, licenses, AI mode) as the signed-in user; fbme-mcp, fbmp-mcp and fbmdr-mcp run fbme, fbmp and fbmdr on local archives, log files and JSON, so agents can write and test a workflow's `extract`, `parse` and `report` sections. | ASP.NET Core and .NET 10, C# MCP SDK |
+| fbme | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder. | C++20 library with a C API and a C# binding |
+| fbmp | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Filters with combinable predicates. | C++20 library with a C API and a C# binding |
+| fbmdr | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API. | C++17 library with a C API and a C# binding |
+| fbmcp-w | The agent. One program, `fbmcp`, that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), NativeAOT |
+| fbmcp-c | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox. | ASP.NET Core (.NET 10), PostgreSQL 17, Keycloak |
+| daph | The portal (this repository). Charts of the matched rows, dashboards, the fleet, runs and settings. | Angular 22 single-page app |
+| fbmcp-ai | AI access. fbmcp-assist is the backend of daph's AI mode. Six MCP servers: fbmcp-query (read the data), fbmcp-admin (configure the portal), and fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp (run the libraries or a whole workflow on local files). | ASP.NET Core and .NET 10, C# MCP SDK |
+| fbmcp-l | Licensing. The FBM1 license format, one Ed25519 key set per product, golden test vectors, and the `Fbmcp.LicenseTool` that issues licenses. | .NET 10 |
+| fbmcp-docker | The installation. One `docker-compose.yml` that builds or pulls every service, the Keycloak realm, the portal's nginx, licenses and branding. | Docker Compose |
 
-## How they talk
+fbmcp-skills (release and deploy steps for AI agents) and fbm-brand (logos) support the work but are not part of the
+running system.
 
+## The whole system
+
+Every running part, what it talks to, over which protocol, and with which credential.
+
+```mermaid
+flowchart LR
+  subgraph site["Machines with archives (one agent each)"]
+    arch[("Log archives<br/>ZIP, CAB, nested")]
+    subgraph agent["fbmcp-w process"]
+      w["fbmcp serve"]
+      fbme["libfbme"]
+      fbmp["libfbmp"]
+      fbmdr["libfbmdr"]
+      trail[("Audit trail<br/>hash-chained, signed")]
+    end
+    arch --> w
+    w -- "C API, P/Invoke" --> fbme
+    w -- "C API, P/Invoke" --> fbmp
+    w -- "C API, C# binding" --> fbmdr
+    w --> trail
+  end
+
+  subgraph server["Server side"]
+    c["fbmcp-c<br/>agent API, ingest API,<br/>operator API /api/v1, SSE"]
+    pg[("PostgreSQL 17<br/>configs, work, runs,<br/>row segments, summaries,<br/>dashboards, audit copies")]
+    kc["Keycloak<br/>realm fbmcp"]
+    sbx["Sandbox fbmcp-w<br/>(inside fbmcp-c's image)"]
+    query["fbmcp-query<br/>MCP, read-only"]
+    admin["fbmcp-admin<br/>MCP, configure"]
+    assist["fbmcp-assist<br/>AI mode chat"]
+  end
+
+  subgraph people["People"]
+    daph["daph in a browser"]
+    mcpc["MCP clients<br/>(Claude, IDEs, ...)"]
+  end
+
+  llm["Model<br/>OpenAI-compatible server<br/>or Claude API"]
+
+  w -- "agent API (HTTPS, agent token, outbound only):<br/>config sync, register, work long-poll,<br/>claim + lease, run events, audit batches" --> c
+  w -- "/ingest/segments (binary, zstd)" --> c
+  fbmdr -- "/ingest/summaries, /ingest/categories,<br/>/ingest/rules, /ingest/rows (JSON)" --> c
+  c --> pg
+  c -- "runs a config on a sample" --> sbx
+
+  daph -- "OIDC + PKCE sign-in" --> kc
+  daph -- "/api/v1 JSON + SSE<br/>(user token, aud fbmcp-c)" --> c
+  daph -- "/v1/chat SSE, /v1/settings<br/>(user token, aud fbmcp-assist)" --> assist
+
+  mcpc -- "MCP Streamable HTTP<br/>(token, aud fbmcp-mcp)" --> query
+  mcpc -- "MCP Streamable HTTP<br/>(token, aud fbmcp-admin)" --> admin
+  query -- "GET /api/v1 (exchanged token)" --> c
+  admin -- "/api/v1 (exchanged token)" --> c
+  admin -- "/v1/settings (exchanged token)" --> assist
+  assist -- "MCP (exchanged token)" --> query
+  assist -- "POST /api/v1/tiles/check<br/>(exchanged token)" --> c
+  assist -- "chat + tool calls" --> llm
+  query -. "RFC 8693 token exchange" .-> kc
+  admin -. "token exchange" .-> kc
+  assist -. "token exchange" .-> kc
+  c -. "JWT validation (JWKS)" .-> kc
 ```
-                 C API (in-process)
-  fbme ─┐
-  fbmp ─┼──────────── fbmcp-w (agent, one per machine)
-  fbmdr ┘                │
-                         │ HTTPS, agent token
-                         │  agent API: config sync, work long-poll, claim/lease,
-                         │             run events, audit batches
-                         │  ingest API: /ingest/segments, /ingest/rows, /ingest/summaries
-                         ▼
-                    fbmcp-c ──── PostgreSQL
-                         ▲
-                         │ HTTPS, Keycloak user token
-                         │  operator API /api/v1/... (JSON)
-                         │  live updates /api/v1/stream/... (Server-Sent Events)
-               ┌─────────┴─────────┐
-               │                   │ (exchanged user token, read-only)
-         daph (browser)    fbmcp-query (fbmcp-ai) ◄── MCP ── AI assistants
-               │                   ▲
-               │ SSE, user token   │ MCP (exchanged token)
-               └──────────► fbmcp-assist (fbmcp-ai) ──► model (local server or cloud)
-                                   └──► fbmcp-c /api/v1/tiles/check (exchanged token)
-```
 
-- **Libraries to agent.** fbmcp-w loads `libfbme`, `libfbmp` and `libfbmdr` and calls their C APIs in the same process.
-  There is no network between them.
+- **Libraries to agent.** fbmcp-w loads `libfbme`, `libfbmp` and `libfbmdr` and calls their C APIs in the same
+  process. There is no network between them, and the libraries never call each other: fbmcp-w passes fbme's bytes to
+  fbmp, and fbmp's records to fbmdr or to its own segment encoder.
 - **Agent to server, control.** fbmcp-w only makes outbound calls. It syncs workflow configs (with `ETag`/`If-Match`),
   long-polls for work, claims it with a lease, posts run events (`run.started` … `run.result`), and ships its audit
-  entries. The contract is `fbmcp-c/docs/api/agent-contract.yaml`.
-- **Agent to server, data.** Matched rows go to fbmcp-c's ingest API. When a workflow's report reporter is an `http`
-  reporter pointing at `…/ingest/rows`, fbmcp-w sends compressed segments to `/ingest/segments` instead
-  (`fbmcp-w/src/Fbmcp.Pipeline/Segments/SegmentRoute.cs`). Summary rows (matches per terminal and day) go through
-  fbmdr's `http` reporter to `/ingest/summaries`.
-- **Server to portal.** daph talks only to fbmcp-c's operator API under `/api/v1/`. The contract is
+  entries. The contract is fbmcp-w's `docs/api/openapi.yaml`; fbmcp-c keeps a copy in
+  `docs/api/agent-contract.yaml` and a test checks the served API against it.
+- **Agent to server, data.** When a workflow's reporter is an `http` reporter pointing at `…/ingest/rows`, fbmcp-w
+  takes it out of fbmdr and sends compressed segments to `/ingest/segments` instead
+  (`fbmcp-w/src/Fbmcp.Pipeline/Segments/SegmentRoute.cs`). Summary, category and rule rows go through fbmdr's `http`
+  reporter as JSON.
+- **Server to portal.** daph talks to fbmcp-c's operator API under `/api/v1/`. The contract is
   `fbmcp-c/docs/api/operator.openapi.json`; daph keeps a copy in `api/operator.openapi.json` and generates its client
   from it. Live updates are Server-Sent Events from `/api/v1/stream/work` and `/api/v1/stream/runs/{runId}`.
-- **AI access.** fbmcp-query, the MCP server in fbmcp-ai, reads the same operator API under `/api/v1/` for AI assistants.
-  It keeps no data, never talks to agents, and calls fbmcp-c as the signed-in user: Keycloak exchanges the user's token for one meant for fbmcp-c, so fbmcp-c still decides what each user may read. See [fbmcp-query](../../fbmcp-ai/mcp/fbmcp-query).
-- **Configuring by AI.** fbmcp-admin, another MCP server in fbmcp-ai, changes what daph's Settings change (workflow
-  configs and rules, agents and credentials, licenses) through the same operator API, and AI mode through
-  fbmcp-assist. It signs in the same way, so fbmcp-c and fbmcp-assist check the user's roles. See
-  [fbmcp-admin](../../fbmcp-ai/mcp/fbmcp-admin).
-  fbme-mcp, fbmp-mcp and fbmdr-mcp, also in fbmcp-ai, are separate from the running system: an MCP client starts them
-  on its own machine, and they call libfbme, libfbmp or libfbmdr in the same process on local files. Each is standalone:
-  it builds from its own library's repo only, not from fbmcp-w. See
-  [fbme-mcp](../../fbmcp-ai/mcp/fbme-mcp), [fbmp-mcp](../../fbmcp-ai/mcp/fbmp-mcp) and [fbmdr-mcp](../../fbmcp-ai/mcp/fbmdr-mcp).
-- **AI mode.** daph's AI mode asks fbmcp-assist (fbmcp-ai) over Server-Sent Events. fbmcp-assist lets a model read data
-  through fbmcp-query and propose tiles; fbmcp-c checks each tile and stores the dashboards. The model never supplies
-  numbers: daph reads every tile's data from fbmcp-c itself. The model is an OpenAI-compatible server (llama.cpp,
-  Ollama, vLLM) or the Claude API. It is off until a model is set up, and admins can switch it off. See
-  [features/ai-mode.md](features/ai-mode.md) and
-  [fbmcp-assist](../../fbmcp-ai/assist/fbmcp-assist).
-- **Sign-in.** People sign in to Keycloak. daph sends the access token to fbmcp-c, and to fbmcp-assist in AI mode. Agents use their own tokens.
+- **AI access.** fbmcp-query, fbmcp-admin and fbmcp-assist keep no data of their own (fbmcp-assist keeps only the model
+  settings an admin chose). They act as the signed-in user: Keycloak exchanges the user's token for one meant for
+  fbmcp-c (or fbmcp-assist), so fbmcp-c and fbmcp-assist still check every role. They never talk to agents.
+- **Local MCP servers.** fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp are not part of the running installation. An MCP
+  client starts them over stdio on its own machine, and they run the libraries (or fbmcp-w's pipeline) on local files,
+  to help write a workflow's `extract`, `parse` and `report` sections. They are not in the diagram.
+
+## The pieces inside each repository
+
+How the system diagram maps onto each repository's own parts. Details are in each repository's `docs/architecture.md`.
+
+```mermaid
+flowchart TB
+  subgraph W["fbmcp-w"]
+    wcli["Fbmcp.Cli"] --> wrem["Fbmcp.Remote<br/>serve loop, sync, events, audit shipping"]
+    wrem --> wpipe["Fbmcp.Pipeline<br/>WorkflowRunner, Extraction, ReportSink, Segments"]
+    wpipe --> wcfg["Fbmcp.Config"]
+    wpipe --> waud["Fbmcp.Audit"]
+    wcfg --> wnat["Fbmcp.Native<br/>P/Invoke to fbme, fbmp; fbmdr binding"]
+  end
+  subgraph C["fbmcp-c"]
+    capi["Fbmcp.Api<br/>agent, ingest, operator endpoints, SSE, jobs"] --> ccore["Fbmcp.Api.Core<br/>configs, work, runs, ingest, segments,<br/>search, rules, dashboards, audit"]
+    ccore --> cdata["Fbmcp.Api.Data<br/>EF Core + raw SQL"]
+  end
+  subgraph D["daph"]
+    dpages["pages: overview, graphs, dashboards,<br/>fleet, runs, sandbox, settings"] --> dcore["core: DataService, LiveService"]
+    dcore --> dgen["api/generated client"]
+  end
+  subgraph AI["fbmcp-ai"]
+    aassist["assist/fbmcp-assist"]
+    aquery["mcp/fbmcp-query"]
+    aadmin["mcp/fbmcp-admin"]
+    alocal["mcp/fbme-mcp, fbmp-mcp,<br/>fbmdr-mcp, fbmcp-w-mcp"]
+  end
+  subgraph L["fbmcp-l"]
+    ltool["Fbmcp.LicenseTool"] --> lkeys["per-product keys, vectors"]
+  end
+  libs["fbme, fbmp, fbmdr<br/>C APIs + bindings/csharp"]
+
+  wnat --> libs
+  wrem -- "agent + ingest API" --> capi
+  dgen -- "operator API" --> capi
+  aquery --> capi
+  aadmin --> capi
+  aassist --> aquery
+  alocal --> libs
+  lkeys -. "public keys compiled in" .-> libs
+  lkeys -. "public keys compiled in" .-> wcfg
+  lkeys -. "public keys compiled in" .-> capi
+  lkeys -. "public keys compiled in" .-> D
+```
+
+## How it runs
+
+### An agent's work cycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as fbmcp-w (serve)
+  participant C as fbmcp-c
+  participant DB as PostgreSQL
+  participant D as daph
+
+  W->>C: register (agent token)
+  loop config sync
+    W->>C: GET workflow configs (If-None-Match)
+    C-->>W: new revisions or 304
+  end
+  D->>C: POST /api/v1/work (an operator starts a run)
+  C->>DB: work item: waiting
+  C-->>D: SSE /stream/work: waiting
+  W->>C: long-poll for work
+  C-->>W: work item
+  W->>C: claim (lease)
+  C->>DB: claimed, lease expiry
+  par while running
+    W->>C: renew lease
+    W->>C: run events (run.started, progress, ...)
+    C-->>D: SSE /stream/runs/{id}
+    W->>C: /ingest/segments, /ingest/summaries, ...
+    C->>DB: rows (segments), summaries
+  end
+  W->>C: run.result
+  C->>DB: run finished
+  C-->>D: SSE /stream/work: finished
+  W->>C: audit batches
+  C->>DB: audit copy, chain checked
+  Note over C: LeaseExpiryJob (every 10 s) gives a lost claim back to the queue
+```
+
+### One log line on its way
+
+```mermaid
+flowchart LR
+  a[("archive on disk")] --> e["fbme<br/>finds the wanted files,<br/>byte ranges or bytes"]
+  e --> p["fbmp<br/>parses lines into records,<br/>filters"]
+  p --> rs["ReportSink (fbmcp-w)"]
+  rs --> seg["SegmentEncoder<br/>binary, zstd"]
+  rs --> sum["Summary, Category,<br/>Rule aggregators"]
+  rs --> nd["NDJSON → fbmdr<br/>(other reporters)"]
+  seg -- "/ingest/segments" --> c["fbmcp-c"]
+  sum --> r["fbmdr http reporter"] -- "/ingest/summaries,<br/>categories, rules" --> c
+  nd --> files[("CSV, XLSX, SQLite,<br/>DuckDB, HTTP")]
+  c --> pg[("PostgreSQL<br/>segments + summaries")]
+  pg --> api["/api/v1 aggregates"]
+  api --> daph["daph charts"]
+  api --> q["fbmcp-query answers"]
+```
+
+### Sign-in and token exchange
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Person
+  participant D as daph
+  participant M as MCP client
+  participant K as Keycloak
+  participant C as fbmcp-c
+  participant Q as fbmcp-query
+  participant AS as fbmcp-assist
+
+  U->>D: open the portal
+  D->>K: code flow + PKCE (client fbmcp-portal)
+  K-->>D: access token (aud fbmcp-c, fbmcp-assist), refresh token
+  D->>C: /api/v1 with the token
+  C->>C: validate JWT, roles viewer / operator / admin
+  D->>AS: /v1/chat with the token
+  AS->>K: exchange (client fbmcp-assist) for aud fbmcp-mcp, fbmcp-c
+  AS->>Q: MCP with the exchanged token
+  Q->>K: exchange (client fbmcp-mcp) for aud fbmcp-c
+  Q->>C: GET /api/v1 as the same user
+  U->>M: connect an assistant
+  M->>K: sign in (public client fbmcp-mcp-client)
+  M->>Q: MCP with token for fbmcp-mcp
+  Note over C,AS: A token is never forwarded as is. Agents use their own tokens, issued by fbmcp-c.
+```
+
+### AI mode
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as daph
+  participant AS as fbmcp-assist
+  participant LM as Model
+  participant Q as fbmcp-query
+  participant C as fbmcp-c
+
+  D->>AS: GET /v1/info
+  AS-->>D: enabled, cloud or local
+  D->>AS: POST /v1/chat (whole conversation)
+  loop up to Llm:MaxToolRounds
+    AS->>LM: messages + tools
+    LM-->>AS: tool call
+    AS->>Q: read tool (counts, rows, rules, ...)
+    Q->>C: GET /api/v1/...
+    C-->>Q: aggregates
+    Q-->>AS: short answer
+  end
+  LM-->>AS: answer + propose_tile
+  AS->>C: POST /api/v1/tiles/check
+  C-->>AS: ok, or the wrong fields (back to the model)
+  AS-->>D: SSE: text, tile specs
+  D->>C: read each tile's data with the user's token
+  D->>C: save kept tiles: PUT /api/v1/dashboards/{id}
+```
+
+### Licensing
+
+```mermaid
+flowchart LR
+  subgraph L["fbmcp-l (offline, private keys never leave)"]
+    keys["keygen: one Ed25519 key set per product"]
+    issue["issue: FBM1.payload.signature"]
+  end
+  keys -- "export-pubkeys:<br/>pubkeys.generated.* per language" --> builds["each product's build"]
+  issue --> lic[("fbme.lic, fbmp.lic, fbmdr.lic,<br/>fbmcp-w.lic, fbmcp-c.lic, daph.lic")]
+  lic --> libs["fbme, fbmp, fbmdr: each checks<br/>its own license (passed in by the caller)"]
+  lic --> w["fbmcp-w: checks its own,<br/>hands each library its license"]
+  w --> libs
+  lic --> c["fbmcp-c: checks its own,<br/>keeps daph's copy, answers 402 when unusable"]
+  lic --> d["daph: checks daph.lic in the browser"]
+  w -- "reports its licenses" --> c
+  c -- "license view, daph's copy" --> d
+```
+
+Every product checks its own license offline, in the order fbmcp-l specifies (missing, format, key, signature,
+revoked, dates, major version). Nothing calls home.
+
+### Trying a workflow in the sandbox
+
+daph's Sandbox (and fbmcp-admin's `test_workflow_config`) sends a config and a sample log to fbmcp-c. fbmcp-c runs it
+through the fbmcp-w that ships inside its image, with the agent's and the libraries' licenses, and returns what
+matched. Nothing is stored.
+
+## Deployment
+
+fbmcp-docker runs the whole server side on one host. Agents run on the machines with the archives; the demo runs one
+agent beside fbmcp-c.
+
+```mermaid
+flowchart TB
+  subgraph host["Docker host (fbmcp-docker/docker-compose.yml)"]
+    pg["postgres:17 :5432<br/>volume pgdata"]
+    kc["keycloak 26.4 :8080<br/>realm import, daph sign-in theme"]
+    c["fbmcp-c :5080<br/>/licenses, sandbox fbmcp-w"]
+    d["daph (nginx) :4200<br/>config.json, daph.lic, brand/"]
+    q["fbmcp-query :5090"]
+    adm["fbmcp-admin :5110"]
+    as["fbmcp-assist :5100<br/>volume assist_data"]
+    w["fbmcp-w (demo agent)<br/>shares fbmcp-c's network<br/>volumes agent_data, input"]
+  end
+  llm["Model server<br/>(host.docker.internal or cloud)"]
+  c -- "depends on, healthy" --> pg
+  c -- "depends on, healthy" --> kc
+  d --> c
+  q --> c
+  adm --> c
+  as --> q
+  w --> c
+  as --> llm
+```
+
+| Keycloak client | Used by | Kind |
+|---|---|---|
+| `fbmcp-portal` | daph | Public, code flow + PKCE |
+| `fbmcp-c` | fbmcp-c | The audience and the roles (`viewer`, `operator`, `admin`) |
+| `fbmcp-mcp` | fbmcp-query | Confidential, token exchange |
+| `fbmcp-admin` | fbmcp-admin | Confidential, token exchange |
+| `fbmcp-assist` | fbmcp-assist | Confidential, token exchange |
+| `fbmcp-mcp-client` | MCP clients | Public, sign-in for assistants |
+
+fbmcp-c can also serve daph's built files itself: set `Portal:Path` to daph's `dist/daph/browser`. Then the portal and
+the API share one origin. If daph is hosted elsewhere, fbmcp-c's `Cors:Origins` must list the portal's origin.
 
 ## Where daph fits
 
-daph is the only graphical user interface. (AI assistants ask questions through fbmcp-ai's MCP server, which also reads
-fbmcp-c.) daph never talks to agents, libraries or the database. Everything it shows or changes goes through fbmcp-c:
+daph is the only graphical user interface. It never talks to agents, libraries or the database. Everything it shows or
+changes goes through fbmcp-c, except the AI mode chat and the AI model settings, which go to fbmcp-assist.
 
-| daph screen | fbmcp-c endpoints it uses |
+| daph screen | What it calls |
 |---|---|
 | Overview | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rules/totals`, `GET /agents`, `GET /work`, `GET /dashboards` |
-| Explore | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations` |
-| Dashboards | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile") |
+| Explore | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET/PUT` workflow groups |
+| Dashboards | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode |
+| Fleet | `GET /summaries/totals` |
 | Runs | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}` |
-| Settings | `GET /workflows…`, `PUT /workflows/{id}/config`, `GET /workflows/{id}/diff`, `GET /agents`, `POST /agents/{id}/enable` and `/disable` |
+| Sandbox | `GET /sandbox`, the sandbox run |
+| Settings | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model |
 | Usage (admins) | `GET /usage` |
 | Whole app | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker) |
-
-fbmcp-c can serve daph's built files itself: set `Portal:Path` to daph's `dist/daph/browser`
-(`fbmcp-c/src/Fbmcp.Api/Program.cs:114`). Then the portal and the API share one origin. If daph is hosted elsewhere,
-fbmcp-c's `Cors:Origins` must list the portal's origin.
 
 See [architecture.md](architecture.md) for daph's inside, and [data-flow.md](data-flow.md) for one request end to end.

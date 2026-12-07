@@ -41,9 +41,6 @@ import { specWorkflows } from './spec';
       @case ('note') {
         <p class="note">{{ spec().note }}</p>
       }
-      @case ('coverage') {
-        <p class="muted empty">Data coverage was removed from the portal. Delete this tile.</p>
-      }
       @default {
         @if (view.isLoading() && !view.hasValue()) {
           <div class="skeleton skel"></div>
@@ -159,7 +156,7 @@ export class StatusTile {
   /** One line per item: a tone dot, the text, a short note on the right, and where it leads. */
   protected readonly view = resource({
     params: () =>
-      this.spec().kind === 'note' || this.spec().kind === 'coverage'
+      this.spec().kind === 'note'
         ? undefined
         : {
             kind: this.spec().kind,

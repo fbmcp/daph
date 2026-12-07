@@ -507,8 +507,6 @@ export function openLabel(kind: TileKind): string | null {
       return 'Open Runs';
     case 'agents':
       return 'Open Agents';
-    // A retired kind: its page is gone (see isStatus in tile-data.ts).
-    case 'coverage':
     case 'note':
       return null;
     default:
@@ -765,8 +763,7 @@ function formWorkflows(f: Pick<TileForm, 'kind' | 'workflow' | 'workflows'>): st
 
 /** A status or note tile: no range, terminal or chart; attention and runs may name workflows. */
 function statusSpec(f: TileForm): TileSpec {
-  const wfs =
-    f.kind === 'attention' || f.kind === 'runs' ? formWorkflows(f) : [];
+  const wfs = f.kind === 'attention' || f.kind === 'runs' ? formWorkflows(f) : [];
   const wf = workflowFields(wfs);
   const scope = wfs.length ? ` · ${workflowsText(wfs)}` : '';
   switch (f.kind) {
