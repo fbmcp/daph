@@ -199,6 +199,7 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
     }
     .group.root > .body {
       padding: 0;
+      border-left: 0;
     }
     .head {
       display: flex;

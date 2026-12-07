@@ -575,7 +575,7 @@ const numberFormat = new Intl.NumberFormat();
       [scale]="logScale() ? 'log' : 'linear'"
       [shown]="events() && !heatMode() && shownTab() === 'categories'"
       (available)="hasCategories.set($event)"
-      (pick)="setCategory($event.name, $event.value)"
+      (pick)="setCategory($event?.name, $event?.value)"
       (drill)="drill($event)"
       (zoom)="zoom($event)"
     />

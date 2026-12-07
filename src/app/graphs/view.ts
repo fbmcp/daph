@@ -203,6 +203,11 @@ export interface CategoryRank {
   name: string;
   value: string;
   matched: number;
+  /** Runs that matched it (summed across workflows). */
+  runs: number;
+  /** ISO times of its first and last match in the range, when the server knows them. */
+  firstTs: string | null;
+  lastTs: string | null;
 }
 
 /** Adds up per-workflow top lists by (name, value), most matches first, at most `max` entries. */
@@ -215,14 +220,71 @@ export function mergeCategoryTops(
     for (const c of list) {
       const key = `${c.name}\u0000${c.value}`;
       const prev = found.get(key);
-      if (prev) prev.matched += Number(c.matched);
-      else found.set(key, { name: c.name, value: c.value, matched: Number(c.matched) });
+      if (prev) {
+        prev.matched += Number(c.matched);
+        prev.runs += Number(c.runs);
+        prev.firstTs = earliest(prev.firstTs, c.firstTs);
+        prev.lastTs = latest(prev.lastTs, c.lastTs);
+      } else {
+        found.set(key, {
+          name: c.name,
+          value: c.value,
+          matched: Number(c.matched),
+          runs: Number(c.runs),
+          firstTs: c.firstTs,
+          lastTs: c.lastTs,
+        });
+      }
     }
   }
   return Array.from(found.values())
     .filter((c) => c.matched > 0)
     .sort((a, b) => b.matched - a.matched || a.value.localeCompare(b.value))
     .slice(0, max);
+}
+
+function earliest(a: string | null, b: string | null): string | null {
+  if (!a || !b) return a ?? b;
+  return Date.parse(a) <= Date.parse(b) ? a : b;
+}
+
+function latest(a: string | null, b: string | null): string | null {
+  if (!a || !b) return a ?? b;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+/** The values of one category name, with their share of the name's listed events. */
+export interface CategoryGroup {
+  name: string;
+  matched: number;
+  runs: number;
+  lastTs: string | null;
+  values: (CategoryRank & { share: number })[];
+}
+
+/**
+ * Groups a ranking by category name, the busiest name first. A share is a value's part of its
+ * name's listed events: values past the ranking's cap are not counted.
+ */
+export function groupCategories(list: readonly CategoryRank[]): CategoryGroup[] {
+  const groups = new Map<string, CategoryRank[]>();
+  for (const r of list) {
+    const g = groups.get(r.name);
+    if (g) g.push(r);
+    else groups.set(r.name, [r]);
+  }
+  return Array.from(groups.entries())
+    .map(([name, rows]) => {
+      const matched = rows.reduce((n, r) => n + r.matched, 0);
+      return {
+        name,
+        matched,
+        runs: Math.max(...rows.map((r) => r.runs)),
+        lastTs: rows.reduce<string | null>((t, r) => latest(t, r.lastTs), null),
+        values: rows.map((r) => ({ ...r, share: matched > 0 ? r.matched / matched : 0 })),
+      };
+    })
+    .sort((a, b) => b.matched - a.matched || a.name.localeCompare(b.name));
 }
 
 /** A category chart, with the category value behind each series (null for "Other"). */
@@ -605,7 +667,8 @@ export function crumbs(s: CrumbState): Crumb[] {
   }
   if (!s.flows && s.rows) out.push({ label: 'Log lines', kind: 'rows', params: below('tab') });
   if (s.flows && s.rule && s.rows) out.push({ label: 'Flows', kind: 'rows', params: below('tab') });
-  if (!s.flows && s.rows && s.search) out.push({ label: `“${s.search}”`, kind: 'search', params: below('q') });
+  if (!s.flows && s.rows && s.search)
+    out.push({ label: `“${s.search}”`, kind: 'search', params: below('q') });
   out[out.length - 1] = { ...out[out.length - 1], params: null, path: undefined };
   return out;
 }

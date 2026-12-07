@@ -21,6 +21,7 @@ import {
   latestWindow,
   listTerminals,
   mergeCategoryTops,
+  groupCategories,
   mergeHistograms,
   parseCategory,
   pageBounds,
@@ -323,6 +324,65 @@ describe('categories', () => {
       ['A', 5],
     ]);
     expect(mergeCategoryTops([[t('A', 5), t('B', 3)]], 1)).toHaveLength(1);
+  });
+
+  it('adds up runs and keeps the widest first and last times across workflows', () => {
+    const [c] = mergeCategoryTops(
+      [
+        [
+          {
+            name: 'n',
+            value: 'A',
+            matched: 2,
+            runs: 1,
+            firstTs: '2026-12-02T00:00:00Z',
+            lastTs: '2026-12-03T00:00:00Z',
+          },
+        ],
+        [
+          {
+            name: 'n',
+            value: 'A',
+            matched: 3,
+            runs: 2,
+            firstTs: '2026-12-01T00:00:00Z',
+            lastTs: null,
+          },
+        ],
+      ],
+      5,
+    );
+    expect(c).toMatchObject({
+      matched: 5,
+      runs: 3,
+      firstTs: '2026-12-01T00:00:00Z',
+      lastTs: '2026-12-03T00:00:00Z',
+    });
+  });
+
+  it('groups the ranking by name, busiest name first, with shares within the name', () => {
+    const r = (name: string, value: string, matched: number) => ({
+      name,
+      value,
+      matched,
+      runs: 1,
+      firstTs: null,
+      lastTs: null,
+    });
+    const groups = groupCategories([
+      r('device', 'CDM', 6),
+      r('action', '32', 3),
+      r('action', '8', 1),
+      r('device', 'PIN', 2),
+    ]);
+    expect(groups.map((g) => [g.name, g.matched])).toEqual([
+      ['device', 8],
+      ['action', 4],
+    ]);
+    expect(groups[1].values.map((v) => [v.value, v.share])).toEqual([
+      ['32', 0.75],
+      ['8', 0.25],
+    ]);
   });
 
   it('charts the top values per day and folds the rest, server "other" rows included, into Other', () => {

@@ -20,20 +20,33 @@ import {
   categoryChart,
   CategoryPick,
   CategoryRank,
+  groupCategories,
   isoParam,
   mergeCategoryTops,
   Range,
 } from './view';
 
 /** The most category values in the ranking, and the most series on the chart. */
-const CATEGORY_TOP = 20;
+const CATEGORY_TOP = 50;
 const CATEGORY_SERIES = 8;
 
 const numberFormat = new Intl.NumberFormat();
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+const clockFormat = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'UTC',
+});
 
 /**
  * The workflows' categories of findings (docs/features/graphs.md): matches per value and UTC day as
- * stacked bars, and the top values ranked. Picking a value filters the rows by it. Workflows without
+ * stacked bars, and the top values ranked in one card per category name, with their runs and
+ * first and last match. Picking a value filters the rows by it. Workflows without
  * categories show nothing here: the panel renders only once there are counts, or a category is picked.
  *
  * Categories are counted per UTC day and not per source, so a terminal filter does not narrow them.
@@ -44,30 +57,22 @@ const numberFormat = new Intl.NumberFormat();
   imports: [TimeChart],
   template: `
     @if (shown() && visible()) {
-      <div class="grid fade-in">
-        <section class="panel">
-          <div class="panel-head">
-            <h2>
-              Categories
-              @if (category(); as c) {
-                <span class="mono faint">{{ c.name }}</span>
-              }
-            </h2>
-            <span class="faint hint">{{
-              terminalFiltered()
-                ? 'All sources · per UTC day'
-                : 'Per UTC day · click a bar to drill in'
-            }}</span>
-          </div>
+      <section class="panel fade-in wrap">
+        <div class="panel-head">
+          <h2>
+            Categories
+            @if (category(); as c) {
+              <span class="mono faint">{{ c.value ? c.name + ': ' + c.value : c.name }}</span>
+            }
+          </h2>
+          <span class="faint hint">{{ summary() }}</span>
+        </div>
+
+        @if (daily()) {
           <div class="body">
-            @if (!daily()) {
-              <p class="muted empty">
-                Categories are counted per UTC day. Widen the range to 3 days or more to see them
-                over time; the ranking covers the days this view touches.
-              </p>
-            } @else if (chart(); as c) {
+            @if (chart(); as c) {
               @if (c.series.length === 0) {
-                <p class="muted empty">No category events in this range.</p>
+                <p class="muted note">No category events in this range.</p>
               } @else {
                 <app-time-chart
                   [data]="c"
@@ -99,45 +104,94 @@ const numberFormat = new Intl.NumberFormat();
               <div class="skeleton" style="height: 220px"></div>
             }
           </div>
-        </section>
+        } @else {
+          <p class="muted note bordered">
+            Daily trends show for ranges of 3 days or more. The counts below cover every UTC day
+            this range touches.
+          </p>
+        }
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Top values</h2>
-            <span class="faint hint">by events</span>
+        @if (groups().length) {
+          <div class="scroll">
+            <table class="cats">
+              <thead>
+                <tr>
+                  <th class="c-name">Category</th>
+                  <th>Value</th>
+                  <th class="r">Events</th>
+                  <th class="c-share">Share of category</th>
+                  <th class="r c-runs">Runs</th>
+                  <th class="c-time">First seen (UTC)</th>
+                  <th class="c-time">Last seen (UTC)</th>
+                </tr>
+              </thead>
+              @for (g of groups(); track g.name) {
+                <tbody>
+                  @for (v of g.values; track v.value; let first = $first) {
+                    <tr
+                      [class.on]="category()?.name === v.name && category()?.value === v.value"
+                      (click)="toggle(v)"
+                    >
+                      @if (first) {
+                        <th class="c-name" scope="rowgroup" [attr.rowspan]="g.values.length">
+                          <button
+                            class="gname"
+                            [class.on]="category()?.name === g.name && !category()?.value"
+                            (click)="$event.stopPropagation(); pickName(g.name)"
+                            [title]="
+                              category()?.name === g.name && !category()?.value
+                                ? 'Show every category again'
+                                : 'Show only ' + g.name
+                            "
+                          >
+                            <span class="data">{{ g.name }}</span>
+                            <span class="faint gmeta"
+                              ><span class="data">{{ fmt(g.matched) }}</span> events ·
+                              {{ g.values.length }}
+                              {{ g.values.length === 1 ? 'value' : 'values' }}</span
+                            >
+                          </button>
+                        </th>
+                      }
+                      <td class="c-val">
+                        <button
+                          class="val"
+                          (click)="$event.stopPropagation(); toggle(v)"
+                          [title]="'Show the rows where ' + v.name + ' is ' + v.value"
+                        >
+                          <span class="dot" [style.background]="colorFor(v)"></span>
+                          <span class="data">{{ v.value }}</span>
+                        </button>
+                      </td>
+                      <td class="r data">{{ fmt(v.matched) }}</td>
+                      <td class="c-share">
+                        <span class="share">
+                          <span class="bar"
+                            ><span
+                              [style.width.%]="v.share * 100"
+                              [style.background]="colorFor(v)"
+                            ></span
+                          ></span>
+                          <span class="data faint pct">{{ pct(v.share) }}</span>
+                        </span>
+                      </td>
+                      <td class="r data faint c-runs">{{ fmt(v.runs) }}</td>
+                      <td class="data faint c-time">{{ when(v.firstTs) }}</td>
+                      <td class="data faint c-time">{{ when(v.lastTs) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              }
+            </table>
           </div>
-          <ol class="rank">
-            @for (r of ranked(); track r.name + ':' + r.value) {
-              <li>
-                <button
-                  (click)="toggle(r)"
-                  [class.on]="category()?.name === r.name && category()?.value === r.value"
-                  [title]="'Show the rows where ' + r.name + ' is ' + r.value"
-                >
-                  <span class="name"
-                    ><span class="dot" [style.background]="r.color"></span
-                    ><span class="label mono">{{ r.label }}</span></span
-                  >
-                  <span class="mono num">{{ fmt(r.matched) }}</span>
-                  <span class="bar"
-                    ><span [style.width.%]="r.share * 100" [style.background]="r.color"></span
-                  ></span>
-                </button>
-              </li>
-            } @empty {
-              <li class="muted empty">No category events in this range.</li>
-            }
-          </ol>
-        </section>
-      </div>
+        } @else {
+          <p class="muted note">No category events in this range.</p>
+        }
+      </section>
     }
   `,
   styles: `
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 300px;
-      gap: 16px;
-      align-items: start;
+    .wrap {
       margin-top: 16px;
     }
     h2 {
@@ -150,30 +204,146 @@ const numberFormat = new Intl.NumberFormat();
     }
     .body {
       padding: 12px 16px 14px;
+      border-bottom: 1px solid var(--line);
     }
-    /* A narrow side card: the label and number share a line, the bar runs below them. */
-    .rank button {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas: 'name num' 'bar bar';
-      row-gap: 6px;
-      padding: 7px 16px;
-    }
-    .rank .bar {
-      height: 4px;
-    }
-    .empty {
+    .note {
       margin: 0;
-      padding: 16px;
+      padding: 12px 16px;
+      font-size: 13px;
     }
-    .label {
-      max-width: 260px;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    .note.bordered {
+      border-bottom: 1px solid var(--line);
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    /* One table: a group of rows per category name, every value in the same columns. */
+    .cats {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .cats thead th {
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg-3);
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--line);
+    }
+    .cats td,
+    .cats tbody th {
+      padding: 7px 12px;
+      vertical-align: middle;
+      text-align: left;
+      font-weight: 400;
+    }
+    .cats tbody + tbody tr:first-child > * {
+      border-top: 1px solid var(--line);
+    }
+    .cats th:first-child,
+    .cats td:first-child {
+      padding-left: 16px;
+    }
+    .cats th:last-child,
+    .cats td:last-child {
+      padding-right: 16px;
+    }
+    .cats .r {
+      text-align: right;
+    }
+    .cats tbody tr {
+      cursor: pointer;
+    }
+    .cats tbody tr:hover td,
+    .cats tbody tr.on td {
+      background: var(--hover);
+    }
+    .c-name {
+      width: 200px;
+      vertical-align: top !important;
+    }
+    .c-share {
+      width: 22%;
+      min-width: 160px;
+    }
+    .c-runs {
+      width: 64px;
+    }
+    .c-time {
+      width: 130px;
       white-space: nowrap;
     }
-    @media (max-width: 1080px) {
-      .grid {
-        grid-template-columns: minmax(0, 1fr);
+    .cats button {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      text-align: left;
+      cursor: pointer;
+      color: inherit;
+      font: inherit;
+    }
+    .gname {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 8px !important;
+      margin: -4px -8px !important;
+      border-radius: var(--r-sm);
+    }
+    .gname .data {
+      font-weight: 600;
+    }
+    .gname:hover,
+    .gname.on {
+      background: var(--hover) !important;
+    }
+    .gmeta {
+      font-size: 12px;
+    }
+    .val {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-wrap: anywhere;
+    }
+    .dot {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .share {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .bar {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--hover);
+      overflow: hidden;
+    }
+    .cats tbody tr:hover .bar,
+    .cats tbody tr.on .bar {
+      background: var(--line);
+    }
+    .bar span {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+    }
+    .pct {
+      width: 36px;
+      text-align: right;
+      font-size: 12px;
+    }
+    @media (max-width: 900px) {
+      .c-runs,
+      .c-time {
+        display: none;
       }
     }
   `,
@@ -193,7 +363,7 @@ export class CategoryPanel {
   readonly available = output<boolean | null>();
 
   /** A value (or, picking the picked value again, the name alone) to filter by. */
-  readonly pick = output<CategoryPick>();
+  readonly pick = output<CategoryPick | undefined>();
   readonly drill = output<TimeRange>();
   readonly zoom = output<TimeRange>();
 
@@ -280,22 +450,40 @@ export class CategoryPanel {
     return c.keys[i] ? seriesVar(i, Math.max(2, named)) : 'var(--s-other)';
   }
 
-  /** The ranking, colored like the chart's series where the value has one. */
-  protected readonly ranked = computed(() => {
-    const list = this.topList();
+  /** The ranking grouped by category name. */
+  protected readonly groups = computed(() => groupCategories(this.topList()));
+
+  /** The chart's color of each value, where it has a series. */
+  private readonly colors = computed(() => {
     const chart = this.chart();
-    const names = new Set(list.map((r) => r.name));
-    const max = Math.max(1, ...list.map((r) => r.matched));
-    return list.map((r) => {
-      const i = chart?.keys.findIndex((k) => k?.name === r.name && k.value === r.value) ?? -1;
-      return {
-        ...r,
-        label: names.size > 1 ? `${r.name}: ${r.value}` : r.value,
-        share: r.matched / max,
-        color: chart && i >= 0 ? this.colorOf(chart, i) : 'var(--fg)',
-      };
+    const out = new Map<string, string>();
+    chart?.keys.forEach((k, i) => {
+      if (k?.value) out.set(`${k.name}\u0000${k.value}`, this.colorOf(chart, i));
     });
+    return out;
   });
+
+  protected colorFor(r: CategoryRank): string {
+    return this.colors().get(`${r.name}\u0000${r.value}`) ?? 'var(--fg-2)';
+  }
+
+  protected readonly summary = computed(() => {
+    const g = this.groups();
+    const values = g.reduce((n, x) => n + x.values.length, 0);
+    const parts = [
+      `${g.length} ${g.length === 1 ? 'category' : 'categories'}`,
+      `${values} ${values === 1 ? 'value' : 'values'}`,
+    ];
+    if (this.terminalFiltered()) parts.push('all sources');
+    parts.push('click a value for its log lines');
+    return parts.join(' · ');
+  });
+
+  /** Picking a name shows only its values; picking it again shows every name. */
+  protected pickName(name: string): void {
+    const cur = this.category();
+    this.pick.emit(cur?.name === name && !cur.value ? undefined : { name });
+  }
 
   /** Picking the picked value again keeps the category name and drops the value. */
   protected toggle(c: CategoryPick | null): void {
@@ -310,5 +498,16 @@ export class CategoryPanel {
 
   protected fmt(n: number): string {
     return numberFormat.format(n);
+  }
+
+  protected pct(share: number): string {
+    return share >= 0.995 ? '100%' : share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
+  }
+
+  /** A match time in UTC: "13 May 03:37". */
+  protected when(ts: string | null): string {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    return `${dateFormat.format(d)} ${clockFormat.format(d)}`;
   }
 }
