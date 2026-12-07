@@ -113,6 +113,10 @@ export type { GetDaphLicenseToken$Params as GetDaphLicenseToken$Params } from '.
 export { getDaphLicenseToken as getDaphLicenseToken } from './fn/licenses/get-daph-license-token';
 export type { PutLicense$Params as PutLicense$Params } from './fn/licenses/put-license';
 export { putLicense as putLicense } from './fn/licenses/put-license';
+export type { GetWorkflowGroups$Params as GetWorkflowGroups$Params } from './fn/workflow-groups/get-workflow-groups';
+export { getWorkflowGroups as getWorkflowGroups } from './fn/workflow-groups/get-workflow-groups';
+export type { StoreWorkflowGroups$Params as StoreWorkflowGroups$Params } from './fn/workflow-groups/store-workflow-groups';
+export { storeWorkflowGroups as storeWorkflowGroups } from './fn/workflow-groups/store-workflow-groups';
 export type { GetUsage$Params as GetUsage$Params } from './fn/usage/get-usage';
 export { getUsage as getUsage } from './fn/usage/get-usage';
 export type { RecordUsage$Params as RecordUsage$Params } from './fn/usage/record-usage';

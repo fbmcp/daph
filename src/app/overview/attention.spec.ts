@@ -14,6 +14,7 @@ import {
   isOnline,
   MAX_ITEMS,
   ruleSignals,
+  sumByDay,
   RuleNumbers,
   runSignals,
   thresholdsOf,
@@ -208,7 +209,7 @@ describe('runSignals', () => {
     );
     expect(items.map((i) => i.text)).toEqual(['atm-errors run failed', 'atm-errors run abandoned']);
     expect(items[0].why).toBe('finished 10 min ago on ag-07');
-    expect(items[0].link).toEqual({ path: ['/runs', 'w1'] });
+    expect(items[0].link).toEqual({ path: ['/settings/runs', 'w1'] });
   });
 
   it('folds many failed runs into one item', () => {
@@ -300,6 +301,20 @@ describe('compareToUsual', () => {
     expect(compareToUsual(500, 0)).toMatchObject({ label: 'new', tone: 'up' });
     expect(compareToUsual(5, 0)?.tone).toBe('none');
     expect(compareToUsual(0, 0)).toBeNull();
+  });
+});
+
+describe('sumByDay', () => {
+  it('adds the lists day by day, lined up at their last value', () => {
+    expect(
+      sumByDay([
+        [1, 2, 3],
+        [10, 20],
+      ]),
+    ).toEqual([1, 12, 23]);
+  });
+  it('is empty without lists', () => {
+    expect(sumByDay([])).toEqual([]);
   });
 });
 

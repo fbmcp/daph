@@ -53,7 +53,7 @@ const FILTERS = [
   template: `
     <div class="head">
       <div>
-        <h1>Runs</h1>
+        <h2>Runs</h2>
         <p class="muted sub">
           Work for the agents. The list follows changes live.
           <span class="scope-wrap"><app-live-scope /></span>
@@ -178,7 +178,7 @@ const FILTERS = [
                 @let ms = runMs(r);
                 <tr
                   [class.clickable]="!!r.workId"
-                  [routerLink]="r.workId ? ['/runs', r.workId] : null"
+                  [routerLink]="r.workId ? ['/settings/runs', r.workId] : null"
                 >
                   <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
                   <td data-label="Workflow" class="mono">{{ r.workflowId }}</td>
@@ -241,7 +241,7 @@ const FILTERS = [
               @for (w of items(); track w.workId) {
                 <tr
                   class="clickable"
-                  [routerLink]="['/runs', w.workId]"
+                  [routerLink]="['/settings/runs', w.workId]"
                   tabindex="0"
                   (keydown.enter)="open(w.workId)"
                 >
@@ -542,7 +542,7 @@ export class RunsPage {
   }
 
   protected open(workId: string): void {
-    void this.router.navigate(['/runs', workId]);
+    void this.router.navigate(['/settings/runs', workId]);
   }
 
   protected openForm(): void {
@@ -583,7 +583,7 @@ export class RunsPage {
           requestId: this.requestId,
         },
       });
-      void this.router.navigate(['/runs', w.workId]);
+      void this.router.navigate(['/settings/runs', w.workId]);
     } catch (err) {
       const status = (err as HttpErrorResponse).status;
       this.formError.set(

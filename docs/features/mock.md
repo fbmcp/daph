@@ -48,6 +48,9 @@ AI mode works too: `mock-api.ts` keeps dashboards in memory (one sample, "Operat
 questions instead of fbmcp-assist. Questions about payments or card reads get rule tiles (outcomes, or durations
 for "how long" questions). See [ai-mode.md](ai-mode.md).
 
+Workflow groups (`/workflow-groups`) are kept in memory too, with one sample, "Terminal faults" (`atm-errors` and
+`printer-faults`), and checked like fbmcp-c. A reload brings the sample back.
+
 Saving a workflow checks `If-Match` and answers 412 on a mismatch, like the server. Answers are delayed by 60–180 ms
 to look like a network.
 
@@ -65,7 +68,7 @@ for changes once a second, like fbmcp-c's streams.
 
 Also simulated: the activity log, five audit chains (agent-4's is broken), tokens per agent, run statistics (`run.resources`
 events and `result.stats`), two sources that went dark (T-009 for three days, T-022 since three days ago) and storage
-numbers in each agent's `native` object, so the Coverage and Fleet pages have something to show. They live in
+numbers in each agent's `native` object, so the Fleet page has something to show. They live in
 `mock-admin.ts`, `mock-work.ts` and `mock-api.ts`.
 
 ## Keeping it true

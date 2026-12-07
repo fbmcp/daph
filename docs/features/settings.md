@@ -1,6 +1,10 @@
 # Settings
 
-Settings has four pages under `/settings` (`src/app/settings/`).
+Settings holds the pages under `/settings` (`src/app/settings/`), listed in its side menu: Workflows, Agents, Licenses,
+[Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI model, and
+Appearance. Runs, Sandbox and Usage keep their own code (`src/app/runs/`, `sandbox/`, `usage/`) and their own docs; the
+old `/runs`, `/sandbox` and `/usage` links redirect to them. Usage reports still name `/settings/runs` and
+`/settings/usage` as the pages `runs` and `usage` (`core/usage-model.ts`), so older reports read the same.
 
 ## Workflows
 
@@ -60,10 +64,6 @@ chain (`POST /audit/{agentId}/resolve`) asks first: do it only after someone has
 `appearance.ts` picks the theme: system, light or dark. The choice is stored in `localStorage` under `daph.theme`
 (`core/theme.ts`). `src/index.html` applies it before the first paint, so there is no flash. The theme button in the
 top bar cycles through the same three choices.
-
-**Start page** picks what `/` and the logo open: the Overview (the default) or one of the user's dashboards. It is
-stored in `localStorage` under `daph.start` (`core/start-page.ts`), and the `''` route redirects with it
-(`app.routes.ts`). A dashboard that no longer exists falls back to the user's first dashboard.
 
 ## Licenses
 

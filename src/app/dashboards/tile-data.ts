@@ -237,7 +237,11 @@ export function defaultWidth(spec: TileSpec): number {
   return spec.kind === 'total' || spec.kind === 'agents' || spec.kind === 'note' ? 4 : 6;
 }
 
-/** Kinds that show the present state or a text, not a range of data: no range, terminal or chart. */
+/**
+ * Kinds that show the present state or a text, not a range of data: no range, terminal or chart.
+ * `coverage` is retired (the Coverage page was removed): fbmcp-c still accepts it, so saved tiles of it stay here and
+ * only say so, and "Add tile" no longer offers it.
+ */
 export function isStatus(kind: TileKind): boolean {
   return (
     kind === 'attention' ||

@@ -69,7 +69,7 @@ const LINES_SHOWN = 500;
   template: `
     <div class="head">
       <div>
-        <h1>Sandbox</h1>
+        <h2>Sandbox</h2>
         <p class="muted sub">
           Try a workflow config on a sample log. It runs through the agents' engine on the server;
           nothing is stored, and a refresh clears the page.
@@ -588,7 +588,7 @@ const LINES_SHOWN = 500;
       gap: 16px;
       flex-wrap: wrap;
     }
-    h1 {
+    h2 {
       margin: 0;
     }
     .sub {

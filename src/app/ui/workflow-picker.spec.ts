@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { pickerLabel, togglePick } from './workflow-picker';
+import { pickerLabel, toggleAll, togglePick } from './workflow-picker';
 
 const all = ['a', 'b', 'c'];
 
@@ -25,5 +25,17 @@ describe('togglePick', () => {
   it('is all again when every one is on, or none is', () => {
     expect(togglePick(['a', 'b'], all, 'c')).toEqual([]);
     expect(togglePick(['a'], all, 'a')).toEqual([]);
+  });
+});
+
+describe('toggleAll', () => {
+  it('unticking all leaves only the first workflow', () => {
+    expect(toggleAll([], all)).toEqual(['a']);
+  });
+  it('ticking all from any pick is all again', () => {
+    expect(toggleAll(['b', 'c'], all)).toEqual([]);
+  });
+  it('with one workflow there is nothing to untick', () => {
+    expect(toggleAll([], ['a'])).toEqual([]);
   });
 });

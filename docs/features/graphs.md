@@ -21,11 +21,21 @@ From top to bottom:
 
 - **Filter bar.** Workflows, terminal, time range (24h, 7d, 30d, 90d or Custom UTC dates) and Reset. It stays at the
   top while you scroll (not on phones). The filters apply to both views.
-  - **The workflow picker** (`ui/workflow-picker.ts`, also on Fleet and Coverage) has a checkbox per workflow and
+  - **The workflow picker** (`ui/workflow-picker.ts`, also on Fleet) has a checkbox per workflow and
     "All workflows". Tick any set; "only" next to a name keeps just that one. Unticking one from "all" keeps the
-    others; unticking the last one, or ticking every one, is all workflows again (`togglePick`). The button says
+    others; unticking the last one, or ticking every one, is all workflows again (`togglePick`). Unticking "All
+    workflows" leaves only the first workflow ticked (`toggleAll`); ticking it again is all workflows. The button says
     "All workflows", the workflow's name, or "3 workflows" (the names are in its tooltip). With more than 8
     workflows it has a search box. The picked set is `wf=a,b` in the URL; picking resets a zoomed range.
+  - **Workflow groups** (`core/workflow-groups.ts`, `core/workflow-group-store.ts`). A user can name a set of
+    workflows, such as "Hardware errors". The picker lists the groups above the workflows. Ticking a group ticks all
+    its workflows (half-ticked when only some are on), and "only" keeps just the group. With 2 to 20 workflows
+    picked and no group matching them, "Save these N as a group…" asks for a name; "edit" on a group renames it,
+    deletes it, or replaces its workflows with the ones picked now. When the picked workflows are exactly a group,
+    the button shows the group's name. A group is only a label for the view: the URL still says `wf=a,b`, so a shared
+    link works for someone without the group. Groups are each user's own, saved in fbmcp-c
+    (`GET`/`PUT /api/v1/workflow-groups`, fbmcp-c's `docs/features/workflow-groups.md`), and every picker (Explore,
+    Fleet, dashboards) shows the same ones. A group's workflow that no longer exists is left out.
 - **Breadcrumb** (`crumbs` in `graphs/view.ts`). Where the drill-down is, one level per crumb: Overview › All
   workflows › workflow › (in Flows: rule › outcome) › source › category › Log lines › "search". Click a crumb to go
   back up to it: everything below it is dropped, and the time range stays. The last crumb is where you are.

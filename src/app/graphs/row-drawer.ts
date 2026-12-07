@@ -323,9 +323,9 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       color: var(--danger);
     }
     .lvl[data-kind='warn'] {
-      border-color: color-mix(in srgb, var(--s5) 45%, transparent);
-      background: color-mix(in srgb, var(--s5) 10%, transparent);
-      color: var(--s5);
+      border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+      background: color-mix(in srgb, var(--warn) 10%, transparent);
+      color: var(--warn);
     }
     .lvl[data-kind='info'] {
       border-color: color-mix(in srgb, var(--ok) 40%, transparent);

@@ -44,7 +44,6 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/graphs.md](docs/features/graphs.md): Explore, the drill-down: Events and Flows, charts, log lines and the drawer.
   - [docs/features/dashboards.md](docs/features/dashboards.md): your own dashboards: add a tile, pin from Explore, start from a template.
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant: ask in plain words, keep the proposed tiles on your dashboards.
-  - [docs/features/coverage.md](docs/features/coverage.md): which sources sent data on which days, failed flows, retention and storage.
   - [docs/features/fleet.md](docs/features/fleet.md): every terminal against its usual day, the ones that need a look first, with sparklines and latest events.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.

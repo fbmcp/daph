@@ -6,7 +6,6 @@ import { CanActivateFn, RedirectFunction, Router, Routes } from '@angular/router
 import { AssistService } from './ai/assist';
 import { adminOnly, signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
-import { StartPage } from './core/start-page';
 import { dataClockReady } from './core/data-clock';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
@@ -17,6 +16,15 @@ const assistant: CanActivateFn = () =>
 /** Old links to /graphs keep working: same page, same query parameters. */
 const toExplore: RedirectFunction = ({ queryParams }) =>
   inject(Router).createUrlTree(['/explore'], { queryParams });
+
+/** An old top-level link (/runs, /runs/:id, /sandbox, /usage) opens the same page under Settings. */
+const toSettings =
+  (section: string): RedirectFunction =>
+  ({ params, queryParams }) =>
+    inject(Router).createUrlTree(
+      ['/settings', section, ...(params['workId'] ? [params['workId']] : [])],
+      { queryParams },
+    );
 
 const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
 
@@ -31,12 +39,7 @@ const fromAi: RedirectFunction = async ({ params, queryParams }) => {
 };
 
 export const routes: Routes = [
-  // The start page: the Overview, or the dashboard picked in Settings > Appearance.
-  {
-    path: '',
-    pathMatch: 'full',
-    redirectTo: () => inject(Router).createUrlTree(inject(StartPage).path()),
-  },
+  { path: '', pathMatch: 'full', redirectTo: 'overview' },
   {
     path: 'overview',
     canActivate: [signedIn, licensed],
@@ -54,18 +57,11 @@ export const routes: Routes = [
     title: 'Explore · daph',
     loadComponent: () => import('./graphs/graphs-page').then((m) => m.GraphsPage),
   },
-  {
-    path: 'runs',
-    canActivate: [signedIn, licensed],
-    title: 'Runs · daph',
-    loadComponent: () => import('./runs/runs-page').then((m) => m.RunsPage),
-  },
-  {
-    path: 'runs/:workId',
-    canActivate: [signedIn, licensed],
-    title: 'Run · daph',
-    loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
-  },
+  // Runs, Sandbox and Usage live under Settings; old links keep working.
+  { path: 'runs', pathMatch: 'full', redirectTo: toSettings('runs') },
+  { path: 'runs/:workId', pathMatch: 'full', redirectTo: toSettings('runs') },
+  { path: 'sandbox', pathMatch: 'full', redirectTo: toSettings('sandbox') },
+  { path: 'usage', pathMatch: 'full', redirectTo: toSettings('usage') },
   { path: 'ai', redirectTo: fromAi },
   { path: 'ai/:dashboardId', redirectTo: fromAi },
   {
@@ -92,22 +88,6 @@ export const routes: Routes = [
     resolve: { dataClock: dataClockReady },
     title: 'Fleet · daph',
     loadComponent: () => import('./fleet/fleet-page').then((m) => m.FleetPage),
-  },
-  {
-    path: 'coverage',
-    canActivate: [signedIn, licensed],
-    // Opens on the newest data's days (core/data-clock.ts).
-    resolve: { dataClock: dataClockReady },
-    title: 'Coverage · daph',
-    loadComponent: () => import('./coverage/coverage-page').then((m) => m.CoveragePage),
-  },
-  {
-    // Operators try a workflow config on a sample log; nothing is stored (docs/features/sandbox.md).
-    path: 'sandbox',
-    canActivate: [signedIn, licensed],
-    canDeactivate: [sandboxLeaveGuard],
-    title: 'Sandbox · daph',
-    loadComponent: () => import('./sandbox/sandbox-page').then((m) => m.SandboxPage),
   },
   {
     path: 'settings',
@@ -158,18 +138,35 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/ai-model').then((m) => m.AiModelSettings),
       },
       {
+        path: 'runs',
+        title: 'Runs · daph',
+        loadComponent: () => import('./runs/runs-page').then((m) => m.RunsPage),
+      },
+      {
+        path: 'runs/:workId',
+        title: 'Run · daph',
+        loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
+      },
+      {
+        // Operators try a workflow config on a sample log; nothing is stored (docs/features/sandbox.md).
+        path: 'sandbox',
+        canDeactivate: [sandboxLeaveGuard],
+        title: 'Sandbox · daph',
+        loadComponent: () => import('./sandbox/sandbox-page').then((m) => m.SandboxPage),
+      },
+      {
+        // Admins read how long users were active, where, and what they did (docs/features/usage.md).
+        path: 'usage',
+        canActivate: [adminOnly],
+        title: 'Usage · daph',
+        loadComponent: () => import('./usage/usage-page').then((m) => m.UsagePage),
+      },
+      {
         path: 'appearance',
         title: 'Appearance · daph',
         loadComponent: () => import('./settings/appearance').then((m) => m.AppearanceSettings),
       },
     ],
-  },
-  {
-    // Admins read how long users were active, where, and what they did (docs/features/usage.md).
-    path: 'usage',
-    canActivate: [signedIn, licensed, adminOnly],
-    title: 'Usage · daph',
-    loadComponent: () => import('./usage/usage-page').then((m) => m.UsagePage),
   },
   {
     // Not behind `licensed`: it is where the portal says why a license is not usable.

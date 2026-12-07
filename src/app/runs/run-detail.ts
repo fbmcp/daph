@@ -31,19 +31,19 @@ const numberFormat = new Intl.NumberFormat();
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, WorkStatus, Sparkline],
   template: `
-    <a routerLink="/runs" class="back muted">← Runs</a>
+    <a routerLink="/settings/runs" class="back muted">← Runs</a>
     @if (error(); as e) {
       <div class="error-box">{{ e }}</div>
     }
     @if (work(); as w) {
       <div class="head">
         <div>
-          <h1>
+          <h2>
             <span class="data">{{ w.workflowId }}</span>&ngsp;
             <span class="faint mono rev">{{
               w.revision == null ? 'latest revision' : 'r' + w.revision
             }}</span>
-          </h1>
+          </h2>
           <p class="muted sub">
             <span class="mono">{{ w.workId }}</span> · by
             <span class="mono">{{ w.requestedBy }}</span> ·
@@ -562,7 +562,7 @@ export class RunDetail {
     this.busy.set(true);
     try {
       const next = await this.api.invoke(retryWork, { workId: w.workId });
-      void this.router.navigate(['/runs', next.workId]);
+      void this.router.navigate(['/settings/runs', next.workId]);
     } catch (e) {
       this.error.set(
         (e as HttpErrorResponse).status === 403

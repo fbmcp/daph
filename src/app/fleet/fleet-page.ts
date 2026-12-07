@@ -97,30 +97,41 @@ interface FleetRow extends FleetCell {
       <div class="skeleton" style="height: 120px; margin-bottom: 14px"></div>
       <div class="skeleton" style="height: 320px"></div>
     } @else {
-      <section class="stats" aria-label="Summary">
-        @for (s of states; track s) {
-          <button
-            class="stat"
-            [attr.data-state]="s"
-            [class.on]="stateFilter() === s"
-            [class.zero]="!summary()[s]"
-            [attr.aria-pressed]="stateFilter() === s"
-            [disabled]="kiosk.active()"
-            (click)="toggleState(s)"
-          >
-            <span class="stat-label"
-              ><i class="swatch" [attr.data-state]="s"></i>{{ names[s] }}</span
-            >
-            <b class="data stat-value">{{ summary()[s] }}</b>
-            <span class="faint stat-sub">{{ share(summary()[s]) }} of {{ summary().total }}</span>
-          </button>
+      <section class="summary" aria-label="Summary">
+        @if (summary().total) {
+          <div class="share-bar" aria-hidden="true">
+            @for (s of states; track s) {
+              @if (summary()[s]) {
+                <i [attr.data-state]="s" [style.flex-grow]="summary()[s]"></i>
+              }
+            }
+          </div>
         }
-        <div class="stat events">
-          <span class="stat-label">Events, latest 24 h</span>
-          <b class="data stat-value">{{ fmt(totals().count) }}</b>
-          <span class="faint stat-sub"
-            >usual {{ fmt(totals().usual) }} · {{ change(totals()) }}</span
-          >
+        <div class="stats">
+          @for (s of states; track s) {
+            <button
+              class="stat"
+              [attr.data-state]="s"
+              [class.on]="stateFilter() === s"
+              [class.zero]="!summary()[s]"
+              [attr.aria-pressed]="stateFilter() === s"
+              [disabled]="kiosk.active()"
+              (click)="toggleState(s)"
+            >
+              <span class="stat-label"
+                ><i class="swatch" [attr.data-state]="s"></i>{{ names[s] }}</span
+              >
+              <b class="data stat-value">{{ summary()[s] }}</b>
+              <span class="faint stat-sub">{{ share(summary()[s]) }} of {{ summary().total }}</span>
+            </button>
+          }
+          <div class="stat events">
+            <span class="stat-label">Events, latest 24 h</span>
+            <b class="data stat-value">{{ fmt(totals().count) }}</b>
+            <span class="faint stat-sub"
+              >usual {{ fmt(totals().usual) }} · {{ change(totals()) }}</span
+            >
+          </div>
         </div>
       </section>
 
@@ -147,19 +158,21 @@ interface FleetRow extends FleetCell {
               >
                 <span class="card-top">
                   <b class="mono term">{{ c.terminal }}</b>
-                  <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>
+                  <span class="badge" [attr.data-state]="c.state"
+                    ><i class="swatch" [attr.data-state]="c.state"></i>{{ names[c.state] }}</span
+                  >
                 </span>
                 <span class="reason">{{ reason(c) }}</span>
                 <span class="nums">
+                  <span><span class="faint">24 h</span><b class="data">{{ fmt(c.count) }}</b></span>
+                  <span><span class="faint">Usual</span><b class="data">{{ fmt(c.usual) }}</b></span>
                   <span
-                    ><b class="data">{{ fmt(c.count) }}</b> <span class="faint">24 h</span></span
+                    ><span class="faint">Change</span
+                    ><b class="data delta" [attr.data-state]="c.state">{{ change(c) }}</b></span
                   >
-                  <span
-                    ><b class="data">{{ fmt(c.usual) }}</b> <span class="faint">usual</span></span
-                  >
-                  <span class="delta" [attr.data-state]="c.state">{{ change(c) }}</span>
                 </span>
                 <app-fleet-spark
+                  class="card-spark"
                   [days]="c.days"
                   [now]="c.count"
                   [usual]="c.usual"
@@ -237,7 +250,9 @@ interface FleetRow extends FleetCell {
                 >
                   <td class="mono term">{{ c.terminal }}</td>
                   <td>
-                    <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>
+                    <span class="badge" [attr.data-state]="c.state"
+                      ><i class="swatch" [attr.data-state]="c.state"></i>{{ names[c.state] }}</span
+                    >
                   </td>
                   <td class="num data">{{ fmt(c.count) }}</td>
                   <td class="num data faint">{{ fmt(c.usual) }}</td>
@@ -266,8 +281,7 @@ interface FleetRow extends FleetCell {
         <div class="drawer-head">
           <span class="swatch big" [attr.data-state]="c.state"></span>
           <h2 class="mono">{{ c.terminal }}</h2>
-          <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>
-          <button class="btn small ghost close" (click)="picked.set(null)" aria-label="Close">
+          <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>          <button class="btn small ghost close" (click)="picked.set(null)" aria-label="Close">
             ×
           </button>
         </div>
@@ -393,28 +407,55 @@ interface FleetRow extends FleetCell {
       height: 14px;
     }
 
+    /* One panel: a bar with each state's share, then the counts side by side. */
+    .summary {
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    .share-bar {
+      display: flex;
+      gap: 2px;
+      height: 6px;
+      margin: 14px 16px 0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .share-bar i {
+      flex-basis: 0;
+      min-width: 4px;
+      background: var(--state);
+    }
+    .share-bar i[data-state='quiet'] {
+      background: var(--line-strong);
+    }
+    .share-bar i[data-state='normal'] {
+      background: color-mix(in srgb, var(--ok) 55%, var(--surface));
+    }
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-      margin-bottom: 18px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
     .stat {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
-      padding: 12px 14px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      background: var(--surface);
-      box-shadow: var(--shadow-card);
+      min-width: 0;
+      padding: 12px 16px 14px;
+      border: 0;
+      border-left: 1px solid var(--line);
+      background: transparent;
       color: var(--fg);
       font: inherit;
       text-align: left;
-      transition:
-        border-color var(--t-fast) var(--ease),
-        box-shadow var(--t-fast) var(--ease);
+      transition: background var(--t-fast) var(--ease);
+    }
+    .stat:first-child {
+      border-left: 0;
     }
     button.stat {
       cursor: pointer;
@@ -422,19 +463,14 @@ interface FleetRow extends FleetCell {
     button.stat:disabled {
       cursor: default;
     }
-    button.stat:hover:not(:disabled),
+    button.stat:hover:not(:disabled) {
+      background: var(--hover);
+    }
     .stat.on {
-      border-color: var(--state);
-      box-shadow: 0 0 0 1px var(--state);
+      background: var(--hover);
+      box-shadow: inset 0 -2px 0 var(--fg);
     }
-    .stat[data-state='alert'],
-    .stat[data-state='watch'] {
-      background: color-mix(in srgb, var(--state) 6%, var(--surface));
-    }
-    .stats .stat.zero {
-      background: var(--surface);
-    }
-    .stats .stat.zero .stat-value {
+    .stat.zero .stat-value {
       color: var(--fg-3);
     }
     .stat-label {
@@ -445,12 +481,12 @@ interface FleetRow extends FleetCell {
       color: var(--fg-2);
     }
     .stat-value {
-      font-size: 26px;
-      line-height: 1.15;
-      font-weight: 600;
+      font-size: 24px;
+      line-height: 1.2;
+      font-weight: 500;
     }
-    .stat[data-state='alert'] .stat-value,
-    .stat[data-state='watch'] .stat-value {
+    .stat[data-state='alert']:not(.zero) .stat-value,
+    .stat[data-state='watch']:not(.zero) .stat-value {
       color: var(--state);
     }
     .stat-sub {
@@ -489,31 +525,27 @@ interface FleetRow extends FleetCell {
     .card {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 12px 14px 12px 16px;
+      gap: 10px;
+      padding: 14px 16px;
       border: 1px solid var(--line);
-      border-left: 4px solid var(--state);
       border-radius: var(--r-lg);
-      background: color-mix(in srgb, var(--state) 5%, var(--surface));
+      background: var(--surface);
       box-shadow: var(--shadow-card);
       color: var(--fg);
       font: inherit;
       text-align: left;
       cursor: pointer;
       transition:
-        transform var(--t-fast) var(--ease),
+        border-color var(--t-fast) var(--ease),
         box-shadow var(--t-fast) var(--ease);
     }
-    .card[data-state='quiet'] {
-      border-left-style: dashed;
-      background: var(--surface);
+    .card:hover {
+      border-color: var(--line-strong);
+      box-shadow: var(--shadow-pop);
     }
-    .card:hover,
     .card.on {
-      box-shadow:
-        0 0 0 1px var(--state),
-        var(--shadow-pop);
-      transform: translateY(-1px);
+      border-color: var(--fg);
+      box-shadow: 0 0 0 1px var(--fg);
     }
     .card-top {
       display: flex;
@@ -530,21 +562,25 @@ interface FleetRow extends FleetCell {
       min-height: 2.6em;
     }
     .nums {
-      display: flex;
-      align-items: baseline;
-      gap: 14px;
-      font-size: 13px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
     }
     .nums > span {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      font-size: 11.5px;
     }
     .nums b {
-      font-size: 16px;
+      font-size: 17px;
+      font-weight: 500;
     }
-    .nums .delta {
-      margin-left: auto;
+    .card-spark {
+      height: 40px;
     }
     .card-foot {
       display: flex;
@@ -553,30 +589,28 @@ interface FleetRow extends FleetCell {
       font-size: 12px;
     }
 
+    /* A dot and a name, the same for every state: the dot carries the color. */
     .badge {
       display: inline-flex;
       align-items: center;
-      height: 20px;
-      padding: 0 8px;
+      gap: 6px;
+      height: 22px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 500;
       white-space: nowrap;
-      color: var(--state);
-      background: color-mix(in srgb, var(--state) 14%, transparent);
-    }
-    .badge[data-state='alert'] {
-      color: #fff;
-      background: var(--danger);
-    }
-    .badge[data-state='quiet'] {
       color: var(--fg-2);
-      background: transparent;
-      border: 1px dashed var(--fg-3);
+      background: var(--surface);
+    }
+    .badge .swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
     }
     .badge[data-state='normal'] {
       color: var(--fg-3);
-      background: var(--hover);
     }
     .delta {
       font-weight: 600;
@@ -623,18 +657,6 @@ interface FleetRow extends FleetCell {
     .spark-col {
       width: 150px;
       min-width: 110px;
-    }
-    tr[data-state='alert'] td {
-      background: color-mix(in srgb, var(--danger) 6%, transparent);
-    }
-    tr[data-state='watch'] td {
-      background: color-mix(in srgb, var(--warn) 6%, transparent);
-    }
-    tr[data-state] td:first-child {
-      box-shadow: inset 3px 0 0 var(--state);
-    }
-    tr[data-state='normal'] td:first-child {
-      box-shadow: none;
     }
     tr.on td {
       background: var(--hover);
@@ -808,6 +830,23 @@ interface FleetRow extends FleetCell {
       }
       .stat-value {
         font-size: 22px;
+      }
+    }
+    @media (max-width: 760px) {
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .stat {
+        border-top: 1px solid var(--line);
+      }
+      .stat:nth-child(odd) {
+        border-left: 0;
+      }
+      .stat:nth-child(-n + 2) {
+        border-top: 0;
+      }
+      .stat.events {
+        grid-column: 1 / -1;
       }
     }
   `,

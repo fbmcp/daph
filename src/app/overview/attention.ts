@@ -266,7 +266,7 @@ export function runSignals(work: readonly WorkItemDto[], now: number): Attention
         why: `workflows ${wfs.join(', ')}`,
         short: `${failed.length} runs failed`,
         score: RUN_SCORE,
-        link: { path: ['/runs'] },
+        link: { path: ['/settings/runs'] },
       },
     ];
   }
@@ -276,7 +276,7 @@ export function runSignals(work: readonly WorkItemDto[], now: number): Attention
     why: `finished ${ago(w.finishedAt, now)}${w.claimedBy ? ` on ${w.claimedBy}` : ''}`,
     short: `run ${workState(w).label.toLowerCase()}`,
     score: RUN_SCORE,
-    link: { path: ['/runs', w.workId] },
+    link: { path: ['/settings/runs', w.workId] },
   }));
 }
 
@@ -370,6 +370,17 @@ export interface WorkflowRow {
  * The Overview's list: one row per workflow, the most unusual first, then the rest by name. The data signals of a
  * workflow become its reasons; runs and agents are not here, they belong to the status strip.
  */
+/**
+ * Day-by-day sums of several daily lists, lined up at their last value (the last 24 hours), so a workflow with fewer
+ * days still adds to the right days. For the Overview's trend of every workflow's events.
+ */
+export function sumByDay(lists: readonly (readonly number[])[]): number[] {
+  const n = Math.max(0, ...lists.map((l) => l.length));
+  const out = new Array<number>(n).fill(0);
+  for (const l of lists) l.forEach((v, i) => (out[n - l.length + i] += v));
+  return out;
+}
+
 export function workflowRows(
   workflows: readonly (WorkflowNumbers & { description?: string | null; rules: RuleNumbers[] })[],
 ): WorkflowRow[] {

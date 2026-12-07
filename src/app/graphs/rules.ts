@@ -27,7 +27,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 export const OUTCOME_TOKEN: Record<Outcome, string> = {
   completed: '--ok',
   failed: '--danger',
-  timeout: '--s5',
+  timeout: '--warn',
   abandoned: '--s-other',
 };
 

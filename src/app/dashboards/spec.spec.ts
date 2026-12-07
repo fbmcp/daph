@@ -240,7 +240,7 @@ describe('templates', () => {
       'wf:atm-errors',
       'wf:printer-faults',
     ]);
-    expect(t[1].tiles).toHaveLength(5);
+    expect(t[1].tiles).toHaveLength(4);
   });
 
   it('shows all workflows in one heatmap tile, however many there are', () => {
@@ -549,7 +549,7 @@ describe('status tiles', () => {
     expect(openLabel('agents')).toBe('Open Agents');
     expect(openLabel('note')).toBeNull();
     expect(openLabel('total')).toBe('Open in Explore');
-    expect(specToExplore({ kind: 'runs', title: 'x' }, NOW).path).toEqual(['/runs']);
+    expect(specToExplore({ kind: 'runs', title: 'x' }, NOW).path).toEqual(['/settings/runs']);
     expect(specToExplore({ kind: 'agents', title: 'x' }, NOW).path).toEqual(['/settings/agents']);
     expect(specToExplore({ kind: 'attention', title: 'x' }, NOW).path).toEqual(['/overview']);
   });

@@ -1,8 +1,7 @@
 # Overview: the landing page
 
 The Overview (`src/app/overview/overview-page.ts`, route `/overview`) is where the portal opens. `/`, the logo and
-unknown addresses lead to it, unless the user picked a dashboard as their start page in Settings > Appearance
-([settings.md](settings.md)). It is the top of the drill-down, and answers two questions, in this order:
+unknown addresses lead to it. It is the top of the drill-down, and answers two questions, in this order:
 
 1. Is the system working?
 2. Which workflow looks unusual, and why?
@@ -18,32 +17,38 @@ comes in, that is the real time. When the newest event is more than an hour old 
 before them. The page then says so: "The 24 hours up to 31 Dec 2025, compared with the usual day…". Agents online,
 failed runs and how old the newest data is stay on the real time, so a stopped feed still shows as stale.
 
-Explore, Fleet, Coverage and the dashboards use the same time, so a link from one page opens the same days on the next.
+Explore, Fleet and the dashboards use the same time, so a link from one page opens the same days on the next.
 
 ## What is on the page
 
-From top to bottom:
+From top to bottom. The page uses the same look as Fleet: one summary panel, then cards with three numbers and a row of
+daily bars (`fleet/fleet-spark.ts`: the usual days in grey, the last 24 hours as the last bar, a dashed line at the
+usual day).
 
-- **The verdict.** One sentence in a colored box, so the answer comes before any number: "2 of 3 workflows look
-  unusual in the last 24 hours" (red), or "All 3 workflows look as usual…" (green).
-  Old logs still get a verdict, because the numbers count back from the newest data (see above). The grey box
-  ("No data in the last 15 days…", with a link to Explore on the 7 days up to the newest data) is left for when the
-  newest data could not be read.
-- **Four number cards.**
-  - Events in the last 24 hours, for all workflows, with "× usual" and the usual day. Opens Explore on 24 hours.
-  - Agents online, out of the enabled ones, with the offline ones by name. Opens Settings > Agents.
-  - Runs that failed or were abandoned in the last 24 hours, and how many run now. Opens Runs.
-  - How old the newest data is. It turns amber after an hour without new data.
+- **The summary panel.** On top, the verdict: one sentence in a colored row, so the answer comes before any number:
+  "2 of 3 workflows look unusual in the last 24 hours" (red), or "All 3 workflows look as usual…" (green). Beside it, a
+  bar splits the workflows into unusual and as usual. Old logs still get a verdict, because the numbers count back from
+  the newest data (see above). The grey verdict ("No data in the last 15 days…", with a link to Explore on the 7 days up
+  to the newest data) is left for when the newest data could not be read. Under the verdict, four numbers side by side:
+  - Events in the last 24 hours, for all workflows, with "× usual", the daily bars of every workflow added up
+    (`sumByDay`, `overview/attention.ts`) and the usual day. Opens Explore on 24 hours.
+  - Agents online, out of the enabled ones, with one square per agent (red when offline, offline first) and the
+    offline ones by name in red. Opens Settings > Agents.
+  - Runs that failed or were abandoned in the last 24 hours, a bar of the runs that finished then by outcome, and how
+    many run now. Opens Runs.
+  - How old the newest data is, with a pulsing dot while data arrives. It turns amber after an hour without new data.
     System problems are only here, not in the workflow lists below, which are about the data.
 - **Needs a look.** One card per unusual workflow (`workflowRows`, `overview/attention.ts`), the most unusual first
-  (by the worst signal's score). A card shows the events of the last 24 hours, "× usual" (the exact percent in the
-  tooltip) and a line of the 14 days plus the last 24 hours, with its two ends named. Under it, one line per signal,
+  (by the worst signal's score), with a red top edge and how many signals it has. A card shows the events of the last
+  24 hours, the usual day and "× usual" (the exact percent in the tooltip), then the daily bars, with how old its newest
+  data is. The last bar is red when the events are far above usual. Under it, one line per signal,
   worst first, with a tag that says its kind (Events, Source, Failures, Slow): "21% failed or timed out (usually
   7.0%)", "2.9× the usual events, mostly T-031". Each opens Explore already filtered, as in the table below. The
   card's head opens Explore on that workflow's last 24 hours.
-- **As usual.** The other workflows, as a table with named columns: workflow, events in 24 hours, against usual,
-  and the last 15 days. The first 8 show; "Show N more" shows the rest. With nothing unusual, it is called
-  "Workflows". With more than 8 workflows, a search box finds one by name, in both lists.
+- **As usual.** The other workflows. Up to 4 show as tiles, like the cards above without the signals. More show as a
+  table with named columns: workflow, events in 24 hours, usual day, against usual, and the last 15 days as bars. The
+  first 8 show; "Show N more" shows the rest. With nothing unusual, it is called "Workflows". With more than 8
+  workflows, a search box beside the title finds one by name, in both lists.
 - The signals also make the dashboards' `attention` tile ([dashboards.md](dashboards.md)): a list of at most 8,
   worst first, including offline agents and failed runs. Both read their numbers through
   `overview/overview-numbers.ts`.

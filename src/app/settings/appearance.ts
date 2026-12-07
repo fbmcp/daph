@@ -1,10 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, resource } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { listDashboards } from '../api/generated/functions';
-import { StartPage } from '../core/start-page';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ThemeChoice, ThemeService } from '../core/theme';
 
 @Component({
@@ -30,32 +27,10 @@ import { ThemeChoice, ThemeService } from '../core/theme';
         </button>
       }
     </div>
-
-    <div class="intro start">
-      <h2>Start page</h2>
-      <p class="muted">What the portal opens on, and where the logo leads.</p>
-    </div>
-    <select class="input" aria-label="Start page" (change)="start.set($any($event.target).value)">
-      <option value="overview" [selected]="start.choice() === 'overview'">Overview</option>
-      @for (d of dashboards.value() ?? []; track d.id) {
-        <option [value]="d.id" [selected]="start.choice() === d.id">
-          Dashboard: {{ d.folder ? d.folder + ' / ' : '' }}{{ d.title }}
-        </option>
-      }
-      @if (missing()) {
-        <option [value]="start.choice()" selected>A dashboard that no longer exists</option>
-      }
-    </select>
   `,
   styles: `
     .intro {
       margin-bottom: 16px;
-    }
-    .start {
-      margin-top: 28px;
-    }
-    select {
-      max-width: 340px;
     }
     .intro p {
       margin: 4px 0 0;
@@ -129,16 +104,6 @@ import { ThemeChoice, ThemeService } from '../core/theme';
 })
 export class AppearanceSettings {
   protected readonly theme = inject(ThemeService);
-  protected readonly start = inject(StartPage);
-  private readonly api = inject(Api);
-  protected readonly dashboards = resource({ loader: () => this.api.invoke(listDashboards) });
-
-  /** The picked dashboard is gone (deleted, or another user's browser). */
-  protected missing(): boolean {
-    const c = this.start.choice();
-    const list = this.dashboards.value();
-    return c !== 'overview' && !!list && !list.some((d) => d.id === c);
-  }
   protected readonly choices: { id: ThemeChoice; label: string }[] = [
     { id: 'system', label: 'System' },
     { id: 'light', label: 'Light' },

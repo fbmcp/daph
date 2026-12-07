@@ -1,12 +1,12 @@
 # Sandbox
 
-The Sandbox page (`/sandbox`, operators) tries a workflow config on a sample log before it goes to the agents. It runs
+The Sandbox page (`/settings/sandbox`, operators; `/sandbox` redirects there) tries a workflow config on a sample log before it goes to the agents. It runs
 through the agents' engine on the server (fbmcp-c `docs/features/sandbox.md`) and stores nothing: the config, the
 log and the result live in the page, and a refresh clears them. Code: `src/app/sandbox/`.
 
 ## Opening it
 
-- **Sandbox** in the top bar. It shows for operators only (`sandbox-service.ts` asks `GET /sandbox/status`, which
+- **Sandbox** in the Settings menu. It shows for operators only (`sandbox-service.ts` asks `GET /sandbox/status`, which
   answers 403 to other roles).
 - **Test in sandbox** in a workflow's editor (Settings › Workflows) hands over that config, edits included. The
   handover is in memory (`SandboxService.give`), never in the URL or local storage.

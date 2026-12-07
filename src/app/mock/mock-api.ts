@@ -17,6 +17,8 @@ import { chartsFor } from '../dashboards/tile-data';
 import { oneWorkflowOnly } from '../dashboards/spec';
 import type {
   DashboardDto,
+  WorkflowGroup,
+  WorkflowGroupsDto,
   RowSeriesDto,
   SaveDashboardRequest,
   TileSpec,
@@ -188,7 +190,7 @@ function within(from: number, a: number, b: number): number {
 }
 
 /**
- * Sources that sent nothing for a while, so the coverage page has something to show: T-009 was dark for three
+ * Sources that sent nothing for a while, so Explore and Fleet show a dark source: T-009 was dark for three
  * days a week ago, and T-022 stopped three days ago and has not come back. Epoch seconds, from the start of today.
  */
 const OUTAGES = (() => {
@@ -1162,7 +1164,7 @@ const agents: AgentDto[] = Array.from({ length: 6 }, (_, i) => ({
   displayName: ['Athens DC', 'Thessaloniki', 'Patras', 'Heraklion', 'Larissa', 'Volos'][i],
   host: `fbm-w${String(i + 1).padStart(2, '0')}.corp.local`,
   fbmcpVersion: i === 4 ? '1.3.2' : '1.4.0',
-  // What an agent reports about its archive store (docs/features/coverage.md).
+  // What an agent reports about its archive store (free-form `native`).
   native:
     i === 5
       ? null
@@ -1272,6 +1274,47 @@ function putLicense(product: string, token: string, url: string): Observable<Htt
   return ok(dto, 300);
 }
 
+// ---------- Workflow groups (fbmcp-c: /workflow-groups) ----------
+
+/** The demo user's named workflow groups, replaced whole by each save. */
+let workflowGroups: WorkflowGroupsDto = {
+  groups: [{ name: 'Terminal faults', workflows: ['atm-errors', 'printer-faults'] }],
+  eTag: '"g1"',
+};
+
+function copyGroups(): WorkflowGroupsDto {
+  return {
+    ...workflowGroups,
+    groups: workflowGroups.groups.map((g) => ({ ...g, workflows: [...g.workflows] })),
+  };
+}
+
+/** Checks like fbmcp-c's WorkflowGroupService.Check: 50 groups, 1-40 character unique names, 2-20 well-formed ids. */
+function saveWorkflowGroups(req: HttpRequest<unknown>) {
+  if (req.headers.has('If-Match') && req.headers.get('If-Match') !== workflowGroups.eTag)
+    return fail(412, req.url);
+  const list = ((req.body as { groups?: WorkflowGroup[] | null })?.groups ?? []) as WorkflowGroup[];
+  if (list.length > 50) return fail(400, req.url, { errors: { groups: ['at most 50 groups'] } });
+  const errors: Record<string, string[]> = {};
+  const names = new Set<string>();
+  const groups = list.map((g, i) => {
+    const name = (g?.name ?? '').trim();
+    const workflows = [...new Set(g?.workflows ?? [])];
+    if (!name || name.length > 40) errors[`groups[${i}].name`] = ['1-40 characters'];
+    else if (names.has(name.toLowerCase())) errors[`groups[${i}].name`] = ['used by another group'];
+    names.add(name.toLowerCase());
+    if (workflows.some((w) => !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(w)))
+      errors[`groups[${i}].workflows`] = ["workflow ids: lowercase letters, digits, '_', '-'"];
+    else if (workflows.length < 2 || workflows.length > 20)
+      errors[`groups[${i}].workflows`] = ['2-20 workflows'];
+    return { name, workflows };
+  });
+  if (Object.keys(errors).length) return fail(400, req.url, { errors });
+  const version = Number(workflowGroups.eTag.replace(/\D/g, '')) + 1;
+  workflowGroups = { groups, eTag: `"g${version}"` };
+  return ok(copyGroups());
+}
+
 // ---------- AI dashboards (fbmcp-c: /dashboards, /tiles/check) ----------
 
 const dashboards: DashboardDto[] = [
@@ -1356,11 +1399,6 @@ const dashboards: DashboardDto[] = [
         spec: { kind: 'attention', title: 'Needs attention', limit: 8 },
       },
       { id: 'tseed000012', width: 4, spec: { kind: 'agents', title: 'Agents' } },
-      {
-        id: 'tseed000015',
-        width: 6,
-        spec: { kind: 'coverage', title: 'Data coverage', limit: 8 },
-      },
       {
         id: 'tseed000013',
         width: 8,
@@ -1943,6 +1981,10 @@ export function handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>
       shareRows.delete(d.id);
       return ok(null);
     }
+  }
+  if (path === '/workflow-groups') {
+    if (req.method === 'GET') return ok(copyGroups());
+    if (req.method === 'PUT') return saveWorkflowGroups(req);
   }
   if (req.method === 'GET' && path === '/users') {
     const needle = (q(req, 'q') ?? '').toLowerCase();

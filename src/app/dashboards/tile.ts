@@ -917,16 +917,11 @@ export class TileCard {
   protected readonly about = computed(() => describeSpec(this.tile().spec));
   protected readonly subtitle = computed(() => {
     const s = this.tile().spec;
-    if (s.kind === 'note') return '';
+    if (s.kind === 'note' || s.kind === 'coverage') return '';
     const list = specWorkflows(s);
     const wfs = list.length ? workflowsText(list) : '';
     if (isStatus(s.kind)) {
-      const what =
-        s.kind === 'attention'
-          ? 'Last 24 hours, against the usual day'
-          : s.kind === 'coverage'
-            ? 'Last 30 days'
-            : 'Now';
+      const what = s.kind === 'attention' ? 'Last 24 hours, against the usual day' : 'Now';
       return [what, wfs].filter(Boolean).join(' · ');
     }
     const v = this.view.value();

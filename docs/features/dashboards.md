@@ -46,7 +46,7 @@ files are in `src/app/dashboards/`.
 
 A tile holds all workflows, one, or a set of 2 to 20 (`workflow` for one, `workflows` for a set; never both). A
 rule, category or number tile holds exactly one, because those belong to one workflow's config. Several workflows over
-time are split by workflow, so each keeps its own line; the one-number tile, top sources and coverage add the
+time are split by workflow, so each keeps its own line; the one-number tile and top sources add the
 workflows' events together. The tile's subtitle names the set ("atm-errors, network-timeouts", or "4 workflows").
 Summaries of a set are read one workflow at a time and added up (`DataService.totalsOf`), because older fbmcp-c
 releases read `Workflow=a,b` on summaries as one id and return nothing.
@@ -76,7 +76,7 @@ Every tile can be changed or removed afterwards.
 | `attribute`     | An attribute's avg, min, max or last value over time                                                                                     | `/rows/series`                                                                                       |
 | `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                                          | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
 | `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                                          | `/rules/durations`                                                                                   |
-| `coverage`      | A status tile: sources with days of data missing over the last 30 days, worst first (may name workflows; see [coverage.md](coverage.md)) | `/summaries/totals?By=terminal,day`                                                                  |
+| `coverage`      | Retired: the Coverage page was removed. "Add tile" no longer offers it; a saved one says so and can be deleted             | None                                                                                                 |
 | `workflows`     | Every workflow (or a set) against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10)                   | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
 | `attention`     | The Overview's "Needs attention" list, for all workflows, one or a set                                                                   | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
 | `runs`          | The newest runs (8 by default), for all workflows, one or a set                                                                          | `/work`                                                                                              |

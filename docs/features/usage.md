@@ -1,7 +1,7 @@
 # Usage
 
-Admins can see how long each user was active in daph, where, and what they did there (`src/app/usage/`, route `/usage`, the
-**Usage** link in the top bar). Everyone else does not see the link, and the route sends them to the Overview. fbmcp-c
+Admins can see how long each user was active in daph, where, and what they did there (`src/app/usage/`, route `/settings/usage`, the
+**Usage** link in the Settings menu; `/usage` redirects there). Everyone else does not see the link, and the route sends them to the Overview. fbmcp-c
 checks the `admin` role too: `GET /api/v1/usage` is admin only. The storage and the API are described in
 `fbmcp-c/docs/features/usage.md`.
 

@@ -10,7 +10,7 @@ For the whole system see [system.md](system.md).
 src/main.ts               reads config.json, then starts the app
 src/app/
   app.config.ts           providers: router, HttpClient (fetch), license, OIDC or mock interceptors, API base URL
-  app.routes.ts           lazy routes: / (the start page: /overview or a dashboard), /overview, /explore (/graphs redirects there), /dashboards (/ai redirects there), /runs, /runs/:workId, /fleet, /coverage, /settings/... (also activity, audit and agents/:id), /usage (admins), /license
+  app.routes.ts           lazy routes: / (redirects to /overview), /overview, /explore (/graphs redirects there), /dashboards (/ai redirects there), /fleet, /settings/... (also runs, runs/:workId, sandbox, usage (admins), activity, audit and agents/:id; /runs, /sandbox and /usage redirect there), /license
   app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
   core/                   services shared by every screen
   charts/                 uPlot charts and their pure helpers
@@ -18,7 +18,7 @@ src/app/
   graphs/                 the drill-down page (Explore)
   runs/                   work items and their live runs
   settings/               workflows, agents (and one agent's page with tokens), activity, audit trail, licenses, appearance
-  coverage/, fleet/       data coverage and the fleet health map: pure models, then the page
+  fleet/                  the fleet health map: a pure model, then the page
   core/kiosk.ts           TV mode (`?kiosk=1`)
   usage/                  the admin Usage page: time per user, page and action
   license/                the portal's license check, the license page, guard and banner
@@ -29,17 +29,17 @@ src/app/
 
 ### core/
 
-| File                         | Responsibility                                                                                                                                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.ts`                  | Loads `config.json` at startup (`apiUrl`, `mock`, `auth`). One build serves every deployment.                                                                                                            |
-| `auth.ts`                    | The `signedIn` route guard: sends the user to Keycloak when not signed in. Does nothing in mock mode.                                                                                                    |
-| `data.ts`                    | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
-| `live.ts`                    | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
-| `sse.ts`                     | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                                        |
-| `theme.ts`                   | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing.                                                                                                  |
-| `usage.ts`, `usage-model.ts` | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md).                   |
-| `start-page.ts`              | `StartPage`: the Overview or a dashboard, saved in `localStorage`.                                                                                                                                       |
-| `data-clock.ts`              | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
+| File                                            | Responsibility                                                                                                                                                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `mock`, `auth`). One build serves every deployment.                                                                                                            |
+| `auth.ts`                                       | The `signedIn` route guard: sends the user to Keycloak when not signed in. Does nothing in mock mode.                                                                                                    |
+| `data.ts`                                       | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
+| `live.ts`                                       | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
+| `sse.ts`                                        | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                                        |
+| `theme.ts`                                      | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing.                                                                                                  |
+| `usage.ts`, `usage-model.ts`                    | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md).                   |
+| `data-clock.ts`                                 | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
+| `workflow-groups.ts`, `workflow-group-store.ts` | `WorkflowGroupStore`: the user's named workflow groups, read once and saved whole to fbmcp-c with `If-Match`. The pure helpers (matching, ticking, checks) are tested. The workflow picker shows them.   |
 
 ### charts/
 
@@ -48,7 +48,7 @@ src/app/
 | `time-chart.ts`     | Counts over time as bars. Stacked on a linear scale, side by side on a log scale. Emits `bucketClick` and `rangeSelect`.                       |
 | `duration-chart.ts` | Rule durations over time: a min–max band and lines for p99, p95, p50 and the average. Same `bucketClick` and `rangeSelect` as `time-chart.ts`. |
 | `bars.ts`           | Pure bar geometry: stacked segments with a minimum visible height, grouped bar slots.                                                          |
-| `palette.ts`        | Series colors from CSS tokens `--s1` … `--s8` and `--s-other`.                                                                                 |
+| `palette.ts`        | Series colors from CSS tokens `--s1` … `--s8` (the Bootstrap palette) and `--s-other`.                                                         |
 | `format.ts`         | Axis numbers (`1.5k`) and UTC range labels.                                                                                                    |
 
 ### overview/
@@ -96,7 +96,7 @@ The landing page. See [features/overview.md](features/overview.md).
 | `workflow-thresholds.ts`             | One workflow's attention thresholds (`PUT /workflows/{id}/thresholds`).                                                                      |
 | `agents.ts`                          | Agents with their status; enable and disable.                                                                                                |
 | `licenses.ts`                        | daph's, fbmcp-c's and every agent's licenses; admins upload fbmcp-c's and daph's.                                                            |
-| `appearance.ts`                      | The theme and the start page.                                                                                                                |
+| `appearance.ts`                      | The theme.                                                                                                                                   |
 
 ### license/
 

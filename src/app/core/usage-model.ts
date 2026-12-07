@@ -20,11 +20,19 @@ export interface UsageAction {
 /** The longest target fbmcp-c accepts. */
 const MAX_TARGET = 128;
 
-/** The part of a URL before `?` and `#`, split into path segments, plus its query. Never sent anywhere as is. */
+/** Pages that live under Settings but are still reported as pages of their own, as before they moved there. */
+const OWN_PAGES = new Set(['runs', 'usage']);
+
+/**
+ * The part of a URL before `?` and `#`, split into path segments, plus its query. Never sent anywhere as is.
+ * `/settings/runs/x` reads as `/runs/x`, so usage reports keep one name per page.
+ */
 function parse(url: string): { segments: string[]; query: URLSearchParams } {
   const [path, rest = ''] = url.split('#')[0]!.split('?', 2) as [string, string?];
+  const segments = path.split('/').filter(Boolean);
   return {
-    segments: path.split('/').filter(Boolean),
+    segments:
+      segments[0] === 'settings' && OWN_PAGES.has(segments[1] ?? '') ? segments.slice(1) : segments,
     query: new URLSearchParams(rest),
   };
 }

@@ -24,7 +24,6 @@ import {
   ruleSignals,
   runSignals,
 } from '../overview/attention';
-import { buildCoverage, coverageText, utcToday, windowStart } from '../coverage/coverage-model';
 import { OverviewNumbers } from '../overview/overview-numbers';
 import { workState } from '../runs/status';
 import { specWorkflows } from './spec';
@@ -41,6 +40,9 @@ import { specWorkflows } from './spec';
     @switch (spec().kind) {
       @case ('note') {
         <p class="note">{{ spec().note }}</p>
+      }
+      @case ('coverage') {
+        <p class="muted empty">Data coverage was removed from the portal. Delete this tile.</p>
       }
       @default {
         @if (view.isLoading() && !view.hasValue()) {
@@ -149,8 +151,6 @@ export class StatusTile {
         return 'Nothing unusual in the last 24 hours.';
       case 'runs':
         return 'No runs yet.';
-      case 'coverage':
-        return 'Every source sent its data on every day.';
       default:
         return 'No agents registered.';
     }
@@ -159,7 +159,7 @@ export class StatusTile {
   /** One line per item: a tone dot, the text, a short note on the right, and where it leads. */
   protected readonly view = resource({
     params: () =>
-      this.spec().kind === 'note'
+      this.spec().kind === 'note' || this.spec().kind === 'coverage'
         ? undefined
         : {
             kind: this.spec().kind,
@@ -170,35 +170,9 @@ export class StatusTile {
             at: this.clock.at(),
           },
     loader: async ({ params }): Promise<Line[]> => {
-      // Agents and runs are live: the real time. Coverage and attention count back from the newest data.
+      // Agents and runs are live: the real time. Attention counts back from the newest data.
       const now = Math.floor(Date.now() / 1000);
       const at = Math.min(params.at, now);
-      if (params.kind === 'coverage') {
-        const today = at < now ? utcToday((at - 1) * 1000 + 86_400_000) : utcToday(now * 1000);
-        const totals = await this.data.totalsOf(
-          {
-            By: 'terminal,day',
-            From: `${windowStart(today)}T00:00:00Z`,
-            To: `${today}T00:00:00Z`,
-            PageSize: 5000,
-          },
-          params.wfs,
-        );
-        return buildCoverage(totals, today)
-          .filter((r) => r.state !== 'ok')
-          .slice(0, params.limit)
-          .map((r) => ({
-            text: coverageText(r),
-            side: r.state === 'stale' ? `last ${r.lastDay}` : `${r.covered}/${r.expected} days`,
-            tone: r.state === 'stale' ? 'bad' : 'warn',
-            path: ['/explore'],
-            query: {
-              t: r.terminal,
-              ...(params.wfs.length ? { wf: params.wfs.join(',') } : {}),
-              range: '30d',
-            },
-          }));
-      }
       if (params.kind === 'agents') {
         const agents = await this.api.invoke(listAgents);
         return agents
@@ -230,7 +204,7 @@ export class StatusTile {
               text: `${w.workflowId} · ${s.label}`,
               side: ago(w.finishedAt ?? w.claimedAt ?? w.createdAt, now),
               tone: s.tone,
-              path: ['/runs', w.workId],
+              path: ['/settings/runs', w.workId],
             };
           });
       }

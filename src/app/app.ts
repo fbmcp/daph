@@ -58,16 +58,8 @@ import { SandboxService } from './sandbox/sandbox-service';
           <a routerLink="/overview" routerLinkActive="active">Overview</a>
           <a routerLink="/explore" routerLinkActive="active">Explore</a>
           <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
-          <a routerLink="/runs" routerLinkActive="active">Runs</a>
           <a routerLink="/fleet" routerLinkActive="active">Fleet</a>
-          <a routerLink="/coverage" routerLinkActive="active">Coverage</a>
-          @if (sandbox.visible()) {
-            <a routerLink="/sandbox" routerLinkActive="active">Sandbox</a>
-          }
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
-          @if (isAdmin()) {
-            <a routerLink="/usage" routerLinkActive="active">Usage</a>
-          }
         </nav>
         <div class="right">
           @if (aiAvailable()) {
@@ -362,13 +354,9 @@ export class App {
   private readonly api = inject(Api);
 
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
-  /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
-  protected readonly sandbox = inject(SandboxService);
+  /** Whether the user may use the sandbox, asked once so Settings can show its link (403 for other roles). */
+  private readonly sandbox = inject(SandboxService);
   private readonly usage = inject(UsageTracker);
-  /** Whether the user may read other users' usage (Keycloak role `admin`). */
-  protected readonly isAdmin = computed(
-    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
-  );
   protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().name : null));
   protected readonly initials = computed(() =>
     (this.userName() ?? '')

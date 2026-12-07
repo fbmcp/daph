@@ -114,7 +114,7 @@ export class LiveScope {
     const token = !this.active()
       ? '--fg-3'
       : state === 'retrying'
-        ? '--s4'
+        ? '--danger'
         : this.amp > 0.25 && this.colorToken()
           ? this.colorToken()!
           : '--ok';

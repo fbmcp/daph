@@ -65,7 +65,7 @@ export function active(w: WorkItemDto): boolean {
       background: var(--ok);
     }
     [data-tone='warn'] .d {
-      background: var(--s4);
+      background: var(--warn);
     }
     [data-tone='bad'] .d {
       background: var(--danger);

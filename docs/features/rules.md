@@ -22,7 +22,7 @@ Every instance ends with one outcome. Each outcome has one color on every chart 
 | ----------- | -------------------------------------------------------------------------------------- | ----------- |
 | `completed` | Every required step was seen in time.                                                  | `--ok`      |
 | `failed`    | A forbidden step was seen, or an expected step was missing. Duration rules never fail. | `--danger`  |
-| `timeout`   | The last step did not come within the rule's `within`.                                 | `--s5`      |
+| `timeout`   | The last step did not come within the rule's `within`.                                 | `--warn`    |
 | `abandoned` | The run ended before the instance did.                                                 | `--s-other` |
 
 ## The Flows view

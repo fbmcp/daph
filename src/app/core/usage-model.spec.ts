@@ -19,6 +19,9 @@ describe('placeOf', () => {
     expect(placeOf('/explore?tab=rows')).toEqual({ page: 'explore', section: 'events-lines' });
     expect(placeOf('/explore?tab=rows&rule=a:b')).toEqual({ page: 'explore', section: 'flows' });
     expect(placeOf('/runs/abc-123')).toEqual({ page: 'runs', section: 'detail' });
+    expect(placeOf('/settings/runs/abc-123')).toEqual({ page: 'runs', section: 'detail' });
+    expect(placeOf('/settings/sandbox')).toEqual({ page: 'settings', section: 'sandbox' });
+    expect(placeOf('/settings/usage')).toEqual({ page: 'usage', section: '' });
     expect(placeOf('/dashboards/9f1c')).toEqual({ page: 'dashboards', section: '' });
     expect(placeOf('/settings/agents')).toEqual({ page: 'settings', section: 'agents' });
     expect(placeOf('/settings/workflows/pay-1')).toEqual({
@@ -34,6 +37,9 @@ describe('placeOf', () => {
 describe('actionsBetween', () => {
   it('records opening a run, a dashboard or a workflow', () => {
     expect(actionsBetween('/runs', '/runs/w-1')).toEqual([{ name: 'run.opened', target: 'w-1' }]);
+    expect(actionsBetween('/settings/runs', '/settings/runs/w-1')).toEqual([
+      { name: 'run.opened', target: 'w-1' },
+    ]);
     expect(actionsBetween(null, '/dashboards/d1')).toEqual([
       { name: 'dashboard.opened', target: 'd1' },
     ]);

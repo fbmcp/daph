@@ -31,7 +31,7 @@ const RANGES = [
   template: `
     <div class="head">
       <div>
-        <h1>Usage</h1>
+        <h2>Usage</h2>
         <p class="muted">
           Active time in daph: the tab was visible and the user was moving, clicking, scrolling or
           typing. Page names and ids only. No text the user typed is recorded.

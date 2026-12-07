@@ -313,11 +313,7 @@ const DAY = 86_400_000;
         } @else if (form().kind !== 'note') {
           <p class="faint hint">
             Shows the present{{
-              form().kind === 'attention'
-                ? ': the last 24 hours against the usual day'
-                : form().kind === 'coverage'
-                  ? ': the last 30 days, day by day'
-                  : ''
+              form().kind === 'attention' ? ': the last 24 hours against the usual day' : ''
             }}, so it has no time range.
           </p>
         }

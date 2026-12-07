@@ -6,6 +6,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
 import { Api } from '../api/generated/api';
 import { getMe } from '../api/generated/functions';
+import { SandboxService } from '../sandbox/sandbox-service';
 
 @Component({
   selector: 'app-settings-page',
@@ -18,9 +19,14 @@ import { getMe } from '../api/generated/functions';
         <a routerLink="workflows" routerLinkActive="active">Workflows</a>
         <a routerLink="agents" routerLinkActive="active">Agents</a>
         <a routerLink="licenses" routerLinkActive="active">Licenses</a>
+        <a routerLink="runs" routerLinkActive="active">Runs</a>
+        @if (sandbox.visible()) {
+          <a routerLink="sandbox" routerLinkActive="active">Sandbox</a>
+        }
         <a routerLink="activity" routerLinkActive="active">Activity</a>
         @if (isAdmin()) {
           <a routerLink="audit" routerLinkActive="active">Audit trail</a>
+          <a routerLink="usage" routerLinkActive="active">Usage</a>
         }
         @if (aiMode) {
           <a routerLink="ai-model" routerLinkActive="active">AI model</a>
@@ -79,7 +85,9 @@ export class SettingsPage {
   protected readonly aiMode = inject(AssistService).configured;
   private readonly api = inject(Api);
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
-  /** The audit trail is for admins; the link shows only for them. */
+  /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
+  protected readonly sandbox = inject(SandboxService);
+  /** The audit trail and Usage are for admins; the links show only for them. */
   protected readonly isAdmin = computed(
     () => this.me.hasValue() && this.me.value().roles.includes('admin'),
   );

@@ -14,7 +14,7 @@ including a workflow's own thresholds), so a red terminal is one the Overview li
 
 The page has three parts:
 
-- **Summary cards**: how many terminals are in each state, and all events in the last 24 hours against the usual day.
+- **Summary**: one panel with a bar showing each state's share, then how many terminals are in each state, and all events in the last 24 hours against the usual day.
   Click a state to show only those terminals.
 - **Needs a look**: one card per red, amber or quiet terminal, worst first. Each card says why, shows the last 24 hours
   against the usual day, the change in percent, a 14-day sparkline (the last bar is the last 24 hours, the dashed line

@@ -1,7 +1,8 @@
 # Runs
 
 A run is fbmcp-w running one workflow over some archives. In fbmcp-c it starts as a work item, which an agent claims.
-The Runs screens let people start work, watch it, cancel it and start it again.
+The Runs screens let people start work, watch it, cancel it and start it again. They live under Settings
+(`/settings/runs`, `/settings/runs/:workId`); the old `/runs` links redirect there.
 
 ## The list
 
@@ -34,7 +35,7 @@ A 403 says the operator role is needed; a 400 shows fbmcp-c's validation message
 
 ## One run
 
-`src/app/runs/run-detail.ts` (`/runs/:workId`) loads the work item, then the run's past events
+`src/app/runs/run-detail.ts` (`/settings/runs/:workId`) loads the work item, then the run's past events
 (`GET /api/v1/runs/{runId}/events?limit=5000`). If the run is still going, it follows
 `/api/v1/stream/runs/{runId}` from the last `seq` it has, until `run.result` arrives (`run-detail.ts:394`).
 Events are de-duplicated by `seq`.
@@ -68,7 +69,7 @@ overlapping runs share them. An older agent shows only what its events carry.
 
 ### History
 
-"History" (`/runs?view=history`) lists every run, not only the work list's newest 200: `GET /runs`, 25 a page, with rows
+"History" (`/settings/runs?view=history`) lists every run, not only the work list's newest 200: `GET /runs`, 25 a page, with rows
 and rows per second. A row opens its work item when the run came from one.
 
 - **Cancel run** (while waiting or running) asks for confirmation, then `POST /work/{id}/cancel`. A running agent stops

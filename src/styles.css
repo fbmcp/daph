@@ -29,15 +29,15 @@
   --ok: #16a34a;
   --warn: #d97706;
 
-  /* Data series: muted, low-glare editorial tones with ink black, distinguishable in both themes. */
-  --s1: #1c1c1e;
-  --s2: #4b6b8a;
-  --s3: #b06258;
-  --s4: #567d6a;
-  --s5: #b88c4a;
-  --s6: #76688e;
-  --s7: #4e8085;
-  --s8: #9e6b7b;
+  /* Data series: the Bootstrap palette, bright and ordered so neighbouring series differ in hue. */
+  --s1: #0d6efd;
+  --s2: #fd7e14;
+  --s3: #198754;
+  --s4: #dc3545;
+  --s5: #0dcaf0;
+  --s6: #6f42c1;
+  --s7: #ffc107;
+  --s8: #20c997;
   --s-other: #a3a3a3;
 
   --r-sm: 6px;
@@ -67,14 +67,14 @@
     --accent-fg: #0a0a0a;
     --focus: #60a5fa;
     --warn: #f59e0b;
-    --s1: #d4d4d8;
-    --s2: #7c9cb8;
-    --s3: #c9857c;
-    --s4: #7da692;
-    --s5: #cfa96e;
-    --s6: #9e91b5;
-    --s7: #76a6ab;
-    --s8: #bd8f9d;
+    --s1: #3d8bfd;
+    --s2: #fd9843;
+    --s3: #75b798;
+    --s4: #dc3545;
+    --s5: #0dcaf0;
+    --s6: #a370f7;
+    --s7: #ffc107;
+    --s8: #20c997;
     --s-other: #525252;
     --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
     color-scheme: dark;
@@ -94,14 +94,14 @@
   --accent-fg: #0a0a0a;
   --focus: #60a5fa;
   --warn: #f59e0b;
-  --s1: #60a5fa;
-  --s2: #f87171;
-  --s3: #4ade80;
-  --s4: #fbbf24;
-  --s5: #a78bfa;
-  --s6: #22d3ee;
-  --s7: #f472b6;
-  --s8: #a3e635;
+  --s1: #3d8bfd;
+  --s2: #fd9843;
+  --s3: #75b798;
+  --s4: #dc3545;
+  --s5: #0dcaf0;
+  --s6: #a370f7;
+  --s7: #ffc107;
+  --s8: #20c997;
   --s-other: #525252;
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
   color-scheme: dark;

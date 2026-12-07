@@ -364,7 +364,7 @@ export class WorkflowEditor {
       text: this.text(),
       savedText: this.saved,
     });
-    void this.router.navigate(['/sandbox']);
+    void this.router.navigate(['/settings/sandbox']);
   }
 
   protected compare(r: RevisionDto): void {

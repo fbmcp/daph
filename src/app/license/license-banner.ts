@@ -37,7 +37,7 @@ const DISMISSED = 'daph.licenseBannerDismissed';
       gap: 16px;
       padding: 4px 24px;
       border-bottom: 1px solid var(--line);
-      background: color-mix(in srgb, var(--s5) 12%, var(--bg));
+      background: color-mix(in srgb, var(--warn) 12%, var(--bg));
       font-size: 13px;
     }
     .text {
