@@ -249,7 +249,7 @@ const FILTERS = [
                   <td data-label="Workflow">
                     <span class="mono">{{ w.workflowId }}</span>&ngsp;
                     <span class="faint mono">{{
-                      w.revision === null ? 'latest' : 'r' + w.revision
+                      w.revision == null ? 'latest' : 'r' + w.revision
                     }}</span>
                   </td>
                   <td data-label="Archives" class="mono">{{ w.archives.length }}</td>

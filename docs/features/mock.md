@@ -26,6 +26,12 @@ Every workflow counts one category, `fault`: the row's message as is. Each messa
 matches (`messageShares`), so the category ranking, the daily category bars and the rows filtered by
 `Attrs={"fault":"…"}` agree with the other levels (`mock-api.ts:366`).
 
+Every row also has a `session` attribute, `S<terminal number>-<ten-minute block>`, the same for every workflow on
+that source in those ten minutes, like a session or transaction id in real logs. `GET /rows` with
+`Attrs={"session":"…"}` returns that source's lines of those ten minutes in every workflow. ATM errors burst on a
+source ten minutes after network timeouts burst there (`inBurst`), so the two workflows are linked. Both feed
+Explore's ways of linking workflows ([graphs.md](graphs.md#linking-workflows)).
+
 `atm-errors` has two rules in its latest revision (`RULE_CONFIGS`, `mock-api.ts:521`): `payment`, a sequence with an
 expected `auth` step and a forbidden `error` step, and `card-read`, a duration. Their instances follow the workflow's
 matches (`RULE_MODELS`, `mock-api.ts:555`): about 92% complete, and while a terminal has a burst, more fail and time

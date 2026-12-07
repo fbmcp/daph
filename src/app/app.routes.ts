@@ -7,6 +7,7 @@ import { AssistService } from './ai/assist';
 import { adminOnly, signedIn } from './core/auth';
 import { licensed } from './license/license-guard';
 import { StartPage } from './core/start-page';
+import { dataClockReady } from './core/data-clock';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
 /** Settings > AI model exists when daph has an assistant service (or in mock mode), also while AI mode is off. */
@@ -39,6 +40,8 @@ export const routes: Routes = [
   {
     path: 'overview',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Overview · daph',
     loadComponent: () => import('./overview/overview-page').then((m) => m.OverviewPage),
   },
@@ -46,6 +49,8 @@ export const routes: Routes = [
   {
     path: 'explore',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Explore · daph',
     loadComponent: () => import('./graphs/graphs-page').then((m) => m.GraphsPage),
   },
@@ -67,24 +72,32 @@ export const routes: Routes = [
     // Dashboards need no assistant: tiles can be added by hand or pinned from Explore.
     path: 'dashboards',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Dashboards · daph',
     loadComponent: dashboardPage,
   },
   {
     path: 'dashboards/:dashboardId',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Dashboards · daph',
     loadComponent: dashboardPage,
   },
   {
     path: 'fleet',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Fleet · daph',
     loadComponent: () => import('./fleet/fleet-page').then((m) => m.FleetPage),
   },
   {
     path: 'coverage',
     canActivate: [signedIn, licensed],
+    // Opens on the newest data's days (core/data-clock.ts).
+    resolve: { dataClock: dataClockReady },
     title: 'Coverage · daph',
     loadComponent: () => import('./coverage/coverage-page').then((m) => m.CoveragePage),
   },

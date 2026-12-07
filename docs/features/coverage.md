@@ -5,7 +5,9 @@ did it stop? The numbers come from `coverage-model.ts`, which the dashboard's `c
 
 ## Days with data
 
-`GET /summaries/totals?By=terminal,day` for the last 30 days, ending yesterday (today is still arriving). A day counts for a
+`GET /summaries/totals?By=terminal,day` for the last 30 days, ending yesterday (today is still arriving). When the newest
+data is older (`DataClock`), the 30 days end with the newest data's day instead, and the page says "up to 31 Dec 2025".
+The failed flows use the 24 hours up to the newest data too. A day counts for a
 source when a run summarized it that day (`runs > 0`), whether or not it matched anything ("checked, nothing found" is
 coverage). Per source:
 
@@ -13,6 +15,10 @@ coverage). Per source:
 - **Gaps**: days missing in between, shown as ranges ("Dec 3 – Dec 5"). A source one day behind is late, not missing, and is
   not listed until a second day passes.
 - **No data for N days**: nothing for two days or more, counted back from yesterday.
+
+The workflow picker (all, one, or any set; see [graphs.md](graphs.md)) narrows the days to those workflows' runs.
+Several workflows are asked one at a time and added up per source and day (`totalsOf` in `core/data.ts`), so a day
+counts when any of them summarized the source.
 
 A source starts counting at its first day in the window, so a new terminal has no gap before it existed. A source with no
 data at all in the window is not in the totals, so it cannot be listed: that is the one case this page cannot see.

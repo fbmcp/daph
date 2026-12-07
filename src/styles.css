@@ -27,6 +27,7 @@
   --focus: #2563eb;
   --danger: #dc2626;
   --ok: #16a34a;
+  --warn: #d97706;
 
   /* Data series: muted, low-glare editorial tones with ink black, distinguishable in both themes. */
   --s1: #1c1c1e;
@@ -65,6 +66,7 @@
     --accent: #f5f5f5;
     --accent-fg: #0a0a0a;
     --focus: #60a5fa;
+    --warn: #f59e0b;
     --s1: #d4d4d8;
     --s2: #7c9cb8;
     --s3: #c9857c;
@@ -91,6 +93,7 @@
   --accent: #f5f5f5;
   --accent-fg: #0a0a0a;
   --focus: #60a5fa;
+  --warn: #f59e0b;
   --s1: #60a5fa;
   --s2: #f87171;
   --s3: #4ade80;
@@ -943,7 +946,7 @@ app-ai-tile .shape {
   flex-direction: column;
 }
 
-/* The drill-down's shared parts (docs/plans/data-viz-simplification.md): the sentence over a chart, a change
+/* The drill-down's shared parts: the sentence over a chart, a change
    against the period before, "Break down by", and the caption under a chart. Used by Explore's Events and Flows. */
 .explain-row {
   display: flex;

@@ -21,6 +21,7 @@ import { Router } from '@angular/router';
 import { DashboardTile } from '../api/generated/models';
 import { AssistService } from '../ai/assist';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
 import { folderNames, groupByFolder } from './folders';
 import { AiChat, KeepEvent } from '../ai/ai-chat';
@@ -31,7 +32,15 @@ import { ShareDialog } from './share-dialog';
 import { DashboardDto } from '../api/generated/models';
 import { describeSpec, GRID_COLUMNS, GRID_GAP, ROW_PX } from './tile-data';
 import { TileFormDialog } from './tile-form';
-import { applyFilters, DashboardFilters, hasFilters, specToExplore } from './spec';
+import {
+  applyFilters,
+  DashboardFilters,
+  filtersFromSaved,
+  hasFilters,
+  savedFilters,
+  specToExplore,
+} from './spec';
+import { parseWorkflows } from '../graphs/view';
 import { FilterBar } from './filter-bar';
 import { TemplateChooser } from './template-chooser';
 
@@ -738,18 +747,11 @@ export class DashboardPage {
       range: this.range() || undefined,
       from: this.from() || undefined,
       to: this.to() || undefined,
-      workflow: this.wf() || undefined,
+      ...(this.wf() ? { workflows: parseWorkflows(this.wf()) } : {}),
       terminal: this.t() || undefined,
     };
     if (hasFilters(url)) return url;
-    const saved = this.store.current()?.filters;
-    return {
-      range: saved?.range || undefined,
-      from: saved?.from || undefined,
-      to: saved?.to || undefined,
-      workflow: saved?.workflow || undefined,
-      terminal: saved?.terminal || undefined,
-    };
+    return filtersFromSaved(this.store.current()?.filters);
   });
   /** Each tile as the filter bar shows it, by id. The saved tiles stay as they are. */
   protected readonly shown = computed(() => {
@@ -774,6 +776,7 @@ export class DashboardPage {
   protected readonly store = inject(DashboardStore);
   private readonly router = inject(Router);
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly injector = inject(Injector);
   protected readonly CHAT_WIDTH = CHAT_WIDTH;
 
@@ -822,11 +825,15 @@ export class DashboardPage {
         }
       : null;
   });
+  /** Where the tiles' numbers end: now, or the newest data when that is older (with its year then). */
   protected readonly stamp = computed(() => {
     this.data.version();
-    return new Date().toLocaleString(undefined, {
+    const now = Math.floor(Date.now() / 1000);
+    const at = this.clock.at(now);
+    return new Date(at * 1000).toLocaleString(undefined, {
       day: 'numeric',
       month: 'short',
+      ...(at < now ? { year: 'numeric' } : {}),
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -1101,24 +1108,14 @@ export class DashboardPage {
           range: f.range ?? null,
           from: f.from ?? null,
           to: f.to ?? null,
-          wf: f.workflow ?? null,
+          wf: f.workflows?.length ? f.workflows.join(',') : null,
           t: f.terminal ?? null,
         },
         queryParamsHandling: 'merge',
       });
       return;
     }
-    void this.store.setFilters(
-      hasFilters(f)
-        ? {
-            range: f.range ?? null,
-            from: f.from ?? null,
-            to: f.to ?? null,
-            workflow: f.workflow ?? null,
-            terminal: f.terminal ?? null,
-          }
-        : null,
-    );
+    void this.store.setFilters(hasFilters(f) ? savedFilters(f) : null);
     if (this.range() || this.from() || this.to() || this.wf() || this.t())
       void this.router.navigate([], {
         queryParams: { range: null, from: null, to: null, wf: null, t: null },
@@ -1127,7 +1124,7 @@ export class DashboardPage {
       });
   }
   protected openInExplore(t: DashboardTile): void {
-    const to = specToExplore(t.spec, Math.floor(Date.now() / 1000));
+    const to = specToExplore(t.spec, this.clock.at());
     void this.router.navigate(to.path, { queryParams: to.query });
   }
 

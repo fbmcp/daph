@@ -14,6 +14,7 @@ import { Api } from '../api/generated/api';
 import { listAgents, listWork } from '../api/generated/functions';
 import { TileSpec } from '../api/generated/models';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import {
   agentSignals,
   ago,
@@ -26,6 +27,7 @@ import {
 import { buildCoverage, coverageText, utcToday, windowStart } from '../coverage/coverage-model';
 import { OverviewNumbers } from '../overview/overview-numbers';
 import { workState } from '../runs/status';
+import { specWorkflows } from './spec';
 
 /**
  * The status tiles: what needs attention, the newest runs, the agents, and a note (docs/features/dashboards.md).
@@ -139,6 +141,7 @@ export class StatusTile {
   private readonly api = inject(Api);
   private readonly data = inject(DataService);
   private readonly numbers = inject(OverviewNumbers);
+  private readonly clock = inject(DataClock);
 
   protected readonly emptyText = computed(() => {
     switch (this.spec().kind) {
@@ -160,21 +163,27 @@ export class StatusTile {
         ? undefined
         : {
             kind: this.spec().kind,
-            wf: this.spec().workflow ?? undefined,
+            // All workflows (empty), one, or a set.
+            wfs: specWorkflows(this.spec()),
             limit: Number(this.spec().limit ?? 8),
             v: this.data.version(),
+            at: this.clock.at(),
           },
     loader: async ({ params }): Promise<Line[]> => {
+      // Agents and runs are live: the real time. Coverage and attention count back from the newest data.
       const now = Math.floor(Date.now() / 1000);
+      const at = Math.min(params.at, now);
       if (params.kind === 'coverage') {
-        const today = utcToday();
-        const totals = await this.data.totals({
-          By: 'terminal,day',
-          Workflow: params.wf,
-          From: `${windowStart(today)}T00:00:00Z`,
-          To: `${today}T00:00:00Z`,
-          PageSize: 5000,
-        });
+        const today = at < now ? utcToday((at - 1) * 1000 + 86_400_000) : utcToday(now * 1000);
+        const totals = await this.data.totalsOf(
+          {
+            By: 'terminal,day',
+            From: `${windowStart(today)}T00:00:00Z`,
+            To: `${today}T00:00:00Z`,
+            PageSize: 5000,
+          },
+          params.wfs,
+        );
         return buildCoverage(totals, today)
           .filter((r) => r.state !== 'ok')
           .slice(0, params.limit)
@@ -183,7 +192,11 @@ export class StatusTile {
             side: r.state === 'stale' ? `last ${r.lastDay}` : `${r.covered}/${r.expected} days`,
             tone: r.state === 'stale' ? 'bad' : 'warn',
             path: ['/explore'],
-            query: { t: r.terminal, ...(params.wf ? { wf: params.wf } : {}), range: '30d' },
+            query: {
+              t: r.terminal,
+              ...(params.wfs.length ? { wf: params.wfs.join(',') } : {}),
+              range: '30d',
+            },
           }));
       }
       if (params.kind === 'agents') {
@@ -204,7 +217,7 @@ export class StatusTile {
           );
       }
       const work = (await this.api.invoke(listWork, { PageSize: 200 })).items.filter(
-        (w) => !params.wf || w.workflowId === params.wf,
+        (w) => !params.wfs.length || params.wfs.includes(w.workflowId),
       );
       if (params.kind === 'runs') {
         return work
@@ -223,7 +236,11 @@ export class StatusTile {
       }
       // attention: the Overview's list, for one workflow or all.
       const [cards, agents] = await Promise.all([
-        this.numbers.load(now, params.wf),
+        this.numbers
+          .load(at, params.wfs.length === 1 ? params.wfs[0] : undefined)
+          .then((cards) =>
+            params.wfs.length > 1 ? cards.filter((c) => params.wfs.includes(c.id)) : cards,
+          ),
         this.api.invoke(listAgents),
       ]);
       const items = attention([
@@ -231,7 +248,9 @@ export class StatusTile {
         ...cards.flatMap((c) => c.rules.map((r) => ruleSignals(r))),
         runSignals(work, now),
         agentSignals(
-          agents.filter((a) => !params.wf || a.workflows.includes(params.wf)),
+          agents.filter(
+            (a) => !params.wfs.length || a.workflows.some((w) => params.wfs.includes(w)),
+          ),
           now,
         ),
       ]);

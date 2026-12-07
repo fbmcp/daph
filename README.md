@@ -45,7 +45,7 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/dashboards.md](docs/features/dashboards.md): your own dashboards: add a tile, pin from Explore, start from a template.
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant: ask in plain words, keep the proposed tiles on your dashboards.
   - [docs/features/coverage.md](docs/features/coverage.md): which sources sent data on which days, failed flows, retention and storage.
-  - [docs/features/fleet.md](docs/features/fleet.md): every terminal as a cell, colored by how unusual it is; grid or floor plan.
+  - [docs/features/fleet.md](docs/features/fleet.md): every terminal against its usual day, the ones that need a look first, with sparklines and latest events.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
   - [docs/features/usage.md](docs/features/usage.md): admins see how long each user was active, where, and what they did.
@@ -53,9 +53,6 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.
   - [docs/features/branding.md](docs/features/branding.md): a customer's portal name, logo, accent color and fonts, set in the delivered `config.json`.
   - [docs/features/mock.md](docs/features/mock.md): running with generated data and simulated runs.
-- Plans
-  - [docs/plans/workflow-rules.md](docs/plans/workflow-rules.md): business rules on workflows (count, duration, sequence), across fbmp, fbmcp-w, fbmcp-c, daph and fbmcp-ai.
-  - [docs/plans/portal-ux.md](docs/plans/portal-ux.md): a landing page that says what needs attention, dashboards without AI, and a simpler drill-down.
 - Performance
   - [docs/performance/aggregates-only.md](docs/performance/aggregates-only.md): why charts never get rows.
   - [docs/performance/caching.md](docs/performance/caching.md): the aggregate cache and why repeats hit it.

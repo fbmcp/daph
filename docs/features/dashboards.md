@@ -15,11 +15,12 @@ files are in `src/app/dashboards/`.
      shows: Events (one number, over time, every workflow against its usual), Sources (top sources, ranked),
      Categories (values ranked, or per day), Numbers (a number from the log lines over time), Flows (a rule's
      outcomes or duration) and Status (what needs attention, newest runs, agents, a note);
-   - the workflow (all workflows is allowed for events and top sources), and then the rule, category or number
-     it needs, read from fbmcp-c for that workflow;
+   - the workflows: for events, top sources, the workflows heatmap and the status tiles, a workflow picker (all, one
+     or a set of 2 to 20; `takesWorkflowSet`, `formPicked`, `pickedFields`); for a rule, category or number, one
+     workflow, and then the rule, category or number it needs, read from fbmcp-c for that workflow;
    - an optional source (one terminal), suggested from the workflow's sources of the last 30 days, most events first;
-   - for events over time, **Split by**: nothing (one line), workflow (over all workflows only), source, archive or
-     file (`by`; `splitChoices` and `formSplit`). Over all workflows it starts split by workflow;
+   - for events over time, **Split by**: nothing (one line), workflow (over all workflows or a set), source, archive
+     or file (`by`; `splitChoices` and `formSplit`). Over several workflows it starts split by workflow;
    - **how many** sources, values, workflows or lines to keep (3 to 20; `limit`), where the tile shows a list or
      several lines (`formLimited`);
    - for events over time and numbers from the log lines, an optional text: only the log lines that contain it
@@ -37,12 +38,18 @@ files are in `src/app/dashboards/`.
 2. **Pin from Explore.** Explore's **Pin** button (beside the view's explanation) keeps what the view shows. In
    Events it offers the events number, the chart over time and the top terminals, plus the picked category's
    ranking and trend. In Flows it offers the open rule's outcomes and duration; with no rule open, Pin is
-   off. The pinned tile keeps the workflow, terminal and range; a zoomed range stays fixed. Pick a dashboard or
+   off. The pinned tile keeps the workflows, terminal and range; a zoomed range stays fixed. A view of a set of
+   workflows pins that set. A category belongs to one workflow, so with a set picked Pin offers the category's
+   ranking and trend once per workflow ("atm-errors: fault values, ranked"). Pick a dashboard or
    "New dashboard…" (`dashboards/pin.ts`, `pinOptions` in `dashboards/spec.ts`).
 3. **Ask** the assistant, and keep a tile from the answer ([ai-mode.md](ai-mode.md)).
 
-A tile holds one workflow, or all of them. "All workflows" over time is split by workflow, so each keeps its own
-line; only the one-number tile adds every workflow's events together.
+A tile holds all workflows, one, or a set of 2 to 20 (`workflow` for one, `workflows` for a set; never both). A
+rule, category or number tile holds exactly one, because those belong to one workflow's config. Several workflows over
+time are split by workflow, so each keeps its own line; the one-number tile, top sources and coverage add the
+workflows' events together. The tile's subtitle names the set ("atm-errors, network-timeouts", or "4 workflows").
+Summaries of a set are read one workflow at a time and added up (`DataService.totalsOf`), because older fbmcp-c
+releases read `Workflow=a,b` on summaries as one id and return nothing.
 
 ## New dashboard
 
@@ -59,22 +66,22 @@ Every tile can be changed or removed afterwards.
 
 ## Tiles
 
-| Kind            | Shows                                                                                                                                     | Read from                                                                                            |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `total`         | One number, "× the period before", a daily sparkline                                                                                      | `/summaries/totals?By=day`                                                                           |
-| `timeline`      | Matches over time, split by workflow, terminal, archive or file                                                                           | `/rows/histogram`                                                                                    |
-| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off)                                                           | `/summaries/totals?By=terminal`                                                                      |
-| `categories`    | Values of one category, ranked                                                                                                            | `/categories`                                                                                        |
-| `categoryTrend` | Values of one category per day                                                                                                            | `/categories/totals?By=day`                                                                          |
-| `attribute`     | An attribute's avg, min, max or last value over time                                                                                      | `/rows/series`                                                                                       |
-| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                                           | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
-| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                                           | `/rules/durations`                                                                                   |
-| `coverage`      | A status tile: sources with days of data missing over the last 30 days, worst first (may name a workflow; see [coverage.md](coverage.md)) | `/summaries/totals?By=terminal,day`                                                                  |
-| `workflows`     | Every workflow against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10)                               | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
-| `attention`     | The Overview's "Needs attention" list, for all workflows or one                                                                           | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
-| `runs`          | The newest runs (8 by default), for all workflows or one                                                                                  | `/work`                                                                                              |
-| `agents`        | Every enabled agent: online, or when it was last seen                                                                                     | `/agents`                                                                                            |
-| `note`          | A text note, up to 2000 characters                                                                                                        | Nothing: the text is in the tile                                                                     |
+| Kind            | Shows                                                                                                                                    | Read from                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `total`         | One number, "× the period before", a daily sparkline                                                                                     | `/summaries/totals?By=day`                                                                           |
+| `timeline`      | Matches over time, split by workflow, terminal, archive or file                                                                          | `/rows/histogram`                                                                                    |
+| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off)                                                          | `/summaries/totals?By=terminal`                                                                      |
+| `categories`    | Values of one category, ranked                                                                                                           | `/categories`                                                                                        |
+| `categoryTrend` | Values of one category per day                                                                                                           | `/categories/totals?By=day`                                                                          |
+| `attribute`     | An attribute's avg, min, max or last value over time                                                                                     | `/rows/series`                                                                                       |
+| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                                          | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
+| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                                          | `/rules/durations`                                                                                   |
+| `coverage`      | A status tile: sources with days of data missing over the last 30 days, worst first (may name workflows; see [coverage.md](coverage.md)) | `/summaries/totals?By=terminal,day`                                                                  |
+| `workflows`     | Every workflow (or a set) against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10)                   | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
+| `attention`     | The Overview's "Needs attention" list, for all workflows, one or a set                                                                   | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
+| `runs`          | The newest runs (8 by default), for all workflows, one or a set                                                                          | `/work`                                                                                              |
+| `agents`        | Every enabled agent: online, or when it was last seen                                                                                    | `/agents`                                                                                            |
+| `note`          | A text note, up to 2000 characters                                                                                                       | Nothing: the text is in the tile                                                                     |
 
 - **Status tiles** (`attention`, `runs`, `agents`, `note`) show the present, so they have no range, terminal or chart
   (`dashboards/status-tile.ts`). Attention compares the last 24 hours against the usual day, like the Overview.
@@ -83,8 +90,9 @@ Every tile can be changed or removed afterwards.
 
 - **The `workflows` tile** is Explore's view of all workflows as a tile (`graphs/workflow-heatmap.ts`): one row per
   workflow, one cell per day (or per half hour under 3 days), red where a workflow is far above its own usual, and
-  each row's "× before". It keeps the `limit` most unusual rows and says how many more look less unusual. It has no
-  workflow, and the dashboard's workflow filter leaves it alone. Click a name to open that workflow in Explore; click a
+  each row's "× before". It keeps the `limit` most unusual rows and says how many more look less unusual. It shows
+  every workflow, or a set (`workflows`). The dashboard's workflow filter narrows it to a set of 2 or more, and
+  leaves it alone for one workflow, which would leave one row. Click a name to open that workflow in Explore; click a
   cell to open it at that time. Explore with all workflows pins it first.
 
 - Rule tiles name a workflow and a rule (`workflow`, `rule`), because rule names are unique per workflow only. See
@@ -131,30 +139,35 @@ Every tile can be changed or removed afterwards.
 
 ## The filter bar
 
-Under the dashboard's name: **Time**, **Workflow** and **Source**, each "Each tile's own" until set
+Under the dashboard's name: **Time**, **Workflows** and **Source**, each "Each tile's own" until set
 (`dashboards/filter-bar.ts`). "Show this dashboard for T-013, last 24 hours" is one change, not one per tile.
 
 - A tile follows a filter unless it has its own (`applyFilters` in `dashboards/spec.ts`, tested):
   - **Time**: every tile follows, except one with a fixed from–to (a zoomed range pinned from Explore).
-  - **Workflow**: a tile of all workflows takes the picked one (a split by workflow then goes away). A tile of
-    another workflow keeps its own, because a rule, category or number belongs to one workflow.
+  - **Workflows** (the workflow picker: one or a set): a tile of all workflows takes the pick. With one workflow a
+    split by workflow goes away; with a set it stays. A tile of other workflows keeps its own, because a rule,
+    category or number belongs to one workflow. Sets compare without order: a tile of `a,b` under a filter of `b,a`
+    follows the filter with no lock.
   - **Source**: a tile without a terminal takes it; one with another terminal keeps its own. "Top sources"
     ignores it, since one terminal is not a ranking, and so do category tiles, which fbmcp-c reads without a
     terminal.
 - A tile that keeps something of its own shows a small lock beside its title; hovering it says what it keeps.
 - The filters change only what is shown, never the saved tiles. "Open in Explore" and "Ask about this tile" use the
   tile as shown.
-- The filters are saved with the dashboard (`filters` on fbmcp-c's dashboard: `range`, `workflow`, `terminal`;
-  `DashboardStore.setFilters`). Each dashboard keeps its own, and every save sends them again, because a `PUT`
-  replaces the whole dashboard.
-- A link can set filters in the URL (`range`, `wf`, `t` on `/dashboards/<id>`). Those win over the saved ones until
-  the bar is changed; then the bar's choice is saved and the URL drops them.
+- The filters are saved with the dashboard (`filters` on fbmcp-c's dashboard: `range`, `workflow` for one or
+  `workflows` for a set, `terminal`; `filtersFromSaved`, `savedFilters`, `DashboardStore.setFilters`). Each dashboard
+  keeps its own, and every save sends them again, because a `PUT` replaces the whole dashboard.
+- A link can set filters in the URL (`range`, `wf` with one id or `a,b`, `t` on `/dashboards/<id>`). Those win over
+  the saved ones until the bar is changed; then the bar's choice is saved and the URL drops them.
 - **Custom dates** in the Time list sets a first and a last UTC day (both included, at most 366 days apart). The bar
   saves them as a fixed `from` and `to` (`from`, `to` in the URL), and tiles of a range name take them.
 
 ## Old data
 
-Archives can hold logs that are months old, so "the last 7 days" can be empty while older days have data.
+Archives can hold logs that are months old. Tile ranges such as "Last 7 days" or "Today" count back from the newest
+ingested data (`DataClock`, see [overview.md](overview.md#newest-data-not-the-clock)), so the tiles show those days,
+and the "Numbers to …" pill names that time with its year. A single workflow's data can still end earlier than the
+newest data of all workflows, so a range can be empty.
 
 - The filter bar reads where the newest data ends (`GET /summaries/totals?By=day`, for the bar's workflow or for all;
   `newestDataEnd` in `dashboards/filter-bar.ts`). When the bar's time (or, with "Each tile's own", the last 24 hours)

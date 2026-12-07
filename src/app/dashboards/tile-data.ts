@@ -300,7 +300,8 @@ export function chartOf(spec: TileSpec): Chart {
 /** A short text for a spec, for the model's context and the tile's tooltip. */
 export function describeSpec(spec: TileSpec): string {
   const parts: string[] = [spec.kind];
-  if (spec.workflow) parts.push(spec.workflow);
+  if (spec.workflows?.length) parts.push(spec.workflows.join(', '));
+  else if (spec.workflow) parts.push(spec.workflow);
   if (spec.rule) parts.push(`rule ${spec.rule}`);
   if (spec.terminal) parts.push(spec.terminal);
   if (spec.category) parts.push(spec.category);

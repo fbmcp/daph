@@ -7,6 +7,48 @@
 import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
 import { iso, isStatus, resolveRange } from './tile-data';
 
+/** The most workflows a tile or the filter bar may name (fbmcp-c's `TileSpecs.MaxWorkflows`). */
+export const MAX_WORKFLOWS = 20;
+
+/** Kinds whose category, number or rule belongs to one workflow's config: never a set (fbmcp-c `OneWorkflowOnly`). */
+export function oneWorkflowOnly(kind: TileKind): boolean {
+  return (
+    kind === 'categories' ||
+    kind === 'categoryTrend' ||
+    kind === 'attribute' ||
+    kind === 'ruleOutcomes' ||
+    kind === 'ruleDurations'
+  );
+}
+
+/** A spec's workflows as a list: `[]` for all, `[id]` for one, or its set. The rest of the code reads only this. */
+export function specWorkflows(spec: {
+  workflow?: string | null;
+  workflows?: readonly string[] | null;
+}): string[] {
+  if (spec.workflows?.length) return [...spec.workflows];
+  return spec.workflow ? [spec.workflow] : [];
+}
+
+/** The spec fields for a list of workflows: none for all, `workflow` for one, `workflows` for a set. */
+export function workflowFields(list: readonly string[]): Pick<TileSpec, 'workflow' | 'workflows'> {
+  if (!list.length || list.length > MAX_WORKFLOWS) return {};
+  return list.length === 1 ? { workflow: list[0] } : { workflows: [...list] };
+}
+
+/** The same workflows, in any order. */
+export function sameWorkflows(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((w) => set.has(w));
+}
+
+/** The workflows in words: "all workflows", "atm-errors", "atm-errors, net" (up to three), or "4 workflows". */
+export function workflowsText(list: readonly string[]): string {
+  if (!list.length) return 'all workflows';
+  return list.length <= 3 ? list.join(', ') : `${list.length} workflows`;
+}
+
 /** A route and its query parameters, for routerLink or router.navigate. */
 export interface ExploreLink {
   path: string[];
@@ -35,7 +77,8 @@ export function specToExplore(spec: TileSpec, now = Math.floor(Date.now() / 1000
   if (spec.kind === 'agents') return { path: ['/settings/agents'], query: {} };
   if (spec.kind === 'coverage') return { path: ['/coverage'], query: {} };
   const q: Record<string, string> = {};
-  if (spec.workflow) q['wf'] = spec.workflow;
+  const wfs = specWorkflows(spec);
+  if (wfs.length) q['wf'] = wfs.join(',');
   if (spec.terminal) q['t'] = spec.terminal;
   const preset = spec.range ? PRESET_OF[spec.range.trim().toLowerCase()] : undefined;
   if (preset !== undefined) {
@@ -94,18 +137,21 @@ export interface PinOption {
 }
 
 /**
- * The tiles the current Explore view can become. A tile holds one workflow or all of them, so a view of a few
- * workflows pins all of them, and the label says so.
+ * The tiles the current Explore view can become: of all workflows, one, or the picked set
+ * (docs/features/dashboards.md). A category belongs to one workflow, so with a set picked a category pins one tile per
+ * workflow of the set.
  */
 export function pinOptions(s: ExploreState): PinOption[] {
-  const one = s.workflows.length === 1 ? s.workflows[0] : undefined;
-  const scope = one ?? 'all workflows';
+  // More workflows than a tile can name: the tile shows all of them.
+  const wfs = s.workflows.length > MAX_WORKFLOWS ? [] : [...s.workflows];
+  const one = wfs.length === 1 ? wfs[0] : undefined;
+  const scope = workflowsText(wfs);
   const where = s.terminal ? ` on ${s.terminal}` : '';
-  const base: Omit<TileSpec, 'kind' | 'title'> = {
-    ...(one ? { workflow: one } : {}),
+  const place: Omit<TileSpec, 'kind' | 'title'> = {
     ...(s.terminal ? { terminal: s.terminal } : {}),
     ...rangeOf(s),
   };
+  const base: Omit<TileSpec, 'kind' | 'title'> = { ...workflowFields(wfs), ...place };
   const spec = (kind: TileKind, title: string, extra: Partial<TileSpec> = {}): TileSpec => ({
     kind,
     title,
@@ -114,28 +160,28 @@ export function pinOptions(s: ExploreState): PinOption[] {
   });
   if (s.view === 'flows') {
     if (!s.rule) return [];
-    const ruleBase = { workflow: s.rule.workflow, rule: s.rule.name };
+    const ruleBase = { ...place, workflow: s.rule.workflow, rule: s.rule.name };
     return [
       {
         label: 'Flow outcomes over time',
-        spec: spec('ruleOutcomes', `${s.rule.name} outcomes${where}`, ruleBase),
+        spec: { kind: 'ruleOutcomes', title: `${s.rule.name} outcomes${where}`, ...ruleBase },
       },
       {
         label: 'Flow duration over time',
-        spec: spec('ruleDurations', `${s.rule.name} duration${where}`, ruleBase),
+        spec: { kind: 'ruleDurations', title: `${s.rule.name} duration${where}`, ...ruleBase },
       },
     ];
   }
   const options: PinOption[] = [
     {
       label: 'Events, with the change on the period before',
-      spec: spec('total', named('Events', one) + where, { compare: 'previousPeriod' }),
+      spec: spec('total', named('Events', wfs) + where, { compare: 'previousPeriod' }),
     },
     {
       label: 'Events over time',
       spec: spec(
         'timeline',
-        named('Events over time', one) + where,
+        named('Events over time', wfs) + where,
         one ? {} : { by: 'workflow', limit: 8 },
       ),
     },
@@ -157,22 +203,36 @@ export function pinOptions(s: ExploreState): PinOption[] {
     });
   }
   if (s.category) {
-    options.push(
-      {
-        label: `${s.category} values, ranked`,
-        spec: spec('categories', `Top ${s.category} · ${scope}`, {
-          category: s.category,
-          limit: 10,
-        }),
-      },
-      {
-        label: `${s.category} values per day`,
-        spec: spec('categoryTrend', `${s.category} per day · ${scope}`, {
-          category: s.category,
-          limit: 8,
-        }),
-      },
-    );
+    const category = s.category;
+    // All workflows or one: one tile. A set: one tile per workflow, since a category belongs to one workflow.
+    const each: (string | undefined)[] = wfs.length > 1 ? wfs : [one];
+    for (const wf of each) {
+      const own: Omit<TileSpec, 'kind' | 'title'> = { ...place, ...(wf ? { workflow: wf } : {}) };
+      const who = wf ?? scope;
+      const prefix = wfs.length > 1 ? `${wf}: ` : '';
+      options.push(
+        {
+          label: `${prefix}${category} values, ranked`,
+          spec: {
+            kind: 'categories',
+            title: `Top ${category} · ${who}`,
+            ...own,
+            category,
+            limit: 10,
+          },
+        },
+        {
+          label: `${prefix}${category} values per day`,
+          spec: {
+            kind: 'categoryTrend',
+            title: `${category} per day · ${who}`,
+            ...own,
+            category,
+            limit: 8,
+          },
+        },
+      );
+    }
   }
   return options;
 }
@@ -183,9 +243,11 @@ function rangeOf(s: ExploreState): Pick<TileSpec, 'range' | 'from' | 'to'> {
   return { range: RANGE_OF[s.preset] ?? 'last_30d' };
 }
 
-/** "api-errors events over time", or "Events over time · all workflows". */
-const named = (what: string, workflow: string | undefined) =>
-  workflow ? `${workflow} ${what.toLowerCase()}` : `${what} · all workflows`;
+/** "api-errors events over time", "Events over time · all workflows", or "Events over time · a, b". */
+const named = (what: string, workflows: readonly string[]) =>
+  workflows.length === 1
+    ? `${workflows[0]} ${what.toLowerCase()}`
+    : `${what} · ${workflowsText(workflows)}`;
 
 /** A tile id that works over plain HTTP too, where `crypto.randomUUID` is missing. */
 export function newTileId(): string {
@@ -230,7 +292,7 @@ export function templates(workflows: readonly string[], rules: readonly RuleDto[
       id: 'all',
       title: 'All workflows',
       description: 'Every workflow this week against its own usual, the most unusual first.',
-      // One tile for any number of workflows, not two per workflow (docs/plans/data-viz-simplification.md, D7).
+      // One tile for any number of workflows, not two per workflow.
       tiles: [
         {
           spec: { kind: 'workflows', title: 'All workflows', range: 'last_7d', limit: 10 },
@@ -553,6 +615,8 @@ export function olderData(
 export interface TileForm {
   kind: TileKind;
   workflow: string;
+  /** Several workflows (2 or more), when `workflow` is empty; only for kinds that are not `oneWorkflowOnly`. */
+  workflows?: string[];
   terminal: string;
   rule: string;
   category: string;
@@ -587,8 +651,9 @@ export function formReady(f: TileForm): boolean {
 /** The tile spec the form describes, with a title made from it. */
 export function formSpec(f: TileForm): TileSpec {
   if (isStatus(f.kind)) return statusSpec(f);
-  const wf = f.workflow || undefined;
-  const scope = wf ?? 'all workflows';
+  const wfs = formWorkflows(f);
+  const wf = wfs.length === 1 ? wfs[0] : undefined;
+  const scope = workflowsText(wfs);
   const where = f.terminal ? ` on ${f.terminal}` : '';
   const spec: TileSpec = { kind: f.kind, title: '', range: f.range };
   if (f.range === CUSTOM_RANGE) {
@@ -596,8 +661,8 @@ export function formSpec(f: TileForm): TileSpec {
     delete spec.range;
     Object.assign(spec, customRange(f.from, f.to));
   }
-  // A workflows tile shows every workflow.
-  if (wf && f.kind !== 'workflows') spec.workflow = wf;
+  // A workflows tile shows every workflow, or a set (one would leave one row).
+  if (f.kind !== 'workflows' || wfs.length > 1) Object.assign(spec, workflowFields(wfs));
   if (f.terminal) spec.terminal = f.terminal;
   if (f.chart) spec.chart = f.chart as TileSpec['chart'];
   const comparable = f.kind === 'total' || f.kind === 'terminals';
@@ -608,13 +673,13 @@ export function formSpec(f: TileForm): TileSpec {
   const containing = text && spec.text ? ` containing “${text}”` : '';
   switch (f.kind) {
     case 'total':
-      spec.title = named('Events', wf) + where;
+      spec.title = named('Events', wfs) + where;
       break;
     case 'timeline': {
       const by = formSplit(f);
       spec.title =
         (by === 'none'
-          ? named('Events over time', wf)
+          ? named('Events over time', wfs)
           : `Events per ${SPLIT_NAMES[by]} · ${scope}`) +
         where +
         containing;
@@ -652,7 +717,7 @@ export function formSpec(f: TileForm): TileSpec {
       spec.title = `${f.rule} duration${where}`;
       break;
     case 'workflows':
-      spec.title = `All workflows${where}`;
+      spec.title = (wfs.length > 1 ? `Workflows · ${scope}` : 'All workflows') + where;
       spec.limit = limit;
       break;
   }
@@ -667,6 +732,7 @@ export function specToForm(spec: TileSpec): TileForm {
   return {
     kind: spec.kind,
     workflow: spec.workflow ?? '',
+    ...(spec.workflows?.length ? { workflows: [...spec.workflows] } : {}),
     terminal: spec.terminal ?? '',
     rule: spec.rule ?? '',
     category: spec.category ?? '',
@@ -683,26 +749,47 @@ export function specToForm(spec: TileSpec): TileForm {
   };
 }
 
-/** A status or note tile: no range, terminal or chart; attention and runs may name a workflow. */
+/** Whether a kind's form offers the workflow picker (a set) rather than one workflow. */
+export function takesWorkflowSet(kind: TileKind): boolean {
+  return !oneWorkflowOnly(kind) && kind !== 'agents' && kind !== 'note';
+}
+
+/** What the form's workflow picker shows as picked: one, the set, or none for all. */
+export function formPicked(f: Pick<TileForm, 'workflow' | 'workflows'>): string[] {
+  return f.workflow ? [f.workflow] : [...(f.workflows ?? [])];
+}
+
+/** The form fields for the picker's choice: `workflow` for one, `workflows` for a set, neither for all. */
+export function pickedFields(list: readonly string[]): Pick<TileForm, 'workflow' | 'workflows'> {
+  if (list.length === 1) return { workflow: list[0], workflows: undefined };
+  return { workflow: '', workflows: list.length ? [...list] : undefined };
+}
+
+/** The form's workflows as a list: a set only where the kind takes one. */
+function formWorkflows(f: Pick<TileForm, 'kind' | 'workflow' | 'workflows'>): string[] {
+  if (f.workflow) return [f.workflow];
+  return f.workflows && f.workflows.length > 1 && !oneWorkflowOnly(f.kind) ? [...f.workflows] : [];
+}
+
+/** A status or note tile: no range, terminal or chart; attention, runs and coverage may name workflows. */
 function statusSpec(f: TileForm): TileSpec {
-  const wf =
-    f.kind === 'attention' || f.kind === 'runs' || f.kind === 'coverage'
-      ? f.workflow || undefined
-      : undefined;
-  const scope = wf ? ` · ${wf}` : '';
+  const wfs =
+    f.kind === 'attention' || f.kind === 'runs' || f.kind === 'coverage' ? formWorkflows(f) : [];
+  const wf = workflowFields(wfs);
+  const scope = wfs.length ? ` · ${workflowsText(wfs)}` : '';
   switch (f.kind) {
     case 'attention':
       return {
         kind: 'attention',
         title: `Needs attention${scope}`,
-        ...(wf ? { workflow: wf } : {}),
+        ...wf,
       };
     case 'runs':
-      return { kind: 'runs', title: `Newest runs${scope}`, ...(wf ? { workflow: wf } : {}) };
+      return { kind: 'runs', title: `Newest runs${scope}`, ...wf };
     case 'agents':
       return { kind: 'agents', title: 'Agents' };
     case 'coverage':
-      return { kind: 'coverage', title: `Data coverage${scope}`, ...(wf ? { workflow: wf } : {}) };
+      return { kind: 'coverage', title: `Data coverage${scope}`, ...wf };
     default:
       return { kind: 'note', title: 'Note', note: (f.note ?? '').trim() };
   }
@@ -716,8 +803,46 @@ export interface DashboardFilters {
   range?: string;
   from?: string;
   to?: string;
-  workflow?: string;
+  /** One workflow or a set; empty or unset: each tile's own. Saved as `workflow` or `workflows` (`savedFilters`). */
+  workflows?: readonly string[];
   terminal?: string;
+}
+
+/** The filter bar from a dashboard's saved filters, which name one workflow or a set. */
+export function filtersFromSaved(
+  saved:
+    | {
+        range?: string | null;
+        from?: string | null;
+        to?: string | null;
+        workflow?: string | null;
+        workflows?: readonly string[] | null;
+        terminal?: string | null;
+      }
+    | null
+    | undefined,
+): DashboardFilters {
+  const wfs = specWorkflows({ workflow: saved?.workflow, workflows: saved?.workflows });
+  return {
+    range: saved?.range || undefined,
+    from: saved?.from || undefined,
+    to: saved?.to || undefined,
+    ...(wfs.length ? { workflows: wfs } : {}),
+    terminal: saved?.terminal || undefined,
+  };
+}
+
+/** The filter bar as fbmcp-c saves it: one workflow as `workflow`, a set as `workflows`. */
+export function savedFilters(f: DashboardFilters) {
+  const wf = workflowFields(f.workflows ?? []);
+  return {
+    range: f.range ?? null,
+    from: f.from ?? null,
+    to: f.to ?? null,
+    workflow: wf.workflow ?? null,
+    workflows: wf.workflows ?? null,
+    terminal: f.terminal ?? null,
+  };
 }
 
 /** A tile as the filter bar shows it, and what it keeps of its own (the lock's reasons). */
@@ -747,18 +872,28 @@ export function applyFilters(spec: TileSpec, f: DashboardFilters): FilteredSpec 
       out.to = f.to;
     }
   }
+  const fw = f.workflows ?? [];
+  const own = specWorkflows(spec);
   if (
-    f.workflow &&
-    spec.workflow !== f.workflow &&
+    fw.length &&
+    !sameWorkflows(own, fw) &&
     spec.kind !== 'agents' &&
     spec.kind !== 'note' &&
-    // It shows every workflow; Explore's heatmap is the same, and a workflow filter would leave one row.
-    spec.kind !== 'workflows'
+    // The heatmap takes a set; one workflow would leave it one row.
+    (spec.kind !== 'workflows' || fw.length > 1)
   ) {
-    if (spec.workflow) kept.push(`its own workflow, ${spec.workflow}`);
-    else {
-      out.workflow = f.workflow;
-      if (out.by === 'workflow') {
+    if (own.length) {
+      kept.push(
+        own.length === 1
+          ? `its own workflow, ${own[0]}`
+          : `its own workflows, ${workflowsText(own)}`,
+      );
+    } else {
+      delete out.workflow;
+      delete out.workflows;
+      // Shown only, never saved: a category or number tile of all workflows reads the set together, as Explore does.
+      Object.assign(out, workflowFields(fw));
+      if (out.by === 'workflow' && fw.length === 1) {
         delete out.by;
         delete out.limit;
       }
@@ -778,5 +913,5 @@ export function applyFilters(spec: TileSpec, f: DashboardFilters): FilteredSpec 
 
 /** Whether a filter bar sets anything. */
 export function hasFilters(f: DashboardFilters): boolean {
-  return !!(f.range || (f.from && f.to) || f.workflow || f.terminal);
+  return !!(f.range || (f.from && f.to) || f.workflows?.length || f.terminal);
 }

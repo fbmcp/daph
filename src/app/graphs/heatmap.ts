@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Explore with all workflows: one row per workflow, one cell per bucket, each cell against that workflow's own usual
-// bucket (docs/plans/data-viz-simplification.md, D3). Nothing is added across workflows, and a quiet workflow's spike
+// bucket. Nothing is added across workflows, and a quiet workflow's spike
 // is as visible as a busy one's.
 
 import { ChartData } from '../charts/time-chart';

@@ -19,8 +19,13 @@ Every screen uses the same words:
 
 From top to bottom:
 
-- **Filter bar.** Workflow, terminal, time range (24h, 7d, 30d, 90d or Custom UTC dates) and Reset. It stays at the
+- **Filter bar.** Workflows, terminal, time range (24h, 7d, 30d, 90d or Custom UTC dates) and Reset. It stays at the
   top while you scroll (not on phones). The filters apply to both views.
+  - **The workflow picker** (`ui/workflow-picker.ts`, also on Fleet and Coverage) has a checkbox per workflow and
+    "All workflows". Tick any set; "only" next to a name keeps just that one. Unticking one from "all" keeps the
+    others; unticking the last one, or ticking every one, is all workflows again (`togglePick`). The button says
+    "All workflows", the workflow's name, or "3 workflows" (the names are in its tooltip). With more than 8
+    workflows it has a search box. The picked set is `wf=a,b` in the URL; picking resets a zoomed range.
 - **Breadcrumb** (`crumbs` in `graphs/view.ts`). Where the drill-down is, one level per crumb: Overview › All
   workflows › workflow › (in Flows: rule › outcome) › source › category › Log lines › "search". Click a crumb to go
   back up to it: everything below it is dropped, and the time range stays. The last crumb is where you are.
@@ -66,7 +71,11 @@ From top to bottom:
     into "Other".
 - **Several picked workflows** (`wf=a,b`). **One chart each** (the default) draws one small chart per workflow, each with its
   own scale (`splitChart` in `graphs/view.ts`). Each small chart names its workflow, its events and its change on the
-  period before. Click the name to show only that workflow; click a bar to open that workflow at that time.
+  period before. Click the name to show only that workflow; click a bar to open that workflow at that time. Hovering
+  one small chart shows the same time on all of them (uPlot's cursor sync, `syncKey` on `TimeChart`).
+- **How they relate** (`graphs/together-panel.ts`, pure parts in `graphs/correlate.ts`). With exactly two workflows
+  picked, a panel under the chart says how they are linked; with more, the page asks to pick two. See
+  [Linking workflows](#linking-workflows).
 - **Stacked in one chart** (`layout=stack`, in the "⋯" menu) puts the picked workflows in one chart, one color per workflow. Linear scale stacks the
   bars, and every non-zero workflow keeps at least 4 px so small ones stay visible (`charts/bars.ts:18`). Log scale
   puts them side by side. A workflow keeps its color in both layouts, and when others are hidden.
@@ -131,7 +140,11 @@ The 3-day threshold is `DAILY_FROM` (`view.ts:26`). Daily ranges snap to whole U
 | Reset | Events, all workflows, 30 days, no filters. The browser's Back undoes it, and steps through earlier views. |
 | Live switch | Shown when the view reaches the present. See [live-updates.md](live-updates.md). |
 
-Explore never changes the time on its own. When the shown time has no events at all (for example, old logs), a notice
+The presets (24 hours to 90 days) end at the newest ingested data: now while data comes in, else where the data ends
+(`DataClock`, see [overview.md](overview.md#newest-data-not-the-clock)). So an archive of 2025 logs opens on its last
+30 days, and the Live switch stays off. Panning and zooming out stop at the same point.
+
+Explore never changes a picked time on its own. When the shown time has no events at all (for example, old logs), a notice
 under the views says so and where the newest data is: "No events in the last 90 days. The newest data is from 15 May
 2025." Its button shows the same length of time up to that day, as a custom range (`olderWindow` in `graphs-page.ts`,
 `latestWindow` in `view.ts`).
@@ -162,8 +175,8 @@ Example: `/explore?wf=atm-errors,printer-faults&t=T-007&from=2026-12-01T00:00:00
 
 `rows-table.ts` lists the log lines of the current view, newest first, in pages of 25, 50 or 100 (default 50). It has
 no filters of its own: the filter bar, a picked category value and the search box above it decide what it lists. The
-search is sent as `Text`, 250 ms after typing pauses. fbmcp-c filters rows by one workflow at a time, so with several
-picked the log lines come from all workflows, and the tab says so. Each line shows its time, terminal, workflow, a
+search is sent as `Text`, 250 ms after typing pauses. With several workflows picked, their log lines are listed
+together, in time order (`Workflow=a,b`), so the lines of two workflows on one source can be read side by side. Each line shows its time, terminal, workflow, a
 level badge and the message, picked from common keys such as `level`/`severity` and `msg`/`message` (`view.ts`). A
 Raw switch shows the original line, and a button copies it. On narrow screens each line is a card, so nothing scrolls
 sideways.
@@ -176,3 +189,54 @@ and duration, with the failed step and the captured values as details.
 `row-drawer.ts` opens when `row` is in the URL. It shows the raw line, time, terminal, workflow and revision, archive,
 file and line, and every attribute. Escape or a click outside closes it. For a flow it also shows the outcome
 and a timeline of its steps ([rules.md](rules.md)).
+
+Under the attributes, **Related lines in all workflows** lists the log lines of every workflow near this one in time
+(±1, ±5 or ±30 minutes; ±5 by default), oldest first, with each line's time from this one. The line itself is marked.
+Click a line to open it. The list is made of:
+
+- **Same source** (the default): the lines of the line's source (`Terminal`), whatever their workflow.
+- **Same `<attribute>`**: the lines of any source with the same value of one attribute (`Attrs={"txn":"T-77"}`), such
+  as a transaction or session id. Only short text values are offered; numbers and long messages rarely name the same
+  thing in two workflows (`linkableAttrs`).
+
+fbmcp-c lists rows newest first, so the drawer asks for the window before and the window after the line separately,
+and reads the last pages of the "after" window to get the lines nearest the line (`lastPages`). At most the 100
+nearest on each side are shown. When the "after" window holds 10,000 lines or more (fbmcp-c's counting limit), it is
+not listed, and the drawer asks for a shorter window. A line without a time has no related lines.
+
+## Linking workflows
+
+People often want to know whether two workflows are about the same thing: network timeouts and ATM errors, say.
+Explore answers three questions with the data fbmcp-c already has, without new endpoints:
+
+| Question | Where |
+|---|---|
+| Do they rise and fall together? | "How they relate", over time |
+| Are they unusually high on the same sources and days? | "How they relate", source-days |
+| Which lines of the other workflow belong with this one? | The drawer's related lines, and the log lines of `wf=a,b&t=<source>` |
+
+**Over time.** From the chart already on screen (one bucket per day for 3 days or more), the panel gives Spearman's
+rank correlation of the two series in words: "strongly" (0.7 or more), "somewhat" (0.4), "hardly", or "in opposite
+directions" (−0.4 or less). Ranks, not raw values, so one spike does not decide it. Under 3 days most workflows follow
+the time of day, so their raw counts would look linked even when they are not. There the panel reads both workflows
+a day earlier on the same buckets (`rows/histogram?By=workflow`, one more request) and correlates each bucket against
+the same time the day before, `(now + 1) / (before + 1)` (`againstDayBefore`), like the heatmap. It also tries
+shifting one series by up to 3 buckets; when a shift is clearly better (at least 0.1 more, and 0.4 or more), it says
+which workflow tends to follow the other and by how much (`bestLag`). A short incident moves only a few buckets, so it
+barely moves a correlation over a whole day: the source-days below, or the drawer's related lines, find those.
+
+**Source-days** (3 days or more). The panel reads each workflow's events per source and day
+(`summaries/totals?Workflow=…&By=terminal,day`, one request per workflow, with the source when one is picked). A
+source-day is unusual for a workflow at 2× or more of its usual day on that source (the median of its days in the
+range, a missing day counting 0) and with 10 events or more. Each workflow is measured against itself on each
+source, because busy sources and busy days have more of everything: raw counts would make almost any two
+workflows look linked. The panel says how often B was unusual when A was, against how often B was unusual on the
+other source-days, and lists the source-days both were unusual on, the strongest first (the smaller of the two
+lifts). Click one to open that source on that day, with its log lines.
+
+What this does not do: link lines across workflows by rule (a sequence that starts in one workflow and ends in
+another). Rules see one workflow's lines in one run ([rules.md](rules.md)). When both kinds of lines come from the
+same archives and parser, one workflow with a sequence rule does that.
+
+In mock mode, every workflow's lines carry a `session` attribute shared on one source for ten minutes, and ATM errors
+follow network timeouts on the same source ten minutes later, so these views have something to find.

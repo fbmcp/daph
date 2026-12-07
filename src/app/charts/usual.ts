@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// The usual band behind a chart (docs/plans/data-viz-simplification.md, D6): where most days fall, so "is this
+// The usual band behind a chart: where most days fall, so "is this
 // normal?" is answered without reading numbers.
 
 /** The usual bucket: the middle half of the buckets (`low` to `high`) and their median. */

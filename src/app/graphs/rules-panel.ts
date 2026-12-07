@@ -56,8 +56,7 @@ export interface RuleFilter {
 }
 
 /**
- * Explore's Flows view (docs/features/rules.md), in the drill-down's shape (docs/plans/data-viz-simplification.md,
- * D5): a sentence, one chart, one list.
+ * Explore's Flows view (docs/features/rules.md), in the drill-down's shape: a sentence, one chart, one list.
  * - No rule open: one list of the rules, the ones that got worse than the period before first.
  * - A rule open (picked, or the only one): its numbers against the period before, one measure over time (Outcomes,
  *   or Duration with p95 only unless asked), and "Break down by Outcomes | Sources". Picking an outcome or a source,

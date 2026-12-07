@@ -311,7 +311,7 @@ export function isOnline(a: AgentDto, now: number): boolean {
 }
 
 /**
- * A number against its usual value, the same way on every page (docs/plans/data-viz-simplification.md, D1):
+ * A number against its usual value, the same way on every page:
  * "2.7×" reads alike for a workflow of 50 events and one of 5 million. Only a change past the events thresholds
  * gets a tone (and so a color); everything else stays grey, so color always means "look here".
  */

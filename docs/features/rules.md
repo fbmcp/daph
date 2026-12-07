@@ -9,8 +9,7 @@ workflow's log lines:
 
 fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it a **flow**, the word people use.
 fbmcp-w finds the instances while it reads a run. fbmcp-c stores their counts per outcome and their duration
-statistics (fbmcp-c `docs/features/rules.md`). daph shows them in the **Flows** view of the Explore page ([graphs.md](graphs.md)). The plan across
-all repositories is in [../plans/workflow-rules.md](../plans/workflow-rules.md).
+statistics (fbmcp-c `docs/features/rules.md`). daph shows them in the **Flows** view of the Explore page ([graphs.md](graphs.md)).
 
 Code: `src/app/graphs/rules-panel.ts` (the view), `src/app/graphs/rules.ts` (the pure parts, tested in `rules.spec.ts`),
 `src/app/charts/duration-chart.ts` (the duration chart).

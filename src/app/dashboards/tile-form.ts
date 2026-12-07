@@ -16,6 +16,7 @@ import { Api } from '../api/generated/api';
 import { checkTile, getRowAttrs } from '../api/generated/functions';
 import { DashboardTile, TileKind } from '../api/generated/models';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { newestDataEnd } from '../graphs/view';
 import {
   CUSTOM_RANGE,
@@ -26,18 +27,22 @@ import {
   formLimited,
   formReady,
   formSpec,
+  formPicked,
   formSplit,
   LIMITS,
   MAX_DAYS,
   newTileId,
   olderData,
+  pickedFields,
   specToForm,
   splitChoices,
   TILE_GROUPS,
   TILE_KINDS,
   TILE_RANGES,
   TileForm,
+  takesWorkflowSet,
 } from './spec';
+import { WorkflowPicker } from '../ui/workflow-picker';
 import { TileCard } from './tile';
 import { CHART_NAMES, chartsFor, defaultWidth, isStatus, resolveRange } from './tile-data';
 
@@ -50,8 +55,8 @@ const DAY = 86_400_000;
 @Component({
   selector: 'app-tile-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TileCard],
-  host: { '(document:keydown.escape)': 'closed.emit()' },
+  imports: [TileCard, WorkflowPicker],
+  host: { '(document:keydown.escape)': 'escape($event)' },
   template: `
     <div class="scrim fade-in" (click)="closed.emit()"></div>
     <div class="dialog fade-in" role="dialog" aria-modal="true" [attr.aria-label]="heading()">
@@ -88,7 +93,19 @@ const DAY = 86_400_000;
           </label>
         }
 
-        @if (hasWorkflow()) {
+        @if (hasWorkflow() && takesSet()) {
+          <div class="field">
+            <span>Workflows</span>
+            <app-workflow-picker
+              [workflows]="workflowIds()"
+              [selected]="picked()"
+              (selectedChange)="pickWorkflows($event)"
+            />
+            @if (form().kind === 'workflows' && picked().length === 1) {
+              <span class="faint hint">A workflows tile shows all workflows, or 2 or more.</span>
+            }
+          </div>
+        } @else if (hasWorkflow()) {
           <label class="field">
             <span>Workflow</span>
             <select class="input" (change)="set('workflow', $any($event.target).value)">
@@ -474,6 +491,7 @@ export class TileFormDialog implements OnInit {
   readonly closed = output<void>();
 
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly api = inject(Api);
   protected readonly groups = TILE_GROUPS;
   protected readonly limits = LIMITS;
@@ -540,10 +558,11 @@ export class TileFormDialog implements OnInit {
   /** Status tiles (attention, runs, agents, note) have no time, terminal or chart. */
   protected readonly status = computed(() => isStatus(this.form().kind));
   /** Agents and notes belong to no workflow. */
-  protected readonly hasWorkflow = computed(
-    // A workflows tile shows every workflow.
-    () => !['agents', 'note', 'workflows'].includes(this.form().kind),
-  );
+  protected readonly hasWorkflow = computed(() => !['agents', 'note'].includes(this.form().kind));
+  /** Kinds whose numbers add up across workflows take a set; a rule, category or number takes one. */
+  protected readonly takesSet = computed(() => takesWorkflowSet(this.form().kind));
+  protected readonly picked = computed(() => formPicked(this.form()));
+  protected readonly workflowIds = computed(() => (this.workflows.value() ?? []).map((w) => w.id));
   protected readonly comparable = computed(
     () => this.form().kind === 'total' || this.form().kind === 'terminals',
   );
@@ -566,16 +585,22 @@ export class TileFormDialog implements OnInit {
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
   /** The sources (terminals) of the picked workflow, most events first, over the 30 days up to its newest data. */
   protected readonly sources = resource({
-    params: () => ({ wf: this.form().workflow, end: this.newest.value() }),
+    params: () => ({
+      wfs: this.takesSet() ? this.picked() : formPicked({ workflow: this.form().workflow }),
+      end: this.newest.value(),
+    }),
     loader: async ({ params }) => {
       const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
-      const rows = await this.data.totals({
-        Workflow: params.wf || undefined,
-        From: new Date(end - 30 * DAY).toISOString(),
-        To: new Date(end).toISOString(),
-        By: 'terminal',
-        PageSize: 1000,
-      });
+      // One workflow at a time for a set: older fbmcp-c reads `Workflow=a,b` on summaries as one id.
+      const rows = await this.data.totalsOf(
+        {
+          From: new Date(end - 30 * DAY).toISOString(),
+          To: new Date(end).toISOString(),
+          By: 'terminal',
+          PageSize: 1000,
+        },
+        params.wfs,
+      );
       return rows
         .filter((r) => r.terminal)
         .sort((a, b) => Number(b.matched) - Number(a.matched))
@@ -592,7 +617,7 @@ export class TileFormDialog implements OnInit {
   protected readonly older = computed(() => {
     const end = this.newest.value();
     if (end === undefined || this.form().range === CUSTOM_RANGE) return null;
-    const from = resolveRange({ range: this.form().range }, Math.floor(Date.now() / 1000)).from;
+    const from = resolveRange({ range: this.form().range }, this.clock.at()).from;
     return olderData(end, from, 7);
   });
   protected readonly rules = resource({
@@ -632,12 +657,25 @@ export class TileFormDialog implements OnInit {
     if (t.spec.title !== formSpec(f).title) this.title.set(t.spec.title);
   }
 
+  /** Escape closes the form, unless it was pressed in the workflow picker, which closes itself. */
+  protected escape(e: Event): void {
+    if ((e.target as Element | null)?.closest?.('app-workflow-picker')) return;
+    this.closed.emit();
+  }
+
+  /** The picker's choice: all, one or a set. */
+  protected pickWorkflows(list: string[]): void {
+    this.error.set(null);
+    this.form.update((f) => ({ ...f, ...pickedFields(list), rule: '', category: '', attr: '' }));
+  }
+
   protected set<K extends keyof TileForm>(key: K, value: TileForm[K]): void {
     this.error.set(null);
     this.form.update((f) => {
       const next = { ...f, [key]: value };
-      // A rule, category or number belongs to one workflow.
-      if (key === 'workflow') Object.assign(next, { rule: '', category: '', attr: '' });
+      // A rule, category or number belongs to one workflow; the single select replaces a set.
+      if (key === 'workflow')
+        Object.assign(next, { workflows: undefined, rule: '', category: '', attr: '' });
       // Each kind has its own default "how many".
       if (key === 'kind') Object.assign(next, { limit: 0 });
       return next;
@@ -647,7 +685,7 @@ export class TileFormDialog implements OnInit {
   protected pickRange(range: string): void {
     if (range === CUSTOM_RANGE && !this.form().from) {
       // Start from the days the form showed, so one changed day is enough.
-      const r = resolveRange({ range: this.form().range }, Math.floor(Date.now() / 1000));
+      const r = resolveRange({ range: this.form().range }, this.clock.at());
       const d = customDays(
         new Date(r.from * 1000).toISOString(),
         new Date(r.to * 1000).toISOString(),

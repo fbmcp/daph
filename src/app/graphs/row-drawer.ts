@@ -1,9 +1,33 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, input, output, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  resource,
+  signal,
+} from '@angular/core';
 import { RowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
+import {
+  AROUND_PAGE,
+  aroundWindows,
+  formatOffset,
+  lastPages,
+  linkableAttrs,
+  MAX_COUNTED,
+  mergeAround,
+  RelatedBy,
+  relatedKey,
+  rowMs,
+  WindowId,
+  WINDOWS,
+} from './correlate';
 import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './rules';
 
 /**
@@ -129,6 +153,72 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
             <dd class="mono wrap">{{ a.value }}</dd>
           }
         </dl>
+
+        @if (relatedChoices().length) {
+          <section class="related" aria-label="Related lines">
+            <h3>Related lines in all workflows</h3>
+            <div class="related-bar">
+              <select
+                class="input"
+                aria-label="Related by"
+                [value]="relatedBy() ? relatedKey(relatedBy()!) : ''"
+                (change)="pickRelated($any($event.target).value)"
+              >
+                @for (c of relatedChoices(); track c.key) {
+                  <option [value]="c.key">{{ c.label }}</option>
+                }
+              </select>
+              <div class="seg" role="radiogroup" aria-label="Window">
+                @for (w of windows; track w.id) {
+                  <button
+                    role="radio"
+                    [class.on]="window() === w.id"
+                    [attr.aria-checked]="window() === w.id"
+                    (click)="window.set(w.id)"
+                  >
+                    {{ w.label }}
+                  </button>
+                }
+              </div>
+            </div>
+            @if (related.error()) {
+              <div class="error-box">The related lines could not be loaded.</div>
+            } @else if (related.hasValue()) {
+              @let rel = related.value();
+              <p class="faint rel-note">
+                {{ rel.lines.length - 1 }} other
+                {{ rel.lines.length === 2 ? 'line' : 'lines' }} from {{ rel.workflows }}
+                {{ rel.workflows === 1 ? 'workflow' : 'workflows' }}
+                @if (rel.more) {
+                  · the {{ aroundPage }} nearest on each side of
+                  {{ rel.total >= maxCounted ? 'over ' + maxCounted : rel.total }}
+                }
+                @if (rel.capped) {
+                  · too many after this line to list: pick a shorter window
+                }
+              </p>
+              <ol class="rel-list">
+                @for (l of rel.lines; track l.row.id) {
+                  <li [class.anchor]="l.anchor" [class.other-wf]="l.row.workflow !== r.workflow">
+                    @if (l.anchor) {
+                      <span class="mono off">this line</span>
+                      <span class="mono wf">{{ l.row.workflow }}</span>
+                      <span class="mono raw-1" [title]="l.row.raw">{{ l.row.raw }}</span>
+                    } @else {
+                      <button class="rel-row" (click)="openRow.emit(String(l.row.id))">
+                        <span class="mono off">{{ offset(l.offsetMs) }}</span>
+                        <span class="mono wf">{{ l.row.workflow }}</span>
+                        <span class="mono raw-1" [title]="l.row.raw">{{ l.row.raw }}</span>
+                      </button>
+                    }
+                  </li>
+                }
+              </ol>
+            } @else {
+              <div class="skeleton" style="height: 120px"></div>
+            }
+          </section>
+        }
       } @else {
         <div class="skeleton" style="height: 80px"></div>
         <div class="skeleton" style="height: 220px; margin-top: 16px"></div>
@@ -312,6 +402,80 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       font-size: 11.5px;
       word-break: break-all;
     }
+    .related-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .related-bar select {
+      max-width: 100%;
+      min-width: 0;
+      flex: 1 1 180px;
+    }
+    .rel-note {
+      margin: 10px 0 6px;
+      font-size: 12px;
+    }
+    .rel-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      max-height: 360px;
+      overflow: auto;
+      font-size: 11.5px;
+    }
+    .rel-list li {
+      border-bottom: 1px solid var(--line);
+    }
+    .rel-list li:last-child {
+      border-bottom: 0;
+    }
+    .rel-list li.anchor {
+      display: grid;
+      background: color-mix(in srgb, var(--fg) 6%, transparent);
+      font-weight: 600;
+    }
+    .rel-row,
+    .rel-list li.anchor {
+      grid-template-columns: 84px 110px minmax(0, 1fr);
+      gap: 8px;
+      align-items: baseline;
+      padding: 5px 10px;
+    }
+    .rel-row {
+      display: grid;
+      width: 100%;
+      border: 0;
+      background: none;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .rel-row:hover {
+      background: color-mix(in srgb, var(--fg) 4%, transparent);
+    }
+    .off {
+      color: var(--fg-2);
+      white-space: nowrap;
+    }
+    .wf {
+      color: var(--fg-3);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    li.other-wf .wf {
+      color: var(--fg);
+    }
+    .raw-1 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .link {
       border: 0;
       padding: 0;
@@ -328,6 +492,8 @@ export class RowDrawer {
   readonly given = input<RowDto>();
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
+  /** A related line was clicked: open it in the drawer instead. */
+  readonly openRow = output<string>();
 
   private readonly data = inject(DataService);
   protected readonly row = resource({
@@ -343,6 +509,88 @@ export class RowDrawer {
     loader: async ({ params: r }) =>
       (await this.data.rules(r.workflow)).find((x) => x.name === r.rule),
   });
+
+  protected readonly String = String;
+  protected readonly windows = WINDOWS;
+  protected readonly aroundPage = AROUND_PAGE;
+  protected readonly maxCounted = MAX_COUNTED;
+  protected readonly relatedKey = relatedKey;
+  protected readonly window = signal<WindowId>('5m');
+
+  /** The ways this line links to others: its source, and each attribute that can name the same thing elsewhere. */
+  protected readonly relatedChoices = computed(() => {
+    if (this.given() || !this.row.hasValue()) return [];
+    const r = this.row.value();
+    if (Number.isNaN(rowMs(r))) return []; // No time: no window around it.
+    const out: { key: string; label: string; by: RelatedBy }[] = [];
+    if (r.terminal) {
+      const by: RelatedBy = { kind: 'source', terminal: r.terminal };
+      out.push({ key: relatedKey(by), label: `Same source (${r.terminal})`, by });
+    }
+    // A flow's attributes (outcome, failed step) belong to its rule: they name nothing in other workflows.
+    for (const a of r.rule ? [] : linkableAttrs(r)) {
+      const by: RelatedBy = { kind: 'attr', name: a.name, value: a.value };
+      out.push({ key: relatedKey(by), label: `Same ${a.name}: ${a.value}`, by });
+    }
+    return out;
+  });
+
+  /** The choice in use. A new line keeps it when it has the same attribute, else uses the source. */
+  protected readonly relatedBy = linkedSignal<{ key: string; by: RelatedBy }[], RelatedBy | null>({
+    source: this.relatedChoices,
+    computation: (list, prev) =>
+      (prev?.value && list.find((c) => c.key === relatedKey(prev.value!))?.by) ??
+      list[0]?.by ??
+      null,
+  });
+
+  protected pickRelated(key: string): void {
+    const c = this.relatedChoices().find((x) => x.key === key);
+    if (c) this.relatedBy.set(c.by);
+  }
+
+  /** The lines of every workflow near this one in time, on its source or with its attribute value. */
+  protected readonly related = resource({
+    params: () => {
+      const by = this.relatedBy();
+      if (!by || !this.row.hasValue() || this.given()) return undefined;
+      const seconds = WINDOWS.find((w) => w.id === this.window())!.seconds;
+      return { row: this.row.value(), by, seconds };
+    },
+    loader: async ({ params: { row, by, seconds } }) => {
+      const w = aroundWindows(rowMs(row), seconds);
+      const filter =
+        by.kind === 'source'
+          ? { Terminal: by.terminal }
+          : { Attrs: JSON.stringify({ [by.name]: by.value }) };
+      const ask = (win: { From: string; To: string }, page: number) =>
+        this.data.rows({ ...filter, ...win, Page: page, PageSize: AROUND_PAGE });
+      const [before, afterFirst] = await Promise.all([ask(w.before, 1), ask(w.after, 1)]);
+      const afterTotal = Number(afterFirst.total);
+      // Newest first: the lines right after this one are on the last pages. A capped total has no last page.
+      const capped = afterTotal >= MAX_COUNTED;
+      let after = afterFirst.items;
+      if (capped) after = [];
+      else {
+        const pages = lastPages(afterTotal, AROUND_PAGE);
+        if (pages[0] !== 1)
+          after = (await Promise.all(pages.map((p) => ask(w.after, p)))).flatMap((x) => x.items);
+      }
+      const lines = mergeAround(row, before.items, after);
+      const total = Number(before.total) + afterTotal;
+      return {
+        lines,
+        total,
+        capped,
+        more: Number(before.total) > AROUND_PAGE || afterTotal > AROUND_PAGE,
+        workflows: new Set(lines.map((l) => l.row.workflow)).size,
+      };
+    },
+  });
+
+  protected offset(ms: number | null): string {
+    return formatOffset(ms);
+  }
 
   protected timeline(): TimelineStep[] {
     if (!this.row.hasValue()) return [];

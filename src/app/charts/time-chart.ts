@@ -84,6 +84,8 @@ export class TimeChart {
    * (charts/usual.ts). Null draws none.
    */
   readonly usual = input<UsualBand | UsualSeries | null>(null);
+  /** Charts with the same key share one cursor: hovering one shows the same time on all of them. Read when built. */
+  readonly syncKey = input<string | null>(null);
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -221,6 +223,7 @@ export class TimeChart {
         drag: { x: true, y: false, setScale: false },
         points: { show: false },
         y: false,
+        ...(this.syncKey() ? { sync: { key: this.syncKey()! } } : {}),
       },
       select: { show: true, left: 0, top: 0, width: 0, height: 0 },
       scales: {

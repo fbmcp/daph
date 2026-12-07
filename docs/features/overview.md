@@ -10,15 +10,25 @@ unknown addresses lead to it, unless the user picked a dashboard as their start 
 Every number compares **the last 24 hours** with **the usual day**: the average of the 14 whole UTC days before
 today (`BASELINE_DAYS`, `overview/attention.ts`).
 
+## Newest data, not the clock
+
+Every number counts back from the newest ingested data, not from today (`DataClock`, `core/data-clock.ts`). While data
+comes in, that is the real time. When the newest event is more than an hour old (a feed that stopped, or an archive of
+2025 logs), "the last 24 hours" are the 24 hours up to that event, and the usual day is the average of the 14 days
+before them. The page then says so: "The 24 hours up to 31 Dec 2025, compared with the usual day…". Agents online,
+failed runs and how old the newest data is stay on the real time, so a stopped feed still shows as stale.
+
+Explore, Fleet, Coverage and the dashboards use the same time, so a link from one page opens the same days on the next.
+
 ## What is on the page
 
 From top to bottom:
 
 - **The verdict.** One sentence in a colored box, so the answer comes before any number: "2 of 3 workflows look
   unusual in the last 24 hours" (red), or "All 3 workflows look as usual…" (green).
-  When no workflow has any data in the last 15 days (archives of old logs), "as usual" would be wrong: the box is
-  grey, says "No data in the last 15 days. The newest data is from 15 May 2025." and links to Explore on the 7 days
-  up to that day. The newest data is read once for all workflows, however old (`newestDataEnd`, `graphs/view.ts`).
+  Old logs still get a verdict, because the numbers count back from the newest data (see above). The grey box
+  ("No data in the last 15 days…", with a link to Explore on the 7 days up to the newest data) is left for when the
+  newest data could not be read.
 - **Four number cards.**
   - Events in the last 24 hours, for all workflows, with "× usual" and the usual day. Opens Explore on 24 hours.
   - Agents online, out of the enabled ones, with the offline ones by name. Opens Settings > Agents.

@@ -13,6 +13,15 @@ import {
   splitChoices,
   customRange,
   ExploreState,
+  filtersFromSaved,
+  formPicked,
+  pickedFields,
+  takesWorkflowSet,
+  sameWorkflows,
+  savedFilters,
+  specWorkflows,
+  workflowFields,
+  workflowsText,
   hasFilters,
   olderData,
   formReady,
@@ -126,13 +135,45 @@ describe('pinOptions', () => {
     }
   });
 
-  it('pins all workflows, split by workflow, when several or none are picked', () => {
+  it('pins all workflows, split by workflow, when none are picked', () => {
     const timeline = pinOptions(state({ workflows: [] })).find(
       (o) => o.spec.kind === 'timeline',
     )!.spec;
     expect(timeline.workflow).toBeUndefined();
     expect(timeline.by).toBe('workflow');
     expect(timeline.title).toBe('Events over time · all workflows');
+  });
+
+  it('pins a set of workflows, split by workflow, and names it', () => {
+    const o = pinOptions(state({ workflows: ['atm-errors', 'network-timeouts'] }));
+    expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
+    expect(o[0].spec).toMatchObject({
+      title: 'Events · atm-errors, network-timeouts',
+      workflows: ['atm-errors', 'network-timeouts'],
+    });
+    expect(o[0].spec.workflow).toBeUndefined();
+    expect(o[1].spec).toMatchObject({ by: 'workflow', limit: 8 });
+    expect(specToExplore(o[1].spec, NOW).query['wf']).toBe('atm-errors,network-timeouts');
+  });
+
+  it('pins one category tile per workflow of a set', () => {
+    const o = pinOptions(state({ workflows: ['a', 'b'], category: 'fault' }));
+    const cats = o.filter((x) => x.spec.kind === 'categories' || x.spec.kind === 'categoryTrend');
+    expect(cats.map((x) => [x.spec.kind, x.spec.workflow, x.spec.workflows])).toEqual([
+      ['categories', 'a', undefined],
+      ['categoryTrend', 'a', undefined],
+      ['categories', 'b', undefined],
+      ['categoryTrend', 'b', undefined],
+    ]);
+    expect(cats[0].label).toBe('a: fault values, ranked');
+    expect(cats[0].spec.title).toBe('Top fault · a');
+  });
+
+  it('pins all workflows when more are picked than a tile can name', () => {
+    const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
+    const total = pinOptions(state({ workflows: many }))[0].spec;
+    expect(total.workflow).toBeUndefined();
+    expect(total.workflows).toBeUndefined();
   });
 
   it('pins the heatmap first with all workflows, and not with one', () => {
@@ -432,7 +473,7 @@ describe('applyFilters', () => {
 
   it('sets the range, workflow and terminal of a tile that has none of its own', () => {
     expect(
-      applyFilters(total, { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' }),
+      applyFilters(total, { range: 'last_24h', workflows: ['atm-errors'], terminal: 'T-013' }),
     ).toEqual({
       spec: { ...total, range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' },
       kept: [],
@@ -449,7 +490,11 @@ describe('applyFilters', () => {
       from: '2026-11-01T00:00:00Z',
       to: '2026-11-02T00:00:00Z',
     };
-    const r = applyFilters(own, { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' });
+    const r = applyFilters(own, {
+      range: 'last_24h',
+      workflows: ['atm-errors'],
+      terminal: 'T-013',
+    });
     expect(r.spec).toEqual(own);
     expect(r.kept).toEqual([
       'its own time',
@@ -466,14 +511,14 @@ describe('applyFilters', () => {
       by: 'workflow',
       limit: 8,
     };
-    const s = applyFilters(t, { workflow: 'atm-errors' }).spec;
+    const s = applyFilters(t, { workflows: ['atm-errors'] }).spec;
     expect(s.by).toBeUndefined();
     expect(s.limit).toBeUndefined();
   });
 
   it('keeps a workflows tile on every workflow under a workflow filter', () => {
     const spec: TileSpec = { kind: 'workflows', title: 'w', range: 'last_7d' };
-    expect(applyFilters(spec, { workflow: 'atm-errors', range: 'last_24h' }).spec).toEqual({
+    expect(applyFilters(spec, { workflows: ['atm-errors'], range: 'last_24h' }).spec).toEqual({
       ...spec,
       range: 'last_24h',
     });
@@ -489,7 +534,7 @@ describe('applyFilters', () => {
 
 describe('status tiles', () => {
   it('follow only the workflow filter, and agents and notes not even that', () => {
-    const f = { range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' };
+    const f = { range: 'last_24h', workflows: ['atm-errors'], terminal: 'T-013' };
     const att: TileSpec = { kind: 'attention', title: 'x' };
     expect(applyFilters(att, f)).toEqual({ spec: { ...att, workflow: 'atm-errors' }, kept: [] });
     const agents: TileSpec = { kind: 'agents', title: 'x' };
@@ -604,5 +649,146 @@ describe('fixed time in the form and the filter bar', () => {
       kind: 'runs',
       title: 'x',
     });
+  });
+});
+
+describe('workflow sets', () => {
+  it('reads a spec’s workflows as a list', () => {
+    expect(specWorkflows({})).toEqual([]);
+    expect(specWorkflows({ workflow: 'a' })).toEqual(['a']);
+    expect(specWorkflows({ workflows: ['a', 'b'] })).toEqual(['a', 'b']);
+    expect(specWorkflows({ workflow: null, workflows: [] })).toEqual([]);
+  });
+
+  it('writes a list as none, workflow or workflows', () => {
+    expect(workflowFields([])).toEqual({});
+    expect(workflowFields(['a'])).toEqual({ workflow: 'a' });
+    expect(workflowFields(['a', 'b'])).toEqual({ workflows: ['a', 'b'] });
+    expect(workflowFields(Array.from({ length: 21 }, (_, i) => `w${i}`))).toEqual({});
+  });
+
+  it('compares sets, not order', () => {
+    expect(sameWorkflows(['a', 'b'], ['b', 'a'])).toBe(true);
+    expect(sameWorkflows(['a'], ['a', 'b'])).toBe(false);
+    expect(sameWorkflows([], [])).toBe(true);
+  });
+
+  it('names up to three, then counts', () => {
+    expect(workflowsText([])).toBe('all workflows');
+    expect(workflowsText(['a', 'b', 'c'])).toBe('a, b, c');
+    expect(workflowsText(['a', 'b', 'c', 'd'])).toBe('4 workflows');
+  });
+
+  it('round-trips saved filters: one as workflow, a set as workflows', () => {
+    expect(filtersFromSaved({ workflow: 'a' }).workflows).toEqual(['a']);
+    expect(filtersFromSaved({ workflows: ['a', 'b'] }).workflows).toEqual(['a', 'b']);
+    expect(filtersFromSaved(null).workflows).toBeUndefined();
+    expect(savedFilters({ workflows: ['a'] })).toMatchObject({ workflow: 'a', workflows: null });
+    expect(savedFilters({ workflows: ['a', 'b'] })).toMatchObject({
+      workflow: null,
+      workflows: ['a', 'b'],
+    });
+    expect(savedFilters({})).toMatchObject({ workflow: null, workflows: null });
+  });
+
+  it('builds a tile of a set from the form', () => {
+    const form: TileForm = {
+      kind: 'total',
+      workflow: '',
+      workflows: ['a', 'b'],
+      terminal: '',
+      rule: '',
+      category: '',
+      attr: '',
+      agg: 'avg',
+      range: 'last_7d',
+      compare: false,
+      chart: '',
+    };
+    expect(formSpec(form)).toEqual({
+      kind: 'total',
+      title: 'Events · a, b',
+      range: 'last_7d',
+      workflows: ['a', 'b'],
+    });
+    expect(formSpec({ ...form, kind: 'timeline' })).toMatchObject({ by: 'workflow' });
+    expect(formSpec({ ...form, kind: 'workflows' })).toMatchObject({
+      title: 'Workflows · a, b',
+      workflows: ['a', 'b'],
+    });
+    // A category belongs to one workflow: the set is dropped.
+    const cat = formSpec({ ...form, kind: 'categories', category: 'fault' });
+    expect(cat.workflows).toBeUndefined();
+    expect(formSpec({ ...form, kind: 'runs' })).toMatchObject({ workflows: ['a', 'b'] });
+    expect(specToForm(formSpec(form)).workflows).toEqual(['a', 'b']);
+  });
+});
+
+describe('applyFilters with a set', () => {
+  const f = { workflows: ['a', 'b'] };
+
+  it('gives the set to a tile of all workflows and keeps its split', () => {
+    const t: TileSpec = {
+      kind: 'timeline',
+      title: 'x',
+      range: 'last_7d',
+      by: 'workflow',
+      limit: 8,
+    };
+    expect(applyFilters(t, f)).toEqual({ spec: { ...t, workflows: ['a', 'b'] }, kept: [] });
+  });
+
+  it('follows the filter without a lock when the tile has the same set in another order', () => {
+    const t: TileSpec = { kind: 'total', title: 'x', range: 'last_7d', workflows: ['b', 'a'] };
+    expect(applyFilters(t, f)).toEqual({ spec: t, kept: [] });
+  });
+
+  it('keeps another workflow or set, and says so', () => {
+    const one: TileSpec = { kind: 'total', title: 'x', range: 'last_7d', workflow: 'c' };
+    expect(applyFilters(one, f).kept).toEqual(['its own workflow, c']);
+    const set: TileSpec = { kind: 'total', title: 'x', range: 'last_7d', workflows: ['c', 'd'] };
+    expect(applyFilters(set, f)).toEqual({ spec: set, kept: ['its own workflows, c, d'] });
+  });
+
+  it('narrows the heatmap to a set, not to one workflow', () => {
+    const h: TileSpec = { kind: 'workflows', title: 'w', range: 'last_7d' };
+    expect(applyFilters(h, f).spec.workflows).toEqual(['a', 'b']);
+    expect(applyFilters(h, { workflows: ['a'] }).spec).toEqual(h);
+  });
+
+  it('counts as a filter', () => {
+    expect(hasFilters(f)).toBe(true);
+    expect(hasFilters({ workflows: [] })).toBe(false);
+  });
+});
+
+describe('the tile form’s workflow picker', () => {
+  it('is offered where numbers add up across workflows', () => {
+    expect(takesWorkflowSet('total')).toBe(true);
+    expect(takesWorkflowSet('workflows')).toBe(true);
+    expect(takesWorkflowSet('runs')).toBe(true);
+    expect(takesWorkflowSet('categories')).toBe(false);
+    expect(takesWorkflowSet('ruleOutcomes')).toBe(false);
+    expect(takesWorkflowSet('note')).toBe(false);
+  });
+
+  it('shows one, a set or all as picked', () => {
+    expect(formPicked({ workflow: 'a' })).toEqual(['a']);
+    expect(formPicked({ workflow: '', workflows: ['a', 'b'] })).toEqual(['a', 'b']);
+    expect(formPicked({ workflow: '' })).toEqual([]);
+  });
+
+  it('writes the choice so a set can be removed again', () => {
+    expect(pickedFields(['a'])).toEqual({ workflow: 'a', workflows: undefined });
+    expect(pickedFields(['a', 'b'])).toEqual({ workflow: '', workflows: ['a', 'b'] });
+    expect(pickedFields([])).toEqual({ workflow: '', workflows: undefined });
+  });
+
+  it('round-trips an edited tile of a set back to all workflows', () => {
+    const f = specToForm({ kind: 'total', title: 'x', range: 'last_7d', workflows: ['a', 'b'] });
+    expect(formPicked(f)).toEqual(['a', 'b']);
+    const all = formSpec({ ...f, ...pickedFields([]) });
+    expect(all.workflow).toBeUndefined();
+    expect(all.workflows).toBeUndefined();
   });
 });

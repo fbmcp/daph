@@ -27,11 +27,14 @@ import { formatRange } from '../charts/format';
 import { TimeChart, TimeRange } from '../charts/time-chart';
 import { seriesToken, seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { LiveService } from '../core/live';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
 import { CategoryPanel } from './category-panel';
 import { RowDrawer } from './row-drawer';
+import { TogetherPanel } from './together-panel';
+import { WorkflowPicker } from '../ui/workflow-picker';
 import { RowsTable } from './rows-table';
 import { isOutcome, parseRule, RulePick, ruleParam } from './rules';
 import { RuleFilter, RulesPanel } from './rules-panel';
@@ -79,6 +82,8 @@ const numberFormat = new Intl.NumberFormat();
     TimeChart,
     RowsTable,
     RowDrawer,
+    TogetherPanel,
+    WorkflowPicker,
     SegPill,
     LiveScope,
     CategoryPanel,
@@ -120,20 +125,11 @@ const numberFormat = new Intl.NumberFormat();
 
     <div class="filter-bar" role="search" aria-label="Filters">
       <div class="controls">
-        <select
-          class="input"
-          [class.data]="selectedWorkflows().length === 1"
-          aria-label="Workflow"
-          (change)="setWorkflow($any($event.target).value)"
-        >
-          <option value="" [selected]="selectedWorkflows().length === 0">All workflows</option>
-          @if (selectedWorkflows().length > 1) {
-            <option [value]="wf()" selected>{{ selectedWorkflows().length }} workflows</option>
-          }
-          @for (w of allWorkflowIds(); track w) {
-            <option [value]="w" [selected]="singleWorkflow() === w">{{ w }}</option>
-          }
-        </select>
+<app-workflow-picker
+          [workflows]="allWorkflowIds()"
+          [selected]="selectedWorkflows()"
+          (selectedChange)="setWorkflow($event.join(','))"
+        />
         <input
           class="input mono terminal"
           list="terminal-list"
@@ -422,6 +418,7 @@ const numberFormat = new Intl.NumberFormat();
                   <app-time-chart
                     [data]="m.data"
                     [height]="130"
+                    syncKey="explore-multiples"
                     [usual]="m.usual"
                     [scale]="logScale() ? 'log' : 'linear'"
                     (bucketClick)="drillInto(m.other ? null : m.label, $event)"
@@ -466,6 +463,22 @@ const numberFormat = new Intl.NumberFormat();
           <p class="caption faint">{{ eventsText() }}</p>
         </div>
       </section>
+
+      @if (selectedWorkflows().length === 2 && chart(); as c) {
+        <app-together-panel
+          [a]="selectedWorkflows()[0]"
+          [b]="selectedWorkflows()[1]"
+          [colorA]="workflowVar(selectedWorkflows()[0])"
+          [colorB]="workflowVar(selectedWorkflows()[1])"
+          [chart]="c"
+          [range]="range()"
+          [daily]="daily()"
+          [terminal]="t()"
+          (pick)="openSourceDay($event)"
+        />
+      } @else if (selectedWorkflows().length > 2) {
+        <p class="pick-hint faint">Pick two workflows to see how they relate.</p>
+      }
 
       @if (heatMode()) {
         <p class="pick-hint faint">Pick a workflow to see its sources, categories and log lines.</p>
@@ -537,14 +550,13 @@ const numberFormat = new Intl.NumberFormat();
             />
             @if (selectedWorkflows().length > 1) {
               <span class="muted note">
-                Log lines come from all workflows: they can be filtered by only one workflow at a
-                time.
+                Log lines of {{ selectedWorkflows().length }} workflows, newest first, side by side.
               </span>
             }
           </div>
           @if (shownTab() === 'rows') {
             <app-rows-table
-              [workflow]="singleWorkflow()"
+              [workflow]="selectedWorkflows().join(',') || undefined"
               [terminal]="t()"
               [from]="range().from"
               [to]="range().to"
@@ -623,6 +635,7 @@ const numberFormat = new Intl.NumberFormat();
         [rowId]="id"
         (closed)="openRow(undefined)"
         (showTerminal)="setTerminal($event)"
+        (openRow)="openRow($event)"
       />
     }
   `,
@@ -1012,6 +1025,7 @@ export class GraphsPage {
   });
 
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly router = inject(Router);
   protected readonly presets = PRESETS;
   protected readonly color = seriesVar;
@@ -1029,7 +1043,8 @@ export class GraphsPage {
   protected readonly preset = computed(() => this.range_() ?? '30d');
   protected readonly zoomed = computed(() => !!this.from() && !!this.to());
   protected readonly range = computed(() =>
-    resolveRange(this.from(), this.to(), this.preset(), this.now()),
+    // Presets end at the newest data: the real time while data comes in, else where the data ends.
+    resolveRange(this.from(), this.to(), this.preset(), this.clock.at(this.now())),
   );
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
@@ -1096,7 +1111,7 @@ export class GraphsPage {
 
   /**
    * Explore with all workflows (and more than one): a heatmap, one row per workflow against its own usual, instead
-   * of one chart each and a sum that has no meaning (docs/plans/data-viz-simplification.md, D3).
+   * of one chart each and a sum that has no meaning.
    */
   protected readonly heatMode = computed(
     () => this.selectedWorkflows().length === 0 && this.allWorkflowIds().length > 1,
@@ -1485,11 +1500,11 @@ export class GraphsPage {
     this.zoom({ from: Math.floor(from + third), to: Math.ceil(to - third) });
   }
 
-  /** Slide the range half its width earlier (-1) or later (1), keeping its width. It stops at now. */
+  /** Slide the range half its width earlier (-1) or later (1), keeping its width. It stops at the newest data. */
   protected pan(dir: -1 | 1): void {
     const { from, to } = this.range();
     const width = to - from;
-    const now = Math.floor(Date.now() / 1000);
+    const now = this.clock.at();
     let next = to + dir * Math.round(width / 2);
     if (next > now) next = now;
     this.navigate({ from: isoParam(next - width), to: isoParam(next), row: null });
@@ -1500,7 +1515,7 @@ export class GraphsPage {
     const { from, to } = this.range();
     const width = to - from;
     const mid = (from + to) / 2;
-    const now = Math.floor(Date.now() / 1000);
+    const now = this.clock.at();
     let next = { from: Math.floor(mid - width * 1.5), to: Math.ceil(mid + width * 1.5) };
     if (next.to > now) next = { from: next.from - (next.to - now), to: now };
     if (next.to >= now - DAY && next.to - next.from >= 90 * DAY) {
@@ -1541,6 +1556,18 @@ export class GraphsPage {
             block: 'start',
           });
       });
+  }
+
+  /** A source-day both workflows were unusual on: that source, that day, its log lines. */
+  protected openSourceDay(p: { terminal: string; day: string }): void {
+    const from = Date.parse(p.day + 'T00:00:00Z') / 1000;
+    this.navigate({
+      t: p.terminal,
+      from: isoParam(from),
+      to: isoParam(from + DAY),
+      tab: 'rows',
+      row: null,
+    });
   }
 
   protected openRow(id: string | undefined): void {

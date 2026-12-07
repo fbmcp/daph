@@ -12,6 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { newestDataEnd } from '../graphs/view';
 import {
   CUSTOM_RANGE,
@@ -24,14 +25,16 @@ import {
   TILE_RANGES,
 } from './spec';
 import { resolveRange } from './tile-data';
+import { WorkflowPicker } from '../ui/workflow-picker';
 
 /**
- * The dashboard's filter bar: one time, workflow and terminal for every tile that has none of its own
+ * The dashboard's filter bar: one time, workflow or set of workflows, and terminal for every tile that has none of its own
  * (docs/features/dashboards.md). It only reports changes; the page keeps them in the URL.
  */
 @Component({
   selector: 'app-filter-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [WorkflowPicker],
   template: `
     <label class="field">
       <span class="faint">Time</span>
@@ -67,15 +70,15 @@ import { resolveRange } from './tile-data';
         <span class="faint">UTC</span>
       </span>
     }
-    <label class="field">
-      <span class="faint">Workflow</span>
-      <select class="input small" (change)="set('workflow', $any($event.target).value)">
-        <option value="" [selected]="!filters().workflow">Each tile's own</option>
-        @for (w of workflows.value() ?? []; track w.id) {
-          <option [value]="w.id" [selected]="filters().workflow === w.id">{{ w.id }}</option>
-        }
-      </select>
-    </label>
+    <div class="field">
+      <span class="faint">Workflows</span>
+      <app-workflow-picker
+        allLabel="Each tile's own"
+        [workflows]="workflowIds()"
+        [selected]="filters().workflows ?? []"
+        (selectedChange)="setWorkflows($event)"
+      />
+    </div>
     <label class="field">
       <span class="faint">Source</span>
       <input
@@ -134,9 +137,13 @@ export class FilterBar {
   readonly changed = output<DashboardFilters>();
 
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   protected readonly ranges = TILE_RANGES;
   protected readonly CUSTOM = CUSTOM_RANGE;
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  protected readonly workflowIds = computed(() =>
+    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
+  );
 
   /** "Custom dates…" was picked, and the days typed so far, before both are set. */
   private readonly picking = signal(false);
@@ -156,7 +163,11 @@ export class FilterBar {
 
   /** Where the newest data of the shown workflow ends, read again when new data arrives. */
   private readonly newest = resource({
-    params: () => ({ wf: this.filters().workflow, v: this.data.version() }),
+    // One workflow: its newest data. A set or none: the newest of all workflows.
+    params: () => ({
+      wf: this.filters().workflows?.length === 1 ? this.filters().workflows![0] : undefined,
+      v: this.data.version(),
+    }),
     loader: ({ params }) => newestDataEnd(this.data, params.wf),
   });
   /**
@@ -166,8 +177,7 @@ export class FilterBar {
   protected readonly older = computed(() => {
     const end = this.newest.value();
     if (end === undefined || this.custom()) return null;
-    const now = Math.floor(Date.now() / 1000);
-    const from = resolveRange({ range: this.filters().range || 'last_24h' }, now).from;
+    const from = resolveRange({ range: this.filters().range || 'last_24h' }, this.clock.at()).from;
     return olderData(end, from, 7);
   });
 
@@ -175,15 +185,18 @@ export class FilterBar {
     return hasFilters(this.filters()) || this.picking();
   }
 
-  protected set(key: keyof DashboardFilters, value: string): void {
+  protected setWorkflows(list: string[]): void {
+    this.changed.emit({ ...this.filters(), workflows: list.length ? list : undefined });
+  }
+
+  protected set(key: Exclude<keyof DashboardFilters, 'workflows'>, value: string): void {
     this.changed.emit({ ...this.filters(), [key]: value || undefined });
   }
 
   protected pickRange(value: string): void {
     if (value === CUSTOM_RANGE) {
       // Start from the days the dashboard shows now, so one changed day is enough.
-      const now = Math.floor(Date.now() / 1000);
-      const r = resolveRange({ range: this.filters().range || 'last_7d' }, now);
+      const r = resolveRange({ range: this.filters().range || 'last_7d' }, this.clock.at());
       const d = customDays(
         new Date(r.from * 1000).toISOString(),
         new Date(r.to * 1000).toISOString(),

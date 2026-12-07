@@ -7,4 +7,5 @@ export interface DashboardFilters {
   terminal?: (string | null);
   to?: (string | null);
   workflow?: (string | null);
+  workflows?: (Array<string> | null);
 }

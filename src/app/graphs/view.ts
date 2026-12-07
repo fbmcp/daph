@@ -633,7 +633,7 @@ function below(key: (typeof DRILL_KEYS)[number]): Record<string, null> {
 }
 
 /**
- * The breadcrumb of Explore (docs/plans/data-viz-simplification.md, D4): Overview › workflow › (rule › outcome) ›
+ * The breadcrumb of Explore: Overview › workflow › (rule › outcome) ›
  * source › category › Log lines › search; in Flows, the rule's flows end it. Each crumb goes back to its level, dropping everything below it, so the
  * user always sees where they are and how they got there. The time stays as it is: it is not a level.
  */

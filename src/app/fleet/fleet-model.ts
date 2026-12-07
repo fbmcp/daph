@@ -141,82 +141,81 @@ export function fleetSummary(cells: readonly FleetCell[]): FleetSummary {
   return s;
 }
 
-// ---------- Where the terminals are (public/terminals.json) ----------
+// ---------- Per-terminal detail for the overview ----------
 
-/** Where one terminal is. `x` and `y` are percentages (0 to 100) of its site's floor plan. */
-export interface TerminalPlace {
-  site?: string;
-  x?: number;
-  y?: number;
-}
+const DAY_MS = 86_400_000;
 
-export type TerminalMap = Record<string, TerminalPlace>;
-
-function pct(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : undefined;
+/** A summary's day ("2026-12-07" or a full timestamp) as the epoch ms of its UTC midnight; NaN when absent. */
+function dayStart(day: string | null): number {
+  if (!day) return NaN;
+  const ms = Date.parse(day.length === 10 ? `${day}T00:00:00Z` : day);
+  return Math.floor(ms / DAY_MS) * DAY_MS;
 }
 
 /**
- * Reads terminals.json: `{ "terminals": { "T-001": { "site": "Athens", "x": 12, "y": 40 } } }`. Anything else
- * in the file is ignored, so a wrong file shows the plain grid instead of breaking the page.
+ * Events per terminal per day, for the sparklines: `days` slots starting at `firstDay` (epoch ms of a UTC
+ * midnight). Rows without a day (a source that was down) and days outside the window are left out, so a
+ * missing day is 0.
  */
-export function parseTerminalMap(json: unknown): TerminalMap {
-  const raw = (json as { terminals?: unknown } | null)?.terminals;
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const out: TerminalMap = {};
-  for (const [terminal, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (v === null || typeof v !== 'object') continue;
-    const p = v as Record<string, unknown>;
-    out[terminal] = {
-      site: typeof p['site'] === 'string' && p['site'].trim() ? p['site'].trim() : undefined,
-      x: pct(p['x']),
-      y: pct(p['y']),
-    };
+export function dailyByTerminal(
+  rows: readonly SummaryTotalDto[],
+  firstDay: number,
+  days: number,
+): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const r of rows) {
+    if (!r.terminal) continue;
+    const i = Math.round((dayStart(r.day) - firstDay) / DAY_MS);
+    if (!(i >= 0 && i < days)) continue;
+    const list = out.get(r.terminal) ?? new Array<number>(days).fill(0);
+    list[i] += Number(r.matched);
+    out.set(r.terminal, list);
   }
   return out;
 }
 
-export interface PlacedCell extends FleetCell {
-  x?: number;
-  y?: number;
-}
-
-export interface FleetSite {
-  name: string;
-  cells: PlacedCell[];
-  /** Whether every cell has a place on the floor plan. */
-  hasPlan: boolean;
-  worst: FleetState;
-}
-
-/** The part of an id before its first digit: "T-031" -> "T", "ATM-7" -> "ATM". */
-export function idPrefix(terminal: string): string {
-  const m = /^[A-Za-z]+/.exec(terminal);
-  return m ? m[0].toUpperCase() : 'Other';
-}
-
-/** The sites in the map, or the id prefixes when nothing is mapped. Sites with the worst cells come first. */
-export function groupSites(cells: readonly FleetCell[], map: TerminalMap = {}): FleetSite[] {
-  const mapped = Object.keys(map).length > 0;
-  const bySite = new Map<string, PlacedCell[]>();
-  for (const c of cells) {
-    const place = map[c.terminal];
-    const name = place?.site ?? (mapped ? 'Not on the map' : 'All terminals');
-    const list = bySite.get(name) ?? [];
-    list.push({ ...c, x: place?.x, y: place?.y });
-    bySite.set(name, list);
+/** The newest event time per terminal, from summary totals; terminals without one are left out. */
+export function lastSeenByTerminal(rows: readonly SummaryTotalDto[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (!r.terminal || !r.lastTs) continue;
+    const prev = out.get(r.terminal);
+    if (!prev || Date.parse(r.lastTs) > Date.parse(prev)) out.set(r.terminal, r.lastTs);
   }
-  const sites: FleetSite[] = [...bySite.entries()].map(([name, list]) => ({
-    name,
-    cells: list,
-    hasPlan: list.length > 0 && list.every((c) => c.x !== undefined && c.y !== undefined),
-    worst: list.reduce<FleetState>((w, c) => (RANK[c.state] < RANK[w] ? c.state : w), 'normal'),
-  }));
-  return sites.sort(
-    (a, b) =>
-      RANK[a.worst] - RANK[b.worst] ||
-      (a.name === 'Not on the map' ? 1 : 0) - (b.name === 'Not on the map' ? 1 : 0) ||
-      a.name.localeCompare(b.name),
+  return out;
+}
+
+/** How long ago, short: "just now", "12 min ago", "5 h ago", "3 days ago"; "—" when unknown. */
+export function sinceText(ts: string | null | undefined, now: number = Date.now()): string {
+  const t = ts ? Date.parse(ts) : NaN;
+  if (!Number.isFinite(t)) return '—';
+  const min = Math.max(0, Math.floor((now - t) / 60_000));
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h} h ago`;
+  return `${Math.floor(h / 24)} days ago`;
+}
+
+/** The last 24 hours against the usual day: "+240%", "−95%", "±0%", "new" (none usual), "—" (nothing at all). */
+export function changeText(c: Pick<FleetCell, 'count' | 'usual'>): string {
+  if (c.usual <= 0) return c.count > 0 ? 'new' : '—';
+  const pctChange = Math.round((c.count / c.usual - 1) * 100);
+  if (pctChange === 0) return '±0%';
+  return pctChange > 0 ? `+${pctChange.toLocaleString('en-US')}%` : `−${Math.abs(pctChange)}%`;
+}
+
+/** The cells in one state (or all, for null) whose terminal or workflow contains `query`, case ignored. */
+export function filterCells(
+  cells: readonly FleetCell[],
+  state: FleetState | null,
+  query = '',
+): FleetCell[] {
+  const q = query.trim().toLowerCase();
+  return cells.filter(
+    (c) =>
+      (!state || c.state === state) &&
+      (!q || c.terminal.toLowerCase().includes(q) || (c.workflow ?? '').toLowerCase().includes(q)),
   );
 }
 

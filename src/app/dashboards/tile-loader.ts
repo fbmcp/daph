@@ -4,9 +4,11 @@
 import { inject, Injectable } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { getRowSeries } from '../api/generated/functions';
+import { GetSummaryTotals$Params } from '../api/generated/functions';
 import { TileSpec } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
 import { HeatRow, heatRows } from '../graphs/heatmap';
 import { dailyChart, histogramChart, mergeHistograms } from '../graphs/view';
@@ -25,6 +27,7 @@ import {
   TotalView,
   totalView,
 } from './tile-data';
+import { specWorkflows } from './spec';
 
 /** What one tile draws, read from fbmcp-c with the user's own token. */
 export type TileView =
@@ -61,25 +64,32 @@ const sumMatched = (rows: { matched: number | string }[]) =>
 @Injectable({ providedIn: 'root' })
 export class TileLoader {
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly api = inject(Api);
 
-  async load(spec: TileSpec, now = Math.floor(Date.now() / 1000)): Promise<TileView> {
+  /** `now` defaults to the newest data's time (core/data-clock.ts), so old logs fill the tiles. */
+  async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
     const range = resolveRange(spec, now);
     const limit = Number(spec.limit ?? 10);
+    // One workflow, a set (comma-separated, which the row and category reads take), or all.
+    const wfs = specWorkflows(spec);
     const scope = {
-      Workflow: spec.workflow ?? undefined,
+      Workflow: wfs.join(',') || undefined,
       Terminal: spec.terminal ?? undefined,
     };
+    // Summaries are read one workflow at a time and added up: an older fbmcp-c matches `Workflow=a,b` as one id.
+    const totals = (params: Omit<GetSummaryTotals$Params, 'Workflow'>) =>
+      this.data.totalsOf(params, wfs);
     const span = (r: Pick<Range, 'from' | 'to'>) => ({ From: iso(r.from), To: iso(r.to) });
     const compared = spec.compare === 'previousPeriod';
 
     switch (spec.kind) {
       case 'total': {
         const [rows, before] = await Promise.all([
-          this.data.totals({ ...scope, ...span(range), By: 'day', PageSize: 1000 }),
+          totals({ Terminal: scope.Terminal, ...span(range), By: 'day', PageSize: 1000 }),
           compared
-            ? this.data.totals({
-                ...scope,
+            ? totals({
+                Terminal: scope.Terminal,
                 ...span(previousRange(range)),
                 By: 'day',
                 PageSize: 1000,
@@ -90,10 +100,10 @@ export class TileLoader {
       }
       case 'terminals': {
         const [rows, before] = await Promise.all([
-          this.data.totals({ ...scope, ...span(range), By: 'terminal', PageSize: 1000 }),
+          totals({ Terminal: scope.Terminal, ...span(range), By: 'terminal', PageSize: 1000 }),
           compared
-            ? this.data.totals({
-                ...scope,
+            ? totals({
+                Terminal: scope.Terminal,
                 ...span(previousRange(range)),
                 By: 'terminal',
                 PageSize: 1000,
@@ -210,7 +220,10 @@ export class TileLoader {
         return { kind: 'chart', range, chart, measure };
       }
       case 'workflows': {
-        const known = (await this.data.workflows()).sort((a, b) => a.id.localeCompare(b.id));
+        // Every workflow, or only the tile's set.
+        const known = (await this.data.workflows())
+          .filter((w) => wfs.length < 2 || wfs.includes(w.id))
+          .sort((a, b) => a.id.localeCompare(b.id));
         const ids = known.map((w) => w.id);
         const daily = range.to - range.from >= 3 * DAY;
         const t = scope.Terminal;

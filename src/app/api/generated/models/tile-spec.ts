@@ -24,4 +24,5 @@ export interface TileSpec {
   title: string;
   to?: (string | null);
   workflow?: (string | null);
+  workflows?: (Array<string> | null);
 }

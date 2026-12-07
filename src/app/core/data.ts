@@ -39,6 +39,7 @@ import {
   SummaryTotalDto,
   WorkflowDto,
 } from '../api/generated/models';
+import { mergeTotals } from './totals';
 
 /** A histogram with its numbers as typed arrays, ready for the chart. */
 export interface Histogram {
@@ -84,6 +85,20 @@ export class DataService {
   totals(params: GetSummaryTotals$Params): Promise<SummaryTotalDto[]> {
     return this.cached('totals:' + JSON.stringify(params), () =>
       this.api.invoke(getSummaryTotals, params),
+    );
+  }
+
+  /**
+   * Summary totals of the picked workflows (none: all of them). fbmcp-c's summaries filter by one workflow, so
+   * several are asked one at a time and added up per group (`mergeTotals`).
+   */
+  totalsOf(
+    params: Omit<GetSummaryTotals$Params, 'Workflow'>,
+    workflows: readonly string[],
+  ): Promise<SummaryTotalDto[]> {
+    if (workflows.length <= 1) return this.totals({ ...params, Workflow: workflows[0] });
+    return Promise.all(workflows.map((w) => this.totals({ ...params, Workflow: w }))).then(
+      mergeTotals,
     );
   }
 

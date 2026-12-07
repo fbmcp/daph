@@ -24,6 +24,7 @@ import { DataTable, HeatmapChart, HistogramChart, PieChart } from '../charts/sha
 import { histogramBins } from '../charts/shapes';
 import { ChartData, TimeChart } from '../charts/time-chart';
 import { DataService } from '../core/data';
+import { DataClock } from '../core/data-clock';
 import { Comparison, compareToUsual } from '../overview/attention';
 import {
   bucketUnit,
@@ -50,7 +51,7 @@ import {
   TILE_WIDTHS,
 } from './tile-data';
 import { TileLoader } from './tile-loader';
-import { openLabel, specToExplore } from './spec';
+import { openLabel, specToExplore, specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
 import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
 import { Router } from '@angular/router';
@@ -736,7 +737,7 @@ export class TileCard {
 
   /** Explore at the tile's scope: the drill-down starts where the tile is. */
   protected openInExplore(): void {
-    const link = specToExplore(this.tile().spec);
+    const link = specToExplore(this.tile().spec, this.clock.at());
     void this.router.navigate(link.path, { queryParams: link.query });
   }
 
@@ -781,6 +782,7 @@ export class TileCard {
   private readonly plotBox = viewChild<ElementRef<HTMLElement>>('plotBox');
 
   private readonly loader = inject(TileLoader);
+  private readonly clock = inject(DataClock);
   private readonly data = inject(DataService);
 
   protected readonly view = resource({
@@ -788,8 +790,8 @@ export class TileCard {
     params: () =>
       isStatus(this.tile().spec.kind)
         ? undefined
-        : { spec: this.tile().spec, v: this.data.version() },
-    loader: ({ params }) => this.loader.load(params.spec),
+        : { spec: this.tile().spec, v: this.data.version(), at: this.clock.at() },
+    loader: ({ params }) => this.loader.load(params.spec, params.at),
   });
 
   protected readonly width = computed(() => clampWidth(this.tile().width));
@@ -916,6 +918,8 @@ export class TileCard {
   protected readonly subtitle = computed(() => {
     const s = this.tile().spec;
     if (s.kind === 'note') return '';
+    const list = specWorkflows(s);
+    const wfs = list.length ? workflowsText(list) : '';
     if (isStatus(s.kind)) {
       const what =
         s.kind === 'attention'
@@ -923,11 +927,11 @@ export class TileCard {
           : s.kind === 'coverage'
             ? 'Last 30 days'
             : 'Now';
-      return [what, s.workflow].filter(Boolean).join(' · ');
+      return [what, wfs].filter(Boolean).join(' · ');
     }
     const v = this.view.value();
     const parts = [v?.range.label ?? ''];
-    if (s.workflow) parts.push(s.workflow);
+    if (wfs) parts.push(wfs);
     if (s.terminal) parts.push(s.terminal);
     if (s.compare) parts.push('vs the period before');
     return parts.filter(Boolean).join(' · ');
@@ -948,7 +952,7 @@ export class TileCard {
 
   /** A workflows tile's row or cell: Explore at that workflow, over the tile's time or that cell's. */
   protected openWorkflow(workflow: string, range?: { from: number; to: number }): void {
-    const link = specToExplore(this.tile().spec);
+    const link = specToExplore(this.tile().spec, this.clock.at());
     const q: Record<string, string> = { ...link.query, wf: workflow };
     if (range) {
       delete q['range'];

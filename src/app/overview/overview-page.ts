@@ -16,6 +16,7 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
 import { listAgents, listWork } from '../api/generated/functions';
 import { DataService } from '../core/data';
+import { DataClock, last24hName } from '../core/data-clock';
 import { LiveService } from '../core/live';
 import { DAY, isoParam, newestDataEnd } from '../graphs/view';
 import { workState } from '../runs/status';
@@ -50,8 +51,8 @@ const compactFormat = new Intl.NumberFormat(undefined, {
     <header class="head">
       <h1>Overview</h1>
       <p class="muted sub">
-        The last 24 hours, compared with the usual day: the average of the {{ BASELINE_DAYS }} days
-        before.
+        {{ windowTitle() }}, compared with the usual day: the average of the
+        {{ BASELINE_DAYS }} days before.
       </p>
     </header>
 
@@ -102,9 +103,9 @@ const compactFormat = new Intl.NumberFormat(undefined, {
         class="kpi"
         routerLink="/explore"
         [queryParams]="{ range: '24h' }"
-        title="Every workflow's events in the last 24 hours"
+        title="Every workflow's events in {{ windowName() }}"
       >
-        <span class="kpi-label">Events · last 24 hours</span>
+        <span class="kpi-label">Events · latest 24 hours</span>
         @if (totals(); as t) {
           <span class="kpi-value data">{{ compactFmt(t.last24h) }}</span>
           <span class="kpi-sub">
@@ -145,7 +146,9 @@ const compactFormat = new Intl.NumberFormat(undefined, {
         >
         @if (runCounts(); as r) {
           <span class="kpi-value data">{{ r.failed }}</span>
-          <span class="kpi-sub">{{ r.running }} {{ r.running === 1 ? 'run' : 'runs' }} running now</span>
+          <span class="kpi-sub"
+            >{{ r.running }} {{ r.running === 1 ? 'run' : 'runs' }} running now</span
+          >
         } @else {
           <span class="skeleton kpi-skel"></span>
         }
@@ -188,7 +191,7 @@ const compactFormat = new Intl.NumberFormat(undefined, {
                     class="wf-top"
                     routerLink="/explore"
                     [queryParams]="{ wf: r.id, range: '24h' }"
-                    [title]="'Explore ' + r.id + ', last 24 hours'"
+                    [title]="'Explore ' + r.id + ', ' + windowName()"
                   >
                     <span class="wf-name">
                       <span class="mono name">{{ r.id }}</span>
@@ -213,7 +216,7 @@ const compactFormat = new Intl.NumberFormat(undefined, {
                   <div class="wf-spark" [class.bad]="r.compare?.tone === 'up'">
                     <app-sparkline [values]="r.spark" />
                     <span class="faint axis"
-                      ><span>{{ BASELINE_DAYS }} days ago</span><span>last 24 h</span></span
+                      ><span>{{ BASELINE_DAYS }} days ago</span><span>latest 24 h</span></span
                     >
                   </div>
                   <ul class="signals">
@@ -285,7 +288,11 @@ const compactFormat = new Intl.NumberFormat(undefined, {
             </div>
           } @else {
             <p class="faint none">
-              {{ query().trim() ? 'No workflow matches “' + query() + '”.' : 'None: every workflow needs a look.' }}
+              {{
+                query().trim()
+                  ? 'No workflow matches “' + query() + '”.'
+                  : 'None: every workflow needs a look.'
+              }}
             </p>
           }
         </section>
@@ -695,6 +702,7 @@ export class OverviewPage {
   private readonly data = inject(DataService);
   private readonly api = inject(Api);
   private readonly overviewNumbers = inject(OverviewNumbers);
+  private readonly clock = inject(DataClock);
   private readonly live = inject(LiveService);
 
   /** Now, in epoch seconds; moved on by refresh, so every number of one load shares it. */
@@ -711,8 +719,9 @@ export class OverviewPage {
 
   /** Every workflow's events and rules: the baseline days and the last 24 hours. */
   private readonly numbers = resource({
-    params: () => ({ v: this.data.version(), now: this.now() }),
-    loader: ({ params }) => this.overviewNumbers.load(params.now),
+    // Counted back from the newest data, so old logs still compare with their own usual day.
+    params: () => ({ v: this.data.version(), at: this.clock.at(this.now()) }),
+    loader: ({ params }) => this.overviewNumbers.load(params.at),
   });
 
   protected readonly error = computed(() => {
@@ -760,16 +769,28 @@ export class OverviewPage {
     const usual = rows.reduce((a, r) => a + r.usual, 0);
     return { last24h, usual, compare: compareToUsual(last24h, usual) };
   });
+  /**
+   * The 24 hours the numbers cover: "the last 24 hours", or, when the newest data is older, the 24 hours up to it
+   * ("the 24 hours up to 31 Dec 2025").
+   */
+  protected readonly windowName = computed(() =>
+    last24hName(this.clock.at(this.now()), this.now()),
+  );
+  protected readonly windowTitle = computed(() => {
+    const w = this.windowName();
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  });
   /** One sentence that answers "is anything wrong?" before any number. */
   protected readonly lead = computed(() => {
     const list = this.rows() ?? [];
     const n = list.filter((r) => r.score > 0).length;
+    const w = this.windowName();
     if (n === 0)
       return list.length === 1
-        ? 'The workflow looks as usual in the last 24 hours.'
-        : `All ${list.length} workflows look as usual in the last 24 hours.`;
-    if (list.length === 1) return 'The workflow looks unusual in the last 24 hours.';
-    return `${n} of ${list.length} workflows look unusual in the last 24 hours.`;
+        ? `The workflow looks as usual in ${w}.`
+        : `All ${list.length} workflows look as usual in ${w}.`;
+    if (list.length === 1) return `The workflow looks unusual in ${w}.`;
+    return `${n} of ${list.length} workflows look unusual in ${w}.`;
   });
 
   protected readonly agentCounts = computed(() => {
@@ -840,7 +861,7 @@ export class OverviewPage {
     const rows = this.rows();
     if (!rows?.length || rows.some((r) => r.last24h > 0 || r.usual > 0)) return null;
     const end = this.newestEnd.value() ?? null;
-    const o = olderData(end, this.now() - (BASELINE_DAYS + 1) * DAY, 7);
+    const o = olderData(end, this.clock.at(this.now()) - (BASELINE_DAYS + 1) * DAY, 7);
     if (!o) return null;
     return {
       label: o.label,

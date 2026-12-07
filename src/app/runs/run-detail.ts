@@ -41,7 +41,7 @@ const numberFormat = new Intl.NumberFormat();
           <h1>
             <span class="data">{{ w.workflowId }}</span>&ngsp;
             <span class="faint mono rev">{{
-              w.revision === null ? 'latest revision' : 'r' + w.revision
+              w.revision == null ? 'latest revision' : 'r' + w.revision
             }}</span>
           </h1>
           <p class="muted sub">

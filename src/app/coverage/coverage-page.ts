@@ -13,6 +13,9 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
 import { listAgents } from '../api/generated/functions';
 import { DataService } from '../core/data';
+import { WorkflowPicker } from '../ui/workflow-picker';
+import { DataClock, last24hName } from '../core/data-clock';
+import { isoParam } from '../graphs/view';
 import { formatBytes } from '../runs/run-stats';
 import {
   agentStorage,
@@ -29,30 +32,24 @@ import {
 @Component({
   selector: 'app-coverage-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, WorkflowPicker],
   template: `
     <header class="head">
       <div>
         <h1>Coverage</h1>
         <p class="muted sub">
-          Did every source send its data, day by day, over the last {{ days }} days? A day counts
-          when a run summarized the source, even if it found nothing.
+          Did every source send its data, day by day, over the last {{ days }} days{{ upTo() }}? A
+          day counts when a run summarized the source, even if it found nothing.
         </p>
       </div>
-      <label class="pick">
-        <span class="faint">Workflow</span>
-        <select
-          class="input"
-          aria-label="Workflow"
-          [value]="workflow()"
-          (change)="workflow.set($any($event.target).value)"
-        >
-          <option value="">All workflows</option>
-          @for (w of workflows.value() ?? []; track w.id) {
-            <option [value]="w.id">{{ w.id }}</option>
-          }
-        </select>
-      </label>
+      <div class="pick">
+        <span class="faint">Workflows</span>
+        <app-workflow-picker
+          [workflows]="workflowIds()"
+          [selected]="pickedWfs()"
+          (selectedChange)="pickedWfs.set($event)"
+        />
+      </div>
     </header>
 
     @if (totals.error()) {
@@ -151,7 +148,7 @@ import {
     <section class="panel">
       <div class="panel-head">
         <h2>Failed flows</h2>
-        <span class="faint hint">last 24 hours, against the usual day</span>
+        <span class="faint hint">{{ windowName() }}, against the usual day</span>
       </div>
       @if (overview.hasValue()) {
         <table class="table">
@@ -318,44 +315,81 @@ import {
 })
 export class CoveragePage {
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly api = inject(Api);
 
   protected readonly days = WINDOW_DAYS;
+  /**
+   * The day the window ends before: today, or, when the newest data is older, the day after its last day, so that
+   * day counts as a whole one.
+   */
+  private readonly today = computed(() => {
+    const now = Math.floor(Date.now() / 1000);
+    const at = this.clock.at(now);
+    return at < now ? utcToday((at - 1) * 1000 + 86_400_000) : utcToday(now * 1000);
+  });
+  /** "the last 24 hours", or "the 24 hours up to 31 Dec 2025" for older data. */
+  protected readonly windowName = computed(() => {
+    const now = Math.floor(Date.now() / 1000);
+    return last24hName(this.clock.at(now), now);
+  });
+  /** " up to 31 Dec 2025" when the window ends at older data; empty while data comes in. */
+  protected readonly upTo = computed(() => {
+    const now = Math.floor(Date.now() / 1000);
+    const at = this.clock.at(now);
+    if (at >= now) return '';
+    const day = new Date((at - 1) * 1000).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return ` up to ${day}`;
+  });
   protected readonly label = gapLabel;
   protected readonly bytes = formatBytes;
 
-  protected readonly workflow = signal('');
+  /** The picked workflows; empty for all. */
+  protected readonly pickedWfs = signal<string[]>([]);
+  /** The same as a URL value: comma-separated, empty for all. */
+  protected readonly workflow = computed(() => this.pickedWfs().join(','));
   protected readonly all = signal(false);
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  protected readonly workflowIds = computed(() =>
+    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
+  );
   protected readonly agents = resource({ loader: () => this.api.invoke(listAgents) });
   protected readonly storage = computed(() =>
     this.agents.hasValue() ? this.agents.value().map(agentStorage) : [],
   );
 
   protected readonly totals = resource({
-    params: () => ({ workflow: this.workflow(), v: this.data.version() }),
+    params: () => ({ wfs: this.pickedWfs(), v: this.data.version(), today: this.today() }),
     loader: ({ params }) => {
-      const today = utcToday();
-      return this.data.totals({
-        By: 'terminal,day',
-        Workflow: params.workflow || undefined,
-        From: `${windowStart(today)}T00:00:00Z`,
-        To: `${today}T00:00:00Z`,
-      });
+      const today = params.today;
+      return this.data.totalsOf(
+        {
+          By: 'terminal,day',
+          From: `${windowStart(today)}T00:00:00Z`,
+          To: `${today}T00:00:00Z`,
+        },
+        params.wfs,
+      );
     },
   });
 
   protected readonly rows = computed(() =>
-    this.totals.hasValue() ? buildCoverage(this.totals.value(), utcToday()) : [],
+    this.totals.hasValue() ? buildCoverage(this.totals.value(), this.today()) : [],
   );
   protected readonly problems = computed(() => this.rows().filter((r) => r.state !== 'ok'));
   protected readonly shown = computed(() => (this.all() ? this.rows() : this.problems()));
   protected readonly summary = computed(() => coverageSummary(this.rows()));
 
+  /** The failure rates of the 24 hours up to the newest data, against its usual day. */
   protected readonly overview = resource({
-    params: () => this.data.version(),
-    loader: () => this.data.overview({}),
+    params: () => ({ v: this.data.version(), at: this.clock.at() }),
+    loader: ({ params }) => this.data.overview({ at: isoParam(params.at) }),
   });
   protected readonly failures = computed(() =>
     this.overview.hasValue() ? failureRates(this.overview.value().workflows) : [],

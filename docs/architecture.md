@@ -29,16 +29,17 @@ src/app/
 
 ### core/
 
-| File                         | Responsibility                                                                                                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.ts`                  | Loads `config.json` at startup (`apiUrl`, `mock`, `auth`). One build serves every deployment.                                                                                          |
-| `auth.ts`                    | The `signedIn` route guard: sends the user to Keycloak when not signed in. Does nothing in mock mode.                                                                                  |
-| `data.ts`                    | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                     |
-| `live.ts`                    | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                   |
-| `sse.ts`                     | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                      |
-| `theme.ts`                   | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing.                                                                                |
-| `usage.ts`, `usage-model.ts` | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md). |
-| `start-page.ts`              | `StartPage`: the Overview or a dashboard, saved in `localStorage`.                                                                                                                     |
+| File                         | Responsibility                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.ts`                  | Loads `config.json` at startup (`apiUrl`, `mock`, `auth`). One build serves every deployment.                                                                                                            |
+| `auth.ts`                    | The `signedIn` route guard: sends the user to Keycloak when not signed in. Does nothing in mock mode.                                                                                                    |
+| `data.ts`                    | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
+| `live.ts`                    | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
+| `sse.ts`                     | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                                        |
+| `theme.ts`                   | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing.                                                                                                  |
+| `usage.ts`, `usage-model.ts` | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md).                   |
+| `start-page.ts`              | `StartPage`: the Overview or a dashboard, saved in `localStorage`.                                                                                                                                       |
+| `data-clock.ts`              | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
 
 ### charts/
 
@@ -73,7 +74,9 @@ The landing page. See [features/overview.md](features/overview.md).
 | `rules-panel.ts`      | The Flows view: rule cards, outcomes and durations over time, terminal rankings ([features/rules.md](features/rules.md)).                                                            |
 | `rules.ts`            | Pure rule logic: the `rule` URL parameter, rule cards, outcome and duration chart data, rankings, rule row summaries and timelines.                                                  |
 | `rows-table.ts`       | The rows of the current view, page by page, as the page's filters say; a rule's instances when a rule is picked.                                                                     |
-| `row-drawer.ts`       | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline.                                                                       |
+| `row-drawer.ts`       | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline; the related lines of all workflows around it.                         |
+| `correlate.ts`        | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
+| `together-panel.ts`   | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
 
 ### runs/
 

@@ -14,6 +14,7 @@ import * as admin from './mock-admin';
 import * as work from './mock-work';
 import * as sandbox from './mock-sandbox';
 import { chartsFor } from '../dashboards/tile-data';
+import { oneWorkflowOnly } from '../dashboards/spec';
 import type {
   DashboardDto,
   RowSeriesDto,
@@ -112,6 +113,26 @@ const MESSAGES: Record<string, string[]> = {
 
 /** The one category every mock workflow counts: its message, as is (`categories.entries[0]`). */
 const CATEGORY = 'fault';
+/**
+ * An id every workflow's lines share on one source for ten minutes, like a session or transaction id in real logs:
+ * the demo's key for linking workflows (Explore's related lines, docs/features/graphs.md).
+ */
+const SESSION = 'session';
+const SESSION_SECONDS = 600;
+
+function sessionOf(terminal: string, ts: number): string {
+  return `S${terminal.slice(2)}-${Math.floor(ts / SESSION_SECONDS)}`;
+}
+
+/** The source and time span of a session id; undefined when it is not one. */
+function parseSession(
+  id: string | undefined,
+): { terminal: string; from: number; to: number } | undefined {
+  const m = id ? /^S(\d{3})-(\d+)$/.exec(id) : null;
+  if (!m) return undefined;
+  const from = Number(m[2]) * SESSION_SECONDS;
+  return { terminal: `T-${m[1]}`, from, to: from + SESSION_SECONDS };
+}
 
 /** Each message's share of a workflow's matches, so a few faults dominate like in real logs. */
 function messageShares(workflow: string): number[] {
@@ -203,17 +224,27 @@ function normalRate(
   const weight = 0.25 + 1.75 * hash('weight', workflow, terminal) ** 2;
   const hour = (((t % DAY) + DAY) % DAY) / 3600;
   const daily = 0.35 + 0.65 * Math.max(0, Math.sin(((hour - 6) / 24) * 2 * Math.PI)) + 0.15;
-  // Incidents: a burst on one terminal for an hour or two, a few times a week.
+  // Incidents: a burst on one terminal for an hour or two, a few times a week. ATM errors follow network
+  // timeouts on the same terminal ten minutes later, so Explore's "How they relate" has a link to find.
+  const burst =
+    inBurst(workflow, terminal, t) ||
+    (workflow === 'atm-errors' && inBurst('network-timeouts', terminal, t - 600))
+      ? 14
+      : 1;
+  return (wf.rate / TERMINALS.length) * weight * daily * burst * (ti >= 0 ? 1 : 0);
+}
+
+function inBurst(workflow: string, terminal: string, t: number): boolean {
   const day = Math.floor(t / DAY);
-  let burst = 1;
   for (let k = 0; k < 2; k++) {
     if (hash('burst', workflow, day, k) < 0.5) {
       const bt = TERMINALS[Math.floor(hash('bt', workflow, day, k) * TERMINALS.length)];
       const start = day * DAY + hash('bs', workflow, day, k) * (DAY - 7200);
-      if (bt === terminal && t >= start && t < start + 3600 + hash('bl', day, k) * 3600) burst = 14;
+      if (bt === terminal && t >= start && t < start + 3600 + hash('bl', day, k) * 3600)
+        return true;
     }
   }
-  return (wf.rate / TERMINALS.length) * weight * daily * burst * (ti >= 0 ? 1 : 0);
+  return false;
 }
 
 /** The expected matches of one terminal in [a, b), with stable noise. */
@@ -424,6 +455,7 @@ function makeRow(
       level,
       msg,
       [CATEGORY]: msg,
+      [SESSION]: sessionOf(terminal, ts),
       latency: String(Math.round(duration(workflow, terminal, ts) * 0.4)),
       duration_ms: String(
         Math.round(duration(workflow, terminal, ts) * (0.6 + hash('d', id) * 0.8)),
@@ -437,8 +469,11 @@ const seen = new Map<number, RowDto>();
 
 function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
   const now = Math.floor(Date.now() / 1000);
-  const to = Math.min(seconds(q(req, 'To'), now), now);
-  const from = seconds(q(req, 'From'), to - 3600);
+  // A session id narrows to its source and its ten minutes, in every workflow.
+  const session = parseSession(attrFilter(q(req, 'Attrs'), SESSION));
+  const to = Math.min(seconds(q(req, 'To'), now), now, session?.to ?? Infinity);
+  const from = Math.max(seconds(q(req, 'From'), to - 3600), session?.from ?? -Infinity);
+  if (session && to <= from) return { items: [], page: 1, pageSize: 50, total: 0 };
   const page = Math.max(1, Number(q(req, 'Page') ?? 1));
   const pageSize = Math.min(500, Math.max(1, Number(q(req, 'PageSize') ?? 50)));
   const text = q(req, 'Text')?.toLowerCase();
@@ -450,6 +485,7 @@ function rows(req: HttpRequest<unknown>): PageOfOfRowDto {
     const share = fault === undefined ? 1 : shareOf(w, fault);
     if (share === 0) continue;
     for (const t of terminalsFor(req)) {
+      if (session && t !== session.terminal) continue;
       const n = Math.round(count(w, t, from, to) * share);
       if (n > 0) sources.push({ w, t, n });
     }
@@ -1372,6 +1408,15 @@ const MOCK_USERS = [
 const shareRows = new Map<string, { userId: string; access: string }[]>();
 
 /** A small part of fbmcp-c's tile rules: enough for the demo; fbmcp-c checks all of them. */
+/** Why a set of workflows is refused, or null: 2-20 ids, each 1-128 characters, no repeats. */
+function workflowSetError(list: readonly string[]): string | null {
+  const ids = list.map((w) => w?.trim() ?? '');
+  if (ids.length < 2 || ids.length > 20) return '2-20 workflow ids; use workflow for one';
+  if (ids.some((w) => !w || w.length > 128)) return 'each id 1-128 characters';
+  if (new Set(ids).size !== ids.length) return 'no repeated ids';
+  return null;
+}
+
 function checkTileSpec(spec: TileSpec | null): {
   spec?: TileSpec;
   errors?: Record<string, string[]>;
@@ -1391,7 +1436,17 @@ function checkTileSpec(spec: TileSpec | null): {
   if ((spec.kind === 'agents' || spec.kind === 'note') && spec.workflow)
     errors['workflow'] = [`${spec.kind} tiles have no workflow`];
   if (spec.kind === 'workflows' && spec.workflow)
-    errors['workflow'] = ['workflows tiles show every workflow; leave it out'];
+    errors['workflow'] = ['workflows tiles show every workflow, or a set in workflows'];
+  // A set of workflows, like fbmcp-c's TileSpecs.WorkflowSetError and OneWorkflowOnly.
+  if (spec.workflows) {
+    const set = workflowSetError(spec.workflows);
+    if (spec.workflow) errors['workflows'] = ['give workflow or workflows, not both'];
+    else if (spec.kind === 'agents' || spec.kind === 'note')
+      errors['workflows'] = [`${spec.kind} tiles have no workflow`];
+    else if (oneWorkflowOnly(spec.kind))
+      errors['workflows'] = [`${spec.kind} tiles take one workflow`];
+    else if (set) errors['workflows'] = [set];
+  }
   if (spec.kind === 'note' && !spec.note?.trim()) errors['note'] = ['required: the text'];
   if (!status && !spec.range && !(spec.from && spec.to))
     errors['range'] = ['give range, or from and to'];
@@ -1434,13 +1489,20 @@ function saveDashboard(
     return fail(400, req.url, {
       errors: { 'filters.range': ['today, yesterday, last_week, last_Nd or last_Nh'] },
     });
+  if (f.workflows?.length) {
+    const set = f.workflow?.trim()
+      ? 'give workflow or workflows, not both'
+      : workflowSetError(f.workflows);
+    if (set) return fail(400, req.url, { errors: { 'filters.workflows': [set] } });
+  }
   const filters =
-    f.range || f.from || f.workflow?.trim() || f.terminal?.trim()
+    f.range || f.from || f.workflow?.trim() || f.workflows?.length || f.terminal?.trim()
       ? {
           range: f.range || null,
           from: f.from || null,
           to: f.to || null,
           workflow: f.workflow?.trim() || null,
+          workflows: f.workflows?.length ? f.workflows.map((w) => w.trim()) : null,
           terminal: f.terminal?.trim() || null,
         }
       : null;

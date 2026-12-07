@@ -15,6 +15,7 @@ import { getUsage } from '../api/generated/functions';
 import { relativeTime } from '../settings/format';
 import { SegPill } from '../ui/seg-pill';
 import { actionLabel, duration, pageLabel, placeLabel } from './labels';
+import { fillDays } from './usage-days';
 
 const RANGES = [
   { id: '7d', label: '7 days', days: 7 },
@@ -92,16 +93,18 @@ const RANGES = [
           role="img"
           [attr.aria-label]="'Active time per day, ' + dayBars().length + ' days'"
         >
-          @for (d of dayBars(); track d.day) {
-            <div
-              class="day"
-              [title]="
-                d.day + ': ' + d.time + ', ' + d.users + (d.users === 1 ? ' user' : ' users')
-              "
-            >
-              <div class="bar" [style.height.%]="d.pct"></div>
-            </div>
-          } @empty {
+          @if (hasActivity()) {
+            @for (d of dayBars(); track d.day) {
+              <div
+                class="day"
+                [title]="
+                  d.day + ': ' + d.time + ', ' + d.users + (d.users === 1 ? ' user' : ' users')
+                "
+              >
+                <div class="bar" [class.none]="!d.pct" [style.height.%]="d.pct"></div>
+              </div>
+            }
+          } @else {
             <p class="muted empty">No activity in this range.</p>
           }
         </div>
@@ -317,6 +320,10 @@ const RANGES = [
       border-radius: 2px 2px 0 0;
       background: var(--accent);
     }
+    /* A day without activity: a faint stub, so the days still read as a row. */
+    .bar.none {
+      background: var(--line);
+    }
     .empty {
       margin: auto;
     }
@@ -390,15 +397,18 @@ export class UsagePage {
 
   protected readonly dayBars = computed(() => {
     if (!this.usage.hasValue()) return [];
-    const days = this.usage.value().days;
-    const max = Math.max(1, ...days.map((d) => Number(d.seconds)));
+    const range = RANGES.find((r) => r.id === this.rangeId())!.days;
+    const days = fillDays(this.usage.value().days, range, Date.now());
+    const max = Math.max(1, ...days.map((d) => d.seconds));
     return days.map((d) => ({
       day: d.day,
-      pct: (Number(d.seconds) / max) * 100,
-      time: duration(Number(d.seconds)),
-      users: Number(d.users),
+      pct: (d.seconds / max) * 100,
+      time: duration(d.seconds),
+      users: d.users,
     }));
   });
+
+  protected readonly hasActivity = computed(() => this.dayBars().some((d) => d.pct > 0));
 
   protected readonly pageRows = computed(() => {
     if (!this.usage.hasValue()) return [];
