@@ -344,7 +344,7 @@ export class App {
     // Whether AI mode is on: off until fbmcp-assist says so.
     void inject(AssistService).check();
   }
-  protected readonly mock = inject(PORTAL_CONFIG).mock;
+  protected readonly mock = DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock;
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
 

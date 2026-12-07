@@ -7,7 +7,7 @@ import { Api } from '../api/generated/api';
 import { getDaphLicenseToken, listLicenses, putLicense } from '../api/generated/functions';
 import { LicensesDto, ProductLicenseDto } from '../api/generated/models';
 import { PORTAL_CONFIG } from '../core/config';
-import { PRODUCTION_PUBLIC_KEYS } from './pubkeys.generated';
+import { getLicensePublicKeys } from './keys';
 import { LicenseCheck, verifyLicense } from './verifier';
 
 /** daph's major version (package.json). A license covers versions up to its max_major. */
@@ -34,7 +34,7 @@ export interface LicenseRefusal {
 @Injectable({ providedIn: 'root' })
 export class LicenseService {
   private readonly api = inject(Api);
-  private readonly mock = inject(PORTAL_CONFIG).mock;
+  private readonly mock = DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock;
 
   /** daph's license, once read. */
   readonly daph = signal<DaphLicense | null>(null);
@@ -96,14 +96,15 @@ export class LicenseService {
     return verifyLicense(token, {
       product: 'daph',
       currentMajor: DAPH_MAJOR,
-      keys: PRODUCTION_PUBLIC_KEYS,
+      keys: getLicensePublicKeys(),
       nowUnix: Math.floor(Date.now() / 1000),
+      buildEpochUnix: DAPH_BUILD_EPOCH,
     });
   }
 
   /** daph.lic next to the portal, then fbmcp-c's copy: the usable one that runs longest, else the first found. */
   private async readDaph(): Promise<DaphLicense> {
-    if (this.mock) return MOCK_LICENSE;
+    if (DAPH_ALLOW_MOCK && this.mock) return MOCK_LICENSE;
     const found: DaphLicense[] = [];
     const file = await readFileToken();
     if (file) found.push({ check: this.check(file), source: 'file' });

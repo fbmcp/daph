@@ -5,11 +5,15 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { verifyRuntimeIntegrity } from '../core/integrity';
 import { LicenseService } from './license.service';
 
 /** Pages that read data need a usable daph license; otherwise the license page says why. */
 export const licensed: CanActivateFn = async () => {
   const router = inject(Router);
+  if (!verifyRuntimeIntegrity(router, licensed)) {
+    return false;
+  }
   const l = await inject(LicenseService).ensureDaph();
   return l.check.usable ? true : router.createUrlTree(['/license']);
 };

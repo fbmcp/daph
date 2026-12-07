@@ -9,7 +9,7 @@ import { from, switchMap } from 'rxjs';
  * The generator is loaded on first use, so it is not part of the main bundle.
  */
 export const mockInterceptor: HttpInterceptorFn = (req, next) => {
-  if (!new URL(req.url, window.location.origin).pathname.startsWith('/api/v1/')) {
+  if (!DAPH_ALLOW_MOCK || !new URL(req.url, window.location.origin).pathname.startsWith('/api/v1/')) {
     return next(req);
   }
   return from(import('./mock-api')).pipe(switchMap((m) => m.handle(req)));

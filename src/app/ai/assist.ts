@@ -7,6 +7,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { DashboardTile } from '../api/generated/models';
 import { PORTAL_CONFIG } from '../core/config';
 import { SseParser } from '../core/sse';
+import { loadMockAssist } from '../mock/mock-loader';
 
 /** Where answers come from: fbmcp-assist's GET /v1/info. */
 export interface AssistInfo {
@@ -89,7 +90,7 @@ export class AssistService {
   private readonly injector = inject(Injector);
 
   /** Whether daph has an assistant service at all: then admins can set up a model and switch AI mode on. */
-  readonly configured = this.config.mock || this.config.assistUrl !== '';
+  readonly configured = (DAPH_ALLOW_MOCK && this.config.mock) || this.config.assistUrl !== '';
 
   private readonly on = signal(false);
   private checking: Promise<boolean> | null = null;
@@ -117,7 +118,7 @@ export class AssistService {
   }
 
   async info(): Promise<AssistInfo> {
-    if (this.config.mock) {
+    if (DAPH_ALLOW_MOCK && this.config.mock) {
       if (!mockSettings.enabled)
         return { enabled: false, provider: '', model: '', cloud: false, maxToolRounds: 6 };
       return {
@@ -144,8 +145,8 @@ export class AssistService {
     conversationId: string,
     signal: AbortSignal,
   ): AsyncGenerator<AssistEvent> {
-    if (this.config.mock) {
-      const m = await import('./mock-assist');
+    if (DAPH_ALLOW_MOCK && this.config.mock) {
+      const m = await loadMockAssist();
       yield* m.answer(this.injector, messages, signal);
       return;
     }
@@ -184,7 +185,7 @@ export class AssistService {
 
   /** The model settings. Admins only; fbmcp-assist checks the role. */
   async settings(): Promise<ModelSettings> {
-    if (this.config.mock) return { ...mockSettings };
+    if (DAPH_ALLOW_MOCK && this.config.mock) return { ...mockSettings };
     const res = await this.send('GET', '/v1/settings');
     if (!res.ok) throw await settingsError(res);
     return (await res.json()) as ModelSettings;
@@ -204,7 +205,7 @@ export class AssistService {
    */
   async disable(): Promise<ModelSettings> {
     let off: ModelSettings;
-    if (this.config.mock) {
+    if (DAPH_ALLOW_MOCK && this.config.mock) {
       mockSettings = { ...mockOff };
       off = { ...mockSettings };
     } else {
@@ -218,7 +219,7 @@ export class AssistService {
   }
 
   private async putSettings(change: ModelSettingsChange): Promise<ModelSettings> {
-    if (this.config.mock) {
+    if (DAPH_ALLOW_MOCK && this.config.mock) {
       mockSettings = {
         ...change,
         enabled: true,
@@ -241,7 +242,7 @@ export class AssistService {
 
   /** Asks the model of a change (not saved) for a one-word answer. */
   async testSettings(change: ModelSettingsChange): Promise<{ ok: boolean; message: string }> {
-    if (this.config.mock)
+    if (DAPH_ALLOW_MOCK && this.config.mock)
       return { ok: true, message: 'The demo assistant answers without a model.' };
     const res = await this.send('POST', '/v1/settings/test', change);
     if (!res.ok) throw await settingsError(res);
@@ -250,7 +251,7 @@ export class AssistService {
 
   /** The models the server of a change offers that can call tools. Empty when it does not say. */
   async listModels(change: ModelSettingsChange): Promise<string[]> {
-    if (this.config.mock) return ['demo-small', 'demo-large'];
+    if (DAPH_ALLOW_MOCK && this.config.mock) return ['demo-small', 'demo-large'];
     const res = await this.send('POST', '/v1/settings/models', change);
     if (!res.ok) throw await settingsError(res);
     return ((await res.json()) as { models: string[] }).models;

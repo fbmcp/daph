@@ -5,6 +5,7 @@ import { DestroyRef, inject, Injectable, Injector, signal } from '@angular/core'
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { firstValueFrom } from 'rxjs';
 import { RunEventDto, WorkItemDto } from '../api/generated/models';
+import { loadMockStream } from '../mock/mock-loader';
 import { PORTAL_CONFIG } from './config';
 import { readSse, SseError, SseMessage } from './sse';
 
@@ -115,8 +116,8 @@ export class LiveService {
     lastEventId: string | null,
     signal: AbortSignal,
   ): Promise<AsyncIterable<SseMessage>> {
-    if (this.config.mock) {
-      const m = await import('../mock/mock-stream');
+    if (DAPH_ALLOW_MOCK && this.config.mock) {
+      const m = await loadMockStream();
       return m.stream(path, lastEventId, signal);
     }
     const token = await firstValueFrom(this.injector.get(OidcSecurityService).getAccessToken());

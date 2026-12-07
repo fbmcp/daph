@@ -33,20 +33,27 @@ export interface PortalConfig {
 
 export const PORTAL_CONFIG = new InjectionToken<PortalConfig>('PORTAL_CONFIG');
 
-export async function loadConfig(): Promise<PortalConfig> {
-  const response = await fetch('config.json', { cache: 'no-cache' });
-  if (!response.ok) {
-    throw new Error(`config.json: ${response.status}`);
+export function parseConfig(c: Partial<PortalConfig>, allowMock = DAPH_ALLOW_MOCK): PortalConfig {
+  if (!allowMock && c.mock === true) {
+    throw new Error('config.json: mock mode is not enabled in this build.');
   }
-  const c = (await response.json()) as Partial<PortalConfig>;
   return {
     apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
     assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
-    mock: c.mock === true,
+    mock: allowMock && c.mock === true,
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',
     },
     brand: readBrand(c.brand),
   };
+}
+
+export async function loadConfig(): Promise<PortalConfig> {
+  const response = await fetch('config.json', { cache: 'no-cache' });
+  if (!response.ok) {
+    throw new Error(`config.json: ${response.status}`);
+  }
+  const c = (await response.json()) as Partial<PortalConfig>;
+  return parseConfig(c);
 }

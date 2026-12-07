@@ -34,6 +34,15 @@ jobs:
       - run: npm test
       # Every build trusts only fbmcp-l's real license keys.
       - run: npm run build
+        env:
+          REQUIRE_INTEGRITY_KEY: 'true'
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
+      - run: npm run verify:dist
+        env:
+          REQUIRE_INTEGRITY_KEY: 'true'
+          INTEGRITY_SIGNING_KEY: ${{ secrets.INTEGRITY_SIGNING_KEY }}
+          INTEGRITY_KEY_ID: ${{ secrets.INTEGRITY_KEY_ID }}
       - name: Package
         run: |
           name="daph-$VERSION-web"

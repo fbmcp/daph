@@ -11,7 +11,7 @@ import { PORTAL_CONFIG } from './config';
 
 /** Sends the user to Keycloak when not signed in. In mock mode nobody signs in. */
 export const signedIn: CanActivateFn = () => {
-  if (inject(PORTAL_CONFIG).mock) {
+  if (DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock) {
     return of(true);
   }
   // Only resolved when auth is configured: the service is not provided in mock mode.
@@ -38,7 +38,7 @@ export const adminOnly: CanActivateFn = async () => {
 };
 
 export function signOut(injector: Injector): void {
-  if (injector.get(PORTAL_CONFIG).mock) {
+  if (DAPH_ALLOW_MOCK && injector.get(PORTAL_CONFIG).mock) {
     return;
   }
   injector.get(OidcSecurityService).logoff().subscribe();

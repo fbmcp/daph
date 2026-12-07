@@ -34,15 +34,16 @@ import { routes } from './app.routes';
 import { BrandTitleStrategy } from './core/brand-title';
 import { PORTAL_CONFIG, PortalConfig } from './core/config';
 import { licenseInterceptor } from './license/license-guard';
-import { mockInterceptor } from './mock/mock-interceptor';
+import { MOCK_INTERCEPTOR } from './mock/mock-loader';
 
 export function appConfig(config: PortalConfig): ApplicationConfig {
   // licenseInterceptor first: it sees fbmcp-c's 402, and the mock's.
+  const useMock = DAPH_ALLOW_MOCK && config.mock;
   const interceptors: HttpInterceptorFn[] = [
     licenseInterceptor,
-    ...(config.mock ? [mockInterceptor] : [authInterceptor()]),
+    ...(useMock && MOCK_INTERCEPTOR ? [MOCK_INTERCEPTOR] : [authInterceptor()]),
   ];
-  const auth: (Provider | EnvironmentProviders)[] = config.mock
+  const auth: (Provider | EnvironmentProviders)[] = useMock
     ? []
     : [
         provideAuth(

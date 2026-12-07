@@ -3,7 +3,8 @@
   "version": "3.0.0",
   "scripts": {
     "start": "ng serve",
-    "build": "ng build",
+    "build": "node scripts/build.mjs",
+    "verify:dist": "node scripts/verify-dist.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "api": "cp ../fbmcp-c/docs/api/operator.openapi.json api/operator.openapi.json && ng-openapi-gen",
@@ -35,6 +36,7 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "javascript-obfuscator": "^5.11.0",
     "jsdom": "^31.0.0",
     "ng-openapi-gen": "^1.1.0",
     "prettier": "^3.8.1",
