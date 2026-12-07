@@ -93,7 +93,9 @@ export class DashboardStore {
    * user's shared dashboard).
    */
   async addTile(tile: DashboardTile): Promise<boolean> {
-    if (!canEdit(this.current())) return (await this.create('My dashboard', [tile])) !== null;
+    const d = this.current();
+    // No dashboard yet: there is nothing to update, so the tile starts the first one.
+    if (!d || !canEdit(d)) return (await this.create('My dashboard', [tile])) !== null;
     return this.change((d) => ({ title: d.title, tiles: [...d.tiles, tile] }));
   }
 
