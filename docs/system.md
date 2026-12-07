@@ -99,6 +99,8 @@ flowchart LR
 - **Server to portal.** daph talks to fbmcp-c's operator API under `/api/v1/`. The contract is
   `fbmcp-c/docs/api/operator.openapi.json`; daph keeps a copy in `api/operator.openapi.json` and generates its client
   from it. Live updates are Server-Sent Events from `/api/v1/stream/work` and `/api/v1/stream/runs/{runId}`.
+- **Reports.** fbmcp-c's `GET /api/v1/reports` builds a top-down report of a date range from summaries, categories
+  and rule summaries. fbmcp-query's `build_report` tool hands it to MCP clients; daph does not use it.
 - **AI access.** fbmcp-query, fbmcp-admin and fbmcp-assist keep no data of their own (fbmcp-assist keeps only the model
   settings an admin chose). They act as the signed-in user: Keycloak exchanges the user's token for one meant for
   fbmcp-c (or fbmcp-assist), so fbmcp-c and fbmcp-assist still check every role. They never talk to agents.
