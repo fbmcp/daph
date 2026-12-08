@@ -34,7 +34,6 @@ export interface LicenseRefusal {
 @Injectable({ providedIn: 'root' })
 export class LicenseService {
   private readonly api = inject(Api);
-  private readonly mock = DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock;
 
   /** daph's license, once read. */
   readonly daph = signal<DaphLicense | null>(null);
@@ -104,7 +103,6 @@ export class LicenseService {
 
   /** daph.lic next to the portal, then fbmcp-c's copy: the usable one that runs longest, else the first found. */
   private async readDaph(): Promise<DaphLicense> {
-    if (DAPH_ALLOW_MOCK && this.mock) return MOCK_LICENSE;
     const found: DaphLicense[] = [];
     const file = await readFileToken();
     if (file) found.push({ check: this.check(file), source: 'file' });
@@ -118,12 +116,6 @@ export class LicenseService {
     return usable[0] ?? found[0] ?? { check: this.check(null), source: 'none' };
   }
 }
-
-/** Mock mode has no license token: it shows daph as licensed without checking one. */
-const MOCK_LICENSE: DaphLicense = {
-  check: { state: 'Valid', usable: true, payload: null, reason: 'Mock mode: no license is checked.' },
-  source: 'none',
-};
 
 function end(l: DaphLicense): number {
   const p = l.check.payload;

@@ -13,13 +13,9 @@ export interface PortalConfig {
   apiUrl: string;
 
   /**
-   * fbmcp-assist's base URL (fbmcp-ai), the backend of AI mode. Empty: no AI mode. In mock mode, AI mode answers
-   * from a scripted assistant in the browser.
+   * fbmcp-assist's base URL (fbmcp-ai), the backend of AI mode. Empty: no AI mode.
    */
   assistUrl: string;
-
-  /** Serve generated data from the browser instead of fbmcp-c. For development and demos only. */
-  mock: boolean;
 
   /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
   auth: {
@@ -33,14 +29,10 @@ export interface PortalConfig {
 
 export const PORTAL_CONFIG = new InjectionToken<PortalConfig>('PORTAL_CONFIG');
 
-export function parseConfig(c: Partial<PortalConfig>, allowMock = DAPH_ALLOW_MOCK): PortalConfig {
-  if (!allowMock && c.mock === true) {
-    throw new Error('config.json: mock mode is not enabled in this build.');
-  }
+export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
   return {
     apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
     assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
-    mock: allowMock && c.mock === true,
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',

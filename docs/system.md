@@ -104,6 +104,10 @@ flowchart LR
 - **AI access.** fbmcp-query, fbmcp-admin and fbmcp-assist keep no data of their own (fbmcp-assist keeps only the model
   settings an admin chose). They act as the signed-in user: Keycloak exchanges the user's token for one meant for
   fbmcp-c (or fbmcp-assist), so fbmcp-c and fbmcp-assist still check every role. They never talk to agents.
+  fbmcp-admin also lets in only operators and admins, whose MCP client asked for the optional scope `fbmcp-admin`.
+- **Config flows one way.** Workflow configs flow from fbmcp-c to agents only. An agent with remote sync on checks
+  each pulled config against its own policy (allowed plugins, env vars, output folders, report hosts) before it runs,
+  and attaches its own token to reporters that send to fbmcp-c.
 - **Local MCP servers.** fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp are not part of the running installation. An MCP
   client starts them over stdio on its own machine, and they run the libraries (or fbmcp-w's pipeline) on local files,
   to help write a workflow's `extract`, `parse` and `report` sections. They are not in the diagram.
@@ -300,28 +304,29 @@ matched. Nothing is stored.
 
 ## Deployment
 
-fbmcp-docker runs the whole server side on one host. Agents run on the machines with the archives; the demo runs one
-agent beside fbmcp-c. Browsers and MCP clients reach the services at the public URLs set in fbmcp-docker's `.env`
-(`DAPH_URL`, `KEYCLOAK_URL`, …; default `http://localhost:<port>`). The optional `proxy` profile puts Caddy in front of
-them for HTTPS.
+fbmcp-docker runs the whole server side on one host. Agents run on the machines with the archives; one more
+agent can run beside fbmcp-c, with a token an admin created in the portal. Only the Caddy reverse proxy (profile `proxy`) is
+reachable from the network: it serves every public URL over HTTPS (`DAPH_URL`, `KEYCLOAK_URL`, …) and keeps Keycloak's
+admin console off the network. Every other port is published on 127.0.0.1 only; the databases are not published.
 
 ```mermaid
 flowchart TB
   subgraph host["Docker host (fbmcp-docker/docker-compose.yml)"]
-    pg["postgres:17 :5432<br/>volume pgdata"]
-    kc["keycloak 26.4 :8080<br/>production mode, data in database keycloak<br/>realm import, daph sign-in theme"]
+    px["proxy (caddy) :80 :443<br/>HTTPS, security headers, size limits"]
+    d["daph (unprivileged nginx) :4200<br/>config.json, CSP, daph.lic, brand/"]
+    kc["keycloak 26.4 :8080<br/>production mode, realm import + keycloak-sync"]
     c["fbmcp-c :5080<br/>/licenses, sandbox fbmcp-w"]
-    d["daph (nginx) :4200<br/>config.json, daph.lic, brand/"]
     q["fbmcp-query :5090"]
     adm["fbmcp-admin :5110"]
     as["fbmcp-assist :5100<br/>volume assist_data"]
-    w["fbmcp-w (demo agent)<br/>shares fbmcp-c's network<br/>volumes agent_data, input"]
-    px["proxy (caddy) :80 :443<br/>optional, profile proxy"]
+    w["fbmcp-w (bundled agent)<br/>shares fbmcp-c's network<br/>volumes agent_data, input"]
+    pg["postgres:17 (not published)<br/>volume pgdata, network data"]
+    kpg["keycloak-postgres (not published)<br/>volume kcdata, network kcdata"]
   end
-  llm["Model server<br/>(host.docker.internal or cloud)"]
+  llm["Model server<br/>(host.docker.internal or cloud;<br/>LLM_ALLOWED_HOSTS)"]
   c -- "depends on, healthy" --> pg
   c -- "depends on, healthy" --> kc
-  kc -- "depends on, healthy" --> pg
+  kc -- "depends on, healthy" --> kpg
   d --> c
   q --> c
   adm --> c
@@ -331,6 +336,10 @@ flowchart TB
   px -.-> d & c & kc & q & adm & as
 ```
 
+Every container drops all Linux capabilities, the application images run as non-root users, and fbmcp-c uses a
+database role that is not a superuser. A one-shot `preflight` refuses default secrets and non-https
+URLs. Details are in fbmcp-docker's `docs/architecture.md`.
+
 | Keycloak client | Used by | Kind |
 |---|---|---|
 | `fbmcp-portal` | daph | Public, code flow + PKCE |
@@ -338,7 +347,7 @@ flowchart TB
 | `fbmcp-mcp` | fbmcp-query | Confidential, token exchange |
 | `fbmcp-admin` | fbmcp-admin | Confidential, token exchange |
 | `fbmcp-assist` | fbmcp-assist | Confidential, token exchange |
-| `fbmcp-mcp-client` | MCP clients | Public, sign-in for assistants |
+| `fbmcp-mcp-client` | MCP clients | Public, sign-in for assistants; optional scope `fbmcp-admin` |
 
 fbmcp-c can also serve daph's built files itself: set `Portal:Path` to daph's `dist/daph/browser`. Then the portal and
 the API share one origin. If daph is hosted elsewhere, fbmcp-c's `Cors:Origins` must list the portal's origin.

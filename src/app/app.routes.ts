@@ -9,7 +9,7 @@ import { licensed } from './license/license-guard';
 import { dataClockReady } from './core/data-clock';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
-/** Settings > AI model exists when daph has an assistant service (or in mock mode), also while AI mode is off. */
+/** Settings > AI model exists when daph has an assistant service, also while AI mode is off. */
 const assistant: CanActivateFn = () =>
   inject(AssistService).configured || inject(Router).createUrlTree(['/explore']);
 

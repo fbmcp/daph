@@ -97,8 +97,6 @@ show two kinds of tile ([ai-mode.md](ai-mode.md)):
   Flows view's outcome chart.
 - `ruleDurations`: the p50, p95 and p99 lines in seconds (`durationChart`, `ai/tile-data.ts`).
 
-In mock mode, the demo assistant answers questions about payments and card reads with these tiles (`mock-assist.ts`).
-
 ## The flows list
 
 Opened from the list (`tab=rows`), the open rule's rows: one row per flow, at the time of its first step. The

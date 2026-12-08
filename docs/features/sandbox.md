@@ -49,8 +49,7 @@ machine name you gave), or why there is none. It also sums up: files read, lines
 
 ![The Rules tab: flows by outcome](images/sandbox-rules.png)
 
-Screenshots: mock mode (`docs/features/mock.md`), the atm-errors workflow and seven pasted lines named
-`T-0412_logs.zip`.
+Screenshots: the atm-errors workflow and seven pasted lines named `T-0412_logs.zip`.
 
 The model behind the page is `sandbox-model.ts` (spec: `sandbox-model.spec.ts`): it maps the engine's report rows
 (NDJSON columns such as `event_ts` and `inner_archive`) to the rows table's `RowDto`, words the terminal lines and

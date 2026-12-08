@@ -34,18 +34,11 @@ import { routes } from './app.routes';
 import { BrandTitleStrategy } from './core/brand-title';
 import { PORTAL_CONFIG, PortalConfig } from './core/config';
 import { licenseInterceptor } from './license/license-guard';
-import { MOCK_INTERCEPTOR } from './mock/mock-loader';
 
 export function appConfig(config: PortalConfig): ApplicationConfig {
-  // licenseInterceptor first: it sees fbmcp-c's 402, and the mock's.
-  const useMock = DAPH_ALLOW_MOCK && config.mock;
-  const interceptors: HttpInterceptorFn[] = [
-    licenseInterceptor,
-    ...(useMock && MOCK_INTERCEPTOR ? [MOCK_INTERCEPTOR] : [authInterceptor()]),
-  ];
-  const auth: (Provider | EnvironmentProviders)[] = useMock
-    ? []
-    : [
+  // licenseInterceptor first: it sees fbmcp-c's 402.
+  const interceptors: HttpInterceptorFn[] = [licenseInterceptor, authInterceptor()];
+  const auth: (Provider | EnvironmentProviders)[] = [
         provideAuth(
           {
             config: {
@@ -53,7 +46,7 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
               clientId: config.auth.clientId,
               redirectUrl: window.location.origin,
               postLogoutRedirectUri: window.location.origin,
-              scope: 'openid profile offline_access',
+              scope: 'openid profile',
               responseType: 'code',
               silentRenew: true,
               useRefreshToken: true,
@@ -64,7 +57,7 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
           },
           withAppInitializerAuthCheck(),
         ),
-      ];
+  ];
 
   return {
     providers: [

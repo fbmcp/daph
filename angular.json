@@ -26,7 +26,6 @@
             ],
             "styles": ["node_modules/@angular/cdk/overlay-prebuilt.css", "src/styles.css"],
             "define": {
-              "DAPH_ALLOW_MOCK": "false",
               "DAPH_INTEGRITY_ENABLED": "true",
               "DAPH_BUILD_EPOCH": "0",
               "DAPH_LICENSE_KEYS_BLOB": "\"\"",
@@ -52,20 +51,13 @@
               "outputHashing": "all",
               "sourceMap": false,
               "namedChunks": false,
-              "extractLicenses": true,
-              "fileReplacements": [
-                {
-                  "replace": "src/app/mock/mock-loader.ts",
-                  "with": "src/app/mock/mock-loader.prod.ts"
-                }
-              ]
+              "extractLicenses": true
             },
             "development": {
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true,
               "define": {
-                "DAPH_ALLOW_MOCK": "true",
                 "DAPH_INTEGRITY_ENABLED": "false",
                 "DAPH_BUILD_EPOCH": "0",
                 "DAPH_LICENSE_KEYS_BLOB": "\"\"",

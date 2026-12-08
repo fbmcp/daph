@@ -7,7 +7,6 @@ import { filter, firstValueFrom } from 'rxjs';
 import { DashboardTile } from '../api/generated/models';
 import { PORTAL_CONFIG } from '../core/config';
 import { SseParser } from '../core/sse';
-import { loadMockAssist } from '../mock/mock-loader';
 
 /** Where answers come from: fbmcp-assist's GET /v1/info. */
 export interface AssistInfo {
@@ -81,8 +80,7 @@ export type AssistEvent =
 
 /**
  * daph's client of fbmcp-assist. Without `assistUrl` there is no AI mode. With it, AI mode is on only while
- * fbmcp-assist says so: a model is set up and no admin switched it off. In mock mode a scripted assistant answers
- * from the demo data, so the mode can be tried without a model.
+ * fbmcp-assist says so: a model is set up and no admin switched it off.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistService {
@@ -90,7 +88,7 @@ export class AssistService {
   private readonly injector = inject(Injector);
 
   /** Whether daph has an assistant service at all: then admins can set up a model and switch AI mode on. */
-  readonly configured = (DAPH_ALLOW_MOCK && this.config.mock) || this.config.assistUrl !== '';
+  readonly configured = this.config.assistUrl !== '';
 
   private readonly on = signal(false);
   private checking: Promise<boolean> | null = null;
@@ -118,18 +116,6 @@ export class AssistService {
   }
 
   async info(): Promise<AssistInfo> {
-    if (DAPH_ALLOW_MOCK && this.config.mock) {
-      if (!mockSettings.enabled)
-        return { enabled: false, provider: '', model: '', cloud: false, maxToolRounds: 6 };
-      return {
-        enabled: true,
-        provider: 'demo',
-        model: 'scripted demo assistant',
-        cloud: false,
-        maxToolRounds: 6,
-        host: 'this browser',
-      };
-    }
     const res = await fetch(`${this.config.assistUrl}/v1/info`, {
       headers: { Authorization: `Bearer ${await this.token()}` },
       cache: 'no-store',
@@ -145,11 +131,6 @@ export class AssistService {
     conversationId: string,
     signal: AbortSignal,
   ): AsyncGenerator<AssistEvent> {
-    if (DAPH_ALLOW_MOCK && this.config.mock) {
-      const m = await loadMockAssist();
-      yield* m.answer(this.injector, messages, signal);
-      return;
-    }
     const res = await fetch(`${this.config.assistUrl}/v1/chat`, {
       method: 'POST',
       headers: {
@@ -185,7 +166,6 @@ export class AssistService {
 
   /** The model settings. Admins only; fbmcp-assist checks the role. */
   async settings(): Promise<ModelSettings> {
-    if (DAPH_ALLOW_MOCK && this.config.mock) return { ...mockSettings };
     const res = await this.send('GET', '/v1/settings');
     if (!res.ok) throw await settingsError(res);
     return (await res.json()) as ModelSettings;
@@ -204,37 +184,15 @@ export class AssistService {
    * and wipes the saved address, model and API key. It stays off until an admin saves a model again.
    */
   async disable(): Promise<ModelSettings> {
-    let off: ModelSettings;
-    if (DAPH_ALLOW_MOCK && this.config.mock) {
-      mockSettings = { ...mockOff };
-      off = { ...mockSettings };
-    } else {
-      const res = await this.send('DELETE', '/v1/settings');
-      if (!res.ok) throw await settingsError(res);
-      off = (await res.json()) as ModelSettings;
-    }
+    const res = await this.send('DELETE', '/v1/settings');
+    if (!res.ok) throw await settingsError(res);
+    const off = (await res.json()) as ModelSettings;
     this.on.set(false);
     this.checking = Promise.resolve(false);
     return off;
   }
 
   private async putSettings(change: ModelSettingsChange): Promise<ModelSettings> {
-    if (DAPH_ALLOW_MOCK && this.config.mock) {
-      mockSettings = {
-        ...change,
-        enabled: true,
-        baseUrl: change.provider === 'anthropic' ? change.baseUrl || null : change.baseUrl,
-        apiKeySet: change.apiKey === undefined ? mockSettings.apiKeySet : change.apiKey !== '',
-        apiKeyHint:
-          change.apiKey === undefined
-            ? mockSettings.apiKeyHint
-            : change.apiKey.length >= 8
-              ? '…' + change.apiKey.slice(-4)
-              : null,
-        saved: true,
-      };
-      return { ...mockSettings };
-    }
     const res = await this.send('PUT', '/v1/settings', change);
     if (!res.ok) throw await settingsError(res);
     return (await res.json()) as ModelSettings;
@@ -242,8 +200,6 @@ export class AssistService {
 
   /** Asks the model of a change (not saved) for a one-word answer. */
   async testSettings(change: ModelSettingsChange): Promise<{ ok: boolean; message: string }> {
-    if (DAPH_ALLOW_MOCK && this.config.mock)
-      return { ok: true, message: 'The demo assistant answers without a model.' };
     const res = await this.send('POST', '/v1/settings/test', change);
     if (!res.ok) throw await settingsError(res);
     return (await res.json()) as { ok: boolean; message: string };
@@ -251,7 +207,6 @@ export class AssistService {
 
   /** The models the server of a change offers that can call tools. Empty when it does not say. */
   async listModels(change: ModelSettingsChange): Promise<string[]> {
-    if (DAPH_ALLOW_MOCK && this.config.mock) return ['demo-small', 'demo-large'];
     const res = await this.send('POST', '/v1/settings/models', change);
     if (!res.ok) throw await settingsError(res);
     return ((await res.json()) as { models: string[] }).models;
@@ -300,33 +255,6 @@ export function toEvent(event: string, data: string): AssistEvent | null {
       return null;
   }
 }
-
-/** Mock mode after "Switch AI mode off": nothing left. */
-const mockOff: ModelSettings = {
-  enabled: false,
-  provider: 'openai',
-  baseUrl: null,
-  model: '',
-  cloud: false,
-  apiKeySet: false,
-  apiKeyHint: null,
-  saved: true,
-};
-
-/**
- * The demo assistant's settings (mock mode), kept while the page is open. The demo starts on: it is scripted in the
- * browser, with no model and no key.
- */
-let mockSettings: ModelSettings = {
-  enabled: true,
-  provider: 'openai',
-  baseUrl: 'http://localhost:8081/v1',
-  model: 'local',
-  cloud: false,
-  apiKeySet: false,
-  apiKeyHint: null,
-  saved: false,
-};
 
 /** A refused settings change, with the message of each field. */
 async function settingsError(res: Response): Promise<SettingsError> {

@@ -6,8 +6,7 @@ loads the rest when needed.
 ## Tactics
 
 - **Every route is lazy** (`app.routes.ts`). The Explore page, the runs pages and each settings page are separate chunks.
-- **The heavy parts are lazy.** CodeMirror is only in the workflow editor chunk. The mock generator (`mock-api.ts`) and
-  mock streams load on the first mock request (`mock/mock-interceptor.ts:15`, `core/live.ts:119`).
+- **The heavy parts are lazy.** CodeMirror is only in the workflow editor chunk.
 - **Small libraries.** uPlot draws the charts; CodeMirror 6 edits configs instead of a multi-megabyte editor.
 - **Self-hosted fonts.** Outfit and JetBrains Mono come from `@fontsource-variable` packages, imported in
   `src/styles.css`. There is no call to a font CDN, so the portal works on an offline network.
@@ -24,7 +23,6 @@ loads the rest when needed.
 | Initial (main + styles) | 448 kB | 109 kB |
 | graphs-page (includes uPlot) | 131 kB | 41 kB |
 | workflow-editor (includes CodeMirror) | 431 kB | 120 kB |
-| mock-api | 12 kB | 4.6 kB |
 | runs-page, run-detail, settings pages | 1.5–12 kB each | 0.6–4 kB each |
 
 The target is an initial bundle under 150 kB transferred. The build does not enforce that number: `angular.json` sets
@@ -39,5 +37,5 @@ To check daph's own numbers:
 
 ```sh
 npm run build    # chunk sizes, raw and transferred
-npm start        # mock mode; use the browser's Performance panel for long tasks while hovering or drilling
+npm start        # against a running fbmcp-c and Keycloak; use the browser's Performance panel while hovering or drilling
 ```

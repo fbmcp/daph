@@ -5,9 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { parseConfig } from './config';
 
 describe('parseConfig', () => {
-  it('allows mock mode only when allowMock is true', () => {
-    expect(parseConfig({ mock: true }, true).mock).toBe(true);
-    expect(parseConfig({ mock: false }, false).mock).toBe(false);
-    expect(() => parseConfig({ mock: true }, false)).toThrow(/mock mode/i);
+  it('trims trailing slashes and fills the defaults', () => {
+    const c = parseConfig({ apiUrl: 'https://api.example.com/', assistUrl: '', auth: { authority: 'https://kc', clientId: '' } });
+    expect(c.apiUrl).toBe('https://api.example.com');
+    expect(c.auth.authority).toBe('https://kc');
+    expect(parseConfig({}).auth.clientId).toBe('fbmcp-portal');
+  });
+
+  it('has no mock mode: an old config.json with mock is read as a normal one', () => {
+    const c = parseConfig({ mock: true } as never);
+    expect('mock' in c).toBe(false);
   });
 });

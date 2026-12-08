@@ -31,7 +31,3 @@ Admins paste a token or pick a `.lic` file and choose fbmcp-c or daph. The porta
 Every build trusts only fbmcp-l's real daph keys (`src/app/license/pubkeys.generated.ts`). No build accepts fbmcp-l's test keys. To update the keys, run `fbmcp-l export-pubkeys daph` and copy `fbmcp-l/daph/keys/public/pubkeys.generated.ts` to `src/app/license/`.
 
 The unit tests check fbmcp-l's golden vectors (`src/app/license/daph.vectors.json`). They read the test key from that file (`testPublicKeyHex`) and pass it to the verifier themselves (`src/app/license/verifier.spec.ts`).
-
-## Mock mode
-
-Mock mode checks no daph license: `LicenseService` shows daph as valid without a token, so the bundle holds no license. The mock answers the license calls with demo data: daph valid, fbmcp-c expiring in 21 days (so the banner shows), and agents with a mix of states. An upload is accepted when its product matches; the mock does not check fbmcp-c's signature.

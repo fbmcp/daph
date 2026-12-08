@@ -21,8 +21,6 @@ then stops running answers, closes its connections to the model's server, and wi
 key. It stays off after a restart, and the deployment's own model settings are ignored until an admin saves a model
 and key again ("Save and switch AI mode on").
 
-In mock mode the scripted demo assistant starts on, since it needs no model or key; switching it off works the same.
-
 ## Getting there
 
 - The header has an **Ask** button (`app.ts`). It shows only while AI mode is on (`AssistService.available`).
@@ -65,7 +63,7 @@ provider.
 ## Choosing the model (Settings > AI model)
 
 Admins choose the model in **Settings > AI model** (`settings/ai-model.ts`). The tab shows whenever daph has an
-assistant service (`assistUrl`, or mock mode), also while AI mode is off. The top of the page says whether AI mode is
+assistant service (`assistUrl`), also while AI mode is off. The top of the page says whether AI mode is
 on. Other users see that, and which model runs, but cannot change it.
 
 - **Where the model runs**: a local server (llama.cpp, Ollama, vLLM, LM Studio), a cloud API with the OpenAI chat
@@ -115,24 +113,14 @@ the form is not the only protection.
 | `ai-chat.ts`              | The chat column and `ChatSession`, the conversation.                                     |
 | `assist.ts`               | The fbmcp-assist client: `/v1/info`, the `/v1/chat` event stream and the model settings. |
 | `chat-memory.ts`          | What the chat sends as history, the follow-up lines, the saved conversation. Tested.     |
-| `mock-assist.ts`          | The demo assistant for mock mode.                                                        |
 | `../settings/ai-model.ts` | Settings > AI model: the admin form for the model.                                       |
 
 The page, the tiles and the dashboard store are in `src/app/dashboards/` ([dashboards.md](dashboards.md)).
-
-## Mock mode
-
-In mock mode a scripted demo assistant answers instead of fbmcp-assist (`mock-assist.ts`). It picks a tile from words
-in the question (terminals, faults, trend, latency, payments or card reads, or a total), checks it at the mock `/tiles/check`, and writes a
-short answer from the demo data. It understands only a few kinds of question, and says so.
-
-The mock API keeps dashboards in memory, with one sample dashboard, "Operations". A reload of the page resets them
-([dashboards.md](dashboards.md)).
 
 ## Settings
 
 | `config.json` | Meaning                                                                                                                                                                                        |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assistUrl`   | fbmcp-assist's address, for example `http://localhost:5100`. Empty: no AI mode (except in mock mode). With it, AI mode is on only while fbmcp-assist has a model and no admin switched it off. |
+| `assistUrl`   | fbmcp-assist's address, for example `http://localhost:5100`. Empty: no AI mode. With it, AI mode is on only while fbmcp-assist has a model and no admin switched it off. |
 
 In fbmcp-docker, `ASSIST_URL` sets it.

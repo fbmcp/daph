@@ -33,8 +33,6 @@ const args = [
   '--configuration',
   'production',
   '--define',
-  'DAPH_ALLOW_MOCK=false',
-  '--define',
   'DAPH_INTEGRITY_ENABLED=true',
   '--define',
   `DAPH_BUILD_EPOCH=${buildEpoch}`,

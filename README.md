@@ -11,15 +11,14 @@ Angular 22 (zoneless, signals), uPlot for charts, CodeMirror for configs.
 
 ```sh
 npm install
-npm start          # http://localhost:4200 with generated data (public/config.json: "mock": true)
+npm start          # http://localhost:4200
 ```
 
-To use a real fbmcp-c, set `public/config.json`:
+The portal needs a running fbmcp-c and Keycloak. Point `public/config.json` at them:
 
 ```json
 {
   "apiUrl": "https://fbmcp-c.example:5443",
-  "mock": false,
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
 ```
@@ -54,7 +53,6 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.
   - [docs/features/branding.md](docs/features/branding.md): a customer's portal name, logo, accent color and fonts, set in the delivered `config.json`.
   - [docs/features/licensing.md](docs/features/licensing.md): the portal's offline license and the license banner.
-  - [docs/features/mock.md](docs/features/mock.md): running with generated data and simulated runs.
 - Performance
   - [docs/performance/aggregates-only.md](docs/performance/aggregates-only.md): why charts never get rows.
   - [docs/performance/caching.md](docs/performance/caching.md): the aggregate cache and why repeats hit it.

@@ -9,7 +9,6 @@ So one build serves every deployment; only this file changes.
 {
   "apiUrl": "https://fbmcp-c.example:5443",
   "assistUrl": "https://fbmcp-assist.example:5100",
-  "mock": false,
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
 ```
@@ -17,8 +16,7 @@ So one build serves every deployment; only this file changes.
 | Key | Meaning |
 |---|---|
 | `apiUrl` | fbmcp-c's base URL, without `/api/v1`. Empty means the same origin, which is the case when fbmcp-c serves the portal through `Portal:Path`. Trailing slashes are removed. |
-| `assistUrl` | fbmcp-assist's base URL, for AI mode. Empty means no AI mode (mock mode still has the demo assistant). Trailing slashes are removed. daph sends it the same access token; the token's audience must include `fbmcp-assist`. See [ai-mode.md](ai-mode.md). |
-| `mock` | `true` answers every API call in the browser with generated data, and nobody signs in. See [mock.md](mock.md). |
+| `assistUrl` | fbmcp-assist's base URL, for AI mode. Empty means no AI mode. Trailing slashes are removed. daph sends it the same access token; the token's audience must include `fbmcp-assist`. See [ai-mode.md](ai-mode.md). |
 | `auth.authority` | The Keycloak realm URL. |
 | `auth.clientId` | The public OIDC client. Defaults to `fbmcp-portal`. |
 | `brand` | Optional name, logo, accent color and fonts of the customer. See [branding.md](branding.md). |
@@ -27,9 +25,9 @@ If `config.json` cannot be loaded, the page shows "The portal could not start" w
 
 ## Sign-in
 
-With `mock: false`, `app.config.ts:34` sets up `angular-auth-oidc-client`:
+`app.config.ts` sets up `angular-auth-oidc-client`:
 
-- Authorization code flow with PKCE (`responseType: 'code'`), scopes `openid profile offline_access`.
+- Authorization code flow with PKCE (`responseType: 'code'`), scopes `openid profile`. No `offline_access`: the refresh token ends with the Keycloak session (at most 10 hours, 30 minutes idle), so a stolen one is not valid for long.
 - Silent renew with refresh tokens.
 - The auth check runs when the app starts (`withAppInitializerAuthCheck`).
 - Every route has the `signedIn` guard (`core/auth.ts:11`). If the user is not signed in, it starts the Keycloak login.

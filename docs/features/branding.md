@@ -24,7 +24,6 @@ Nothing is rebuilt: the portal reads the `brand` section of `config.json` each t
    ```json
    {
      "apiUrl": "",
-     "mock": false,
      "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" },
      "brand": {
        "name": "Acme Ops",

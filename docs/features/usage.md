@@ -38,5 +38,3 @@ text of assistant questions. A view is two words; an action is a name and, for s
 - **Where the time went**: time per page and section, with the number of users.
 - **What they did**: actions with the thing they were done to.
 - For one user: **Recent sessions** (start, active time, pages, actions).
-
-In mock mode (`config.json` `"mock": true`) the page shows generated users and the tracker's reports are accepted and dropped.

@@ -72,11 +72,6 @@ import { SandboxService } from './sandbox/sandbox-service';
               >Ask</a
             >
           }
-          @if (mock) {
-            <span class="badge" title="config.json: mock is true. Data is generated in the browser."
-              >Demo data</span
-            >
-          }
           <button
             class="btn ghost icon theme-btn"
             [attr.data-theme-choice]="theme.choice()"
@@ -144,11 +139,7 @@ import { SandboxService } from './sandbox/sandbox-service';
               @if (menuOpen()) {
                 <div class="menu fade-in">
                   <span class="menu-name mono">{{ name }}</span>
-                  @if (mock) {
-                    <span class="faint menu-note">Demo data: there is no sign-in.</span>
-                  } @else {
-                    <button class="btn small" (click)="signOut()">Sign out</button>
-                  }
+                  <button class="btn small" (click)="signOut()">Sign out</button>
                 </div>
               }
             </div>
@@ -289,9 +280,6 @@ import { SandboxService } from './sandbox/sandbox-service';
     .menu-name {
       font-weight: 500;
     }
-    .menu-note {
-      font-size: 12px;
-    }
     .avatar {
       display: grid;
       place-items: center;
@@ -344,11 +332,10 @@ export class App {
     // Whether AI mode is on: off until fbmcp-assist says so.
     void inject(AssistService).check();
   }
-  protected readonly mock = DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock;
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
 
-  /** Ask needs AI mode switched on (or mock mode, with the demo assistant). Dashboards do not. */
+  /** Ask needs AI mode switched on. Dashboards do not. */
   protected readonly aiAvailable = inject(AssistService).available;
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);

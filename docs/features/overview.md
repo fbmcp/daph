@@ -91,9 +91,3 @@ The server only gathers the numbers, and each workflow's threshold overrides. Th
 `GET /dashboards`.
 
 The page reads again when a run finishes, and every minute while it shows.
-
-## Mock mode
-
-The demo data has two incidents that start a few hours before the page loads, so the Overview has something to show
-([mock.md](mock.md)): T-031's printer keeps faulting (printer-faults more than doubles), and payments fail and card
-reads slow down on every terminal. One demo agent is offline, and some demo runs failed.

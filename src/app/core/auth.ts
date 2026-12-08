@@ -4,18 +4,13 @@
 import { inject, Injector } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { map, of } from 'rxjs';
+import { map } from 'rxjs';
 import { Api } from '../api/generated/api';
 import { getMe } from '../api/generated/functions';
-import { PORTAL_CONFIG } from './config';
 
-/** Sends the user to Keycloak when not signed in. In mock mode nobody signs in. */
+/** Sends the user to Keycloak when not signed in. */
 export const signedIn: CanActivateFn = () => {
-  if (DAPH_ALLOW_MOCK && inject(PORTAL_CONFIG).mock) {
-    return of(true);
-  }
-  // Only resolved when auth is configured: the service is not provided in mock mode.
-  const oidc = inject(Injector).get(OidcSecurityService);
+  const oidc = inject(OidcSecurityService);
   return oidc.isAuthenticated$.pipe(
     map(({ isAuthenticated }) => {
       if (!isAuthenticated) {
@@ -38,8 +33,5 @@ export const adminOnly: CanActivateFn = async () => {
 };
 
 export function signOut(injector: Injector): void {
-  if (DAPH_ALLOW_MOCK && injector.get(PORTAL_CONFIG).mock) {
-    return;
-  }
   injector.get(OidcSecurityService).logoff().subscribe();
 }

@@ -36,7 +36,7 @@ flowchart LR
 ```
 src/main.ts               reads config.json, then starts the app
 src/app/
-  app.config.ts           providers: router, HttpClient (fetch), license, OIDC or mock interceptors, API base URL
+  app.config.ts           providers: router, HttpClient (fetch), license and OIDC interceptors, API base URL
   app.routes.ts           lazy routes: / (redirects to /overview), /overview, /explore, /dashboards[/:id], /fleet,
                           /settings/... (workflows, agents, activity, audit, licenses, ai-model, runs, sandbox, usage,
                           appearance), /license; old links (/graphs, /runs, /sandbox, /usage, /ai) redirect
@@ -54,7 +54,6 @@ src/app/
   usage/                  the admin Usage page: time per user, page and action
   license/                the portal's license check, the license page, guard and banner
   ui/                     small shared components and directives (workflow picker, sparkline, brand logo)
-  mock/                   an in-browser stand-in for fbmcp-c and fbmcp-assist (only with "mock": true)
   api/generated/          the client generated from api/operator.openapi.json (never edited by hand)
 ```
 
@@ -99,7 +98,6 @@ flowchart TB
   ui["ui/<br/>workflow picker, sparkline"]
   lic["license/<br/>LicenseService, verifier, ed25519"]
   gen["api/generated<br/>Api.invoke(fn)"]
-  mock["mock/<br/>mockInterceptor"]
   oidc["angular-auth-oidc-client<br/>authInterceptor"]
   licint["licenseInterceptor<br/>402 → /license"]
 
@@ -137,17 +135,15 @@ flowchart TB
 
   gen --> licint
   licint --> oidc
-  licint --> mock
   oidc --> net(["fbmcp-c /api/v1/"])
-  mock -. "mock mode only:<br/>answered in the browser" .-> mockdata(["mock-api.ts, mock-work.ts"])
 ```
 
 ### core/
 
 | File                                            | Responsibility                                                                                                                                                                                           |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `assistUrl`, `mock`, `auth`, `brand`). One build serves every deployment.                                                                                      |
-| `auth.ts`                                       | The `signedIn` and `adminOnly` route guards: send the user to Keycloak when not signed in. Do nothing in mock mode.                                                                                      |
+| `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `assistUrl`, `auth`, `brand`). One build serves every deployment.                                                                                      |
+| `auth.ts`                                       | The `signedIn` and `adminOnly` route guards: send the user to Keycloak when not signed in.                                                                                       |
 | `data.ts`                                       | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
 | `totals.ts`                                     | Summary totals of several workflows, asked one workflow at a time and added up per group.                                                                                                                |
 | `live.ts`                                       | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
@@ -230,7 +226,6 @@ The assistant. See [features/ai-mode.md](features/ai-mode.md).
 | `ai-chat.ts`     | The chat column and `ChatSession`, the conversation.                        |
 | `assist.ts`      | The fbmcp-assist client (`/v1/info`, the `/v1/chat` event stream).          |
 | `chat-memory.ts` | The history sent with a question, and the follow-up lines. Pure and tested. |
-| `mock-assist.ts` | The demo assistant for mock mode.                                           |
 
 ### fleet/
 
@@ -309,19 +304,6 @@ See [features/licensing.md](features/licensing.md).
 | `brand-logo.ts`               | The top bar mark: daph's or the customer's logo.                       |
 | `live-scope.ts`, `seg-pill.ts` | Decoration: the Live badge's line, the sliding pill of segmented buttons. |
 
-### mock/
-
-See [features/mock.md](features/mock.md).
-
-| File                  | Responsibility                                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `mock-interceptor.ts` | Answers `/api/v1/` requests in the browser. Loads `mock-api.ts` on first use.                                          |
-| `mock-api.ts`         | Generated workflows, rows, summaries, histograms, revisions, agents and demo licenses from a deterministic rate model. |
-| `mock-work.ts`        | Simulated work items and runs that progress with wall-clock time.                                                      |
-| `mock-stream.ts`      | The two event streams, checked once a second like the server.                                                          |
-| `mock-admin.ts`       | Activity, audit chains and credentials for the admin screens.                                                          |
-| `mock-sandbox.ts`     | A stand-in sandbox: a line matches when it has an ERROR or WARN level.                                                 |
-
 ## How it runs
 
 ### Start-up, sign-in and the license check
@@ -339,13 +321,9 @@ sequenceDiagram
 
   B->>W: GET index.html, bundles
   M->>W: GET config.json
-  W-->>M: apiUrl, assistUrl, mock, auth, brand
-  alt mock is true
-    M->>M: install mockInterceptor, no OIDC
-  else mock is false
-    M->>M: install authInterceptor (token only for apiUrl/api/)
-    M->>K: check session (withAppInitializerAuthCheck)
-  end
+  W-->>M: apiUrl, assistUrl, auth, brand
+  M->>M: install authInterceptor (token only for apiUrl/api/)
+  M->>K: check session (withAppInitializerAuthCheck)
   B->>G: open /overview
   G->>K: signedIn: not signed in? redirect (code flow + PKCE)
   K-->>B: back with code, tokens kept, silent refresh
@@ -451,12 +429,6 @@ sequenceDiagram
   end
 ```
 
-### Mock mode
-
-With `"mock": true` the OIDC provider is not installed and `mockInterceptor` answers every `/api/v1/` call in the
-browser (`src/app/app.config.ts:43`). `mock-assist.ts` stands in for fbmcp-assist. Nothing else in the app knows the
-difference.
-
 ## Rules the code follows
 
 - **The URL is the state.** The data pages bind their query parameters to inputs (`withComponentInputBinding`,
@@ -472,5 +444,4 @@ difference.
 - Colors in components come from the tokens in `src/styles.css`, so light and dark both work. Color is for data;
   the interface is black and white.
 - The token goes only to fbmcp-c's `/api/` and to fbmcp-assist. See [features/sign-in.md](features/sign-in.md).
-- `src/app/api/generated/` is regenerated with `npm run api` after fbmcp-c changes its operator API. When an endpoint
-  the portal uses changes, `mock/mock-api.ts` changes too.
+- `src/app/api/generated/` is regenerated with `npm run api` after fbmcp-c changes its operator API.

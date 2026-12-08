@@ -247,6 +247,3 @@ lifts). Click one to open that source on that day, with its log lines.
 What this does not do: link lines across workflows by rule (a sequence that starts in one workflow and ends in
 another). Rules see one workflow's lines in one run ([rules.md](rules.md)). When both kinds of lines come from the
 same archives and parser, one workflow with a sequence rule does that.
-
-In mock mode, every workflow's lines carry a `session` attribute shared on one source for ten minutes, and ATM errors
-follow network timeouts on the same source ten minutes later, so these views have something to find.
