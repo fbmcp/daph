@@ -301,29 +301,34 @@ matched. Nothing is stored.
 ## Deployment
 
 fbmcp-docker runs the whole server side on one host. Agents run on the machines with the archives; the demo runs one
-agent beside fbmcp-c.
+agent beside fbmcp-c. Browsers and MCP clients reach the services at the public URLs set in fbmcp-docker's `.env`
+(`DAPH_URL`, `KEYCLOAK_URL`, …; default `http://localhost:<port>`). The optional `proxy` profile puts Caddy in front of
+them for HTTPS.
 
 ```mermaid
 flowchart TB
   subgraph host["Docker host (fbmcp-docker/docker-compose.yml)"]
     pg["postgres:17 :5432<br/>volume pgdata"]
-    kc["keycloak 26.4 :8080<br/>realm import, daph sign-in theme"]
+    kc["keycloak 26.4 :8080<br/>production mode, data in database keycloak<br/>realm import, daph sign-in theme"]
     c["fbmcp-c :5080<br/>/licenses, sandbox fbmcp-w"]
     d["daph (nginx) :4200<br/>config.json, daph.lic, brand/"]
     q["fbmcp-query :5090"]
     adm["fbmcp-admin :5110"]
     as["fbmcp-assist :5100<br/>volume assist_data"]
     w["fbmcp-w (demo agent)<br/>shares fbmcp-c's network<br/>volumes agent_data, input"]
+    px["proxy (caddy) :80 :443<br/>optional, profile proxy"]
   end
   llm["Model server<br/>(host.docker.internal or cloud)"]
   c -- "depends on, healthy" --> pg
   c -- "depends on, healthy" --> kc
+  kc -- "depends on, healthy" --> pg
   d --> c
   q --> c
   adm --> c
   as --> q
   w --> c
   as --> llm
+  px -.-> d & c & kc & q & adm & as
 ```
 
 | Keycloak client | Used by | Kind |
