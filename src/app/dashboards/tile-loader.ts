@@ -5,7 +5,7 @@ import { inject, Injectable } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { getRowSeries } from '../api/generated/functions';
 import { GetSummaryTotals$Params } from '../api/generated/functions';
-import { TileSpec } from '../api/generated/models';
+import { MeasureDistributionDto, TileSpec } from '../api/generated/models';
 import { ChartData } from '../charts/time-chart';
 import { DataService } from '../core/data';
 import { DataClock } from '../core/data-clock';
@@ -28,6 +28,15 @@ import {
   totalView,
 } from './tile-data';
 import { specWorkflows } from './spec';
+import {
+  EVERY_ROW,
+  isMeasureKind,
+  measureAgg,
+  measureDays,
+  measureRanking,
+  measureSort,
+  measureWhat,
+} from './tile-measures';
 
 /** What one tile draws, read from fbmcp-c with the user's own token. */
 export type TileView =
@@ -37,7 +46,10 @@ export type TileView =
    * when the values are not counts: seconds for rule durations.
    */
   | { kind: 'chart'; range: Range; chart: ChartData; measure?: string; unit?: 's' }
-  | { kind: 'rank'; range: Range; rows: RankRow[]; compared: boolean }
+  /** A ranking. `what` names the values when they are not matches ("Average grade"). */
+  | { kind: 'rank'; range: Range; rows: RankRow[]; compared: boolean; what?: string }
+  /** How one measure's values spread (measureSpread). */
+  | { kind: 'spread'; range: Range; dist: MeasureDistributionDto; measure: string }
   /**
    * Every workflow against its own usual (the Explore heatmap): the most unusual rows, at most `limit`. `dayBefore`:
    * cells under a day are compared with the same time the day before. `more`: the rows left out.
@@ -69,6 +81,7 @@ export class TileLoader {
 
   /** `now` defaults to the newest data's time (core/data-clock.ts), so old logs fill the tiles. */
   async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
+    if (isMeasureKind(spec.kind)) return this.loadMeasures(spec, now);
     const range = resolveRange(spec, now);
     const limit = Number(spec.limit ?? 10);
     // One workflow, a set (comma-separated, which the row and category reads take), or all.
@@ -113,13 +126,13 @@ export class TileLoader {
         return { kind: 'rank', range, rows: terminalRanking(rows, before, limit), compared };
       }
       case 'categories': {
-        const rows = await this.data.categories({
+        const page = await this.data.categories({
           Workflow: scope.Workflow,
           Name: spec.category ?? undefined,
           ...span(range),
-          Max: limit,
+          PageSize: limit,
         });
-        return { kind: 'rank', range, rows: categoryRanking(rows, limit), compared: false };
+        return { kind: 'rank', range, rows: categoryRanking(page.items, limit), compared: false };
       }
       case 'categoryTrend': {
         const rows = await this.data.categoryTotals({
@@ -190,7 +203,8 @@ export class TileLoader {
         };
       }
       case 'attribute': {
-        const agg = spec.agg ?? 'avg';
+        const agg =
+          spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' ? spec.agg : 'avg';
         const s = await this.api.invoke(getRowSeries, {
           ...scope,
           ...span(range),
@@ -278,5 +292,38 @@ export class TileLoader {
         // Status kinds (attention, runs, agents, note) read no range of data: StatusTile draws them.
         throw new Error(`${spec.kind} tiles have no data view`);
     }
+  }
+
+  /** Measures and measureSpread: one workflow's dataset, every row unless the tile has a range. */
+  private async loadMeasures(spec: TileSpec, now: number): Promise<TileView> {
+    const range = spec.range || (spec.from && spec.to) ? resolveRange(spec, now) : null;
+    const shown = range ?? EVERY_ROW;
+    const base = {
+      Workflow: spec.workflow ?? undefined,
+      Dimension: spec.dimension ?? undefined,
+      Measure: spec.measure ?? undefined,
+      ...measureDays(range),
+    };
+    if (spec.kind === 'measureSpread') {
+      const dist = await this.data.measureDistribution({ ...base, Value: spec.value ?? undefined });
+      return { kind: 'spread', range: shown, dist, measure: spec.measure ?? '' };
+    }
+    const limit = Number(spec.limit ?? 10);
+    const agg = measureAgg(spec);
+    const sort = measureSort(agg);
+    // Percentiles have no sort of their own: the largest groups are read and ranked here.
+    const page = await this.data.measures({
+      ...base,
+      Sort: sort,
+      Desc: true,
+      PageSize: sort === 'n' && agg !== 'n' ? Math.max(limit, 100) : limit,
+    });
+    return {
+      kind: 'rank',
+      range: shown,
+      rows: measureRanking(page.items, agg, limit),
+      compared: false,
+      what: measureWhat(spec),
+    };
   }
 }

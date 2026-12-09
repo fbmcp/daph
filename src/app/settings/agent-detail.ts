@@ -93,20 +93,25 @@ import { relativeTime } from './format';
       }
 
       <section class="panel">
-        <form class="make" (submit)="$event.preventDefault(); make(name.value, days.value)">
-          <input
-            #name
-            class="input"
-            placeholder="Name, e.g. Athens rack 2"
-            maxlength="80"
-            required
-          />
-          <select #days class="input" aria-label="Expires">
-            <option value="">Never expires</option>
-            <option value="30">30 days</option>
-            <option value="90">90 days</option>
-            <option value="365">1 year</option>
-          </select>
+        <form
+          class="make"
+          novalidate
+          (submit)="$event.preventDefault(); make(name.value, days.value)"
+        >
+          <label class="field name">
+            <span class="label">Token name</span>
+            <input #name class="input" placeholder="e.g. Athens rack 2" maxlength="80" />
+            <span class="faint">A label for you, to tell tokens apart. Required.</span>
+          </label>
+          <label class="field">
+            <span class="label">Expires</span>
+            <select #days class="input">
+              <option value="">Never</option>
+              <option value="30">In 30 days</option>
+              <option value="90">In 90 days</option>
+              <option value="365">In 1 year</option>
+            </select>
+          </label>
           <button class="btn primary" type="submit" [disabled]="busy()">Make token</button>
         </form>
         @if (creds.hasValue()) {
@@ -188,10 +193,23 @@ import { relativeTime } from './format';
       gap: 8px;
       padding: 12px 16px;
       border-bottom: 1px solid var(--line);
+      align-items: flex-start;
     }
-    .make input {
+    .make .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .make .field.name {
       flex: 1;
       min-width: 200px;
+    }
+    .make .label {
+      font-weight: 500;
+    }
+    .make .btn {
+      margin-top: 25px;
     }
     .token-box {
       display: flex;
@@ -254,7 +272,10 @@ export class AgentDetail {
   protected readonly error = signal<string | null>(null);
 
   protected async make(name: string, days: string): Promise<void> {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      this.error.set('Give the token a name first, such as the machine it is for.');
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {

@@ -11,6 +11,7 @@ import {
   linkedSignal,
   output,
   resource,
+  signal,
 } from '@angular/core';
 import { TimeChart, TimeRange } from '../charts/time-chart';
 import { seriesVar } from '../charts/palette';
@@ -26,9 +27,14 @@ import {
   Range,
 } from './view';
 
-/** The most category values in the ranking, and the most series on the chart. */
-const CATEGORY_TOP = 50;
+/**
+ * Category values per page of the ranking, and the most series on the chart. A category keeps every
+ * value (no cap, no "Other"): the ranking loads more pages on demand, and the chart draws the top
+ * values plus the picked one.
+ */
+const CATEGORY_PAGE = 50;
 const CATEGORY_SERIES = 8;
+const SEARCH_DELAY_MS = 250;
 
 const numberFormat = new Intl.NumberFormat();
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -45,8 +51,8 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
 
 /**
  * The workflows' categories of findings (docs/features/graphs.md): matches per value and UTC day as
- * stacked bars, and the top values ranked in one card per category name, with their runs and
- * first and last match. Picking a value filters the rows by it. Workflows without
+ * stacked bars, and every value ranked in one card per category name, with their runs and first
+ * and last match, a page at a time and searchable. Picking a value filters the rows by it. Workflows without
  * categories show nothing here: the panel renders only once there are counts, or a category is picked.
  *
  * Categories are counted per UTC day and not per source, so a terminal filter does not narrow them.
@@ -66,6 +72,14 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
             }
           </h2>
           <span class="faint hint">{{ summary() }}</span>
+          <input
+            class="search"
+            type="search"
+            placeholder="Search values"
+            aria-label="Search category values"
+            [value]="search()"
+            (input)="onSearch($any($event.target).value)"
+          />
         </div>
 
         @if (daily()) {
@@ -85,15 +99,12 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
                   @for (s of c.series; track s.label; let i = $index) {
                     <button
                       class="item"
-                      [class.off]="!!category()?.value && category()?.value !== c.keys[i]?.value"
-                      [disabled]="!c.keys[i]"
+                      [class.off]="!!category()?.value && category()?.value !== c.keys[i].value"
                       (click)="toggle(c.keys[i])"
-                      [title]="
-                        c.keys[i] ? 'Show the rows of ' + s.label : 'Values past the top series'
-                      "
+                      [title]="'Show the rows of ' + s.label"
                     >
                       <span class="dot" [style.background]="colorOf(c, i)"></span
-                      ><span class="label" [class.data]="c.keys[i]">{{ s.label }}</span>
+                      ><span class="label data">{{ s.label }}</span>
                     </button>
                   }
                 </div>
@@ -119,7 +130,7 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
                   <th class="c-name">Category</th>
                   <th>Value</th>
                   <th class="r">Events</th>
-                  <th class="c-share">Share of category</th>
+                  <th class="c-share" title="Share of the values shown so far">Share of shown</th>
                   <th class="r c-runs">Runs</th>
                   <th class="c-time">First seen (UTC)</th>
                   <th class="c-time">Last seen (UTC)</th>
@@ -184,6 +195,20 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
               }
             </table>
           </div>
+          <div class="more faint">
+            <span
+              >Showing <span class="data">{{ fmt(topList().length) }}</span> of
+              <span class="data">{{ fmt(total()) }}</span>
+              {{ total() === 1 ? 'value' : 'values' }}</span
+            >
+            @if (topList().length < total()) {
+              <button class="btn" (click)="more()" [disabled]="tops.isLoading()">
+                {{ tops.isLoading() ? 'Loading…' : 'Show ' + fmt(nextPage()) + ' more' }}
+              </button>
+            }
+          </div>
+        } @else if (search()) {
+          <p class="muted note">No values contain “{{ search() }}” in this range.</p>
         } @else {
           <p class="muted note">No category events in this range.</p>
         }
@@ -200,6 +225,20 @@ const clockFormat = new Intl.DateTimeFormat(undefined, {
       gap: 8px;
     }
     .hint {
+      font-size: 12px;
+    }
+    .search {
+      margin-left: auto;
+      width: 200px;
+      font-size: 13px;
+    }
+    .more {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
       font-size: 12px;
     }
     .body {
@@ -369,34 +408,73 @@ export class CategoryPanel {
 
   private readonly data = inject(DataService);
 
-  /** The top values (categories have no terminal filter, so the terminal is not sent). */
-  private readonly tops = resource({
-    params: () => ({
-      wfs: this.workflows(),
-      name: this.category()?.name,
-      v: this.data.version(),
-      ...this.range(),
-    }),
+  /** The search text as typed, and as sent (after a short pause in typing). */
+  protected readonly search = signal('');
+  private readonly searchSent = signal('');
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The ranking's query; a new one starts again at the first page. */
+  private readonly query = computed(() => ({
+    wfs: this.workflows(),
+    name: this.category()?.name,
+    search: this.searchSent(),
+    v: this.data.version(),
+    ...this.range(),
+  }));
+
+  /** How many pages of the ranking are shown. */
+  private readonly pages = linkedSignal<unknown, number>({
+    source: () => this.query(),
+    computation: () => 1,
+  });
+
+  /** Every value, a page at a time (categories have no terminal filter, so the terminal is not sent). */
+  protected readonly tops = resource({
+    params: () => ({ ...this.query(), pages: this.pages() }),
     loader: async ({ params }) => {
       const base = {
+        Workflow: params.wfs.join(',') || undefined,
         Name: params.name,
+        Search: params.search || undefined,
         From: isoParam(params.from),
         To: isoParam(params.to),
-        Max: CATEGORY_TOP,
+        PageSize: CATEGORY_PAGE,
       };
-      // One request for the picked workflows (fbmcp-c ranks them together), or for all.
-      const lists = [
-        await this.data.categories({ ...base, Workflow: params.wfs.join(',') || undefined }),
-      ];
-      return mergeCategoryTops(lists, CATEGORY_TOP);
+      // One request per page for the picked workflows (fbmcp-c ranks them together), or for all.
+      const pages = await Promise.all(
+        Array.from({ length: params.pages }, (_, i) =>
+          this.data.categories({ ...base, Page: i + 1 }),
+        ),
+      );
+      return {
+        list: mergeCategoryTops(pages.map((p) => p.items)),
+        total: Number(pages[0]?.total ?? 0),
+      };
     },
   });
 
   /** The ranking of the view, kept while the next one loads so the tab does not come and go. */
-  private readonly topList = linkedSignal<CategoryRank[] | undefined, CategoryRank[]>({
-    source: () => (this.tops.hasValue() ? this.tops.value() : this.tops.error() ? [] : undefined),
-    computation: (next, prev) => next ?? prev?.value ?? [],
+  private readonly ranking = linkedSignal<
+    { list: CategoryRank[]; total: number } | undefined,
+    { list: CategoryRank[]; total: number }
+  >({
+    source: () =>
+      this.tops.hasValue()
+        ? this.tops.value()
+        : this.tops.error()
+          ? { list: [], total: 0 }
+          : undefined,
+    computation: (next, prev) => next ?? prev?.value ?? { list: [], total: 0 },
   });
+
+  protected readonly topList = computed(() => this.ranking().list);
+
+  /** How many values match in all, loaded or not. */
+  protected readonly total = computed(() => this.ranking().total);
+
+  protected readonly nextPage = computed(() =>
+    Math.min(CATEGORY_PAGE, this.total() - this.topList().length),
+  );
 
   /** The first answer came (values or an error); stays true while later views load. */
   private readonly answered = linkedSignal<boolean, boolean>({
@@ -405,7 +483,7 @@ export class CategoryPanel {
   });
 
   /** Whether the shown workflows have category counts in this range (false while loading). */
-  private readonly hasData = computed(() => this.topList().length > 0);
+  private readonly hasData = computed(() => this.topList().length > 0 || !!this.searchSent());
 
   protected readonly visible = computed(() => this.hasData() || !!this.category());
 
@@ -416,22 +494,27 @@ export class CategoryPanel {
         ? {
             wfs: this.workflows(),
             name: this.category()?.name,
+            value: this.category()?.value,
             v: this.data.version(),
             ...this.range(),
           }
         : undefined,
     loader: async ({ params }) => {
       const base = {
+        Workflow: params.wfs.join(',') || undefined,
         Name: params.name,
         From: isoParam(params.from),
         To: isoParam(params.to),
         By: 'day',
-        MaxSeries: CATEGORY_SERIES,
       };
-      const parts = [
-        await this.data.categoryTotals({ ...base, Workflow: params.wfs.join(',') || undefined }),
-      ];
-      return categoryChart(parts, { from: params.from, to: params.to }, CATEGORY_SERIES);
+      const top = await this.data.categoryTotals({ ...base, MaxSeries: CATEGORY_SERIES });
+      // A picked value is drawn too, however far down the ranking it is.
+      const picked =
+        params.value && !top.some((r) => r.value === params.value)
+          ? await this.data.categoryTotals({ ...base, Value: [params.value] })
+          : [];
+      const series = CATEGORY_SERIES + (picked.length ? 1 : 0);
+      return categoryChart([top, picked], { from: params.from, to: params.to }, series);
     },
   });
 
@@ -446,8 +529,19 @@ export class CategoryPanel {
   }
 
   protected colorOf(c: CategoryChart, i: number): string {
-    const named = c.keys.filter((k) => k !== null).length;
-    return c.keys[i] ? seriesVar(i, Math.max(2, named)) : 'var(--s-other)';
+    return seriesVar(i, Math.max(2, c.keys.length));
+  }
+
+  /** Searches after a short pause in typing, so each key press does not ask the server. */
+  protected onSearch(text: string): void {
+    this.search.set(text);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.searchSent.set(text.trim()), SEARCH_DELAY_MS);
+  }
+
+  /** Loads the next page of the ranking. */
+  protected more(): void {
+    this.pages.update((n) => n + 1);
   }
 
   /** The ranking grouped by category name. */
@@ -458,7 +552,7 @@ export class CategoryPanel {
     const chart = this.chart();
     const out = new Map<string, string>();
     chart?.keys.forEach((k, i) => {
-      if (k?.value) out.set(`${k.name}\u0000${k.value}`, this.colorOf(chart, i));
+      if (k.value) out.set(`${k.name}\u0000${k.value}`, this.colorOf(chart, i));
     });
     return out;
   });
@@ -469,10 +563,10 @@ export class CategoryPanel {
 
   protected readonly summary = computed(() => {
     const g = this.groups();
-    const values = g.reduce((n, x) => n + x.values.length, 0);
+    const values = this.total();
     const parts = [
       `${g.length} ${g.length === 1 ? 'category' : 'categories'}`,
-      `${values} ${values === 1 ? 'value' : 'values'}`,
+      `${numberFormat.format(values)} ${values === 1 ? 'value' : 'values'}`,
     ];
     if (this.terminalFiltered()) parts.push('all sources');
     parts.push('click a value for its log lines');
@@ -486,8 +580,7 @@ export class CategoryPanel {
   }
 
   /** Picking the picked value again keeps the category name and drops the value. */
-  protected toggle(c: CategoryPick | null): void {
-    if (!c) return;
+  protected toggle(c: CategoryPick): void {
     const cur = this.category();
     this.pick.emit(
       cur?.name === c.name && cur.value === c.value

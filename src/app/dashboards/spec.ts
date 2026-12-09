@@ -17,7 +17,9 @@ export function oneWorkflowOnly(kind: TileKind): boolean {
     kind === 'categoryTrend' ||
     kind === 'attribute' ||
     kind === 'ruleOutcomes' ||
-    kind === 'ruleDurations'
+    kind === 'ruleDurations' ||
+    kind === 'measures' ||
+    kind === 'measureSpread'
   );
 }
 
@@ -727,7 +729,7 @@ export function specToForm(spec: TileSpec): TileForm {
     rule: spec.rule ?? '',
     category: spec.category ?? '',
     attr: spec.attr ?? '',
-    agg: spec.agg ?? 'avg',
+    agg: spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' ? spec.agg : 'avg',
     range: fixed ? CUSTOM_RANGE : (spec.range ?? 'last_7d'),
     ...(days ? { from: days.from, to: days.to } : {}),
     compare: spec.compare === 'previousPeriod',
@@ -850,8 +852,15 @@ export function applyFilters(spec: TileSpec, f: DashboardFilters): FilteredSpec 
   // Status tiles have no time or terminal; attention and runs may follow the workflow.
   const status = isStatus(spec.kind);
   const fixed = !f.range && !!f.from && !!f.to;
+  // A measure tile without a range reads every row: records and rows without a time would vanish under a range.
+  const everyRow =
+    (spec.kind === 'measures' || spec.kind === 'measureSpread') &&
+    !spec.range &&
+    !spec.from &&
+    !spec.to;
   if ((f.range || fixed) && !status) {
-    if (spec.from || spec.to) kept.push('its own time');
+    if (everyRow) kept.push('every row');
+    else if (spec.from || spec.to) kept.push('its own time');
     else if (f.range) out.range = f.range;
     else {
       delete out.range;
@@ -890,7 +899,9 @@ export function applyFilters(spec: TileSpec, f: DashboardFilters): FilteredSpec 
     status ||
     spec.kind === 'terminals' ||
     spec.kind === 'categories' ||
-    spec.kind === 'categoryTrend';
+    spec.kind === 'categoryTrend' ||
+    spec.kind === 'measures' ||
+    spec.kind === 'measureSpread';
   if (f.terminal && spec.terminal !== f.terminal && !noTerminal) {
     if (spec.terminal) kept.push(`its own source, ${spec.terminal}`);
     else out.terminal = f.terminal;

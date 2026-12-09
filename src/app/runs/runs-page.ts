@@ -49,6 +49,8 @@ const FILTERS = [
 @Component({
   selector: 'app-runs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Closing or reloading the page while a run is being started would drop the request.
+  host: { '(window:beforeunload)': 'holdWhileStarting($event)' },
   imports: [RouterLink, WorkStatus, SegPill, LiveScope],
   template: `
     <div class="head">
@@ -499,6 +501,11 @@ export class RunsPage {
   protected readonly formOpen = signal(false);
   protected readonly wfChoice = signal('');
   protected readonly starting = signal(false);
+
+  /** Asks the browser to confirm leaving while a run is still being sent to the server. */
+  protected holdWhileStarting(e: BeforeUnloadEvent): void {
+    if (this.starting()) e.preventDefault();
+  }
   protected readonly formError = signal<string | null>(null);
   private requestId = '';
 

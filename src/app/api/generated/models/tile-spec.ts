@@ -13,9 +13,11 @@ export interface TileSpec {
   category?: (string | null);
   chart?: (null | TileChart);
   compare?: (null | TileCompare);
+  dimension?: (string | null);
   from?: (string | null);
   kind: TileKind;
   limit?: (number | string | null);
+  measure?: (string | null);
   note?: (string | null);
   range?: (string | null);
   rule?: (string | null);
@@ -23,6 +25,7 @@ export interface TileSpec {
   text?: (string | null);
   title: string;
   to?: (string | null);
+  value?: (string | null);
   workflow?: (string | null);
   workflows?: (Array<string> | null);
 }

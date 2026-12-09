@@ -14,6 +14,7 @@ export interface RunDto {
   revision: (number | string | null);
   rowCount: (number | string);
   runId: string;
+  snapshot: (string | null);
   status: string;
   workId: (string | null);
   workflowId: string;

@@ -70,6 +70,12 @@ describe('run-detail event parsing', () => {
         }),
       ),
     ).toBe('2 archives on docker-agent-01');
+    expect(eventDetail(ev('snapshot.ended', { outcome: 'commit', rows: 686 }))).toBe(
+      'replaced the earlier runs',
+    );
+    expect(eventDetail(ev('snapshot.ended', { outcome: 'abort', error: 'boom' }))).toBe(
+      'abort failed · boom',
+    );
     expect(eventDetail(ev('archive.checked', { path: '/data/input/a.cab', size: 10 }))).toBe(
       '/data/input/a.cab',
     );

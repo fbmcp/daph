@@ -43,7 +43,9 @@ import { relativeTime } from './format';
             } @empty {
               <tr>
                 <td colspan="4" class="muted">
-                  No workflows yet. Agents register theirs on their first sync.
+                  No workflows yet. An operator adds one in the
+                  <a routerLink="/settings/sandbox">Sandbox</a> (Save as workflow…); agents run it
+                  once their instance lists its id.
                 </td>
               </tr>
             }

@@ -105,18 +105,19 @@ describe('views', () => {
     ]);
   });
 
-  it('draws category values per day with Other last', () => {
+  it('draws category values per day, busiest first, with no Other', () => {
     const r = resolveRange({ range: 'last_2d' }, NOW);
     const c = categoryTrendChart(
       [
-        { day: '2026-12-02', value: null, name: 'fault', matched: 9, runs: 1 },
+        { day: '2026-12-02', value: 'card', name: 'fault', matched: 9, runs: 1 },
         { day: '2026-12-02', value: 'jam', name: 'fault', matched: 2, runs: 1 },
         { day: '2026-12-03', value: 'low', name: 'fault', matched: 5, runs: 1 },
       ],
       r,
     );
-    expect(c.series.map((s) => s.label)).toEqual(['low', 'jam', 'Other']);
-    expect([...c.series[2].counts]).toEqual([9, 0]);
+    expect(c.series.map((s) => s.label)).toEqual(['card', 'low', 'jam']);
+    expect([...c.series[0].counts]).toEqual([9, 0]);
+    expect(c.series.some((s) => s.other)).toBe(false);
   });
 
   it('writes changes like people read them', () => {

@@ -113,11 +113,18 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
           <h3>First line</h3>
         }
         <pre class="raw mono">{{ r.raw }}</pre>
+        @if (r.masked.includes('raw')) {
+          <p class="faint masked-note">
+            The whole line is hidden: it holds a personal value too short to hide on its own.
+          </p>
+        } @else if (r.masked.length) {
+          <p class="faint masked-note">Personal fields are hidden (•••).</p>
+        }
 
         <dl class="facts">
           <dt>Time</dt>
           <dd class="mono">{{ r.ts ?? '—' }}</dd>
-          <dt>Source</dt>
+          <dt>{{ sourceLabel() }}</dt>
           <dd>
             @if (r.terminal && given()) {
               <span class="mono">{{ r.terminal }}</span>
@@ -150,7 +157,14 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
         <dl class="facts">
           @for (a of entries(r); track a.name) {
             <dt class="mono">{{ a.name }}</dt>
-            <dd class="mono wrap">{{ a.value }}</dd>
+            <dd class="mono wrap">
+              {{ a.value }}
+              @if (r.masked.includes(a.name)) {
+                <span class="tag" title="A personal field: only admins see its value"
+                  >personal</span
+                >
+              }
+            </dd>
           }
         </dl>
 
@@ -284,6 +298,18 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       border: 1px solid var(--line);
       border-radius: var(--r-sm);
       line-height: 1.6;
+    }
+    .masked-note {
+      margin: 6px 0 0;
+      font-size: var(--fs-small);
+    }
+    .tag {
+      margin-left: 6px;
+      padding: 0 6px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      font-size: 11px;
+      color: var(--fg-3);
     }
     .facts {
       display: grid;
@@ -488,6 +514,8 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
 })
 export class RowDrawer {
   readonly rowId = input<string>('');
+  /** What a source is called in the row's workflow, e.g. "School". */
+  readonly sourceLabel = input('Source');
   /** The row itself: nothing is loaded, and the terminal is not a link (there is no stored data to narrow). */
   readonly given = input<RowDto>();
   readonly closed = output<void>();
@@ -528,7 +556,8 @@ export class RowDrawer {
       out.push({ key: relatedKey(by), label: `Same source (${r.terminal})`, by });
     }
     // A flow's attributes (outcome, failed step) belong to its rule: they name nothing in other workflows.
-    for (const a of r.rule ? [] : linkableAttrs(r)) {
+    // Masked values are not the real ones: they would match nothing, and filtering on them is refused.
+    for (const a of r.rule ? [] : linkableAttrs(r).filter((x) => !r.masked.includes(x.name))) {
       const by: RelatedBy = { kind: 'attr', name: a.name, value: a.value };
       out.push({ key: relatedKey(by), label: `Same ${a.name}: ${a.value}`, by });
     }

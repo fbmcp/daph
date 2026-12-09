@@ -6,6 +6,8 @@ import { Api } from '../api/generated/api';
 import {
   getCategoryTotals,
   GetCategoryTotals$Params,
+  getMeasureDistribution,
+  GetMeasureDistribution$Params,
   getRow,
   getRowHistogram,
   GetRowHistogram$Params,
@@ -21,6 +23,8 @@ import {
   GetSummaryTotals$Params,
   listCategoryTotals,
   ListCategoryTotals$Params,
+  listMeasureTotals,
+  ListMeasureTotals$Params,
   listRules,
   listWorkflows,
   searchRows,
@@ -28,7 +32,9 @@ import {
 } from '../api/generated/functions';
 import {
   CategorySeriesDto,
-  CategoryTotalDto,
+  MeasureDistributionDto,
+  PageOfOfCategoryTotalDto,
+  PageOfOfMeasureTotalDto,
   OverviewDto,
   PageOfOfRowDto,
   RowDto,
@@ -131,14 +137,28 @@ export class DataService {
     });
   }
 
-  /** The top category values of a range, most matches first. */
-  categories(params: ListCategoryTotals$Params): Promise<CategoryTotalDto[]> {
+  /** One page of a dataset measure per value of one dimension (docs/features/measures.md). */
+  measures(params: ListMeasureTotals$Params): Promise<PageOfOfMeasureTotalDto> {
+    return this.cached('measures:' + JSON.stringify(params), () =>
+      this.api.invoke(listMeasureTotals, params),
+    );
+  }
+
+  /** The spread of a measure over the rows of one dimension value. */
+  measureDistribution(params: GetMeasureDistribution$Params): Promise<MeasureDistributionDto> {
+    return this.cached('measure-dist:' + JSON.stringify(params), () =>
+      this.api.invoke(getMeasureDistribution, params),
+    );
+  }
+
+  /** One page of a range's category values, most matches first, with how many there are in all. */
+  categories(params: ListCategoryTotals$Params): Promise<PageOfOfCategoryTotalDto> {
     return this.cached('cats:' + JSON.stringify(params), () =>
       this.api.invoke(listCategoryTotals, params),
     );
   }
 
-  /** Category matches per value and UTC day: the top series, and one null-value row per day for the rest. */
+  /** Category matches per value and UTC day: the chosen values, or the top ones. Nothing is folded into "Other". */
   categoryTotals(params: GetCategoryTotals$Params): Promise<CategorySeriesDto[]> {
     return this.cached('catTotals:' + JSON.stringify(params), () =>
       this.api.invoke(getCategoryTotals, params),

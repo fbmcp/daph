@@ -18,6 +18,7 @@ import {
 import { DashboardTile } from '../api/generated/models';
 import { UsageTracker } from '../core/usage';
 import { TileCard } from '../dashboards/tile';
+import { SaveView } from '../graphs/save-view';
 import { AssistService, ChatMessage, DashboardContext } from './assist';
 import { followUps, parseChat, remembered, serializeChat, Turn, withoutNotes } from './chat-memory';
 
@@ -163,7 +164,7 @@ export class ChatSession {
 @Component({
   selector: 'app-ai-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TileCard],
+  imports: [TileCard, SaveView],
   template: `
     <div class="panel-head">
       <span class="avatar" aria-hidden="true">
@@ -293,6 +294,9 @@ export class ChatSession {
                     <button class="btn primary small keep" (click)="keepTile(tile, proposal)">
                       + Add to my dashboard
                     </button>
+                  }
+                  @if (tile.spec.workflow) {
+                    <app-save-view [options]="[{ label: tile.spec.title, spec: tile.spec }]" />
                   }
                 </div>
               }

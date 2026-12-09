@@ -598,6 +598,7 @@ export class RunDetail {
         'stage.finished': 'Stage finished',
         'file.finished': 'File done',
         'run.finished': 'Finished',
+        'snapshot.ended': 'Snapshot',
         'run.result': 'Result',
         'run.resources': 'Resources',
       }[type] ?? type
@@ -644,6 +645,11 @@ export function eventDetail(e: RunEventDto): string {
       return `${d['path'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? 0))} matched`;
     case 'run.resources':
       return `CPU ${Math.round(Number(d['cpuPct'] ?? 0))}% · memory ${formatBytes(Number(d['ramBytes'] ?? 0))}`;
+    case 'snapshot.ended': {
+      const commit = d['outcome'] === 'commit';
+      if (d['error']) return `${commit ? 'commit' : 'abort'} failed · ${String(d['error'])}`;
+      return commit ? 'replaced the earlier runs' : 'aborted; the last snapshot stays';
+    }
     case 'run.finished':
     case 'run.result':
       return String(d['status'] ?? '');

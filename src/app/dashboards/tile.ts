@@ -38,7 +38,7 @@ import {
   Chart,
   CHART_NAMES,
   chartOf,
-  chartsFor,
+  chartsOfSpec,
   describeSpec,
   GRID_COLUMNS,
   RankRow,
@@ -51,6 +51,9 @@ import {
   TILE_WIDTHS,
 } from './tile-data';
 import { TileLoader } from './tile-loader';
+import { distributionBars, measureText } from '../graphs/measures';
+import { MeasureDistributionDto } from '../api/generated/models';
+import { isMeasureKind } from './tile-measures';
 import { openLabel, specToExplore, specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
 import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
@@ -138,10 +141,17 @@ import { Router } from '@angular/router';
                 Ask about this tile
               </button>
             }
-            @if (!locked()) {
+            @if (saveable()) {
+              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="saveView.emit()">
+                Save to workflow
+              </button>
+            }
+            @if (!locked() && !measureTile()) {
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit.emit()">
                 Edit tile…
               </button>
+            }
+            @if (!locked()) {
               <div class="menu-sep"></div>
               <div class="menu-label">Width</div>
               <div class="menu-sizes" role="group" aria-label="Width">
@@ -346,9 +356,42 @@ import { Router } from '@angular/router';
                 }
               }
             }
+            @case ('spread') {
+              @if (+v.dist.n === 0) {
+                <p class="muted">No values in this period.</p>
+              } @else if (chart() === 'table') {
+                @if (spreadTable(v.dist); as t) {
+                  <app-data-table [head]="t.head" [rows]="t.rows" />
+                }
+              } @else {
+                <div
+                  class="spread"
+                  role="img"
+                  [style.height.px]="shapeHeight() ?? null"
+                  [attr.aria-label]="'Spread of ' + v.measure"
+                >
+                  @for (b of spreadBars(v.dist); track $index) {
+                    <span
+                      class="b"
+                      [style.height.%]="Math.max(b.height * 100, 2)"
+                      [title]="b.label + ': ' + b.count.toLocaleString()"
+                    ></span>
+                  }
+                </div>
+                <p class="faint spread-q">
+                  {{ v.dist.exact ? 'Exact values' : 'Values within 1%' }} · median
+                  <span class="data">{{ measureText(v.dist.p50) }}</span> · 10th–90th
+                  <span class="data"
+                    >{{ measureText(v.dist.p10) }}–{{ measureText(v.dist.p90) }}</span
+                  >
+                </p>
+              }
+            }
             @case ('rank') {
               @if (v.rows.length === 0) {
-                <p class="muted">No matches in this period.</p>
+                <p class="muted">
+                  {{ v.what ? 'No rows in this period.' : 'No matches in this period.' }}
+                </p>
               } @else {
                 @switch (chart()) {
                   @case ('pie') {
@@ -371,7 +414,7 @@ import { Router } from '@angular/router';
                     </div>
                   }
                   @case ('table') {
-                    @if (rankTable(v.rows, rankName(), v.compared); as t) {
+                    @if (rankTable(v.rows, rankName(), v.compared, v.what); as t) {
                       <app-data-table [head]="t.head" [rows]="t.rows" />
                     }
                   }
@@ -383,7 +426,9 @@ import { Router } from '@angular/router';
                           <span class="bar"
                             ><i [style.width.%]="(100 * r.value) / v.rows[0].value"></i
                           ></span>
-                          <span class="num">{{ r.value.toLocaleString() }}</span>
+                          <span class="num">{{
+                            v.what ? measureText(r.value) : r.value.toLocaleString()
+                          }}</span>
                           @if (r.delta !== null && rankCmp(r.value, r.delta); as c) {
                             <span
                               class="delta"
@@ -642,6 +687,22 @@ import { Router } from '@angular/router';
       stroke-width: 1.5;
       vector-effect: non-scaling-stroke;
     }
+    .spread {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 120px;
+      min-height: 80px;
+    }
+    .spread .b {
+      flex: 1;
+      background: var(--series-1, var(--accent));
+      border-radius: 2px 2px 0 0;
+    }
+    .spread-q {
+      margin: 6px 0 0;
+      font-size: 12px;
+    }
     .rank-list {
       list-style: none;
       margin: 0;
@@ -724,6 +785,10 @@ export class TileCard {
   readonly ask = output<void>();
   /** Change what the tile shows: its kind, workflow, source, split, time… ("Edit tile"). */
   readonly edit = output<void>();
+  /** Operators may save the tile as one of its workflow's views (docs/features/graphs.md). */
+  readonly saveable = input(false);
+  readonly saveView = output<void>();
+  protected readonly measureTile = computed(() => isMeasureKind(this.tile().spec.kind));
   /** An assistant is configured, so the menu offers "Ask about this tile". */
   readonly askable = input(true);
   /** Another user's shared dashboard: the tile can be looked at and opened, not changed. */
@@ -967,7 +1032,7 @@ export class TileCard {
   });
 
   protected readonly chart = computed(() => chartOf(this.tile().spec));
-  protected readonly charts = computed(() => chartsFor(this.tile().spec.kind));
+  protected readonly charts = computed(() => chartsOfSpec(this.tile().spec));
   /** What an empty chart says: rule tiles count instances, the others matches. */
   protected readonly emptyText = computed(() =>
     this.tile().spec.kind === 'ruleOutcomes'
@@ -984,9 +1049,34 @@ export class TileCard {
   protected readonly shapeHeight = computed(() =>
     (this.editable() && this.shownHeight()) || this.full() ? null : this.height(),
   );
-  protected readonly rankName = computed(() =>
-    this.tile().spec.kind === 'terminals' ? 'Source' : (this.tile().spec.category ?? 'Value'),
-  );
+  protected readonly rankName = computed(() => {
+    const s = this.tile().spec;
+    if (s.kind === 'measures') return s.dimension || 'Rows';
+    return s.kind === 'terminals' ? 'Source' : (s.category ?? 'Value');
+  });
+  protected readonly Math = Math;
+  protected readonly measureText = measureText;
+  protected spreadBars(d: MeasureDistributionDto) {
+    return distributionBars(d.points);
+  }
+  protected spreadTable(d: MeasureDistributionDto): { head: string[]; rows: string[][] } {
+    const row = (name: string, v: number | string | null) => [name, measureText(v)];
+    return {
+      head: ['Statistic', 'Value'],
+      rows: [
+        row('Rows', d.n),
+        row('Average', d.mean),
+        row('Lowest', d.min),
+        row('10th percentile', d.p10),
+        row('25th percentile', d.p25),
+        row('Median', d.p50),
+        row('75th percentile', d.p75),
+        row('90th percentile', d.p90),
+        row('Highest', d.max),
+        ...(+d.invalid ? [row('Not a number', d.invalid)] : []),
+      ],
+    };
+  }
 
   protected slices(v: { chart: ChartData }) {
     return seriesSlices(v.chart);

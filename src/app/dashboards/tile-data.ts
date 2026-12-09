@@ -4,6 +4,7 @@
 // Pure logic of AI-mode tiles: resolve a tile spec's range, and turn fbmcp-c's answers into what a tile draws.
 // The rules of a spec are fbmcp-c's (docs/features/dashboards.md in fbmcp-c); this file only reads valid specs.
 
+import { measureAddsUp } from './tile-measures';
 import {
   CategorySeriesDto,
   CategoryTotalDto,
@@ -139,27 +140,26 @@ export function categoryRanking(rows: CategoryTotalDto[], limit: number): RankRo
     .slice(0, limit);
 }
 
-/** Category values per UTC day as bars: the top values, and "Other" (a null value) last. */
+/** Category values per UTC day as bars: the top values, busiest first. Nothing is folded into "Other". */
 export function categoryTrendChart(rows: CategorySeriesDto[], r: Range): ChartData {
   const start = Math.floor(r.from / DAY) * DAY;
   const n = Math.max(1, Math.ceil((r.to - start) / DAY));
   const x = Float64Array.from({ length: n }, (_, i) => start + i * DAY);
-  const series = new Map<string | null, Float64Array>();
+  const series = new Map<string, Float64Array>();
   for (const row of rows) {
     if (!row.day) continue;
     const i = Math.floor((Date.parse(row.day + 'T00:00:00Z') / 1000 - start) / DAY);
     if (i < 0 || i >= n) continue;
-    const key = row.value ?? null;
-    if (!series.has(key)) series.set(key, new Float64Array(n));
-    series.get(key)![i] += Number(row.matched);
+    if (!series.has(row.value)) series.set(row.value, new Float64Array(n));
+    series.get(row.value)![i] += Number(row.matched);
   }
-  const keys = [...series.keys()].sort((a, b) =>
-    a === null ? 1 : b === null ? -1 : sum(series.get(b)!) - sum(series.get(a)!),
+  const keys = [...series.keys()].sort(
+    (a, b) => sum(series.get(b)!) - sum(series.get(a)!) || a.localeCompare(b),
   );
   return {
     x,
     bucketSeconds: DAY,
-    series: keys.map((k) => ({ label: k ?? 'Other', counts: series.get(k)!, other: k === null })),
+    series: keys.map((k) => ({ label: k, counts: series.get(k)! })),
   };
 }
 
@@ -276,6 +276,11 @@ export function chartsFor(kind: TileKind): Chart[] {
     // Each row against its own usual: only cells read that way.
     case 'workflows':
       return ['heatmap'];
+    // A ranking of dimension values; pie and donut only when the values add up (chartsOfSpec).
+    case 'measures':
+      return ['bar', 'table', 'pie', 'donut'];
+    case 'measureSpread':
+      return ['histogram', 'table'];
     case 'attention':
     case 'runs':
     case 'agents':
@@ -286,9 +291,16 @@ export function chartsFor(kind: TileKind): Chart[] {
   }
 }
 
+/** The charts that fit a spec: its kind's, without pie and donut for measure values that do not add up. */
+export function chartsOfSpec(spec: TileSpec): Chart[] {
+  const fits = chartsFor(spec.kind);
+  if (spec.kind !== 'measures' || measureAddsUp(spec)) return fits;
+  return fits.filter((c) => c !== 'pie' && c !== 'donut');
+}
+
 /** The chart a spec draws: its own, or the usual one for its kind. */
 export function chartOf(spec: TileSpec): Chart {
-  const fits = chartsFor(spec.kind);
+  const fits = chartsOfSpec(spec);
   return spec.chart && fits.includes(spec.chart) ? spec.chart : (fits[0] ?? 'table');
 }
 
@@ -301,9 +313,13 @@ export function describeSpec(spec: TileSpec): string {
   if (spec.terminal) parts.push(spec.terminal);
   if (spec.category) parts.push(spec.category);
   if (spec.attr) parts.push(spec.attr);
+  if (spec.measure) parts.push(spec.measure);
+  if (spec.dimension) parts.push(`by ${spec.dimension}`);
+  if (spec.value) parts.push(spec.value);
   if (spec.kind === 'note') parts.push(`“${(spec.note ?? '').slice(0, 60)}”`);
   else if (spec.kind === 'attention') parts.push('last 24 hours');
-  else if (!isStatus(spec.kind)) parts.push(spec.range ?? `${spec.from} to ${spec.to}`);
+  else if (!isStatus(spec.kind))
+    parts.push(spec.range ?? (spec.from ? `${spec.from} to ${spec.to}` : 'every row'));
   if (spec.chart) parts.push(`as ${spec.chart}`);
   return parts.join(' · ');
 }

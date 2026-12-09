@@ -210,11 +210,8 @@ export interface CategoryRank {
   lastTs: string | null;
 }
 
-/** Adds up per-workflow top lists by (name, value), most matches first, at most `max` entries. */
-export function mergeCategoryTops(
-  lists: readonly (readonly CategoryTotalDto[])[],
-  max: number,
-): CategoryRank[] {
+/** Adds up category lists by (name, value), most matches first. Every value is kept. */
+export function mergeCategoryTops(lists: readonly (readonly CategoryTotalDto[])[]): CategoryRank[] {
   const found = new Map<string, CategoryRank>();
   for (const list of lists) {
     for (const c of list) {
@@ -239,8 +236,7 @@ export function mergeCategoryTops(
   }
   return Array.from(found.values())
     .filter((c) => c.matched > 0)
-    .sort((a, b) => b.matched - a.matched || a.value.localeCompare(b.value))
-    .slice(0, max);
+    .sort((a, b) => b.matched - a.matched || a.value.localeCompare(b.value));
 }
 
 function earliest(a: string | null, b: string | null): string | null {
@@ -264,7 +260,7 @@ export interface CategoryGroup {
 
 /**
  * Groups a ranking by category name, the busiest name first. A share is a value's part of its
- * name's listed events: values past the ranking's cap are not counted.
+ * name's shown events: values on pages not loaded yet are not counted.
  */
 export function groupCategories(list: readonly CategoryRank[]): CategoryGroup[] {
   const groups = new Map<string, CategoryRank[]>();
@@ -287,14 +283,14 @@ export function groupCategories(list: readonly CategoryRank[]): CategoryGroup[] 
     .sort((a, b) => b.matched - a.matched || a.name.localeCompare(b.name));
 }
 
-/** A category chart, with the category value behind each series (null for "Other"). */
+/** A category chart, with the category value behind each series. */
 export interface CategoryChart extends ChartData {
-  keys: (CategoryPick | null)[];
+  keys: CategoryPick[];
 }
 
 /**
  * Category matches per UTC day as stacked series: the top `maxSeries` values over all parts (one
- * part per workflow), and everything else in one "Other" series, the server's null-value rows included.
+ * part per workflow). Values past them are left out, never added up into an "Other" series.
  * A value is labelled `name: value` only when more than one category name is on the chart.
  */
 export function categoryChart(
@@ -310,7 +306,6 @@ export function categoryChart(
   const totals = new Map<string, { name: string; value: string; total: number }>();
   for (const rows of parts) {
     for (const r of rows) {
-      if (r.name === null || r.value === null) continue;
       const key = `${r.name}\u0000${r.value}`;
       const t = totals.get(key) ?? { name: r.name, value: r.value, total: 0 };
       t.total += Number(r.matched);
@@ -323,15 +318,13 @@ export function categoryChart(
     .slice(0, maxSeries);
   const index = new Map(top.map(([key], i) => [key, i]));
   const counts = top.map(() => new Float64Array(n));
-  const other = new Float64Array(n);
   for (const rows of parts) {
     for (const r of rows) {
       if (!r.day) continue;
       const i = Math.floor((Date.parse(r.day + 'T00:00:00Z') / 1000 - start) / DAY);
-      if (i < 0 || i >= n) continue;
-      const s =
-        r.name !== null && r.value !== null ? index.get(`${r.name}\u0000${r.value}`) : undefined;
-      (s === undefined ? other : counts[s])[i] += Number(r.matched);
+      const s = index.get(`${r.name}\u0000${r.value}`);
+      if (i < 0 || i >= n || s === undefined) continue;
+      counts[s][i] += Number(r.matched);
     }
   }
   const names = new Set(top.map(([, t]) => t.name));
@@ -339,11 +332,7 @@ export function categoryChart(
     label: names.size > 1 ? `${t.name}: ${t.value}` : t.value,
     counts: counts[i],
   }));
-  const keys: (CategoryPick | null)[] = top.map(([, t]) => ({ name: t.name, value: t.value }));
-  if (other.some((c) => c > 0)) {
-    series.push({ label: 'Other', counts: other, other: true });
-    keys.push(null);
-  }
+  const keys: CategoryPick[] = top.map(([, t]) => ({ name: t.name, value: t.value }));
   return { x, bucketSeconds: DAY, series, keys };
 }
 

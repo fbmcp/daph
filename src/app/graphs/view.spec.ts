@@ -199,6 +199,7 @@ describe('latestWindow & dateParam', () => {
 function rowFixture(partial: Partial<RowDto>): RowDto {
   return {
     id: 1,
+    masked: [],
     receivedAt: '2025-05-15T23:00:02Z',
     runId: 'run-1',
     instance: 'agent-1',
@@ -302,7 +303,7 @@ describe('categories', () => {
     expect(categoryParam('exception')).toBe('exception');
   });
 
-  it('adds up per-workflow top lists, biggest first, and caps them', () => {
+  it('adds up category lists, biggest first, and keeps every value', () => {
     const t = (value: string, matched: number) => ({
       name: 'exception',
       value,
@@ -312,46 +313,41 @@ describe('categories', () => {
       lastTs: null,
     });
     expect(
-      mergeCategoryTops(
-        [
-          [t('A', 5), t('B', 3)],
-          [t('B', 4), t('C', 0)],
-        ],
-        5,
-      ).map((c) => [c.value, c.matched]),
+      mergeCategoryTops([
+        [t('A', 5), t('B', 3)],
+        [t('B', 4), t('C', 0)],
+      ]).map((c) => [c.value, c.matched]),
     ).toEqual([
       ['B', 7],
       ['A', 5],
     ]);
-    expect(mergeCategoryTops([[t('A', 5), t('B', 3)]], 1)).toHaveLength(1);
+    const many = Array.from({ length: 300 }, (_, i) => t(`V${i}`, i + 1));
+    expect(mergeCategoryTops([many])).toHaveLength(300);
   });
 
   it('adds up runs and keeps the widest first and last times across workflows', () => {
-    const [c] = mergeCategoryTops(
+    const [c] = mergeCategoryTops([
       [
-        [
-          {
-            name: 'n',
-            value: 'A',
-            matched: 2,
-            runs: 1,
-            firstTs: '2026-12-02T00:00:00Z',
-            lastTs: '2026-12-03T00:00:00Z',
-          },
-        ],
-        [
-          {
-            name: 'n',
-            value: 'A',
-            matched: 3,
-            runs: 2,
-            firstTs: '2026-12-01T00:00:00Z',
-            lastTs: null,
-          },
-        ],
+        {
+          name: 'n',
+          value: 'A',
+          matched: 2,
+          runs: 1,
+          firstTs: '2026-12-02T00:00:00Z',
+          lastTs: '2026-12-03T00:00:00Z',
+        },
       ],
-      5,
-    );
+      [
+        {
+          name: 'n',
+          value: 'A',
+          matched: 3,
+          runs: 2,
+          firstTs: '2026-12-01T00:00:00Z',
+          lastTs: null,
+        },
+      ],
+    ]);
     expect(c).toMatchObject({
       matched: 5,
       runs: 3,
@@ -385,35 +381,33 @@ describe('categories', () => {
     ]);
   });
 
-  it('charts the top values per day and folds the rest, server "other" rows included, into Other', () => {
+  it('charts the top values per day and leaves the rest out, with no Other', () => {
     const range = {
       from: Date.parse('2026-11-29T00:00:00Z') / 1000,
       to: Date.parse('2026-12-01T00:00:00Z') / 1000,
     };
-    const r = (day: string, value: string | null, matched: number) => ({
+    const r = (day: string, value: string, matched: number) => ({
       day,
-      name: value === null ? null : 'exception',
+      name: 'exception',
       value,
       matched,
       runs: 1,
     });
     const c = categoryChart(
       [
-        [r('2026-11-29', 'A', 5), r('2026-11-30', 'B', 2), r('2026-11-30', null, 1)],
+        [r('2026-11-29', 'A', 5), r('2026-11-30', 'B', 2)],
         [r('2026-11-30', 'A', 1), r('2026-11-30', 'C', 1), r('2026-12-05', 'A', 9)],
       ],
       range,
       2,
     );
     expect(c.bucketSeconds).toBe(DAY);
-    expect(c.series.map((s) => s.label)).toEqual(['A', 'B', 'Other']);
+    expect(c.series.map((s) => s.label)).toEqual(['A', 'B']);
     expect(Array.from(c.series[0].counts)).toEqual([5, 1]);
-    expect(Array.from(c.series[2].counts)).toEqual([0, 2]);
-    expect(c.series[2].other).toBe(true);
+    expect(c.series.some((s) => s.other)).toBe(false);
     expect(c.keys).toEqual([
       { name: 'exception', value: 'A' },
       { name: 'exception', value: 'B' },
-      null,
     ]);
   });
 

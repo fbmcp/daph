@@ -76,9 +76,10 @@ export function rankTable(
   rows: RankRow[],
   name: string,
   compared: boolean,
+  what = 'Matches',
 ): { head: string[]; rows: string[][] } {
   return {
-    head: [name, 'Matches', ...(compared ? ['Change'] : [])],
+    head: [name, what, ...(compared ? ['Change'] : [])],
     rows: rows.map((r) => [
       r.name,
       numbers.format(r.value),

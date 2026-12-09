@@ -58,6 +58,7 @@ const payment: RuleDto = {
 function row(attrs: Record<string, string>): RowDto {
   return {
     id: 1,
+    masked: [],
     receivedAt: '2026-12-01T10:00:02Z',
     runId: 'r1',
     instance: 'w1',

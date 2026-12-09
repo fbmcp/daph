@@ -91,6 +91,7 @@ export function toRowDto(o: Record<string, unknown>, index: number, idPrefix = '
     rule: str(o['rule']),
     receivedAt: '',
     attrs: attrs as RowDto['attrs'],
+    masked: [],
   };
 }
 

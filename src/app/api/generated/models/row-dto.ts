@@ -16,6 +16,7 @@ export interface RowDto {
   innerArchive: string;
   instance: string;
   line: (number | string);
+  masked: Array<string>;
   raw: string;
   receivedAt: string;
   rule: string;

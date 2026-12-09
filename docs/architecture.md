@@ -142,30 +142,32 @@ flowchart TB
 
 | File                                            | Responsibility                                                                                                                                                                                           |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `assistUrl`, `auth`, `brand`). One build serves every deployment.                                                                                      |
-| `auth.ts`                                       | The `signedIn` and `adminOnly` route guards: send the user to Keycloak when not signed in.                                                                                       |
+| `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `assistUrl`, `auth`, `brand`). One build serves every deployment.                                                                                              |
+| `auth.ts`                                       | The `signedIn` and `adminOnly` route guards: send the user to Keycloak when not signed in.                                                                                                               |
 | `data.ts`                                       | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
 | `totals.ts`                                     | Summary totals of several workflows, asked one workflow at a time and added up per group.                                                                                                                |
 | `live.ts`                                       | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
 | `sse.ts`                                        | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                                        |
 | `theme.ts`                                      | Light, dark or system theme, saved in `localStorage`; `token()` reads CSS variables for canvas drawing.                                                                                                  |
-| `brand.ts`, `brand-title.ts`                    | Customer branding from `config.json` (name, logos, accent, font), and route titles that end in the brand name. See [features/branding.md](features/branding.md).                                          |
+| `brand.ts`, `brand-title.ts`                    | Customer branding from `config.json` (name, logos, accent, font), and route titles that end in the brand name. See [features/branding.md](features/branding.md).                                         |
 | `kiosk.ts`                                      | TV mode (`?kiosk=1`).                                                                                                                                                                                    |
 | `usage.ts`, `usage-model.ts`                    | `UsageTracker`: measures active time per page and section and what the user does, and reports it to fbmcp-c. The model is pure and tested. See [features/usage.md](features/usage.md).                   |
 | `data-clock.ts`                                 | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
+| `dataset.ts`                                    | Reads a workflow's `dataset` section: shape, mode, field roles, source label and views.                                                                                                                  |
+| `workflow-views.ts`                             | `WorkflowViews`: saves a workflow's views (`dataset.views`) as a new config revision with `If-Match`, reading again and retrying once on 412. The pure edits (add, rename, move, remove) are tested.     |
 | `workflow-groups.ts`, `workflow-group-store.ts` | `WorkflowGroupStore`: the user's named workflow groups, read once and saved whole to fbmcp-c with `If-Match`. The pure helpers (matching, ticking, checks) are tested. The workflow picker shows them.   |
 
 ### charts/
 
-| File                               | Responsibility                                                                                                                                 |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `time-chart.ts`                    | Counts over time as bars. Stacked on a linear scale, side by side on a log scale. Emits `bucketClick` and `rangeSelect`.                       |
-| `duration-chart.ts`                | Rule durations over time: a min–max band and lines for p99, p95, p50 and the average. Same `bucketClick` and `rangeSelect` as `time-chart.ts`. |
-| `shapes.ts`, `shape-charts.ts`     | Pie and donut slices and histogram bands as SVG; pure geometry in `shapes.ts`, the components in `shape-charts.ts`.                            |
-| `usual.ts`                         | The usual bucket: the middle half of the buckets and their median, for the "usual" band.                                                       |
-| `bars.ts`                          | Pure bar geometry: stacked segments with a minimum visible height, grouped bar slots.                                                          |
-| `palette.ts`                       | Series colors from CSS tokens `--s1` … `--s8` (the Bootstrap palette) and `--s-other`.                                                         |
-| `format.ts`                        | Axis numbers (`1.5k`) and UTC range labels.                                                                                                    |
+| File                           | Responsibility                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `time-chart.ts`                | Counts over time as bars. Stacked on a linear scale, side by side on a log scale. Emits `bucketClick` and `rangeSelect`.                       |
+| `duration-chart.ts`            | Rule durations over time: a min–max band and lines for p99, p95, p50 and the average. Same `bucketClick` and `rangeSelect` as `time-chart.ts`. |
+| `shapes.ts`, `shape-charts.ts` | Pie and donut slices and histogram bands as SVG; pure geometry in `shapes.ts`, the components in `shape-charts.ts`.                            |
+| `usual.ts`                     | The usual bucket: the middle half of the buckets and their median, for the "usual" band.                                                       |
+| `bars.ts`                      | Pure bar geometry: stacked segments with a minimum visible height, grouped bar slots.                                                          |
+| `palette.ts`                   | Series colors from CSS tokens `--s1` … `--s8` (the Bootstrap palette) and `--s-other`.                                                         |
+| `format.ts`                    | Axis numbers (`1.5k`) and UTC range labels.                                                                                                    |
 
 ### overview/
 
@@ -181,22 +183,25 @@ The landing page. See [features/overview.md](features/overview.md).
 
 The drill-down (Explore). See [features/graphs.md](features/graphs.md).
 
-| File                    | Responsibility                                                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `graphs-page.ts`        | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, filter bar and tabs.                                                               |
-| `view.ts`               | Pure view logic: range resolution, which source to use, building chart data, workflow toggling, row summaries, paging.                                                               |
-| `events-chart.ts`       | The data behind the Events chart: per workflow and day (summaries) or per bucket (histogram), the heatmap rows with their day-before comparison, and the usual band of one workflow. |
-| `heatmap.ts`            | Pure heatmap cells: each bucket against its usual or the same time the day before.                                                                                                   |
-| `workflow-heatmap.ts`   | Explore with all workflows: one thin row per workflow, one cell per bucket; a click opens that workflow or time.                                                                     |
-| `terminals-panel.ts`    | The Sources list of the Events view: search, "Show all", change badges. It draws what the page hands it.                                                                             |
-| `terminal-ranking.ts`   | Ranks the sources: their events in the range and the period before, from summaries (long ranges) or one histogram bucket (short ones), unusual first.                                |
-| `category-panel.ts`     | The Categories tab.                                                                                                                                                                  |
-| `rules-panel.ts`        | The Flows view: rule cards, outcomes and durations over time, terminal rankings ([features/rules.md](features/rules.md)).                                                            |
-| `rules.ts`              | Pure rule logic: the `rule` URL parameter, rule cards, outcome and duration chart data, rankings, rule row summaries and timelines.                                                  |
-| `rows-table.ts`         | The rows of the current view, page by page, as the page's filters say; a rule's instances when a rule is picked.                                                                     |
-| `row-drawer.ts`         | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline; the related lines of all workflows around it.                         |
-| `correlate.ts`          | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
-| `together-panel.ts`     | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
+| File                  | Responsibility                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `graphs-page.ts`      | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, filter bar and tabs.                                                               |
+| `view.ts`             | Pure view logic: range resolution, which source to use, building chart data, workflow toggling, row summaries, paging.                                                               |
+| `events-chart.ts`     | The data behind the Events chart: per workflow and day (summaries) or per bucket (histogram), the heatmap rows with their day-before comparison, and the usual band of one workflow. |
+| `heatmap.ts`          | Pure heatmap cells: each bucket against its usual or the same time the day before.                                                                                                   |
+| `workflow-heatmap.ts` | Explore with all workflows: one thin row per workflow, one cell per bucket; a click opens that workflow or time.                                                                     |
+| `terminals-panel.ts`  | The Sources list of the Events view: search, "Show all", change badges. It draws what the page hands it.                                                                             |
+| `terminal-ranking.ts` | Ranks the sources: their events in the range and the period before, from summaries (long ranges) or one histogram bucket (short ones), unusual first.                                |
+| `category-panel.ts`   | The Categories tab.                                                                                                                                                                  |
+| `rules-panel.ts`      | The Flows view: rule cards, outcomes and durations over time, terminal rankings ([features/rules.md](features/rules.md)).                                                            |
+| `rules.ts`            | Pure rule logic: the `rule` URL parameter, rule cards, outcome and duration chart data, rankings, rule row summaries and timelines.                                                  |
+| `rows-table.ts`       | The rows of the current view, page by page, as the page's filters say; a rule's instances when a rule is picked.                                                                     |
+| `row-drawer.ts`       | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline; the related lines of all workflows around it.                         |
+| `correlate.ts`        | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
+| `together-panel.ts`   | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
+| `measures-panel.ts`   | The Measures and Breakdown panels of a dataset, with Pin and Save to workflow.                                                                                                       |
+| `views-row.ts`        | The picked workflow's views as tiles: pin, rename, move and remove.                                                                                                                  |
+| `save-view.ts`        | The "Save to workflow" button: keeps a chart as a view of its workflow.                                                                                                              |
 
 ### dashboards/
 
@@ -207,7 +212,8 @@ Dashboards. See [features/dashboards.md](features/dashboards.md).
 | `dashboard-page.ts`                                | The `/dashboards` page: the tile grid, the Add tile and New dashboard dialogs, and the chat when an assistant is configured. |
 | `dashboard-store.ts`                               | `DashboardStore`: the user's dashboards and the shared ones in fbmcp-c, saved with `If-Match`. Sharing and copies.           |
 | `folders.ts`                                       | Pure: dashboard folder names and the grouping of the dashboard list by folder.                                               |
-| `tile.ts`                                          | One tile, drawn from its spec's data. Used on the dashboard, in previews and in answers.                                     |
+| `tile.ts`                                          | One tile, drawn from its spec's data. Used on the dashboard, in previews, in answers and in Explore's views.                 |
+| `tile-measures.ts`                                 | Pure: the `measures` and `measureSpread` tiles' value, ranking, labels and UTC days. Tested.                                 |
 | `tile-form.ts`                                     | The "Add tile" form, with a live preview.                                                                                    |
 | `status-tile.ts`                                   | The status tiles: what needs attention, the newest runs, the agents, a note.                                                 |
 | `pin.ts`                                           | Explore's Pin button.                                                                                                        |
@@ -231,11 +237,11 @@ The assistant. See [features/ai-mode.md](features/ai-mode.md).
 
 The fleet health map. See [features/fleet.md](features/fleet.md).
 
-| File             | Responsibility                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| File             | Responsibility                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `fleet-model.ts` | Pure and tested: every terminal as one cell, colored by how far its last 24 hours are from its usual day (the Overview's terminal rule). |
-| `fleet-page.ts`  | The `/fleet` page.                                                                                                                   |
-| `fleet-spark.ts` | A terminal's recent days as small bars, the last 24 hours last.                                                                      |
+| `fleet-page.ts`  | The `/fleet` page.                                                                                                                       |
+| `fleet-spark.ts` | A terminal's recent days as small bars, the last 24 hours last.                                                                          |
 
 ### runs/
 
@@ -250,11 +256,11 @@ The fleet health map. See [features/fleet.md](features/fleet.md).
 
 Operators try a workflow config on a pasted log or an uploaded file. Nothing is stored. See [features/sandbox.md](features/sandbox.md).
 
-| File                 | Responsibility                                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `sandbox-page.ts`    | The page: the config editor, the sample, the result rows. Warns before a navigation would lose edits. |
+| File                 | Responsibility                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `sandbox-page.ts`    | The page: the config editor, the sample, the result rows. Warns before a navigation would lose edits.                |
 | `sandbox-service.ts` | Whether the sandbox is on and the user may use it (`GET /sandbox`), the hand-off from Settings, runs (`runSandbox`). |
-| `sandbox-model.ts`   | Pure and tested: the engine's result read into rows, columns and times.                              |
+| `sandbox-model.ts`   | Pure and tested: the engine's result read into rows, columns and times.                                              |
 
 ### settings/
 
@@ -277,9 +283,9 @@ See [features/settings.md](features/settings.md).
 
 ### usage/
 
-| File                         | Responsibility                                                          |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `usage-page.ts`              | The admin Usage page (`GET /usage`).                                    |
+| File                         | Responsibility                                                             |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `usage-page.ts`              | The admin Usage page (`GET /usage`).                                       |
 | `usage-days.ts`, `labels.ts` | Pure: every UTC day of the range, and readable names of pages and actions. |
 
 ### license/
@@ -297,11 +303,11 @@ See [features/licensing.md](features/licensing.md).
 
 ### ui/
 
-| File                          | Responsibility                                                         |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `workflow-picker.ts`          | The workflow picker: all, some, or a saved workflow group. Tested.     |
-| `sparkline.ts`                | A small line of values.                                                |
-| `brand-logo.ts`               | The top bar mark: daph's or the customer's logo.                       |
+| File                           | Responsibility                                                            |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `workflow-picker.ts`           | The workflow picker: all, some, or a saved workflow group. Tested.        |
+| `sparkline.ts`                 | A small line of values.                                                   |
+| `brand-logo.ts`                | The top bar mark: daph's or the customer's logo.                          |
 | `live-scope.ts`, `seg-pill.ts` | Decoration: the Live badge's line, the sliding pill of segmented buttons. |
 
 ## How it runs

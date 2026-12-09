@@ -629,13 +629,20 @@ export class TileFormDialog implements OnInit {
     loader: async ({ params }) => {
       // The 90 days up to the newest data, so a workflow of old logs still lists its categories.
       const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
-      const list = await this.data.categories({
-        Workflow: params.wf,
-        From: new Date(end - 90 * DAY).toISOString(),
-        To: new Date(end).toISOString(),
-        Max: 100,
-      });
-      return [...new Set(list.map((c) => c.name))].sort();
+      // A category keeps every value, so its names are read page by page (up to 5,000 values).
+      const names = new Set<string>();
+      for (let page = 1; page <= 10; page++) {
+        const p = await this.data.categories({
+          Workflow: params.wf,
+          From: new Date(end - 90 * DAY).toISOString(),
+          To: new Date(end).toISOString(),
+          Page: page,
+          PageSize: 500,
+        });
+        p.items.forEach((c) => names.add(c.name));
+        if (page * 500 >= Number(p.total)) break;
+      }
+      return [...names].sort();
     },
   });
   protected readonly attrs = resource({

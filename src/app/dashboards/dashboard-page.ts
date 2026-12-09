@@ -18,7 +18,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { DashboardTile } from '../api/generated/models';
+import { DashboardTile, TileSpec } from '../api/generated/models';
 import { AssistService } from '../ai/assist';
 import { DataService } from '../core/data';
 import { DataClock } from '../core/data-clock';
@@ -42,6 +42,8 @@ import {
 } from './spec';
 import { parseWorkflows } from '../graphs/view';
 import { FilterBar } from './filter-bar';
+import { addView, asView, WorkflowViews } from '../core/workflow-views';
+import { Me } from '../core/me';
 import { TemplateChooser } from './template-chooser';
 
 /** The rows an empty place spans: about as tall as a chart tile (220 px and the gap below it). */
@@ -287,6 +289,8 @@ const PREFS = 'daph.ai.layout';
               (expand)="expanded.set(t.id)"
               (edit)="editing.set(t)"
               (ask)="askAbout(v.tile)"
+              [saveable]="!kiosk.active() && me.canChangeWorkflows() && savable(t.spec)"
+              (saveView)="saveToWorkflow(t.spec)"
             >
               <div
                 class="drop-slot"
@@ -411,6 +415,12 @@ const PREFS = 'daph.ai.layout';
       </div>
     }
 
+    @if (notice(); as n) {
+      <div class="undo-toast fade-in" role="status">
+        <span>{{ n }}</span>
+        <button class="btn ghost small" (click)="notice.set(null)">Close</button>
+      </div>
+    }
     @if (undo(); as u) {
       <div class="undo-toast fade-in" role="status">
         <span>Removed “{{ u.tile.spec.title }}”</span>
@@ -856,6 +866,28 @@ export class DashboardPage {
 
   /** The last removed tile, for a few seconds, so a removal can be undone. */
   protected readonly undo = signal<{ tile: DashboardTile; index: number } | null>(null);
+  /** What saving a tile to its workflow said. */
+  protected readonly notice = signal<string | null>(null);
+  private readonly workflowViews = inject(WorkflowViews);
+  protected readonly me = inject(Me);
+
+  /** A tile of one workflow's data can become one of its views (docs/features/graphs.md). */
+  protected savable(spec: TileSpec): boolean {
+    return !!spec.workflow && typeof asView(spec, spec.workflow) !== 'string';
+  }
+
+  /** Saves the tile's own spec (not the filter bar's) as a view of its workflow. */
+  protected async saveToWorkflow(spec: TileSpec): Promise<void> {
+    const wf = spec.workflow;
+    const view = wf ? asView(spec, wf) : null;
+    if (!wf || !view || typeof view === 'string') return;
+    try {
+      const revision = await this.workflowViews.change(wf, addView(view));
+      this.notice.set(`Saved “${spec.title}” as a view of ${wf} (revision ${revision}).`);
+    } catch (e) {
+      this.notice.set((e as Error).message);
+    }
+  }
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly collapsed = signal(false);

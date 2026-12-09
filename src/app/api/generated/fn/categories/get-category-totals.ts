@@ -15,7 +15,8 @@ export interface GetCategoryTotals$Params {
   Name?: string;
   From?: string;
   To?: string;
-  Max?: (number | string);
+  Search?: string;
+  Value?: Array<string>;
   MaxSeries?: (number | string);
   By?: string;
   Page?: (number | string);
@@ -30,7 +31,8 @@ export function getCategoryTotals(http: HttpClient, rootUrl: string, params?: Ge
     rb.query('Name', params.Name, {});
     rb.query('From', params.From, {});
     rb.query('To', params.To, {});
-    rb.query('Max', params.Max, {});
+    rb.query('Search', params.Search, {});
+    rb.query('Value', params.Value, {});
     rb.query('MaxSeries', params.MaxSeries, {});
     rb.query('By', params.By, {});
     rb.query('Page', params.Page, {});

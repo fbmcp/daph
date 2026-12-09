@@ -75,8 +75,10 @@ interface RowView {
       </div>
 
       <div class="cols" [style.--cols]="gridCols()" aria-hidden="true">
-        <span>{{ rule() ? 'Start (UTC)' : 'Time (UTC)' }}</span>
-        <span>Source</span>
+        @if (!untimed()) {
+          <span>{{ rule() ? 'Start (UTC)' : 'Time (UTC)' }}</span>
+        }
+        <span>{{ sourceLabel() }}</span>
         <span>Workflow</span>
         @if (rule()) {
           <span>Outcome</span>
@@ -94,7 +96,15 @@ interface RowView {
         <div class="empty muted">
           <p>
             No {{ rule() ? 'flows' : 'log lines' }}
-            {{ narrowed() ? 'match these filters.' : source() ? 'in this run.' : 'in this range.' }}
+            {{
+              narrowed()
+                ? 'match these filters.'
+                : source()
+                  ? 'in this run.'
+                  : untimed()
+                    ? 'yet.'
+                    : 'in this range.'
+            }}
           </p>
         </div>
       } @else {
@@ -110,15 +120,17 @@ interface RowView {
               (keydown.enter)="open.emit(String(r.raw.id))"
               (keydown.space)="$event.preventDefault(); open.emit(String(r.raw.id))"
             >
-              <span class="time mono" [title]="r.time.full">
-                <span class="faint">{{ r.time.date }}</span>
-                @if (r.time.clock) {
-                  <span> {{ r.time.clock }}</span>
-                }
-                @if (r.time.ms) {
-                  <span class="faint">{{ r.time.ms }}</span>
-                }
-              </span>
+              @if (!untimed()) {
+                <span class="time mono" [title]="r.time.full">
+                  <span class="faint">{{ r.time.date }}</span>
+                  @if (r.time.clock) {
+                    <span> {{ r.time.clock }}</span>
+                  }
+                  @if (r.time.ms) {
+                    <span class="faint">{{ r.time.ms }}</span>
+                  }
+                </span>
+              }
 
               <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
               <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
@@ -563,6 +575,10 @@ export class RowsTable {
   /** The time range; needed unless `source` is set. */
   readonly from = input<number>(0);
   readonly to = input<number>(0);
+  /** Rows of records workflows: list every row, with or without a time, and show no time column. */
+  readonly untimed = input(false);
+  /** What a source is called in the workflow's dataset, e.g. "School". */
+  readonly sourceLabel = input('Source');
   /** Rows to show instead of loading them: the table only pages through these. */
   readonly source = input<readonly RowDto[]>();
   /** Free text every row must hold (sent as `Text`). */
@@ -595,8 +611,8 @@ export class RowsTable {
     wf: this.workflow(),
     rule: this.rule(),
     t: this.terminal(),
-    from: this.from(),
-    to: this.to(),
+    from: this.untimed() ? undefined : this.from(),
+    to: this.untimed() ? undefined : this.to(),
     text: this.text(),
     attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
     source: this.source(),
@@ -618,7 +634,7 @@ export class RowsTable {
   protected readonly showLevel = computed(() => this.rows().some((r) => r.summary.level !== ''));
 
   protected readonly gridCols = computed(() => {
-    const cols = ['196px', '88px', '148px'];
+    const cols = this.untimed() ? ['120px', '148px'] : ['196px', '88px', '148px'];
     if (this.rule()) cols.push('92px', '92px');
     else if (this.showLevel()) cols.push('74px');
     cols.push('minmax(0, 1fr)', '48px');
@@ -697,8 +713,8 @@ export class RowsTable {
       wf?: string;
       rule?: string;
       t?: string;
-      from: number;
-      to: number;
+      from?: number;
+      to?: number;
       text: string;
       attrs?: string;
     },
@@ -713,8 +729,8 @@ export class RowsTable {
         Workflow: f.wf,
         Rule: f.rule,
         Terminal: f.t,
-        From: isoParam(f.from),
-        To: isoParam(f.to),
+        From: f.from === undefined ? undefined : isoParam(f.from),
+        To: f.to === undefined ? undefined : isoParam(f.to),
         Text: f.text || undefined,
         Attrs: f.attrs,
         Page: pageNum,

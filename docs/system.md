@@ -7,17 +7,17 @@ This page is the architecture of the whole system. Each repository's own `docs/a
 
 All repositories are siblings in one folder.
 
-| Repository | What it is | Language |
-|---|---|---|
-| fbme | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder. | C++20 library with a C API and a C# binding |
-| fbmp | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Filters with combinable predicates. | C++20 library with a C API and a C# binding |
-| fbmdr | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API. | C++17 library with a C API and a C# binding |
-| fbmcp-w | The agent. One program, `fbmcp`, that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c. | C# (.NET 10), NativeAOT |
-| fbmcp-c | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox. | ASP.NET Core (.NET 10), PostgreSQL 17, Keycloak |
-| daph | The portal (this repository). Charts of the matched rows, dashboards, the fleet, runs and settings. | Angular 22 single-page app |
-| fbmcp-ai | AI access. fbmcp-assist is the backend of daph's AI mode. Six MCP servers: fbmcp-query (read the data), fbmcp-admin (configure the portal), and fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp (run the libraries or a whole workflow on local files). | ASP.NET Core and .NET 10, C# MCP SDK |
-| fbmcp-l | Licensing. The FBM1 license format, one Ed25519 key set per product, golden test vectors, and the `Fbmcp.LicenseTool` that issues licenses. | .NET 10 |
-| fbmcp-docker | The installation. One `docker-compose.yml` that builds or pulls every service, the Keycloak realm, the portal's nginx, licenses and branding. | Docker Compose |
+| Repository   | What it is                                                                                                                                                                                                                                                                       | Language                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| fbme         | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder.                                                                                              | C++20 library with a C API and a C# binding     |
+| fbmp         | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Reads written dates in any common layout, with a day order and a time zone. Filters with combinable predicates. | C++20 library with a C API and a C# binding     |
+| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API.                                                                                                                                          | C++17 library with a C API and a C# binding     |
+| fbmcp-w      | The agent. One program, `fbmcp`, that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Plain files and Excel workbooks (each sheet as CSV) skip fbme. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c.                          | C# (.NET 10), NativeAOT                         |
+| fbmcp-c      | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox.                                                                          | ASP.NET Core (.NET 10), PostgreSQL 17, Keycloak |
+| daph         | The portal (this repository). Charts of the matched rows, dashboards, the fleet, runs and settings.                                                                                                                                                                              | Angular 22 single-page app                      |
+| fbmcp-ai     | AI access. fbmcp-assist is the backend of daph's AI mode. Six MCP servers: fbmcp-query (read the data), fbmcp-admin (configure the portal), and fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp (run the libraries or a whole workflow on local files).                            | ASP.NET Core and .NET 10, C# MCP SDK            |
+| fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, golden test vectors, and the `Fbmcp.LicenseTool` that issues licenses.                                                                                                                                      | .NET 10                                         |
+| fbmcp-docker | The installation. One `docker-compose.yml` that builds or pulls every service, the Keycloak realm, the portal's nginx, licenses and branding.                                                                                                                                    | Docker Compose                                  |
 
 fbmcp-skills (release and deploy steps for AI agents) and fbm-brand (logos) support the work but are not part of the
 running system.
@@ -29,7 +29,7 @@ Every running part, what it talks to, over which protocol, and with which creden
 ```mermaid
 flowchart LR
   subgraph site["Machines with archives (one agent each)"]
-    arch[("Log archives<br/>ZIP, CAB, nested")]
+    arch[("Log archives<br/>ZIP, CAB, nested;<br/>plain files, XLSX")]
     subgraph agent["fbmcp-w process"]
       w["fbmcp serve"]
       fbme["libfbme"]
@@ -215,6 +215,12 @@ flowchart LR
   api --> q["fbmcp-query answers"]
 ```
 
+A workflow's `dataset` section says what its rows are: `events`, `records` (no time axis) or `measurements`, with a role per field. fbmcp-w checks it, fbmcp-c returns it with the workflow and masks `personal` fields for users who are not admins, daph lists records instead of charting them, and fbmcp-query passes it to the model. With `mode: snapshot`, fbmcp-w ends each run with a commit or an abort to `/ingest/snapshots`, and a committed run replaces the workflow's earlier runs in fbmcp-c. See fbmcp-w and fbmcp-c `docs/features/datasets.md`.
+
+fbmcp-w also adds up a dataset's `measure` fields per UTC day and per value of each `dimension` field (count, sum, min, max and a value sketch) and posts them to `/ingest/measures`, before a snapshot commit. fbmcp-c stores them in `run_measures` and serves them, every value paged, at `GET /api/v1/measures`. daph shows them in the Measures and Breakdown panels, and fbmcp-query in `measure_stats`. See fbmcp-w and fbmcp-c `docs/features/measures.md`.
+
+A workflow's config can hold views (`dataset.views`): tile specs, in the dashboards' format, of the charts its owners chose. fbmcp-c checks them when the config is stored. daph shows them in Explore and lets operators save, rename, move and remove them, each change a new config revision; dashboards and the assistant's proposed tiles can be saved as views too. The tile kinds `measures` and `measureSpread` draw dataset measures on views and dashboards. See fbmcp-c `docs/features/configs.md` and daph `docs/features/graphs.md`.
+
 ### Sign-in and token exchange
 
 ```mermaid
@@ -340,14 +346,14 @@ Every container drops all Linux capabilities, the application images run as non-
 database role that is not a superuser. A one-shot `preflight` refuses default secrets and non-https
 URLs. Details are in fbmcp-docker's `docs/architecture.md`.
 
-| Keycloak client | Used by | Kind |
-|---|---|---|
-| `fbmcp-portal` | daph | Public, code flow + PKCE |
-| `fbmcp-c` | fbmcp-c | The audience and the roles (`viewer`, `operator`, `admin`) |
-| `fbmcp-mcp` | fbmcp-query | Confidential, token exchange |
-| `fbmcp-admin` | fbmcp-admin | Confidential, token exchange |
-| `fbmcp-assist` | fbmcp-assist | Confidential, token exchange |
-| `fbmcp-mcp-client` | MCP clients | Public, sign-in for assistants; optional scope `fbmcp-admin` |
+| Keycloak client    | Used by      | Kind                                                         |
+| ------------------ | ------------ | ------------------------------------------------------------ |
+| `fbmcp-portal`     | daph         | Public, code flow + PKCE                                     |
+| `fbmcp-c`          | fbmcp-c      | The audience and the roles (`viewer`, `operator`, `admin`)   |
+| `fbmcp-mcp`        | fbmcp-query  | Confidential, token exchange                                 |
+| `fbmcp-admin`      | fbmcp-admin  | Confidential, token exchange                                 |
+| `fbmcp-assist`     | fbmcp-assist | Confidential, token exchange                                 |
+| `fbmcp-mcp-client` | MCP clients  | Public, sign-in for assistants; optional scope `fbmcp-admin` |
 
 fbmcp-c can also serve daph's built files itself: set `Portal:Path` to daph's `dist/daph/browser`. Then the portal and
 the API share one origin. If daph is hosted elsewhere, fbmcp-c's `Cors:Origins` must list the portal's origin.
@@ -357,16 +363,16 @@ the API share one origin. If daph is hosted elsewhere, fbmcp-c's `Cors:Origins` 
 daph is the only graphical user interface. It never talks to agents, libraries or the database. Everything it shows or
 changes goes through fbmcp-c, except the AI mode chat and the AI model settings, which go to fbmcp-assist.
 
-| daph screen | What it calls |
-|---|---|
-| Overview | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rules/totals`, `GET /agents`, `GET /work`, `GET /dashboards` |
-| Explore | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET/PUT` workflow groups |
-| Dashboards | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode |
-| Fleet | `GET /summaries/totals` |
-| Runs | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}` |
-| Sandbox | `GET /sandbox`, the sandbox run |
-| Settings | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model |
-| Usage (admins) | `GET /usage` |
-| Whole app | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker) |
+| daph screen    | What it calls                                                                                                                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview       | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rules/totals`, `GET /agents`, `GET /work`, `GET /dashboards`                                                                                                                                                         |
+| Explore        | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET/PUT` workflow groups                                          |
+| Dashboards     | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode                                  |
+| Fleet          | `GET /summaries/totals`                                                                                                                                                                                                                                                    |
+| Runs           | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}`                                                                                                                                    |
+| Sandbox        | `GET /sandbox`, the sandbox run                                                                                                                                                                                                                                            |
+| Settings       | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model |
+| Usage (admins) | `GET /usage`                                                                                                                                                                                                                                                               |
+| Whole app      | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker)                                                                                                                                                                                                                 |
 
 See [architecture.md](architecture.md) for daph's inside, and [data-flow.md](data-flow.md) for one request end to end.

@@ -32,6 +32,9 @@ import { LiveService } from '../core/live';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
 import { CategoryPanel } from './category-panel';
+import { MeasuresPanel } from './measures-panel';
+import { ViewsRow } from './views-row';
+import { hasDimensions, hasMeasures } from './measures';
 import { RowDrawer } from './row-drawer';
 import { TogetherPanel } from './together-panel';
 import { WorkflowPicker } from '../ui/workflow-picker';
@@ -39,6 +42,7 @@ import { RowsTable } from './rows-table';
 import { isOutcome, parseRule, RulePick, ruleParam } from './rules';
 import { RuleFilter, RulesPanel } from './rules-panel';
 import { TerminalsPanel } from './terminals-panel';
+import { allRecords, datasetOf, plural, snapshotLine, sourceLabel } from '../core/dataset';
 import { terminalRanking } from './terminal-ranking';
 import { eventsChart } from './events-chart';
 import {
@@ -87,6 +91,8 @@ const numberFormat = new Intl.NumberFormat();
     SegPill,
     LiveScope,
     CategoryPanel,
+    MeasuresPanel,
+    ViewsRow,
     RouterLink,
     Pin,
     WorkflowHeatmap,
@@ -99,8 +105,11 @@ const numberFormat = new Intl.NumberFormat();
     <div class="head">
       <h1>Explore</h1>
       <p class="muted sub">
-        {{ rangeText() }}
-        @if (followsNow()) {
+        {{ records() ? 'Every row, with or without a time' : rangeText() }}
+        @if (snapshotText(); as s) {
+          <span class="faint"> · {{ s }}</span>
+        }
+        @if (followsNow() && !records()) {
           <button
             class="live"
             [class.on]="isLive()"
@@ -125,7 +134,7 @@ const numberFormat = new Intl.NumberFormat();
 
     <div class="filter-bar" role="search" aria-label="Filters">
       <div class="controls">
-<app-workflow-picker
+        <app-workflow-picker
           [workflows]="allWorkflowIds()"
           [selected]="selectedWorkflows()"
           (selectedChange)="setWorkflow($event.join(','))"
@@ -133,8 +142,8 @@ const numberFormat = new Intl.NumberFormat();
         <input
           class="input mono terminal"
           list="terminal-list"
-          placeholder="All sources"
-          aria-label="Source"
+          [placeholder]="'All ' + plural(sourceName()).toLowerCase()"
+          [attr.aria-label]="sourceName()"
           [value]="t() ?? ''"
           (change)="setTerminal($any($event.target).value.trim() || undefined)"
         />
@@ -143,47 +152,49 @@ const numberFormat = new Intl.NumberFormat();
             <option [value]="term"></option>
           }
         </datalist>
-        <div class="seg" appSegPill role="group" aria-label="Time range">
-          @for (p of presets; track p.id) {
-            <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
-              {{ p.id }}
+        @if (!records()) {
+          <div class="seg" appSegPill role="group" aria-label="Time range">
+            @for (p of presets; track p.id) {
+              <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
+                {{ p.id }}
+              </button>
+            }
+            <button
+              [class.on]="zoomed()"
+              [attr.aria-expanded]="datesOpen()"
+              title="Pick two UTC days"
+              (click)="datesOpen.set(!datesOpen())"
+            >
+              Custom
             </button>
-          }
-          <button
-            [class.on]="zoomed()"
-            [attr.aria-expanded]="datesOpen()"
-            title="Pick two UTC days"
-            (click)="datesOpen.set(!datesOpen())"
-          >
-            Custom
-          </button>
-        </div>
-        @if (zoomed() && !wholeDays() && !datesOpen()) {
-          <button
-            class="custom-range"
-            title="The custom range (UTC). Click to pick days instead."
-            (click)="datesOpen.set(true)"
-          >
-            {{ rangeText() }}
-          </button>
-        } @else if (datesOpen() || zoomed()) {
-          <div class="dates fade-in" role="group" aria-label="Custom UTC date range">
-            <input
-              type="date"
-              class="input date mono"
-              aria-label="From date (UTC)"
-              [value]="fromDate()"
-              (change)="setDateRange($any($event.target).value, toDate())"
-            />
-            <span class="faint">–</span>
-            <input
-              type="date"
-              class="input date mono"
-              aria-label="To date (UTC)"
-              [value]="toDate()"
-              (change)="setDateRange(fromDate(), $any($event.target).value)"
-            />
           </div>
+          @if (zoomed() && !wholeDays() && !datesOpen()) {
+            <button
+              class="custom-range"
+              title="The custom range (UTC). Click to pick days instead."
+              (click)="datesOpen.set(true)"
+            >
+              {{ rangeText() }}
+            </button>
+          } @else if (datesOpen() || zoomed()) {
+            <div class="dates fade-in" role="group" aria-label="Custom UTC date range">
+              <input
+                type="date"
+                class="input date mono"
+                aria-label="From date (UTC)"
+                [value]="fromDate()"
+                (change)="setDateRange($any($event.target).value, toDate())"
+              />
+              <span class="faint">–</span>
+              <input
+                type="date"
+                class="input date mono"
+                aria-label="To date (UTC)"
+                [value]="toDate()"
+                (change)="setDateRange(fromDate(), $any($event.target).value)"
+              />
+            </div>
+          }
         }
         <button class="btn reset" [disabled]="!filtered()" (click)="reset()">Reset</button>
       </div>
@@ -206,30 +217,32 @@ const numberFormat = new Intl.NumberFormat();
       </nav>
     </div>
 
-    <div class="views" role="tablist" aria-label="What to explore">
-      <button
-        role="tab"
-        [class.on]="events()"
-        [attr.aria-selected]="events()"
-        (click)="setView('events')"
-      >
-        <span class="view-name">Events</span>
-        <span class="view-sub">How often it happened</span>
-      </button>
-      <button
-        role="tab"
-        [class.on]="!events()"
-        [class.dim]="hasRules() === false"
-        [attr.aria-selected]="!events()"
-        [title]="hasRules() === false ? noRulesText() : ''"
-        (click)="setView('flows')"
-      >
-        <span class="view-name">Flows</span>
-        <span class="view-sub">Did it work, and how fast</span>
-      </button>
-    </div>
+    @if (!records()) {
+      <div class="views" role="tablist" aria-label="What to explore">
+        <button
+          role="tab"
+          [class.on]="events()"
+          [attr.aria-selected]="events()"
+          (click)="setView('events')"
+        >
+          <span class="view-name">Events</span>
+          <span class="view-sub">How often it happened</span>
+        </button>
+        <button
+          role="tab"
+          [class.on]="!events()"
+          [class.dim]="hasRules() === false"
+          [attr.aria-selected]="!events()"
+          [title]="hasRules() === false ? noRulesText() : ''"
+          (click)="setView('flows')"
+        >
+          <span class="view-name">Flows</span>
+          <span class="view-sub">Did it work, and how fast</span>
+        </button>
+      </div>
+    }
 
-    @if (older(); as o) {
+    @if (!records() && older(); as o) {
       <div class="older fade-in" role="status">
         <span>
           No events in {{ o.where }}. The newest data is from <b>{{ o.newest }}</b>.
@@ -238,7 +251,45 @@ const numberFormat = new Intl.NumberFormat();
       </div>
     }
 
-    @if (events()) {
+    @if (records()) {
+      <h2 class="level">{{ singleWorkflow() ?? 'Rows' }}</h2>
+      <div class="rows-bar">
+        <input
+          class="input search"
+          type="search"
+          placeholder="Search rows…"
+          aria-label="Search rows by text"
+          [value]="q() ?? ''"
+          (input)="onSearch($any($event.target).value)"
+        />
+        @if (selectedWorkflows().length > 1) {
+          <span class="muted note">
+            Rows of {{ selectedWorkflows().length }} workflows, side by side.
+          </span>
+        }
+      </div>
+      @if (viewed(); as w) {
+        <app-views-row [workflow]="w.workflow" [views]="w.views" />
+      }
+      @if (measured(); as m) {
+        <app-measures-panel
+          kind="breakdown"
+          [workflow]="m.workflow"
+          [dataset]="m.dataset"
+          [sourceLabel]="sourceName()"
+        />
+      }
+      <app-rows-table
+        [workflow]="selectedWorkflows().join(',')"
+        [terminal]="t()"
+        [untimed]="true"
+        [sourceLabel]="sourceName()"
+        [text]="q()?.trim() ?? ''"
+        [selected]="row()"
+        [attrs]="rowAttrs()"
+        (open)="openRow($event)"
+      />
+    } @else if (events()) {
       <div class="explain-row">
         <p class="lead">
           @if (total() === 0) {
@@ -495,7 +546,7 @@ const numberFormat = new Intl.NumberFormat();
                 [attr.aria-selected]="shownTab() === 'terminals'"
                 (click)="setTab('terminals')"
               >
-                Sources
+                {{ plural(sourceName()) }}
               </button>
               @if (hasCategories() !== false || shownTab() === 'categories') {
                 <button
@@ -558,6 +609,7 @@ const numberFormat = new Intl.NumberFormat();
             <app-rows-table
               [workflow]="selectedWorkflows().join(',') || undefined"
               [terminal]="t()"
+              [sourceLabel]="sourceName()"
               [from]="range().from"
               [to]="range().to"
               [text]="q()?.trim() ?? ''"
@@ -578,6 +630,30 @@ const numberFormat = new Intl.NumberFormat();
       }
     }
 
+    @if (events() && !records() && !heatMode() && viewed(); as w) {
+      <app-views-row [workflow]="w.workflow" [views]="w.views" [range]="range()" />
+    }
+    @if (events() && !records() && !heatMode() && measured(); as m) {
+      @if (m.dataset.shape === 'measurements') {
+        <app-measures-panel
+          [workflow]="m.workflow"
+          [dataset]="m.dataset"
+          [from]="fromDate()"
+          [to]="dayAfterRange()"
+          [sourceLabel]="sourceName()"
+        />
+      } @else if (m.dataset.shape === 'events' && hasDimensions(m.dataset)) {
+        <app-measures-panel
+          kind="breakdown"
+          [workflow]="m.workflow"
+          [dataset]="m.dataset"
+          [from]="fromDate()"
+          [to]="dayAfterRange()"
+          [sourceLabel]="sourceName()"
+        />
+      }
+    }
+
     <app-category-panel
       [workflows]="selectedWorkflows()"
       [range]="range()"
@@ -585,7 +661,7 @@ const numberFormat = new Intl.NumberFormat();
       [category]="category()"
       [terminalFiltered]="!!t()"
       [scale]="logScale() ? 'log' : 'linear'"
-      [shown]="events() && !heatMode() && shownTab() === 'categories'"
+      [shown]="events() && !records() && !heatMode() && shownTab() === 'categories'"
       (available)="hasCategories.set($event)"
       (pick)="setCategory($event?.name, $event?.value)"
       (drill)="drill($event)"
@@ -600,7 +676,7 @@ const numberFormat = new Intl.NumberFormat();
       [outcome]="outcomePick()"
       [terminal]="t()"
       [scale]="logScale() ? 'log' : 'linear'"
-      [shown]="!events()"
+      [shown]="!events() && !records()"
       [measure]="measure() === 'duration' ? 'duration' : 'outcomes'"
       [previousText]="previousText()"
       [flowsOpen]="shownTab() === 'rows'"
@@ -614,12 +690,13 @@ const numberFormat = new Intl.NumberFormat();
       <app-pin [options]="pins()" />
     </app-rules-panel>
 
-    @if (!events() && shownTab() === 'rows' && tableRule(); as r) {
+    @if (!events() && !records() && shownTab() === 'rows' && tableRule(); as r) {
       <div #flows class="flows">
         <app-rows-table
           [workflow]="r.workflow"
           [rule]="r.name"
           [terminal]="t()"
+          [sourceLabel]="sourceName()"
           [from]="range().from"
           [to]="range().to"
           text=""
@@ -633,6 +710,7 @@ const numberFormat = new Intl.NumberFormat();
     @if (row(); as id) {
       <app-row-drawer
         [rowId]="id"
+        [sourceLabel]="sourceName()"
         (closed)="openRow(undefined)"
         (showTerminal)="setTerminal($event)"
         (openRow)="openRow($event)"
@@ -1062,6 +1140,43 @@ export class GraphsPage {
     (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
   );
   protected readonly selectedWorkflows = computed(() => parseWorkflows(this.wf()));
+  /** The datasets of the picked workflows, or of all of them when none is picked. */
+  private readonly datasets = computed(() => {
+    const all = this.workflows.value() ?? [];
+    const sel = new Set(this.selectedWorkflows());
+    return all.filter((w) => !sel.size || sel.has(w.id)).map((w) => datasetOf(w));
+  });
+  /** Only records workflows are picked: rows have no time axis, so Explore lists them and nothing else. */
+  protected readonly records = computed(
+    () => this.selectedWorkflows().length > 0 && allRecords(this.datasets()),
+  );
+  /** What the picked workflows call a source, e.g. "School"; "Source" by default. */
+  protected readonly sourceName = computed(() => sourceLabel(this.datasets()));
+  protected readonly plural = plural;
+  protected readonly hasDimensions = hasDimensions;
+  /** One picked snapshot workflow: when its data was last replaced, and its rows. */
+  protected readonly snapshotText = computed(() => {
+    const id = this.singleWorkflow();
+    return id ? snapshotLine((this.workflows.value() ?? []).find((w) => w.id === id)) : null;
+  });
+  /** One picked workflow whose dataset has measures or dimensions: the Measures or Breakdown panel shows it. */
+  protected readonly measured = computed(() => {
+    const id = this.singleWorkflow();
+    const w = id ? (this.workflows.value() ?? []).find((x) => x.id === id) : undefined;
+    const dataset = w ? datasetOf(w) : undefined;
+    return id && dataset && hasMeasures(dataset) ? { workflow: id, dataset } : null;
+  });
+  /** The one picked workflow's views (dataset.views), when it has any. */
+  protected readonly viewed = computed(() => {
+    const id = this.singleWorkflow();
+    const w = id ? (this.workflows.value() ?? []).find((x) => x.id === id) : undefined;
+    const views = w ? datasetOf(w).views : [];
+    return id && views.length ? { workflow: id, views } : null;
+  });
+  /** The UTC day after the range's last day, for the measures' day range. */
+  protected readonly dayAfterRange = computed(() =>
+    dateParam(Math.max(this.range().from, this.range().to - 1) + 86_400),
+  );
   protected readonly singleWorkflow = computed(() =>
     this.selectedWorkflows().length === 1 ? this.selectedWorkflows()[0] : undefined,
   );
@@ -1168,7 +1283,8 @@ export class GraphsPage {
   protected readonly sourceText = computed(() => {
     const n = this.terminalsWithMatches();
     if (!n || this.t()) return '';
-    return ` from ${n} ${n === '1' ? 'source' : 'sources'}`;
+    const one = this.sourceName().toLowerCase();
+    return ` from ${n} ${n === '1' ? one : plural(one)}`;
   });
 
   /** The same length of time just before the range, for "vs the period before". */

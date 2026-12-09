@@ -465,6 +465,18 @@ describe('formReady', () => {
 });
 
 describe('applyFilters', () => {
+  it('keeps every row of a measure tile without a range', () => {
+    const m = {
+      kind: 'measures' as const,
+      title: 'Students per school',
+      workflow: 'school-students',
+      dimension: 'school',
+    };
+    expect(applyFilters(m, { range: 'last_7d' })).toEqual({ spec: m, kept: ['every row'] });
+    const ranged = { ...m, range: 'last_30d' };
+    expect(applyFilters(ranged, { range: 'last_7d' }).spec.range).toBe('last_7d');
+  });
+
   const total: TileSpec = { kind: 'total', title: 'x', range: 'last_7d' };
 
   it('leaves a tile alone without filters', () => {

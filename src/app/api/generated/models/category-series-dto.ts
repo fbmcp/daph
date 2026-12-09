@@ -4,7 +4,7 @@
 export interface CategorySeriesDto {
   day: (string | null);
   matched: (number | string);
-  name: (string | null);
+  name: string;
   runs: (number | string);
-  value: (string | null);
+  value: string;
 }

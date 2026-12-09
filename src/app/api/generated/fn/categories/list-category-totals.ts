@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CategoryTotalDto } from '../../models/category-total-dto';
+import { PageOfOfCategoryTotalDto } from '../../models/page-of-of-category-total-dto';
 
 export interface ListCategoryTotals$Params {
   RunId?: string;
@@ -15,14 +15,15 @@ export interface ListCategoryTotals$Params {
   Name?: string;
   From?: string;
   To?: string;
-  Max?: (number | string);
+  Search?: string;
+  Value?: Array<string>;
   MaxSeries?: (number | string);
   By?: string;
   Page?: (number | string);
   PageSize?: (number | string);
 }
 
-export function listCategoryTotals(http: HttpClient, rootUrl: string, params?: ListCategoryTotals$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<CategoryTotalDto>>> {
+export function listCategoryTotals(http: HttpClient, rootUrl: string, params?: ListCategoryTotals$Params, context?: HttpContext): Observable<StrictHttpResponse<PageOfOfCategoryTotalDto>> {
   const rb = new RequestBuilder(rootUrl, listCategoryTotals.PATH, 'get');
   if (params) {
     rb.query('RunId', params.RunId, {});
@@ -30,7 +31,8 @@ export function listCategoryTotals(http: HttpClient, rootUrl: string, params?: L
     rb.query('Name', params.Name, {});
     rb.query('From', params.From, {});
     rb.query('To', params.To, {});
-    rb.query('Max', params.Max, {});
+    rb.query('Search', params.Search, {});
+    rb.query('Value', params.Value, {});
     rb.query('MaxSeries', params.MaxSeries, {});
     rb.query('By', params.By, {});
     rb.query('Page', params.Page, {});
@@ -42,7 +44,7 @@ export function listCategoryTotals(http: HttpClient, rootUrl: string, params?: L
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<CategoryTotalDto>>;
+      return r as StrictHttpResponse<PageOfOfCategoryTotalDto>;
     })
   );
 }
