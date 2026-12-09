@@ -93,9 +93,23 @@ export class DashboardStore {
    * user's shared dashboard).
    */
   async addTile(tile: DashboardTile): Promise<boolean> {
+    // Tiles kept together ("Add all") come while the first dashboard is still being made: they wait for it and join
+    // it, instead of each making a dashboard of its own.
+    while (this.starting) await this.starting;
     const d = this.current();
     // No dashboard yet: there is nothing to update, so the tile starts the first one.
-    if (!d || !canEdit(d)) return (await this.create('My dashboard', [tile])) !== null;
+    if (!d || !canEdit(d)) {
+      const made = this.create('My dashboard', [tile]);
+      this.starting = made.then(
+        () => undefined,
+        () => undefined,
+      );
+      try {
+        return (await made) !== null;
+      } finally {
+        this.starting = null;
+      }
+    }
     return this.change((d) => ({ title: d.title, tiles: [...d.tiles, tile] }));
   }
 
@@ -241,6 +255,8 @@ export class DashboardStore {
     return run;
   }
 
+  /** The first dashboard being made for a kept tile; tiles kept meanwhile join it. */
+  private starting: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
   /** Changes not saved yet, this one included. While others wait, the screen keeps showing them. */
   private pending = 0;

@@ -100,18 +100,41 @@ export function heatRows(c: ChartData, dayBefore?: ChartData): HeatRow[] {
         const to = from + c.bucketSeconds;
         const usual = usualOf[i];
         if (value <= 0)
-          return { from, to, value: 0, usual, ratio: usual > 0 ? 0 : null, level: 'none', alpha: 0 };
+          return {
+            from,
+            to,
+            value: 0,
+            usual,
+            ratio: usual > 0 ? 0 : null,
+            level: 'none',
+            alpha: 0,
+          };
         const ratio = usual > 0 ? value / usual : null;
-        const high =
-          value - usual >= minExtra && (ratio === null || ratio >= EVENTS_RATIO);
+        const high = value - usual >= minExtra && (ratio === null || ratio >= EVENTS_RATIO);
         if (high) {
           const r = ratio ?? NEW_SCORE;
           score = Math.max(score, r);
           // 2× is clearly red; 8× and more is full strength.
-          return { from, to, value, usual, ratio, level: 'high', alpha: 0.4 + 0.6 * Math.min(1, Math.log2(r / EVENTS_RATIO) / 2) };
+          return {
+            from,
+            to,
+            value,
+            usual,
+            ratio,
+            level: 'high',
+            alpha: 0.4 + 0.6 * Math.min(1, Math.log2(r / EVENTS_RATIO) / 2),
+          };
         }
         // Around the usual: grey, darker with more events, so the row's own shape still shows.
-        return { from, to, value, usual, ratio, level: 'usual', alpha: 0.1 + 0.35 * Math.min(1, (ratio ?? 1) / EVENTS_RATIO) };
+        return {
+          from,
+          to,
+          value,
+          usual,
+          ratio,
+          level: 'usual',
+          alpha: 0.1 + 0.35 * Math.min(1, (ratio ?? 1) / EVENTS_RATIO),
+        };
       });
       return { label: s.label, total, usual, cells, score };
     })

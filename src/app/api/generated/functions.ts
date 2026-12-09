@@ -85,6 +85,10 @@ export type { ListMeasureTotals$Params as ListMeasureTotals$Params } from './fn/
 export { listMeasureTotals as listMeasureTotals } from './fn/measures/list-measure-totals';
 export type { GetMeasureDistribution$Params as GetMeasureDistribution$Params } from './fn/measures/get-measure-distribution';
 export { getMeasureDistribution as getMeasureDistribution } from './fn/measures/get-measure-distribution';
+export type { ListMeasureChanges$Params as ListMeasureChanges$Params } from './fn/measures/list-measure-changes';
+export { listMeasureChanges as listMeasureChanges } from './fn/measures/list-measure-changes';
+export type { JoinMeasures$Params as JoinMeasures$Params } from './fn/measures/join-measures';
+export { joinMeasures as joinMeasures } from './fn/measures/join-measures';
 export type { ListRules$Params as ListRules$Params } from './fn/rules/list-rules';
 export { listRules as listRules } from './fn/rules/list-rules';
 export type { GetRuleTotals$Params as GetRuleTotals$Params } from './fn/rules/get-rule-totals';

@@ -66,21 +66,21 @@ Every tile can be changed or removed afterwards.
 
 ## Tiles
 
-| Kind            | Shows                                                                                                                                    | Read from                                                                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `total`         | One number, "× the period before", a daily sparkline                                                                                     | `/summaries/totals?By=day`                                                                           |
-| `timeline`      | Matches over time, split by workflow, terminal, archive or file                                                                          | `/rows/histogram`                                                                                    |
-| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off)                                                          | `/summaries/totals?By=terminal`                                                                      |
-| `categories`    | Values of one category, ranked                                                                                                           | `/categories`                                                                                        |
-| `categoryTrend` | Values of one category per day                                                                                                           | `/categories/totals?By=day`                                                                          |
-| `attribute`     | An attribute's avg, min, max or last value over time                                                                                     | `/rows/series`                                                                                       |
-| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                                          | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
-| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                                          | `/rules/durations`                                                                                   |
-| `workflows`     | Every workflow (or a set) against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10)                   | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
-| `attention`     | The Overview's "Needs attention" list, for all workflows, one or a set                                                                   | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
-| `runs`          | The newest runs (8 by default), for all workflows, one or a set                                                                          | `/work`                                                                                              |
-| `agents`        | Every enabled agent: online, or when it was last seen                                                                                    | `/agents`                                                                                            |
-| `note`          | A text note, up to 2000 characters                                                                                                       | Nothing: the text is in the tile                                                                     |
+| Kind            | Shows                                                                                                                  | Read from                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `total`         | One number, "× the period before", a daily sparkline                                                                   | `/summaries/totals?By=day`                                                                           |
+| `timeline`      | Matches over time, split by workflow, terminal, archive or file                                                        | `/rows/histogram`                                                                                    |
+| `terminals`     | Terminals ranked by matches, with each one's change (colored only when far off)                                        | `/summaries/totals?By=terminal`                                                                      |
+| `categories`    | Values of one category, ranked                                                                                         | `/categories`                                                                                        |
+| `categoryTrend` | Values of one category per day                                                                                         | `/categories/totals?By=day`                                                                          |
+| `attribute`     | An attribute's avg, min, max or last value over time                                                                   | `/rows/series`                                                                                       |
+| `ruleOutcomes`  | A rule's instances per outcome over time, in the outcome colors                                                        | `/rules/totals?By=day,outcome` (3 days or more), else `/rules/histogram?By=outcome`                  |
+| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds                                                                        | `/rules/durations`                                                                                   |
+| `workflows`     | Every workflow (or a set) against its own usual, the most unusual first (Explore's heatmap), at most `limit` rows (10) | Per workflow: `/summaries/totals?By=day` (3 days or more), else `/rows/histogram` and the day before |
+| `attention`     | The Overview's "Needs attention" list, for all workflows, one or a set                                                 | The Overview's requests (`overview/overview-numbers.ts`), `/work`, `/agents`                         |
+| `runs`          | The newest runs (8 by default), for all workflows, one or a set                                                        | `/work`                                                                                              |
+| `agents`        | Every enabled agent: online, or when it was last seen                                                                  | `/agents`                                                                                            |
+| `note`          | A text note, up to 2000 characters                                                                                     | Nothing: the text is in the tile                                                                     |
 
 - **Status tiles** (`attention`, `runs`, `agents`, `note`) show the present, so they have no range, terminal or chart
   (`dashboards/status-tile.ts`). Attention compares the last 24 hours against the usual day, like the Overview.
@@ -122,7 +122,9 @@ Every tile can be changed or removed afterwards.
 - **Chart** (tile menu): draws the same data another way. Over time: bars, line, area, pie, donut, histogram,
   heatmap or table. A ranking (terminals, categories): bars, pie, donut, histogram or table. Attribute values: no
   pie or donut, since averages do not add up. Rule outcomes: bars, line, area, pie, donut, heatmap or table. Rule
-  durations: line, area, bars or table, since percentiles do not add up.
+  durations: line, area, bars or table, since percentiles do not add up. Measures of a value (an average, a
+  percentile): bars, "Average and range" (`spread`: each value's number as a dot on a bar from its 10th to its 90th
+  percentile, `spreadAxis` in `tile-measures.ts`) or table; counts and sums: bars, pie, donut or table.
 - **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.
 - **Open in Explore** (tile menu, and in the expanded view): opens Explore on the tile's workflow, terminal, range
   and view (`specToExplore`, `dashboards/spec.ts`). A rule tile opens its Flows; a category tile the Categories

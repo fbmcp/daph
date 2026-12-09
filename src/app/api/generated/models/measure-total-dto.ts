@@ -7,6 +7,7 @@ export interface MeasureTotalDto {
   mean: (number | string | null);
   min: (number | string | null);
   n: (number | string);
+  p10: (number | string | null);
   p50: (number | string | null);
   p90: (number | string | null);
   runs: (number | string);

@@ -5,6 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { TimeRange } from '../charts/time-chart';
 import { Comparison } from '../overview/attention';
 import { HeatCell, HeatRow } from './heatmap';
+import { Tip } from '../ui/tip';
 import { DAY } from './view';
 
 const numberFormat = new Intl.NumberFormat();
@@ -17,6 +18,7 @@ const numberFormat = new Intl.NumberFormat();
 @Component({
   selector: 'app-workflow-heatmap',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Tip],
   template: `
     @if (searchable() && rows().length > SEARCH_FROM) {
       <div class="find">
@@ -63,7 +65,7 @@ const numberFormat = new Intl.NumberFormat();
                 [attr.data-i]="$index"
                 [class.none]="c.level === 'none'"
                 [style.background]="fill(c)"
-                [title]="cellTitle(r, c)"
+                [appTip]="cellTitle(r, c)"
               ></span>
             }
           </span>
@@ -257,8 +259,10 @@ export class WorkflowHeatmap {
         ? c.value > 0
           ? ', where there usually are none'
           : ''
-        : c.ratio === null ? '' : ` (${c.ratio.toFixed(c.ratio < 10 ? 1 : 0)}× ${this.dayBefore() ? 'the day before' : 'its usual'}, ${fmt(c.usual)})`;
-    return `${r.label} · ${this.when(c)}: ${fmt(c.value)} events${vs}`;
+        : c.ratio === null
+          ? ''
+          : ` (${c.ratio.toFixed(c.ratio < 10 ? 1 : 0)}× ${this.dayBefore() ? 'the day before' : 'its usual'}, ${fmt(c.usual)})`;
+    return `${r.label}\n${this.when(c)}: ${fmt(c.value)} events${vs}`;
   }
 
   protected clickStrip(r: HeatRow, e: Event): void {
@@ -274,7 +278,11 @@ export class WorkflowHeatmap {
 
   private when(c: HeatCell): string {
     const d = new Date(c.from * 1000);
-    const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const day = d.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
     if (c.to - c.from >= DAY) return day;
     const time = d.toLocaleTimeString(undefined, {
       hour: '2-digit',

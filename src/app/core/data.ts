@@ -7,6 +7,7 @@ import {
   getCategoryTotals,
   GetCategoryTotals$Params,
   getMeasureDistribution,
+  joinMeasures,
   GetMeasureDistribution$Params,
   getRow,
   getRowHistogram,
@@ -32,6 +33,8 @@ import {
 } from '../api/generated/functions';
 import {
   CategorySeriesDto,
+  JoinDto,
+  JoinRequest,
   MeasureDistributionDto,
   PageOfOfCategoryTotalDto,
   PageOfOfMeasureTotalDto,
@@ -149,6 +152,25 @@ export class DataService {
     return this.cached('measure-dist:' + JSON.stringify(params), () =>
       this.api.invoke(getMeasureDistribution, params),
     );
+  }
+
+  /**
+   * Linked workflows side by side by subject (docs/features/measures.md in fbmcp-c): one row per subject, one value
+   * per column. Reads every page, up to `maxPages` of 500 subjects.
+   */
+  async join(body: JoinRequest, maxPages = 20): Promise<JoinDto> {
+    const first = await this.cached('join:' + JSON.stringify(body), () =>
+      this.api.invoke(joinMeasures, { body: { ...body, page: 1, pageSize: 500 } }),
+    );
+    const pages = Math.min(maxPages, Math.ceil(Number(first.total) / 500));
+    const rest = await Promise.all(
+      Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
+        this.cached('join:' + JSON.stringify(body) + ':' + (i + 2), () =>
+          this.api.invoke(joinMeasures, { body: { ...body, page: i + 2, pageSize: 500 } }),
+        ),
+      ),
+    );
+    return { ...first, items: [first, ...rest].flatMap((p) => p.items) };
   }
 
   /** One page of a range's category values, most matches first, with how many there are in all. */

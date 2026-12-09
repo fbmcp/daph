@@ -350,7 +350,11 @@ export function compareFailures(now: RuleCard, before: RuleCard | undefined): Co
   const usual = b / before.count;
   if (usual === 0) {
     if (n === 0) return null;
-    return { label: 'new', tone: n >= FAIL_MIN ? 'up' : 'none', title: `${pct(share)}; before: none` };
+    return {
+      label: 'new',
+      tone: n >= FAIL_MIN ? 'up' : 'none',
+      title: `${pct(share)}; before: none`,
+    };
   }
   const ratio = share / usual;
   const tone =
@@ -375,7 +379,11 @@ export function compareP95(now: RuleCard, before: RuleCard | undefined): Compari
       : ratio <= 1 / SLOW_RATIO && timed >= SLOW_MIN
         ? 'down'
         : 'none';
-  return { label: times(ratio), tone, title: `${formatDuration(p)} · before: ${formatDuration(q)}` };
+  return {
+    label: times(ratio),
+    tone,
+    title: `${formatDuration(p)} · before: ${formatDuration(q)}`,
+  };
 }
 
 /** One rule in the Flows list: its numbers, and how they compare with the period before. */
@@ -394,7 +402,10 @@ function lift(c: Comparison | null): number {
 }
 
 /** The rules, the ones that got worse first (the furthest first), then the busiest, then by name. */
-export function ruleRows(cards: readonly RuleCard[], before: readonly RuleCard[] | null): RuleRow[] {
+export function ruleRows(
+  cards: readonly RuleCard[],
+  before: readonly RuleCard[] | null,
+): RuleRow[] {
   return cards
     .map((card) => {
       const b = before?.find(

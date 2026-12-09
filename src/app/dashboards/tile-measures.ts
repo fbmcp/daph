@@ -83,6 +83,31 @@ function valueOf(t: MeasureTotalDto, agg: Exclude<TileAgg, null>): number | null
   return Number.isFinite(n) ? n : null;
 }
 
+function finite(v: unknown): number | null {
+  const n = v === null || v === undefined ? NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Where a value sits on a spread chart's axis, 0-100. */
+export function spreadAxis(rows: readonly RankRow[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const r of rows) {
+    for (const v of [r.value, r.low, r.high]) {
+      if (v === null || v === undefined) continue;
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+    }
+  }
+  if (!Number.isFinite(min)) return { min: 0, max: 1 };
+  return max > min ? { min, max } : { min: min - 1, max: max + 1 };
+}
+
+/** A value's place on the axis, in percent. */
+export function spreadPos(v: number, axis: { min: number; max: number }): number {
+  return (100 * (v - axis.min)) / (axis.max - axis.min);
+}
+
 /** Dimension values by the tile's value, highest first; values without one (no valid number) are left out. */
 export function measureRanking(
   items: readonly MeasureTotalDto[],
@@ -92,7 +117,14 @@ export function measureRanking(
   const rows: RankRow[] = [];
   for (const t of items) {
     const value = valueOf(t, agg);
-    if (value !== null) rows.push({ name: t.value || 'All rows', value, delta: null });
+    if (value !== null)
+      rows.push({
+        name: t.value || 'All rows',
+        value,
+        delta: null,
+        low: finite(t.p10),
+        high: finite(t.p90),
+      });
   }
   return rows.sort((a, b) => b.value - a.value).slice(0, limit);
 }

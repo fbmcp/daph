@@ -59,7 +59,14 @@ describe('heatRows', () => {
     const today = chart({ a: [10, 10, 10, 100, 10, 400] }, 3600);
     const dayBefore = chart({ a: [10, 10, 10, 100, 10, 10] }, 3600);
     const [row] = heatRows(today, dayBefore);
-    expect(row.cells.map((c) => c.level)).toEqual(['usual', 'usual', 'usual', 'usual', 'usual', 'high']);
+    expect(row.cells.map((c) => c.level)).toEqual([
+      'usual',
+      'usual',
+      'usual',
+      'usual',
+      'usual',
+      'high',
+    ]);
     // Without the day before, the busy hours would look unusual against the median.
     expect(heatRows(today)[0].cells[3].level).toBe('high');
   });

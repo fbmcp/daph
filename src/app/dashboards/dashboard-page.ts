@@ -579,7 +579,7 @@ const PREFS = 'daph.ai.layout';
     .grid {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      grid-auto-flow: row dense;
+      grid-auto-flow: row;
       gap: 16px;
     }
     /* Masonry: every tile spans as many rows of 40 px (ROW_PX) as it needs, so short tiles stack under each other
@@ -811,16 +811,15 @@ export class DashboardPage {
   protected readonly slots = computed(() => {
     const tiles = this.tiles();
     if (tiles.length === 0) return [GRID_COLUMNS / 2, GRID_COLUMNS / 2];
-    // The grid packs densely: each tile goes to the first row with room for it. Every row's free end gets a slot,
-    // and the slots (after the tiles) are packed the same way, so each lands in its own gap.
-    const used: number[] = [];
+    // The grid fills left to right, top to bottom, without backfilling: a tile goes to the right of the one before
+    // it when it fits, else to a new row. So only the last row has free room, and the slots sit there.
+    let used = 0;
     for (const t of tiles) {
       const w = Math.min(GRID_COLUMNS, Math.max(1, Number(t.width) || GRID_COLUMNS / 2));
-      const row = used.findIndex((u) => u + w <= GRID_COLUMNS);
-      if (row < 0) used.push(w);
-      else used[row] += w;
+      used = used > 0 && used + w <= GRID_COLUMNS ? used + w : w;
     }
-    return used.map((u) => GRID_COLUMNS - u).filter((g) => g >= 3);
+    const free = GRID_COLUMNS - used;
+    return free >= 3 ? [free] : [];
   });
   protected readonly context = computed<DashboardContext | null>(() => {
     const d = this.store.current();

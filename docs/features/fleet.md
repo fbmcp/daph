@@ -1,5 +1,7 @@
 # Fleet
 
+The Fleet tab shows only when some workflow adds events over time. It is named after the shared source label (`dataset.source.label`, for example Terminals), else Fleet. A tab named after the subject label (Students) opens the subject page (`app.ts`).
+
 `src/app/fleet/fleet-page.ts` (`/fleet`) compares every terminal with its own usual day (the average of the 14 days
 before) and puts the ones that need a look first. The 24 hours end at the newest ingested data (`DataClock`, see
 [overview.md](overview.md#newest-data-not-the-clock)). The rules are the Overview's terminal rule (`overview/attention.ts`,
@@ -26,6 +28,10 @@ see [graphs.md](graphs.md)). With more than one, the worst one names the termina
 a time, because fbmcp-c's summaries filter by one workflow, and added up (`totalsOf` in `core/data.ts`). Click
 a terminal for its detail: the numbers, a larger sparkline, its 10 latest events and a link to Explore.
 
+Only appended events count (`isTimed` in `core/dataset.ts`). Records, measurements and exported (snapshot) workflows
+have no usual day, so they are not in the picker and not on the map; with none picked, the page asks for the timed
+workflows by name (`readWfs` in `fleet-page.ts`).
+
 Data: `GET /summaries/totals?By=workflow,terminal` for the last 24 hours, `By=workflow,terminal,day` for the 14 whole
 days before today (the sparklines), `GET /overview` for thresholds and `GET /summaries/totals?By=terminal` (all time), so
 a terminal that sent nothing in either window still shows as normal. Its `lastTs` is "Last event" ("—" when the backend
@@ -36,3 +42,5 @@ has none). It reads the full terminal list, not the Overview's "biggest terminal
 
 `/fleet?kiosk=1` hides the header and controls, shows all terminals as tiles, and reads again every minute
 ([dashboards.md](dashboards.md#tv-mode)).
+
+When no workflow adds events over time, the map says so and points to the Overview, instead of saying no terminal has sent data.

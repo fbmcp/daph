@@ -57,6 +57,12 @@ export const routes: Routes = [
     title: 'Explore · daph',
     loadComponent: () => import('./graphs/graphs-page').then((m) => m.GraphsPage),
   },
+  {
+    path: 'subject',
+    canActivate: [signedIn, licensed],
+    title: 'Subject · daph',
+    loadComponent: () => import('./subjects/subject-page').then((m) => m.SubjectPage),
+  },
   // Runs, Sandbox and Usage live under Settings; old links keep working.
   { path: 'runs', pathMatch: 'full', redirectTo: toSettings('runs') },
   { path: 'runs/:workId', pathMatch: 'full', redirectTo: toSettings('runs') },

@@ -37,7 +37,7 @@ flowchart LR
 src/main.ts               reads config.json, then starts the app
 src/app/
   app.config.ts           providers: router, HttpClient (fetch), license and OIDC interceptors, API base URL
-  app.routes.ts           lazy routes: / (redirects to /overview), /overview, /explore, /dashboards[/:id], /fleet,
+  app.routes.ts           lazy routes: / (redirects to /overview), /overview, /explore, /subject, /dashboards[/:id], /fleet,
                           /settings/... (workflows, agents, activity, audit, licenses, ai-model, runs, sandbox, usage,
                           appearance), /license; old links (/graphs, /runs, /sandbox, /usage, /ai) redirect
   app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
@@ -173,11 +173,12 @@ flowchart TB
 
 The landing page. See [features/overview.md](features/overview.md).
 
-| File                  | Responsibility                                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `overview-page.ts`    | System status, what needs attention, one card per workflow, dashboard shortcuts. Loads the last 24 hours and the 14 days before. |
-| `overview-numbers.ts` | `OverviewNumbers`: reads the last 24 hours and the usual day per workflow. Used by the page and the attention tile.              |
-| `attention.ts`        | Pure: the signals (events, terminals, flows, runs, agents), their thresholds and wording. Tested.                                |
+| File                  | Responsibility                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `overview-page.ts`    | System status, what needs attention, one card per workflow, dashboard shortcuts. Loads the last 24 hours and the 14 days before.                 |
+| `overview-numbers.ts` | `OverviewNumbers`: reads the last 24 hours and the usual day per workflow. Used by the page and the attention tile.                              |
+| `attention.ts`        | Pure: the signals (events, terminals, flows, runs, agents), their thresholds and wording. Tested.                                                |
+| `datasets.ts`         | Pure: the Datasets tiles (records, measurements, snapshots): headline numbers, and the since-last-export and against-the-others signals. Tested. |
 
 ### graphs/
 
@@ -200,6 +201,8 @@ The drill-down (Explore). See [features/graphs.md](features/graphs.md).
 | `correlate.ts`        | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
 | `together-panel.ts`   | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
 | `measures-panel.ts`   | The Measures and Breakdown panels of a dataset, with Pin and Save to workflow.                                                                                                       |
+| `compare-panel.ts`    | The Compare panel on `/subject`: one question across linked workflows, joined by student in fbmcp-c.                                                                                 |
+| `compare.ts`          | Pure: the columns a workflow offers, bands, groups and Pearson's r of the joined rows. Tested.                                                                                       |
 | `views-row.ts`        | The picked workflow's views as tiles: pin, rename, move and remove.                                                                                                                  |
 | `save-view.ts`        | The "Save to workflow" button: keeps a chart as a view of its workflow.                                                                                                              |
 
@@ -232,6 +235,14 @@ The assistant. See [features/ai-mode.md](features/ai-mode.md).
 | `ai-chat.ts`     | The chat column and `ChatSession`, the conversation.                        |
 | `assist.ts`      | The fbmcp-assist client (`/v1/info`, the `/v1/chat` event stream).          |
 | `chat-memory.ts` | The history sent with a question, and the follow-up lines. Pure and tested. |
+
+### subjects/
+
+One subject (a student) across every workflow linked by `dataset.subject`. See [features/subjects.md](features/subjects.md).
+
+| File              | Responsibility                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `subject-page.ts` | The `/subject` page: the subject's rows in each linked workflow, a finder, and the Compare panel. |
 
 ### fleet/
 
@@ -303,12 +314,13 @@ See [features/licensing.md](features/licensing.md).
 
 ### ui/
 
-| File                           | Responsibility                                                            |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `workflow-picker.ts`           | The workflow picker: all, some, or a saved workflow group. Tested.        |
-| `sparkline.ts`                 | A small line of values.                                                   |
-| `brand-logo.ts`                | The top bar mark: daph's or the customer's logo.                          |
-| `live-scope.ts`, `seg-pill.ts` | Decoration: the Live badge's line, the sliding pill of segmented buttons. |
+| File                           | Responsibility                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| `workflow-picker.ts`           | The workflow picker: all, some, or a saved workflow group. Tested.                            |
+| `tip.ts`                       | `appTip`: the instant tooltip of the plain charts (bars, cells, slices), fixed to the window. |
+| `sparkline.ts`                 | A small line of values.                                                                       |
+| `brand-logo.ts`                | The top bar mark: daph's or the customer's logo.                                              |
+| `live-scope.ts`, `seg-pill.ts` | Decoration: the Live badge's line, the sliding pill of segmented buttons.                     |
 
 ## How it runs
 

@@ -112,6 +112,9 @@ export interface RankRow {
   name: string;
   value: number;
   delta: number | null;
+  /** Measures: the 10th and 90th percentiles, for the spread chart. */
+  low?: number | null;
+  high?: number | null;
 }
 
 /** Terminals by matches, most first; with `previous`, each terminal's change. */
@@ -254,6 +257,7 @@ export const CHART_NAMES: Record<Chart, string> = {
   area: 'Area',
   pie: 'Pie',
   donut: 'Donut',
+  spread: 'Average and range',
   histogram: 'Histogram',
   heatmap: 'Heatmap',
   table: 'Table',
@@ -278,7 +282,7 @@ export function chartsFor(kind: TileKind): Chart[] {
       return ['heatmap'];
     // A ranking of dimension values; pie and donut only when the values add up (chartsOfSpec).
     case 'measures':
-      return ['bar', 'table', 'pie', 'donut'];
+      return ['bar', 'spread', 'table', 'pie', 'donut'];
     case 'measureSpread':
       return ['histogram', 'table'];
     case 'attention':
@@ -294,8 +298,11 @@ export function chartsFor(kind: TileKind): Chart[] {
 /** The charts that fit a spec: its kind's, without pie and donut for measure values that do not add up. */
 export function chartsOfSpec(spec: TileSpec): Chart[] {
   const fits = chartsFor(spec.kind);
-  if (spec.kind !== 'measures' || measureAddsUp(spec)) return fits;
-  return fits.filter((c) => c !== 'pie' && c !== 'donut');
+  if (spec.kind !== 'measures') return fits;
+  // A count or a total has no spread; an average, extreme or percentile does not add up to a whole.
+  return measureAddsUp(spec)
+    ? fits.filter((c) => c !== 'spread')
+    : fits.filter((c) => c !== 'pie' && c !== 'donut');
 }
 
 /** The chart a spec draws: its own, or the usual one for its kind. */

@@ -661,3 +661,20 @@ export function crumbs(s: CrumbState): Crumb[] {
   out[out.length - 1] = { ...out[out.length - 1], params: null, path: undefined };
   return out;
 }
+
+/**
+ * The whole UTC days that hold data, from the first to the last: an exported (snapshot) workflow opens on all of it,
+ * not on the last 30 days. Null without data.
+ */
+export function dataSpan(totals: SummaryTotalDto[]): Range | null {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const row of totals) {
+    if (Number(row.matched) <= 0 || !row.day) continue;
+    const d = Date.parse(row.day + 'T00:00:00Z') / 1000;
+    if (Number.isNaN(d)) continue;
+    first = Math.min(first, d);
+    last = Math.max(last, d);
+  }
+  return last > -Infinity ? { from: first, to: last + DAY } : null;
+}

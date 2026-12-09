@@ -7,7 +7,9 @@ unknown addresses lead to it. It is the top of the drill-down, and answers two q
 2. Which workflow looks unusual, and why?
 
 Every number compares **the last 24 hours** with **the usual day**: the average of the 14 whole UTC days before
-today (`BASELINE_DAYS`, `overview/attention.ts`).
+today (`BASELINE_DAYS`, `overview/attention.ts`). That only holds for events that are added run after run
+(`isTimed` in `core/dataset.ts`). Records, measurements and exported (snapshot) workflows have no usual day, so they
+get no event or source signal, and show as a dataset entry with its own signals (below).
 
 ## Newest data, not the clock
 
@@ -21,34 +23,44 @@ Explore, Fleet and the dashboards use the same time, so a link from one page ope
 
 ## What is on the page
 
-From top to bottom. The page uses the same look as Fleet: one summary panel, then cards with three numbers and a row of
-daily bars (`fleet/fleet-spark.ts`: the usual days in grey, the last 24 hours as the last bar, a dashed line at the
-usual day).
+From top to bottom. Every workflow is one entry, whether it holds events or a dataset (`Entry` in
+`overview/overview-page.ts`), so the page has three parts and no separate block per kind of data.
 
-- **The summary panel.** On top, the verdict: one sentence in a colored row, so the answer comes before any number:
-  "2 of 3 workflows look unusual in the last 24 hours" (red), or "All 3 workflows look as usual…" (green). Beside it, a
-  bar splits the workflows into unusual and as usual. Old logs still get a verdict, because the numbers count back from
-  the newest data (see above). The grey verdict ("No data in the last 15 days…", with a link to Explore on the 7 days up
-  to the newest data) is left for when the newest data could not be read. Under the verdict, four numbers side by side:
-  - Events in the last 24 hours, for all workflows, with "× usual", the daily bars of every workflow added up
-    (`sumByDay`, `overview/attention.ts`) and the usual day. Opens Explore on 24 hours.
-  - Agents online, out of the enabled ones, with one square per agent (red when offline, offline first) and the
-    offline ones by name in red. Opens Settings > Agents.
-  - Runs that failed or were abandoned in the last 24 hours, a bar of the runs that finished then by outcome, and how
-    many run now. Opens Runs.
+- **The status panel.** On top, the verdict: one sentence in a colored row, so the answer comes before any number:
+  "2 of 5 workflows need a look in the last 24 hours" (red), or "All 5 workflows look as usual…" (green). Datasets
+  count too, through their own signals. The grey verdict ("No data in the last 15 days…", with a link to Explore on the
+  7 days up to the newest data) is left for when the newest data could not be read. Under it, one row of four chips,
+  each opening where to act:
+  - Events in the last 24 hours, for all workflows, with "× usual". Opens Explore on 24 hours.
+  - Agents online, out of the enabled ones, and the offline ones by name in red. Opens Settings > Agents.
+  - Runs that failed or were abandoned in the last 24 hours, out of the runs that finished. Opens Runs.
   - How old the newest data is, with a pulsing dot while data arrives. It turns amber after an hour without new data.
-    System problems are only here, not in the workflow lists below, which are about the data.
-- **Needs a look.** One card per unusual workflow (`workflowRows`, `overview/attention.ts`), the most unusual first
-  (by the worst signal's score), with a red top edge and how many signals it has. A card shows the events of the last
-  24 hours, the usual day and "× usual" (the exact percent in the tooltip), then the daily bars, with how old its newest
-  data is. The last bar is red when the events are far above usual. Under it, one line per signal,
-  worst first, with a tag that says its kind (Events, Source, Failures, Slow): "21% failed or timed out (usually
-  7.0%)", "2.9× the usual events, mostly T-031". Each opens Explore already filtered, as in the table below. The
-  card's head opens Explore on that workflow's last 24 hours.
-- **As usual.** The other workflows. Up to 4 show as tiles, like the cards above without the signals. More show as a
-  table with named columns: workflow, events in 24 hours, usual day, against usual, and the last 15 days as bars. The
-  first 8 show; "Show N more" shows the rest. With nothing unusual, it is called "Workflows". With more than 8
-  workflows, a search box beside the title finds one by name, in both lists.
+    System problems are only here, not in the lists below, which are about the data.
+- **Needs a look.** One panel with one block per workflow that has a signal. The head is the workflow's name, what kind
+  of data it is ("Events", "Snapshot · Records") and, for events, the daily bars (`fleet/fleet-spark.ts`: the usual
+  days in grey, the last 24 hours as the last bar, a dashed line at the usual day). Under it, one line per signal,
+  worst first, with a tag that says its kind (Events, Source, Failures, Slow, Since last export, Against the others),
+  at most 4 and then "N more in Explore". Each line opens Explore already filtered, as in the table below; the head
+  opens the workflow. Workflows with events come first, the most unusual first (by the worst signal's score), then the
+  datasets (scores of different kinds are not comparable).
+- **Other workflows.** One table for everything with nothing to flag, with the same columns for events and datasets:
+  workflow, kind, how big it is now ("12,400 in 24 h", "3,132 grades"), against usual, and a trend. For events the
+  trend is the last 15 days as bars; for a dataset it is its main measure ("Average grade 10.4"), and it has no
+  "against usual". The first 8 show; "Show N more" shows the rest. With nothing flagged, it is called "Workflows".
+  With more than 8 workflows, a search box beside the title finds one by name, in both parts.
+- **Datasets** (`overview/datasets.ts`) have a headline: how many rows it has in its own words (`dataset.labels`, e.g.
+  "Grades 3,132"), and for measurements the main measure's average and the middle 80% of its values (10th to 90th
+  percentile, from fbmcp-c's `GET /api/v1/measures` over every row). They have no "against the usual day". Two kinds of
+  signal instead:
+  - **Since last export** (snapshots; `exportSignals`). fbmcp-c's `GET /api/v1/measures/changes` compares the current
+    export with the one it replaced. A line is shown when the row count moved by 20% or more (`EXPORT_ROWS`: "34
+    students fewer than the last export (686 → 652)"), a value's rows did ("Art (subject): new, 30 grades"), or an
+    average moved by 10% or more (`EXPORT_MEAN`: "Average grade of Math (subject) fell from 10.4 to 9.1 (−13%)").
+    Values with fewer than 10 rows are left out by fbmcp-c.
+  - **Against the others** (measurements; `peerSignals`). For each of the first 3 dimension fields, the 50 largest
+    values: one whose average of the main measure is at least half the middle 80% of all values (`PEER_SPREAD`) away
+    from the average of all, over 20 rows or more (`PEER_MIN`): "Math (subject): average grade 6.5, far below the 11.2
+    of all". Row counts are not compared across values: a smaller school has fewer students, and that is not news.
 - The signals also make the dashboards' `attention` tile ([dashboards.md](dashboards.md)): a list of at most 8,
   worst first, including offline agents and failed runs. Both read their numbers through
   `overview/overview-numbers.ts`.
@@ -91,3 +103,7 @@ The server only gathers the numbers, and each workflow's threshold overrides. Th
 `GET /dashboards`.
 
 The page reads again when a run finishes, and every minute while it shows.
+
+When every workflow is a dataset read as it is (none adds events over time), the "Events" and "Newest data" tiles are left out: they would only show zeros and an old date.
+
+A workflow's saved views are not drawn here: they open on its Explore page and can be pinned to a dashboard.

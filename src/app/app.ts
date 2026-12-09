@@ -19,6 +19,8 @@ import { forgetChat } from './ai/ai-chat';
 import { signOut } from './core/auth';
 import { PORTAL_CONFIG } from './core/config';
 import { Kiosk } from './core/kiosk';
+import { DataService } from './core/data';
+import { datasetOf, isTimed, plural, sourceLabel } from './core/dataset';
 import { LiveService } from './core/live';
 import { ThemeService } from './core/theme';
 import { UsageTracker } from './core/usage';
@@ -58,7 +60,17 @@ import { SandboxService } from './sandbox/sandbox-service';
           <a routerLink="/overview" routerLinkActive="active">Overview</a>
           <a routerLink="/explore" routerLinkActive="active">Explore</a>
           <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
-          <a routerLink="/fleet" routerLinkActive="active">Fleet</a>
+          @if (fleetTab(); as name) {
+            <a routerLink="/fleet" routerLinkActive="active">{{ name }}</a>
+          }
+          @if (subjectTab(); as t) {
+            <a
+              routerLink="/subject"
+              [queryParams]="{ field: t.field }"
+              routerLinkActive="active"
+              >{{ t.name }}</a
+            >
+          }
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
         </nav>
         <div class="right">
@@ -339,6 +351,30 @@ export class App {
   protected readonly aiAvailable = inject(AssistService).available;
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);
+
+  private readonly data = inject(DataService);
+  private readonly workflows = resource({ loader: () => this.data.workflows() });
+  /**
+   * The Fleet tab: only when some workflow adds events over time (otherwise the page has nothing to show), named
+   * after the source label the workflows share (`dataset.source.label`, e.g. Terminals), else Fleet.
+   */
+  protected readonly fleetTab = computed(() => {
+    if (!this.workflows.hasValue()) return 'Fleet';
+    const all = this.workflows.value();
+    const timed = all.map((w) => datasetOf(w)).filter(isTimed);
+    if (all.length > 0 && timed.length === 0) return null;
+    const label = sourceLabel(timed);
+    return label === 'Source' ? 'Fleet' : plural(label);
+  });
+  /** A tab for the subject the workflows share (`dataset.subject`), e.g. Students. */
+  protected readonly subjectTab = computed(() => {
+    if (!this.workflows.hasValue()) return null;
+    for (const w of this.workflows.value()) {
+      const sub = datasetOf(w).subject;
+      if (sub) return { field: sub.field, name: plural(sub.label) };
+    }
+    return null;
+  });
 
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
   /** Whether the user may use the sandbox, asked once so Settings can show its link (403 for other roles). */

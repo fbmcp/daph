@@ -17,6 +17,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
 import { DataClock, last24hName } from '../core/data-clock';
 import { Kiosk } from '../core/kiosk';
 import { BASELINE_DAYS, Thresholds, thresholdsOf } from '../overview/attention';
+import { datasetOf, isTimed } from '../core/dataset';
 import {
   buildFleet,
   cellText,
@@ -164,8 +165,12 @@ interface FleetRow extends FleetCell {
                 </span>
                 <span class="reason">{{ reason(c) }}</span>
                 <span class="nums">
-                  <span><span class="faint">24 h</span><b class="data">{{ fmt(c.count) }}</b></span>
-                  <span><span class="faint">Usual</span><b class="data">{{ fmt(c.usual) }}</b></span>
+                  <span
+                    ><span class="faint">24 h</span><b class="data">{{ fmt(c.count) }}</b></span
+                  >
+                  <span
+                    ><span class="faint">Usual</span><b class="data">{{ fmt(c.usual) }}</b></span
+                  >
                   <span
                     ><span class="faint">Change</span
                     ><b class="data delta" [attr.data-state]="c.state">{{ change(c) }}</b></span
@@ -208,7 +213,14 @@ interface FleetRow extends FleetCell {
         </div>
         @if (!shown().length) {
           <p class="muted empty">
-            {{ rows().length ? 'No terminals match.' : 'No terminals have sent data yet.' }}
+            @if (rows().length) {
+              No terminals match.
+            } @else if (noTimed()) {
+              None of the workflows add events over time, so there is no usual day to compare. Their
+              datasets are on the Overview.
+            } @else {
+              No terminals have sent data yet.
+            }
           </p>
         } @else if (tiles() || kiosk.active()) {
           <div class="tiles">
@@ -281,7 +293,8 @@ interface FleetRow extends FleetCell {
         <div class="drawer-head">
           <span class="swatch big" [attr.data-state]="c.state"></span>
           <h2 class="mono">{{ c.terminal }}</h2>
-          <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>          <button class="btn small ghost close" (click)="picked.set(null)" aria-label="Close">
+          <span class="badge" [attr.data-state]="c.state">{{ names[c.state] }}</span>
+          <button class="btn small ghost close" (click)="picked.set(null)" aria-label="Close">
             ×
           </button>
         </div>
@@ -878,14 +891,39 @@ export class FleetPage {
   protected readonly picked = signal<FleetRow | null>(null);
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  /**
+   * The workflows the map counts: appended events only. Records, measurements and exports (snapshots) have no usual
+   * day, so a terminal's cell would mean nothing for them.
+   */
   protected readonly workflowIds = computed(() =>
-    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
+    (this.workflows.value() ?? [])
+      .filter((w) => isTimed(datasetOf(w)))
+      .map((w) => w.id)
+      .sort((a, b) => a.localeCompare(b)),
   );
+  /** True once the workflows are known and none of them adds events over time. */
+  protected readonly noTimed = computed(
+    () =>
+      this.workflows.hasValue() &&
+      this.workflows.value().length > 0 &&
+      this.workflowIds().length === 0,
+  );
+  /** The workflows to read: the picked ones, else every timed one; [] reads all, when all are timed. */
+  private readonly readWfs = computed(() => {
+    if (this.pickedWfs().length) return this.pickedWfs();
+    const timed = this.workflowIds();
+    return timed.length === (this.workflows.value() ?? []).length ? [] : timed;
+  });
 
   protected readonly fleet = resource({
     // Counted back from the newest data: the real time while data comes in, else where the data ends.
-    params: () => ({ wfs: this.pickedWfs(), v: this.data.version(), at: this.clock.at() }),
-    loader: async ({ params }) => {
+    params: () =>
+      this.workflows.hasValue()
+        ? { wfs: this.readWfs(), v: this.data.version(), at: this.clock.at() }
+        : undefined,
+    loader: async ({ params }): Promise<FleetRow[]> => {
+      // Only untimed workflows: nothing to map ([] would read them all).
+      if (!params.wfs.length && this.workflowIds().length === 0) return [];
       const now = Math.floor((params.at * 1000) / 60_000) * 60_000;
       const today = Math.floor(now / DAY_MS) * DAY_MS;
       const firstDay = today - BASELINE_DAYS * DAY_MS;

@@ -82,6 +82,11 @@ export interface WorkflowNumbers {
   terminalBaseline: Record<string, number>;
   /** This workflow's thresholds; the defaults when absent. */
   thresholds?: Thresholds;
+  /**
+   * False when the rows are not things that happen over time (records, measurements) or are exported whole
+   * (snapshots): "more than a usual day" means nothing for them, so no event or terminal signal is raised.
+   */
+  timed?: boolean;
 }
 
 /** One rule's flows: the last 24 hours and the baseline days. */
@@ -107,7 +112,17 @@ export interface RuleWindow {
   p95: number | null;
 }
 
-export type AttentionKind = 'events' | 'terminal' | 'failures' | 'slow' | 'run' | 'agent';
+export type AttentionKind =
+  | 'events'
+  | 'terminal'
+  | 'failures'
+  | 'slow'
+  | 'run'
+  | 'agent'
+  /** A snapshot changed against the export it replaced. */
+  | 'export'
+  /** A dimension value far from the others. */
+  | 'peer';
 
 /** Where an item leads: a route and its query parameters. */
 export interface Link {
@@ -150,6 +165,7 @@ function explore(workflow: string, extra: Record<string, string> = {}): Link {
  */
 export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
   const out: AttentionItem[] = [];
+  if (w.timed === false) return out;
   const t = w.thresholds ?? DEFAULT_THRESHOLDS;
   const usual = usualDay(w.days);
   const extra = w.last24h - usual;

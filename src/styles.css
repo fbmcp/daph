@@ -544,6 +544,15 @@ textarea {
   opacity: 1;
 }
 
+/* The tooltip of the plain charts (ui/tip.ts): fixed to the window so nothing clips it. */
+.chart-tip.fixed {
+  position: fixed;
+  z-index: 1000;
+  min-width: 0;
+  max-width: 280px;
+  pointer-events: none;
+}
+
 .chart-tip .t {
   color: var(--fg-2);
   margin-bottom: 6px;

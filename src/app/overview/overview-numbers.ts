@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { inject, Injectable } from '@angular/core';
-import { OverviewRuleWindowDto } from '../api/generated/models';
+import { OverviewRuleWindowDto, WorkflowDto } from '../api/generated/models';
+import { Dataset, datasetOf, isTimed } from '../core/dataset';
 import { DataService } from '../core/data';
 import { isoParam } from '../graphs/view';
 import { RuleNumbers, RuleWindow, thresholdsOf, usualDay, WorkflowNumbers } from './attention';
@@ -14,6 +15,9 @@ export interface WorkflowCard extends WorkflowNumbers {
   /** The newest data of the workflow, for "Data: 4 min ago". */
   lastTs: string | null;
   rules: RuleNumbers[];
+  dataset: Dataset;
+  /** The committed snapshot of a snapshot workflow. */
+  snapshot: WorkflowDto['snapshot'];
 }
 
 /**
@@ -26,12 +30,20 @@ export class OverviewNumbers {
 
   /** Every workflow's numbers at `now` (epoch seconds), or only those of `only`: one request to fbmcp-c. */
   async load(now: number, only?: string): Promise<WorkflowCard[]> {
-    const o = await this.data.overview({ at: isoParam(now), workflow: only });
+    const [o, list] = await Promise.all([
+      this.data.overview({ at: isoParam(now), workflow: only }),
+      this.data.workflows(),
+    ]);
+    const byId = new Map(list.map((w) => [w.id, w]));
     return o.workflows
       .map((w): WorkflowCard => {
         const daily = w.days.map((d) => Number(d.matched));
         const thresholds = thresholdsOf(w.thresholds);
+        const dataset = datasetOf(byId.get(w.workflow));
         return {
+          dataset,
+          snapshot: byId.get(w.workflow)?.snapshot ?? null,
+          timed: isTimed(dataset),
           id: w.workflow,
           description: w.description,
           days: daily,

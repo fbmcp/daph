@@ -13,11 +13,18 @@ export interface FieldOption {
   label: string;
 }
 
-/** What to group by: every row, each dimension field, and the source. Personal fields are never offered. */
+/**
+ * What to group by: every row, the subject (fbmcp-w adds it up like a dimension), each dimension field, and the
+ * source. Personal fields are never offered.
+ */
 export function dimensionOptions(d: Dataset, sourceLabel: string): FieldOption[] {
+  const s = d.subject && d.fields[d.subject.field] !== 'personal' ? d.subject : undefined;
   return [
     { value: '', label: 'All rows' },
-    ...fieldsOf(d, 'dimension').map((f) => ({ value: f, label: f })),
+    ...(s ? [{ value: s.field, label: `${s.label} (${s.field})` }] : []),
+    ...fieldsOf(d, 'dimension')
+      .filter((f) => f !== s?.field)
+      .map((f) => ({ value: f, label: f })),
     { value: SOURCE_DIMENSION, label: sourceLabel },
   ];
 }

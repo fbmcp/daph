@@ -85,7 +85,9 @@ describe('integrity', () => {
     expect(verifyManifestEnvelope(envelope, keys, 1770000001)).toBeNull();
 
     // Unknown key
-    expect(verifyManifestEnvelope(envelope, { other: keys['int-test-01']! }, 1770000000)).toBeNull();
+    expect(
+      verifyManifestEnvelope(envelope, { other: keys['int-test-01']! }, 1770000000),
+    ).toBeNull();
 
     // Tampered signature
     const sigBytes = base64UrlDecode(envelope.sig)!;
@@ -110,7 +112,9 @@ describe('integrity', () => {
         return new Response(JSON.stringify(envelope), { status: 200 });
       }
       const bytes = assets[url];
-      return bytes ? new Response(bytes.slice(), { status: 200 }) : new Response(null, { status: 404 });
+      return bytes
+        ? new Response(bytes.slice(), { status: 200 })
+        : new Response(null, { status: 404 });
     }) as typeof fetch;
 
     const okResult = await verifyStartupIntegrityWithConfig(

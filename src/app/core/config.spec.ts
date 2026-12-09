@@ -6,7 +6,11 @@ import { parseConfig } from './config';
 
 describe('parseConfig', () => {
   it('trims trailing slashes and fills the defaults', () => {
-    const c = parseConfig({ apiUrl: 'https://api.example.com/', assistUrl: '', auth: { authority: 'https://kc', clientId: '' } });
+    const c = parseConfig({
+      apiUrl: 'https://api.example.com/',
+      assistUrl: '',
+      auth: { authority: 'https://kc', clientId: '' },
+    });
     expect(c.apiUrl).toBe('https://api.example.com');
     expect(c.auth.authority).toBe('https://kc');
     expect(parseConfig({}).auth.clientId).toBe('fbmcp-portal');

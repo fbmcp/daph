@@ -23,6 +23,9 @@ import { Comparison, compareToUsual } from '../overview/attention';
 import { usualBand } from '../charts/usual';
 import { CdkMenu, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { WorkflowHeatmap } from './workflow-heatmap';
+import { DatasetCards } from './dataset-cards';
+import { ComparePanel } from './compare-panel';
+import { datasetHeadline } from '../overview/datasets';
 import { formatRange } from '../charts/format';
 import { TimeChart, TimeRange } from '../charts/time-chart';
 import { seriesToken, seriesVar } from '../charts/palette';
@@ -42,7 +45,16 @@ import { RowsTable } from './rows-table';
 import { isOutcome, parseRule, RulePick, ruleParam } from './rules';
 import { RuleFilter, RulesPanel } from './rules-panel';
 import { TerminalsPanel } from './terminals-panel';
-import { allRecords, datasetOf, plural, snapshotLine, sourceLabel } from '../core/dataset';
+import {
+  datasetOf,
+  isTimed,
+  linkedBy,
+  noEvents,
+  plural,
+  rowWords,
+  snapshotLine,
+  sourceLabel,
+} from '../core/dataset';
 import { terminalRanking } from './terminal-ranking';
 import { eventsChart } from './events-chart';
 import {
@@ -57,6 +69,7 @@ import {
   exploreView,
   isoParam,
   latestWindow,
+  dataSpan,
   listTerminals,
   parseCategory,
   parseWorkflows,
@@ -81,6 +94,8 @@ const numberFormat = new Intl.NumberFormat();
   selector: 'app-graphs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DatasetCards,
+    ComparePanel,
     RulesPanel,
     TerminalsPanel,
     TimeChart,
@@ -105,11 +120,17 @@ const numberFormat = new Intl.NumberFormat();
     <div class="head">
       <h1>Explore</h1>
       <p class="muted sub">
-        {{ records() ? 'Every row, with or without a time' : rangeText() }}
+        {{
+          everyRow()
+            ? 'Every ' + words().one + ', with or without a time'
+            : spanned()
+              ? 'Every day of the export: ' + rangeText()
+              : rangeText()
+        }}
         @if (snapshotText(); as s) {
           <span class="faint"> · {{ s }}</span>
         }
-        @if (followsNow() && !records()) {
+        @if (followsNow() && !everyRow() && !spanned()) {
           <button
             class="live"
             [class.on]="isLive()"
@@ -152,10 +173,13 @@ const numberFormat = new Intl.NumberFormat();
             <option [value]="term"></option>
           }
         </datalist>
-        @if (!records()) {
+        @if (!everyRow()) {
           <div class="seg" appSegPill role="group" aria-label="Time range">
             @for (p of presets; track p.id) {
-              <button [class.on]="!zoomed() && preset() === p.id" (click)="setPreset(p.id)">
+              <button
+                [class.on]="!zoomed() && !spanned() && preset() === p.id"
+                (click)="setPreset(p.id)"
+              >
                 {{ p.id }}
               </button>
             }
@@ -245,7 +269,7 @@ const numberFormat = new Intl.NumberFormat();
     @if (!records() && older(); as o) {
       <div class="older fade-in" role="status">
         <span>
-          No events in {{ o.where }}. The newest data is from <b>{{ o.newest }}</b>.
+          No {{ words().many }} in {{ o.where }}. The newest data is from <b>{{ o.newest }}</b>.
         </span>
         <button class="btn small" (click)="goTo(o.from, o.to)">Show {{ o.span }}</button>
       </div>
@@ -253,11 +277,31 @@ const numberFormat = new Intl.NumberFormat();
 
     @if (records()) {
       <h2 class="level">{{ singleWorkflow() ?? 'Rows' }}</h2>
+      @if (viewed(); as w) {
+        <app-views-row
+          [workflow]="w.workflow"
+          [views]="w.views"
+          [range]="everyRow() ? null : range()"
+        />
+      }
+      @if (measured(); as m) {
+        <app-measures-panel
+          [kind]="m.dataset.shape === 'measurements' ? 'measures' : 'breakdown'"
+          [workflow]="m.workflow"
+          [dataset]="m.dataset"
+          [from]="everyRow() ? undefined : fromDate()"
+          [to]="everyRow() ? undefined : dayAfterRange()"
+          [sourceLabel]="sourceName()"
+        />
+      }
+      @if (compareField(); as f) {
+        <app-compare-panel [field]="f" [workflows]="workflows.value() ?? []" />
+      }
       <div class="rows-bar">
         <input
           class="input search"
           type="search"
-          placeholder="Search rows…"
+          [placeholder]="'Search ' + words().many + '…'"
           aria-label="Search rows by text"
           [value]="q() ?? ''"
           (input)="onSearch($any($event.target).value)"
@@ -267,22 +311,19 @@ const numberFormat = new Intl.NumberFormat();
             Rows of {{ selectedWorkflows().length }} workflows, side by side.
           </span>
         }
+        @if (subject(); as s) {
+          <a class="btn small" routerLink="/subject" [queryParams]="{ field: s.field }"
+            >Find a {{ s.label.toLowerCase() }}</a
+          >
+        }
       </div>
-      @if (viewed(); as w) {
-        <app-views-row [workflow]="w.workflow" [views]="w.views" />
-      }
-      @if (measured(); as m) {
-        <app-measures-panel
-          kind="breakdown"
-          [workflow]="m.workflow"
-          [dataset]="m.dataset"
-          [sourceLabel]="sourceName()"
-        />
-      }
       <app-rows-table
         [workflow]="selectedWorkflows().join(',')"
         [terminal]="t()"
-        [untimed]="true"
+        [untimed]="everyRow()"
+        [words]="words()"
+        [from]="range().from"
+        [to]="range().to"
         [sourceLabel]="sourceName()"
         [text]="q()?.trim() ?? ''"
         [selected]="row()"
@@ -293,10 +334,12 @@ const numberFormat = new Intl.NumberFormat();
       <div class="explain-row">
         <p class="lead">
           @if (total() === 0) {
-            No events in this range.
+            No {{ words().many }} in this range.
           } @else if (heatMode()) {
-            @if (!heat().length) {
+            @if (heatLoading()) {
               <span class="faint">Reading the workflows…</span>
+            } @else if (!heat().length) {
+              <span class="faint">No workflow here holds events over time.</span>
             } @else if (unusualCount() === 1) {
               <b class="data">{{ heat()[0].label }}</b> had times far above its usual; the rest look
               as usual.
@@ -309,7 +352,8 @@ const numberFormat = new Intl.NumberFormat();
           } @else if (total() === null) {
             <span class="faint">Reading the events…</span>
           } @else {
-            <b class="data">{{ fmt(total()) }}</b> events{{ sourceText() }}
+            <b class="data">{{ fmt(total()) }}</b>
+            {{ total() === 1 ? words().one : words().many }}{{ sourceText() }}
             @if (change(); as c) {
               ,
               <span
@@ -327,7 +371,13 @@ const numberFormat = new Intl.NumberFormat();
 
       <section class="panel chart-panel">
         <div class="panel-head">
-          <h2>{{ heatMode() ? 'Events by workflow' : 'Events over time' }}</h2>
+          <h2>
+            {{
+              heatMode()
+                ? capital(words().many) + ' by workflow'
+                : capital(words().many) + ' over time'
+            }}
+          </h2>
           <div class="controls">
             <span class="faint hint drill-hint">{{
               heatMode()
@@ -433,8 +483,10 @@ const numberFormat = new Intl.NumberFormat();
                 (pick)="pickWf($event)"
                 (cell)="drillInto($event.workflow, $event.range)"
               />
-            } @else {
+            } @else if (heatLoading()) {
               <div class="skeleton" style="height: 120px"></div>
+            } @else {
+              <p class="faint">No workflow here holds events over time.</p>
             }
           } @else if (multiples().length) {
             <div class="multiples">
@@ -630,6 +682,9 @@ const numberFormat = new Intl.NumberFormat();
       }
     }
 
+    @if (events() && !records() && heatMode() && datasetCards().length) {
+      <app-dataset-cards [items]="datasetCards()" (pick)="pickWf($event)" />
+    }
     @if (events() && !records() && !heatMode() && viewed(); as w) {
       <app-views-row [workflow]="w.workflow" [views]="w.views" [range]="range()" />
     }
@@ -652,6 +707,10 @@ const numberFormat = new Intl.NumberFormat();
           [sourceLabel]="sourceName()"
         />
       }
+    }
+
+    @if (events() && !records() && !heatMode() && compareField(); as f) {
+      <app-compare-panel [field]="f" [workflows]="workflows.value() ?? []" />
     }
 
     <app-category-panel
@@ -1120,9 +1179,32 @@ export class GraphsPage {
 
   protected readonly preset = computed(() => this.range_() ?? '30d');
   protected readonly zoomed = computed(() => !!this.from() && !!this.to());
-  protected readonly range = computed(() =>
-    // Presets end at the newest data: the real time while data comes in, else where the data ends.
-    resolveRange(this.from(), this.to(), this.preset(), this.clock.at(this.now())),
+  /**
+   * Every picked workflow is an exported (snapshot) events workflow and no range is picked: the days its data
+   * covers. An export holds whatever dates it holds, so "the last 30 days" would hide most of it.
+   */
+  private readonly snapshotSpan = resource({
+    params: () => {
+      if (this.from() || this.to() || this.range_()) return undefined;
+      const sel = this.selectedWorkflows();
+      const ds = this.datasets();
+      if (
+        !sel.length ||
+        !ds.length ||
+        !ds.every((d) => d.shape === 'events' && d.mode === 'snapshot')
+      )
+        return undefined;
+      return { wf: sel, v: this.data.version() };
+    },
+    loader: async ({ params }) => dataSpan(await this.data.totalsOf({ By: 'day' }, params.wf)),
+  });
+  /** The range is the snapshot's days (snapshotSpan), not a preset. */
+  protected readonly spanned = computed(() => !!this.snapshotSpan.value());
+  protected readonly range = computed(
+    () =>
+      this.snapshotSpan.value() ??
+      // Presets end at the newest data: the real time while data comes in, else where the data ends.
+      resolveRange(this.from(), this.to(), this.preset(), this.clock.at(this.now())),
   );
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
@@ -1146,13 +1228,33 @@ export class GraphsPage {
     const sel = new Set(this.selectedWorkflows());
     return all.filter((w) => !sel.size || sel.has(w.id)).map((w) => datasetOf(w));
   });
-  /** Only records workflows are picked: rows have no time axis, so Explore lists them and nothing else. */
+  /**
+   * No picked workflow holds events (records, measurements): counting rows per day means nothing, so Explore shows
+   * the workflow's views, its measures and its rows instead of "Events over time".
+   */
   protected readonly records = computed(
-    () => this.selectedWorkflows().length > 0 && allRecords(this.datasets()),
+    () => this.selectedWorkflows().length > 0 && noEvents(this.datasets()),
   );
+  /** Those rows are read whole, with no range: records, or exported (snapshot) data. */
+  protected readonly everyRow = computed(
+    () =>
+      this.records() &&
+      this.datasets().every((d) => d.shape === 'records' || d.mode === 'snapshot'),
+  );
+  /** The one picked workflow's subject (`dataset.subject`), for "Find a student". */
+  protected readonly subject = computed(() => {
+    const id = this.singleWorkflow();
+    const w = id ? (this.workflows.value() ?? []).find((x) => x.id === id) : undefined;
+    return w ? datasetOf(w).subject : undefined;
+  });
+  /** What the picked workflows call a row: "grade" and "grades", else "event" and "events". */
+  protected readonly words = computed(() => rowWords(this.datasets()));
   /** What the picked workflows call a source, e.g. "School"; "Source" by default. */
   protected readonly sourceName = computed(() => sourceLabel(this.datasets()));
   protected readonly plural = plural;
+  protected capital(s: string): string {
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
   protected readonly hasDimensions = hasDimensions;
   /** One picked snapshot workflow: when its data was last replaced, and its rows. */
   protected readonly snapshotText = computed(() => {
@@ -1242,7 +1344,57 @@ export class GraphsPage {
   });
   protected readonly chart = this.events$.chart;
   protected readonly error = this.events$.error;
-  protected readonly heat = this.events$.heat;
+  /** The workflows with no usual day (records, measurements, snapshots): never "far above their usual". */
+  private readonly untimedIds = computed(
+    () =>
+      new Set(
+        (this.workflows.value() ?? []).filter((w) => !isTimed(datasetOf(w))).map((w) => w.id),
+      ),
+  );
+  /** The workflows with no events at all (records, measurements): the heatmap has nothing to draw for them. */
+  private readonly noEventIds = computed(
+    () =>
+      new Set(
+        (this.workflows.value() ?? [])
+          .filter((w) => datasetOf(w).shape !== 'events')
+          .map((w) => w.id),
+      ),
+  );
+  protected readonly heat = computed(() => {
+    const untimed = this.untimedIds();
+    const none = this.noEventIds();
+    return this.events$
+      .heat()
+      .filter((r) => !none.has(r.label))
+      .map((r) => (untimed.has(r.label) ? { ...r, score: 0 } : r))
+      .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
+  });
+  /** True until the heatmap's numbers have arrived. */
+  protected readonly heatLoading = computed(() => this.events$.heat().length === 0);
+  /** With every workflow on show: the records and measurements, as cards under the heatmap. */
+  protected readonly datasetCards = computed(() =>
+    this.heatMode()
+      ? (this.workflows.value() ?? [])
+          .filter((w) => datasetOf(w).shape !== 'events')
+          .map((w) =>
+            datasetHeadline(
+              {
+                id: w.id,
+                description: w.description ?? null,
+                dataset: datasetOf(w),
+                snapshot: w.snapshot,
+              },
+              null,
+            ),
+          )
+          .sort((a, b) => a.id.localeCompare(b.id))
+      : [],
+  );
+  /** The one picked workflow's subject field, when other workflows share it: Compare is offered then. */
+  protected readonly compareField = computed(() => {
+    const f = this.subject()?.field;
+    return f && linkedBy(this.workflows.value() ?? [], f).length > 1 ? f : null;
+  });
   protected readonly usual = this.events$.usual;
   protected readonly total = this.events$.total;
 

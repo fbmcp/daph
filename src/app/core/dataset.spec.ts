@@ -1,11 +1,4 @@
-import {
-  allRecords,
-  datasetOf,
-  personalFields,
-  plural,
-  snapshotLine,
-  sourceLabel,
-} from './dataset';
+import { noEvents, datasetOf, personalFields, plural, snapshotLine, sourceLabel } from './dataset';
 
 describe('dataset', () => {
   const kyc = datasetOf({
@@ -42,10 +35,11 @@ describe('dataset', () => {
     expect(d.views).toEqual([{ kind: 'measures', title: 'Rows' }]);
   });
 
-  it('drops the time axis only when every picked workflow is records', () => {
-    expect(allRecords([kyc])).toBe(true);
-    expect(allRecords([kyc, atm])).toBe(false);
-    expect(allRecords([])).toBe(false);
+  it('drops events over time only when no picked workflow holds events', () => {
+    expect(noEvents([kyc])).toBe(true);
+    expect(noEvents([kyc, datasetOf({ dataset: { shape: 'measurements' } })])).toBe(true);
+    expect(noEvents([kyc, atm])).toBe(false);
+    expect(noEvents([])).toBe(false);
   });
 
   it('uses the shared source label, else Source', () => {

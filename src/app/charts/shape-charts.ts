@@ -6,6 +6,7 @@
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { compact } from './format';
+import { Tip } from '../ui/tip';
 import { Bin, pieArcs } from './shapes';
 import { ChartData } from './time-chart';
 
@@ -22,15 +23,16 @@ export interface Slice {
 @Component({
   selector: 'app-pie-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Tip],
   template: `
     <svg viewBox="0 0 100 100" role="img" [attr.aria-label]="label()">
       @for (a of arcs(); track $index) {
         @if (a.d) {
-          <path [attr.d]="a.d" [attr.fill]="slices()[$index].color">
-            <title>
-              {{ slices()[$index].label }}: {{ fmt(slices()[$index].value) }} ({{ pct(a.share) }})
-            </title>
-          </path>
+          <path
+            [attr.d]="a.d"
+            [attr.fill]="slices()[$index].color"
+            [appTip]="slices()[$index].label + '\\n' + fmt(slices()[$index].value) + ' (' + pct(a.share) + ')'"
+          ></path>
         }
       }
       @if (donut()) {
@@ -143,10 +145,11 @@ export class PieChart {
 @Component({
   selector: 'app-histogram-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Tip],
   template: `
     <div class="bars" role="img" [attr.aria-label]="'Histogram of ' + unit()">
       @for (b of bins(); track b.from) {
-        <div class="col" [title]="band(b) + ': ' + fmt(b.count) + ' ' + unit()">
+        <div class="col" [appTip]="band(b) + '\\n' + fmt(b.count) + ' ' + unit()">
           <span class="n">{{ b.count || '' }}</span>
           <i [style.height.%]="(100 * b.count) / most()"></i>
         </div>
@@ -233,6 +236,7 @@ export class HistogramChart {
 @Component({
   selector: 'app-heatmap-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Tip],
   template: `
     <div
       class="grid"
@@ -245,7 +249,7 @@ export class HistogramChart {
         @for (v of s.counts; track $index; let c = $index) {
           <i
             [style.background]="shade(v)"
-            [title]="s.label + ' · ' + when(c) + ': ' + (isNaN(v) ? 'no value' : fmt(v))"
+            [appTip]="s.label + '\\n' + when(c) + ': ' + (isNaN(v) ? 'no value' : fmt(v))"
           ></i>
         }
       }

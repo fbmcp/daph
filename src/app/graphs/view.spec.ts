@@ -19,6 +19,7 @@ import {
   histogramChart,
   isoParam,
   latestWindow,
+  dataSpan,
   listTerminals,
   mergeCategoryTops,
   groupCategories,
@@ -167,6 +168,25 @@ describe('multi-workflow helpers', () => {
   it('collects deduplicated sorted workflow IDs across configured and observed lists', () => {
     expect(collectWorkflowIds(['b', 'a'], ['c', 'a'], ['d', ''])).toEqual(['a', 'b', 'c', 'd']);
     expect(collectWorkflowIds([], ['wf-2', 'wf-1'])).toEqual(['wf-1', 'wf-2']);
+  });
+});
+
+describe('dataSpan', () => {
+  const day = (d: string, matched: number) => ({
+    day: d,
+    workflow: null,
+    terminal: null,
+    matched,
+    runs: 1,
+    firstTs: null,
+    lastTs: null,
+  });
+  it('covers the first to the last day with data', () => {
+    expect(dataSpan([day('2025-01-10', 3), day('2024-09-15', 2), day('2025-03-01', 0)])).toEqual({
+      from: Date.parse('2024-09-15T00:00:00Z') / 1000,
+      to: Date.parse('2025-01-11T00:00:00Z') / 1000,
+    });
+    expect(dataSpan([])).toBeNull();
   });
 });
 

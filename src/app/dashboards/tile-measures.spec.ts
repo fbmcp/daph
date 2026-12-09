@@ -3,7 +3,15 @@
 
 import type { MeasureTotalDto } from '../api/generated/models';
 import { chartOf, chartsOfSpec } from './tile-data';
-import { measureAgg, measureDays, measureRanking, measureSort, measureWhat } from './tile-measures';
+import {
+  measureAgg,
+  measureDays,
+  measureRanking,
+  measureSort,
+  measureWhat,
+  spreadAxis,
+  spreadPos,
+} from './tile-measures';
 
 const total = (
   value: string,
@@ -15,6 +23,7 @@ const total = (
   n,
   mean,
   p90,
+  p10: null,
   p50: null,
   min: null,
   max: null,
@@ -42,7 +51,18 @@ describe('measure tiles', () => {
       name: 'All rows',
       value: 686,
       delta: null,
+      low: null,
+      high: null,
     });
+  });
+
+  it('keep the 10th and 90th percentiles and fit an axis around them', () => {
+    const rows = measureRanking([{ ...total('Math', 395, 10.4, 16), p10: 6 }], 'avg', 10);
+    expect(rows[0]).toEqual({ name: 'Math', value: 10.4, delta: null, low: 6, high: 16 });
+    const axis = spreadAxis(rows);
+    expect(axis).toEqual({ min: 6, max: 16 });
+    expect(spreadPos(10.4, axis)).toBeCloseTo(44);
+    expect(spreadAxis([{ name: 'a', value: 5, delta: null }])).toEqual({ min: 4, max: 6 });
   });
 
   it('sort percentiles by group size on the server', () => {
@@ -53,9 +73,11 @@ describe('measure tiles', () => {
   it('offer pie and donut only for values that add up', () => {
     expect(chartsOfSpec({ kind: 'measures', title: 't', measure: 'grade' })).toEqual([
       'bar',
+      'spread',
       'table',
     ]);
     expect(chartsOfSpec({ kind: 'measures', title: 't' })).toContain('donut');
+    expect(chartsOfSpec({ kind: 'measures', title: 't' })).not.toContain('spread');
     expect(chartOf({ kind: 'measures', title: 't', measure: 'grade', chart: 'pie' })).toBe('bar');
     expect(chartOf({ kind: 'measureSpread', title: 't', measure: 'grade' })).toBe('histogram');
   });

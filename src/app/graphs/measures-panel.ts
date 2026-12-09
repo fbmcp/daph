@@ -17,6 +17,7 @@ import { dimensionOptions, distributionBars, measureOptions, measureText } from 
 import { Pin } from '../dashboards/pin';
 import type { PinOption } from '../dashboards/spec';
 import { SaveView } from './save-view';
+import { Tip } from '../ui/tip';
 
 const PAGE = 50;
 const SEARCH_DELAY_MS = 250;
@@ -34,7 +35,7 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
 @Component({
   selector: 'app-measures-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Pin, SaveView],
+  imports: [Pin, SaveView, Tip],
   template: `
     <section class="panel fade-in wrap">
       <div class="panel-head">
@@ -165,11 +166,12 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
                         @if (spread.value(); as d) {
                           <div class="bars" role="img" [attr.aria-label]="'Spread of ' + measure()">
                             @for (b of bars(); track $index) {
-                              <span
-                                class="b"
-                                [style.height.%]="Math.max(b.height * 100, 2)"
-                                [title]="b.label + ': ' + fmt(b.count)"
-                              ></span>
+                              <span class="col" [appTip]="b.label + '\\n' + fmt(b.count) + ' values'">
+                                <span
+                                  class="b"
+                                  [style.height.%]="Math.max(b.height * 100, 2)"
+                                ></span>
+                              </span>
                             }
                           </div>
                           <p class="faint q">
@@ -317,9 +319,18 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
       height: 80px;
       padding-top: 6px;
     }
-    .bars .b {
+    .bars .col {
       flex: 1;
       min-width: 3px;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+    }
+    .bars .col:hover {
+      background: var(--hover);
+    }
+    .bars .b {
+      width: 100%;
       background: var(--accent);
       border-radius: 2px 2px 0 0;
     }

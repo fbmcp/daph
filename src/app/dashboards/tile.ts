@@ -53,11 +53,12 @@ import {
 import { TileLoader } from './tile-loader';
 import { distributionBars, measureText } from '../graphs/measures';
 import { MeasureDistributionDto } from '../api/generated/models';
-import { isMeasureKind } from './tile-measures';
+import { isMeasureKind, spreadAxis, spreadPos } from './tile-measures';
 import { openLabel, specToExplore, specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
 import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
 import { Router } from '@angular/router';
+import { Tip } from '../ui/tip';
 
 /** One AI tile: reads its spec's data from fbmcp-c and draws it. Used on the dashboard and in answers. */
 @Component({
@@ -75,6 +76,7 @@ import { Router } from '@angular/router';
     CdkMenuItem,
     StatusTile,
     WorkflowHeatmap,
+    Tip,
   ],
   host: {
     '[style.grid-column]': "editable() ? 'span ' + shownWidth() : null",
@@ -371,11 +373,9 @@ import { Router } from '@angular/router';
                   [attr.aria-label]="'Spread of ' + v.measure"
                 >
                   @for (b of spreadBars(v.dist); track $index) {
-                    <span
-                      class="b"
-                      [style.height.%]="Math.max(b.height * 100, 2)"
-                      [title]="b.label + ': ' + b.count.toLocaleString()"
-                    ></span>
+                    <span class="col" [appTip]="b.label + '\\n' + b.count.toLocaleString() + ' values'">
+                      <span class="b" [style.height.%]="Math.max(b.height * 100, 2)"></span>
+                    </span>
                   }
                 </div>
                 <p class="faint spread-q">
@@ -412,6 +412,49 @@ import { Router } from '@angular/router';
                         what="matches"
                       />
                     </div>
+                  }
+                  @case ('spread') {
+                    @if (axisOf(v.rows); as ax) {
+                      <ol class="rank-list spread-list">
+                        @for (r of v.rows; track r.name) {
+                          <li
+                            [appTip]="
+                              r.name +
+                              '\\n' +
+                              measureText(r.value) +
+                              (r.low !== null && r.low !== undefined
+                                ? ' · 10th–90th ' + measureText(r.low) + '–' + measureText(r.high)
+                                : '')
+                            "
+                          >
+                            <span class="name mono">{{ r.name }}</span>
+                            <span class="range">
+                              @if (
+                                r.low !== null &&
+                                r.low !== undefined &&
+                                r.high !== null &&
+                                r.high !== undefined
+                              ) {
+                                <i
+                                  class="band"
+                                  [style.left.%]="pos(r.low, ax)"
+                                  [style.width.%]="pos(r.high, ax) - pos(r.low, ax)"
+                                ></i>
+                              }
+                              <i class="dot" [style.left.%]="pos(r.value, ax)"></i>
+                            </span>
+                            <span class="num">{{ measureText(r.value) }}</span>
+                          </li>
+                        }
+                      </ol>
+                      <p class="faint spread-q">
+                        Dot: {{ (v.what ?? '').toLowerCase() }} · bar: the middle 80% of values
+                        (10th–90th) · axis
+                        <span class="data"
+                          >{{ measureText(ax.min) }}–{{ measureText(ax.max) }}</span
+                        >
+                      </p>
+                    }
                   }
                   @case ('table') {
                     @if (rankTable(v.rows, rankName(), v.compared, v.what); as t) {
@@ -602,6 +645,19 @@ import { Router } from '@angular/router';
     :host(.fixed) .body.scroll {
       overflow-y: auto;
     }
+    /* A shape of a set height (the tile fits its content) keeps it. Stretching it would grow the tile's content,
+       and with it the rows the tile spans, on and on. Only a tile with a fixed height or the expanded view fills. */
+    .shape {
+      flex: 0 0 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    :host(.fixed) .shape,
+    :host(.full) .shape {
+      flex: 1;
+    }
     .plot-box {
       position: relative;
       flex: 1;
@@ -694,8 +750,17 @@ import { Router } from '@angular/router';
       height: 120px;
       min-height: 80px;
     }
-    .spread .b {
+    .spread .col {
       flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+    }
+    .spread .col:hover {
+      background: var(--hover);
+    }
+    .spread .b {
+      width: 100%;
       background: var(--series-1, var(--accent));
       border-radius: 2px 2px 0 0;
     }
@@ -722,6 +787,31 @@ import { Router } from '@angular/router';
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    .spread-list li {
+      grid-template-columns: minmax(64px, 30%) 1fr auto;
+    }
+    .range {
+      position: relative;
+      height: 12px;
+      border-radius: 6px;
+      background: var(--hover);
+    }
+    .range .band {
+      position: absolute;
+      top: 3px;
+      height: 6px;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--fg) 30%, transparent);
+    }
+    .range .dot {
+      position: absolute;
+      top: 1px;
+      width: 10px;
+      height: 10px;
+      margin-left: -5px;
+      border-radius: 50%;
+      background: var(--fg);
     }
     .bar {
       height: 6px;
@@ -1056,6 +1146,8 @@ export class TileCard {
   });
   protected readonly Math = Math;
   protected readonly measureText = measureText;
+  protected readonly axisOf = spreadAxis;
+  protected readonly pos = spreadPos;
   protected spreadBars(d: MeasureDistributionDto) {
     return distributionBars(d.points);
   }

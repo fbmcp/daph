@@ -15,6 +15,10 @@ export interface Dataset {
   key?: string;
   fields: Record<string, FieldRole>;
   sourceLabel?: string;
+  /** What one row and many rows are called (`dataset.labels`), e.g. grade and grades. */
+  labels?: { one: string; many: string };
+  /** Who the rows are about (`dataset.subject`): the field that names one, and what one is called. */
+  subject?: { field: string; label: string };
   /** The workflow's views: charts its owners saved (`dataset.views`, tile specs without workflow and range). */
   views: TileSpec[];
 }
@@ -34,7 +38,15 @@ export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset 
   const source = d['source'] as { label?: unknown } | undefined;
   const label =
     typeof source?.label === 'string' && source.label.trim() ? source.label.trim() : undefined;
+  const l = d['labels'] as { one?: unknown; many?: unknown } | undefined;
+  const one = typeof l?.one === 'string' ? l.one.trim() : '';
+  const many = typeof l?.many === 'string' ? l.many.trim() : '';
+  const sub = d['subject'] as { field?: unknown; label?: unknown } | undefined;
+  const subField = typeof sub?.field === 'string' ? sub.field.trim() : '';
+  const subLabel = typeof sub?.label === 'string' ? sub.label.trim() : '';
   return {
+    subject: subField ? { field: subField, label: subLabel || subField } : undefined,
+    labels: one && many ? { one, many } : undefined,
     shape,
     mode: d['mode'] === 'snapshot' ? 'snapshot' : 'append',
     key: typeof d['key'] === 'string' ? d['key'] : undefined,
@@ -70,9 +82,25 @@ export function snapshotLine(
   return `Snapshot of ${day} ${time} UTC, ${rows.toLocaleString('en-US')} ${rows === 1 ? 'row' : 'rows'}`;
 }
 
-/** True when every picked workflow is a records workflow: no time axis applies. */
-export function allRecords(datasets: readonly Dataset[]): boolean {
-  return datasets.length > 0 && datasets.every((d) => d.shape === 'records');
+/**
+ * True when the rows are things that happen over time and are added up run after run: only then does "the last 24
+ * hours against the usual day" mean anything. Records, measurements and snapshots are read as they are.
+ */
+export function isTimed(d: Dataset): boolean {
+  return d.shape === 'events' && d.mode === 'append';
+}
+
+/** What one row and many rows are called: the dataset's labels, else event and events. */
+export function rowWords(datasets: readonly Dataset[]): { one: string; many: string } {
+  const set = new Set(datasets.map((d) => (d.labels ? `${d.labels.one}\n${d.labels.many}` : '')));
+  if (set.size !== 1) return { one: 'row', many: 'rows' };
+  const [one, many] = ([...set][0] || 'event\nevents').split('\n');
+  return { one, many };
+}
+
+/** True when no picked workflow holds events (records, measurements): rows per day mean nothing for them. */
+export function noEvents(datasets: readonly Dataset[]): boolean {
+  return datasets.length > 0 && datasets.every((d) => d.shape !== 'events');
 }
 
 /** What to call a source: the label all picked workflows share, else "Source". */
@@ -92,4 +120,33 @@ export function personalFields(datasets: readonly Dataset[]): Set<string> {
 /** "Student" → "Students"; a label that already ends in s stays. */
 export function plural(label: string): string {
   return /s$/i.test(label) ? label : `${label}s`;
+}
+
+/** A workflow linked to others by its subject field, for the subject page. */
+export interface LinkedWorkflow {
+  id: string;
+  label: string;
+  /** What its rows are called, e.g. "grade" and "grades". */
+  one: string;
+  many: string;
+  sourceLabel: string;
+}
+
+/** The workflows whose dataset names `field` as its subject, by id. */
+export function linkedBy(
+  workflows: readonly Pick<WorkflowDto, 'id' | 'dataset'>[],
+  field: string,
+): LinkedWorkflow[] {
+  if (!field) return [];
+  return workflows
+    .map((w) => ({ id: w.id, d: datasetOf(w) }))
+    .filter((x) => x.d.subject?.field === field)
+    .map((x) => ({
+      id: x.id,
+      label: x.d.subject!.label,
+      one: x.d.labels?.one ?? 'row',
+      many: x.d.labels?.many ?? 'rows',
+      sourceLabel: x.d.sourceLabel ?? 'Source',
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 }

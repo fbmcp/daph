@@ -55,7 +55,7 @@ interface RowView {
             @if (rule(); as r) {
               Flows <span class="mono faint">{{ r }}</span>
             } @else {
-              Log lines
+              {{ capital(noun().many) }}
             }
           </h2>
           @if (total() !== null) {
@@ -95,7 +95,7 @@ interface RowView {
       } @else if (rows().length === 0 && !loading()) {
         <div class="empty muted">
           <p>
-            No {{ rule() ? 'flows' : 'log lines' }}
+            No {{ rule() ? 'flows' : noun().many }}
             {{
               narrowed()
                 ? 'match these filters.'
@@ -577,6 +577,8 @@ export class RowsTable {
   readonly to = input<number>(0);
   /** Rows of records workflows: list every row, with or without a time, and show no time column. */
   readonly untimed = input(false);
+  /** What a row is called (`dataset.labels`), e.g. grade and grades; "log line" when left out. */
+  readonly words = input<{ one: string; many: string }>();
   /** What a source is called in the workflow's dataset, e.g. "School". */
   readonly sourceLabel = input('Source');
   /** Rows to show instead of loading them: the table only pages through these. */
@@ -641,11 +643,16 @@ export class RowsTable {
     return cols.join(' ');
   });
 
+  /** What a row is called: the dataset's words when given, else "log line". */
+  protected readonly noun = computed(() => this.words() ?? { one: 'log line', many: 'log lines' });
   protected readonly totalNoun = computed(() => {
     const one = this.total() === 1;
     if (this.rule()) return one ? 'flow' : 'flows';
-    return one ? 'log line' : 'log lines';
+    return one ? this.noun().one : this.noun().many;
   });
+  protected capital(s: string): string {
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
 
   private generation = 0;
   private copyTimer?: ReturnType<typeof setTimeout>;

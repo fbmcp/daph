@@ -76,6 +76,10 @@ From top to bottom:
   - The most unusual rows come first, then by name. Each row ends with its events and "× before" (the period
     before, `compareToUsual`). With more than 8 workflows, a search box finds one.
   - Click a name to show only that workflow; click a cell to open that workflow at that time.
+  - Only workflows that hold events get a row. Records and measurements (a student file, grades) have no usual
+    day, so they are not drawn: they show as **Datasets** cards under the heatmap (`graphs/dataset-cards.ts`), with
+    their kind and row count, and a click opens the workflow's own analysis. An exported events workflow (incidents)
+    keeps its row, and is never called unusual.
   - "Break down by" is hidden: the page says to pick a workflow first.
   - fbmcp-c is asked once for all workflows (`summaries/totals?By=workflow,day` or `rows/histogram?By=workflow&MaxSeries=200`), so no workflow is lumped
     into "Other".
@@ -109,13 +113,28 @@ From top to bottom:
   - **Log lines.** A search box (`q`; it filters only the log lines, not the charts), then the log lines of the
     current view, see below.
 
-### Records
+### Records and measurements
 
-A workflow whose config says `dataset.shape: records` (one row per thing, such as a student) has no time axis. When
-every picked workflow is a records workflow (`records` in `graphs-page.ts`, `allRecords` in `core/dataset.ts`),
-Explore shows only a search box, the Breakdown panel and the rows table: no time range, no Events or Flows tabs and
-no chart. The table asks for rows without `From` and `To`, so rows with no time are listed too, and it has no time
-column (`untimed` in `rows-table.ts`). See fbmcp-w's `docs/features/datasets.md` for the dataset section.
+Counting rows per day only means something for events. When no picked workflow holds events (`dataset.shape` is
+`records` or `measurements`; `records` in `graphs-page.ts`, `noEvents` in `core/dataset.ts`), Explore shows the
+workflow's views, then its panel (Breakdown for records, Measures for measurements), then a search box and the rows
+table: no Events or Flows tabs and no "Events over time" chart. See fbmcp-w's `docs/features/datasets.md` for the
+dataset section.
+
+- **Compare.** With one workflow picked whose `dataset.subject` is shared by another workflow, the Compare panel of
+  [subjects.md](subjects.md) opens here too, below the measures and above the rows, so "do students with more
+  incidents have lower grades?" is asked where the data is.
+- **Every row or a range.** Records and exported (snapshot) workflows are read whole (`everyRow`): no time range, and
+  the table asks for rows without `From` and `To`, so rows with no time are listed too, with no time column (`untimed`
+  in `rows-table.ts`). Appended measurements, such as sensor readings, keep the time range, and the panels and rows
+  follow it.
+- **Exported events.** A snapshot `events` workflow (such as school incidents) keeps the Events view, but with no range
+  picked it opens on every day its data covers (`snapshotSpan`, `dataSpan` in `graphs/view.ts`), not on the last 30
+  days: an export holds whatever dates it holds. The line under the title says "Every day of the export".
+- **Words.** `dataset.labels` names the rows: "3,132 grades", "Grades over time", "Search incidents…". Without it
+  the words are event and events; workflows with different labels together are rows (`rowWords` in `core/dataset.ts`).
+- **The heatmap** of all workflows never calls a records, measurements or snapshot workflow unusual: it has no usual
+  day (`untimedIds`).
 
 With one snapshot workflow picked (`dataset.mode: snapshot`), the line under the title also says when its data was
 last replaced and how many rows it has, from the workflow's `snapshot` (`snapshotLine` in `core/dataset.ts`). A run's
@@ -132,7 +151,7 @@ With one workflow picked whose dataset has `measure` or `dimension` fields (`mea
 - **Breakdown on events.** An `events` workflow whose dataset has `dimension` fields shows the same Breakdown on the
   Events view, over the UTC days of the range (`hasDimensions` in `graphs/measures.ts`). Workflows without dimensions,
   such as the ATM ones, show nothing new.
-- **Measures** (`measurements` workflows, on the Events view). It shows, per value, a measure's count, mean, min,
+- **Measures** (`measurements` workflows, above the rows table). It shows, per value, a measure's count, mean, min,
   median, 90th percentile, max, and the rows whose value is not a number. The panel covers the UTC days of the range.
   Picking a value opens its spread: one bar per value while there are at most 24 values, else equal bins, with the
   10th to 90th percentiles under it (`distributionBars` in `graphs/measures.ts`).
@@ -146,7 +165,9 @@ With one workflow picked whose dataset has `measure` or `dimension` fields (`mea
 
 A workflow's views are the charts saved in its config (`dataset.views`; fbmcp-c's `docs/features/configs.md`). With
 one workflow picked that has views, Explore shows them in a row of tiles (`graphs/views-row.ts`): above the panels on
-the Events view, over Explore's range, and above the Breakdown on records workflows, over every row.
+the Events view, over Explore's range, and first on records and measurements workflows, over every row (or the range,
+for appended measurements). A `measures` view can draw `spread`: each value's average (or its agg) as a dot on a bar
+from its 10th to its 90th percentile, which reads better than bars from zero for grades or scores.
 
 - **Pin** copies a view onto a dashboard. The dashboard keeps its own copy; changing the view later does not change it. A pinned measure view has no range, so it reads every row and ignores the dashboard's time filter (it shows "Keeps every row"); records have no time, and a range would leave them out.
 - **Rename, move left or right, and remove** change the workflow's config. Each change stores a new revision.
