@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { JoinColumnRequest, JoinRowDto } from '../api/generated/models';
-import type { Dataset } from '../core/dataset';
+import { fieldLabel, formatFieldValue } from '../charts/format';
+import type { Dataset, FieldMeta } from '../core/dataset';
 import { measureText } from './measures';
 
 // The pure parts of comparing linked workflows by subject (docs/features/subjects.md, "Comparing"): which columns a
@@ -14,11 +15,26 @@ export interface Column {
   name: string;
   /** What the person picks, e.g. "grade (average) · school-grades". */
   label: string;
+  /** Clean field name without workflow suffix, e.g. "paid classes" or "incidents". */
+  shortLabel?: string;
+  /** Singular/plural row labels when kind is 'count'. */
+  one?: string;
+  many?: string;
   workflow: string;
   kind: 'mean' | 'count' | 'dimension';
   field?: string;
+  /** Schema metadata for formatting and units. */
+  meta?: FieldMeta;
+  /** Configured category display order, lowest/first to last. */
+  order?: readonly string[];
   /** Numbers can be correlated and averaged; categories group. */
   numeric: boolean;
+}
+
+function cleanFieldName(field: string, fieldMeta?: Record<string, FieldMeta>): string {
+  return fieldMeta?.[field]?.label?.trim()
+    ? fieldLabel(field, fieldMeta)
+    : field.replace(/_/g, ' ');
 }
 
 /** The columns a workflow offers: its row count, each measure's average, each dimension except the subject. */
@@ -31,6 +47,9 @@ export function columnsOf(
     {
       name: `${workflow}.count`,
       label: `number of ${words.many} · ${workflow}`,
+      shortLabel: words.many,
+      one: words.one,
+      many: words.many,
       workflow,
       kind: 'count',
       numeric: true,
@@ -38,28 +57,68 @@ export function columnsOf(
   ];
   const fields = Object.entries(d.fields).sort(([a], [b]) => a.localeCompare(b));
   for (const [f, role] of fields) {
-    if (role === 'measure')
+    if (role === 'measure') {
+      const shortLabel = cleanFieldName(f, d.fieldMeta);
       out.push({
         name: `${workflow}.mean.${f}`,
-        label: `${f} (average) · ${workflow}`,
+        label: `${shortLabel} (average) · ${workflow}`,
+        shortLabel,
         workflow,
         kind: 'mean',
         field: f,
+        meta: d.fieldMeta[f],
         numeric: true,
       });
+    }
   }
   for (const [f, role] of fields) {
-    if (role === 'dimension' && f !== d.subject?.field)
+    if (role === 'dimension' && f !== d.subject?.field) {
+      const shortLabel = cleanFieldName(f, d.fieldMeta);
       out.push({
         name: `${workflow}.dimension.${f}`,
-        label: `${f} · ${workflow}`,
+        label: `${shortLabel} · ${workflow}`,
+        shortLabel,
         workflow,
         kind: 'dimension',
         field: f,
+        meta: d.fieldMeta[f],
+        order: d.order[f],
         numeric: false,
       });
+    }
   }
   return out;
+}
+
+const twoDecimalFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** Formats a numeric comparison value cleanly for summaries, table cells, and scale bounds. */
+export function formatMetric(value: number, col?: Column): string {
+  if (!Number.isFinite(value)) return '—';
+  if (col?.meta?.format && col.meta.format !== 'plain') {
+    return formatFieldValue(value, col.meta);
+  }
+  const unit = col?.meta?.unit?.trim();
+  const abs = Math.abs(value);
+  const formatted =
+    abs > 0 && abs < 0.01 ? measureText(value) : twoDecimalFmt.format(value === 0 ? 0 : value);
+  return unit ? `${formatted} ${unit}` : formatted;
+}
+
+/** Most columns `fbmcp-c`'s join endpoint accepts in one request (`SubjectJoin.MaxColumns`). */
+export const MAX_JOIN_COLUMNS = 8;
+
+/** Splits candidate `y` columns into batches that fit alongside `x` in one join request. */
+export function chunkColumns(
+  candidates: readonly Column[],
+  maxPerBatch = MAX_JOIN_COLUMNS - 1,
+): Column[][] {
+  if (!candidates.length || maxPerBatch <= 0) return [];
+  const batches: Column[][] = [];
+  for (let i = 0; i < candidates.length; i += maxPerBatch) {
+    batches.push(candidates.slice(i, i + maxPerBatch));
+  }
+  return batches;
 }
 
 /** The request's column for a picked one. */
@@ -92,33 +151,50 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const hasRaw = (v: unknown): boolean => v !== null && v !== undefined && v !== '';
+
 /**
  * The subjects with a value on both sides. A row count of a workflow the subject is not in is 0 (an incident log has
  * no row for a student with no incidents), but a student with no row in a snapshot of the other workflow still counts
  * as missing: `count` is only read as 0 when the subject is known to the join, so a null count becomes 0 for y and x.
+ * When reading from a multi-column screening batch, rows whose only populated values belong to other candidate
+ * columns are skipped so `left` and `pairs` match a dedicated 2-column join `[x, y]`.
  */
 export function pairs(
   items: readonly JoinRowDto[],
   x: Column,
   y: Column,
 ): { pairs: Pair[]; left: Left } {
-  const read = (row: JoinRowDto, c: Column): number | string | null => {
-    const v = (row.values as Record<string, unknown>)[c.name];
+  const read = (vals: Record<string, unknown>, c: Column): number | string | null => {
+    const v = vals[c.name];
     if (c.kind === 'count') return num(v) ?? 0;
     if (c.numeric) return num(v);
-    return v === null || v === undefined || v === '' ? null : String(v);
+    return hasRaw(v) ? String(v) : null;
   };
   const out: Pair[] = [];
+  let total = 0;
   let noX = 0;
   let noY = 0;
   for (const row of items) {
-    const a = read(row, x);
-    const b = read(row, y) as number | null;
+    const vals = row.values as Record<string, unknown>;
+    if (!hasRaw(vals[x.name]) && !hasRaw(vals[y.name])) {
+      let fromOtherColumn = false;
+      for (const [k, v] of Object.entries(vals)) {
+        if (k !== x.name && k !== y.name && hasRaw(v)) {
+          fromOtherColumn = true;
+          break;
+        }
+      }
+      if (fromOtherColumn) continue;
+    }
+    total++;
+    const a = read(vals, x);
+    const b = read(vals, y) as number | null;
     if (a === null) noX++;
     if (b === null) noY++;
     if (a !== null && b !== null) out.push({ subject: row.subject, x: a, y: b });
   }
-  return { pairs: out, left: { total: items.length, used: out.length, noX, noY } };
+  return { pairs: out, left: { total, used: out.length, noX, noY } };
 }
 
 /** Pearson's r of two number lists, or null with fewer than 3 pairs or no spread on a side. */
@@ -160,6 +236,7 @@ export interface Group {
   label: string;
   n: number;
   mean: number;
+  sd: number;
   q1: number;
   median: number;
   q3: number;
@@ -168,18 +245,107 @@ export interface Group {
   subjects: string[];
 }
 
+/** Overall distribution summary across all included subjects. */
+export interface OverallSummary {
+  n: number;
+  mean: number;
+  median: number;
+  q1: number;
+  q3: number;
+  shareAbove0: number;
+}
+
+/** Shared horizontal axis range for the group plots. */
+export interface Scale {
+  min: number;
+  max: number;
+}
+
+/** Plain-language summary of what the comparison shows. */
+export interface Verdict {
+  headline: string;
+  detail: string;
+  tone: 'neutral' | 'signal';
+  caution?: string;
+}
+
+/** Whether a pair of fields has a statistically clear, noticeable relationship. */
+export interface Relevance {
+  /** True when the relationship is both statistically separated and practically noticeable. */
+  related: boolean;
+  /** Comparable strength score (>= 0) for sorting related options strongest-first. */
+  score: number;
+  /** Plain-language strength tier. */
+  tier: 'none' | 'modest' | 'moderate' | 'strong';
+}
+
+function sampleSd(values: readonly number[], mean: number): number {
+  if (values.length < 2) return 0;
+  let ss = 0;
+  for (const v of values) ss += (v - mean) ** 2;
+  return Math.sqrt(ss / (values.length - 1));
+}
+
 function groupOf(label: string, members: readonly Pair[]): Group {
   const ys = members.map((m) => m.y).sort((a, b) => a - b);
+  const mean = ys.reduce((a, b) => a + b, 0) / Math.max(1, ys.length);
   return {
     label,
     n: members.length,
-    mean: ys.reduce((a, b) => a + b, 0) / Math.max(1, ys.length),
+    mean,
+    sd: sampleSd(ys, mean),
     q1: quantile(ys, 0.25),
     median: quantile(ys, 0.5),
     q3: quantile(ys, 0.75),
     shareAbove0: ys.filter((v) => v > 0).length / Math.max(1, ys.length),
     subjects: members.map((m) => m.subject),
   };
+}
+
+function overallOf(ps: readonly Pair[]): OverallSummary | null {
+  if (!ps.length) return null;
+  const g = groupOf('', ps);
+  return {
+    n: g.n,
+    mean: g.mean,
+    median: g.median,
+    q1: g.q1,
+    q3: g.q3,
+    shareAbove0: g.shareAbove0,
+  };
+}
+
+function niceBound(v: number, dir: 'up' | 'down'): number {
+  if (v === 0) return 0;
+  if (dir === 'up' && v >= 1 && v <= 10) return Math.ceil(v);
+  const sign = v < 0 ? -1 : 1;
+  const abs = Math.abs(v);
+  const mag = 10 ** Math.floor(Math.log10(abs));
+  const norm = abs / mag;
+  const steps = [1, 2, 2.5, 5, 10];
+  const chosen =
+    (dir === 'up' && sign > 0) || (dir === 'down' && sign < 0)
+      ? (steps.find((s) => s >= norm - 1e-9) ?? 10)
+      : ([...steps].reverse().find((s) => s <= norm + 1e-9) ?? 1);
+  return sign * chosen * mag;
+}
+
+/** Shared min/max axis covering every group's IQR, mean, and the overall mean. */
+export function scaleFor(groups: readonly Group[], overallMean: number): Scale {
+  const vals: number[] = [];
+  if (Number.isFinite(overallMean)) vals.push(overallMean);
+  for (const g of groups) {
+    if (Number.isFinite(g.q1)) vals.push(g.q1);
+    if (Number.isFinite(g.q3)) vals.push(g.q3);
+    if (Number.isFinite(g.mean)) vals.push(g.mean);
+  }
+  if (!vals.length) return { min: 0, max: 1 };
+  const rawMin = Math.min(0, ...vals);
+  const rawMax = Math.max(0, ...vals);
+  if (rawMax === rawMin) return { min: rawMin, max: rawMin + 1 };
+  const min = rawMin >= 0 ? 0 : niceBound(rawMin, 'down');
+  const max = rawMax <= 0 ? 0 : niceBound(rawMax, 'up');
+  return max <= min ? { min, max: min + 1 } : { min, max };
 }
 
 /** By category, most subjects first. A text that looks like a date is not split further; callers bucket it first. */
@@ -192,6 +358,18 @@ export function byCategory(ps: readonly Pair[]): Group[] {
   return [...map.entries()]
     .map(([k, v]) => groupOf(k, v))
     .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+}
+
+function byConfiguredOrder(groups: readonly Group[], order: readonly string[]): Group[] {
+  const rank = new Map(order.map((v, i) => [v, i]));
+  return [...groups].sort((a, b) => {
+    const ra = rank.get(a.label);
+    const rb = rank.get(b.label);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return b.n - a.n || a.label.localeCompare(b.label);
+  });
 }
 
 /**
@@ -232,6 +410,178 @@ export function inOrder(groups: readonly Group[]): Group[] {
   return [...groups].sort((a, b) => a.label.localeCompare(b.label));
 }
 
+interface CategoryPair {
+  hi: Group;
+  lo: Group;
+  d: number;
+  z: number;
+}
+
+function bestCategoryPair(groups: readonly Group[]): CategoryPair | null {
+  const eligible = [...groups]
+    .filter((g) => g.n >= 2)
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
+    .slice(0, 30);
+  let best: CategoryPair | null = null;
+  for (let i = 0; i < eligible.length; i++) {
+    for (let j = i + 1; j < eligible.length; j++) {
+      const a = eligible[i];
+      const b = eligible[j];
+      if (a.mean === b.mean) continue;
+      const hi = a.mean > b.mean ? a : b;
+      const lo = a.mean > b.mean ? b : a;
+      const diff = hi.mean - lo.mean;
+      const se = Math.sqrt(hi.sd ** 2 / hi.n + lo.sd ** 2 / lo.n);
+      const pooledSd = Math.sqrt(
+        ((hi.n - 1) * hi.sd ** 2 + (lo.n - 1) * lo.sd ** 2) / (hi.n + lo.n - 2),
+      );
+      const z = se === 0 ? Infinity : diff / se;
+      const d = pooledSd === 0 ? Infinity : diff / pooledSd;
+      if (diff > 0 && z >= 2 && d >= 0.2) {
+        if (!best || d > best.d || (d === best.d && z > best.z)) {
+          best = { hi, lo, d, z };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function computeRelevance(
+  mode: 'bands' | 'categories',
+  groups: readonly Group[],
+  overall: OverallSummary | null,
+  r: number | null,
+  bestPair: CategoryPair | null,
+): { relevance: Relevance; bestPair: CategoryPair | null } {
+  if (!groups.length || !overall) {
+    return { relevance: { related: false, score: 0, tier: 'none' }, bestPair: null };
+  }
+  if (mode === 'bands') {
+    const absR = r === null ? 0 : Math.abs(r);
+    const n = overall.n;
+    const t =
+      n > 2 && absR < 1
+        ? absR * Math.sqrt((n - 2) / (1 - absR * absR))
+        : absR >= 1 && n >= 3
+          ? Infinity
+          : 0;
+    const related = r !== null && absR >= 0.15 && t >= 2;
+    const tier: Relevance['tier'] = !related
+      ? 'none'
+      : absR >= 0.5
+        ? 'strong'
+        : absR >= 0.3
+          ? 'moderate'
+          : 'modest';
+    return { relevance: { related, score: related ? absR : 0, tier }, bestPair: null };
+  }
+  if (!bestPair) {
+    return { relevance: { related: false, score: 0, tier: 'none' }, bestPair: null };
+  }
+  const tier: Relevance['tier'] =
+    bestPair.d >= 0.8 ? 'strong' : bestPair.d >= 0.5 ? 'moderate' : 'modest';
+  return {
+    relevance: { related: true, score: Math.min(bestPair.d, 10), tier },
+    bestPair,
+  };
+}
+
+/** Builds a plain-English takeaway headline, supporting detail, and small-sample caution. */
+export function buildVerdict(
+  mode: 'bands' | 'categories',
+  groups: readonly Group[],
+  overall: OverallSummary | null,
+  r: number | null,
+  _x: Column,
+  y: Column,
+  subjectPlural = 'subjects',
+  relevance?: Relevance,
+  separatedPair?: CategoryPair | null,
+): Verdict {
+  if (!groups.length || !overall) return { headline: '', detail: '', tone: 'neutral' };
+  const yUnit =
+    y.kind === 'count' ? (y.many ?? y.shortLabel ?? y.label) : (y.shortLabel ?? y.field ?? y.label);
+  const fmt = (v: number) => formatMetric(v, y);
+
+  if (mode === 'bands') {
+    const rel = relevance ?? computeRelevance(mode, groups, overall, r, null).relevance;
+    const headline = strength(r);
+    const tone: Verdict['tone'] = rel.related ? 'signal' : 'neutral';
+    if (groups.length >= 2) {
+      const first = groups[0];
+      const last = groups[groups.length - 1];
+      return {
+        headline,
+        detail: `Lowest band (${first.label}) averages ${fmt(first.mean)} ${yUnit} vs. ${fmt(last.mean)} in the highest band (${last.label}); overall average is ${fmt(overall.mean)}.`,
+        tone,
+      };
+    }
+    return {
+      headline,
+      detail: `All ${overall.n.toLocaleString()} ${subjectPlural} fall in one band (average ${fmt(overall.mean)} ${yUnit}).`,
+      tone,
+    };
+  }
+
+  if (groups.length === 1) {
+    return {
+      headline: 'Only one group',
+      detail: `Every subject is in ${groups[0].label} (average ${fmt(groups[0].mean)} ${yUnit}).`,
+      tone: 'neutral',
+    };
+  }
+
+  const pair = separatedPair === undefined ? bestCategoryPair(groups) : separatedPair;
+  let hi = pair?.hi ?? groups[0];
+  let lo = pair?.lo ?? groups[0];
+  if (!pair) {
+    for (const g of groups) {
+      if (g.mean > hi.mean) hi = g;
+      if (g.mean < lo.mean) lo = g;
+    }
+  }
+
+  const diff = hi.mean - lo.mean;
+  const small = hi.n <= lo.n ? hi : lo;
+  let caution: string | undefined;
+  if (small.n < 10 || (small.n < 50 && overall.n >= 100)) {
+    const pct = Math.max(1, Math.round((small.n / overall.n) * 100));
+    caution = `Small group: ${small.label} has only ${small.n.toLocaleString()} ${subjectPlural} (${pct}% of total), so its average is less certain.`;
+  }
+
+  let tone: Verdict['tone'];
+  let headline: string;
+  if (diff === 0) {
+    tone = 'neutral';
+    headline =
+      groups.length === 2
+        ? `No difference between ${groups[0].label} and ${groups[1].label}`
+        : 'No difference across groups';
+  } else if (!pair) {
+    tone = 'neutral';
+    headline =
+      groups.length === 2
+        ? `Little difference between ${groups[0].label} and ${groups[1].label}`
+        : 'Little difference across groups';
+  } else {
+    tone = 'signal';
+    headline =
+      groups.length === 2
+        ? y.kind === 'count'
+          ? `${hi.label} averages more ${yUnit} than ${lo.label}`
+          : `${hi.label} has a higher average ${yUnit} than ${lo.label}`
+        : `${hi.label} has the highest average ${yUnit}; ${lo.label} the lowest`;
+  }
+
+  return {
+    headline,
+    detail: `${hi.label} averages ${fmt(hi.mean)} ${yUnit} vs. ${fmt(lo.mean)} for ${lo.label} (overall average: ${fmt(overall.mean)}).`,
+    tone,
+    ...(caution ? { caution } : {}),
+  };
+}
+
 /** The answer to one question. */
 export interface Answer {
   mode: 'bands' | 'categories';
@@ -239,23 +589,52 @@ export interface Answer {
   /** Pearson's r when both sides are numbers. */
   r: number | null;
   left: Left;
+  overall: OverallSummary | null;
+  scale: Scale;
+  verdict: Verdict;
+  relevance: Relevance;
 }
 
 /** Answers "does x go with y": bands and r for two numbers, groups of subjects for a category. */
-export function answer(items: readonly JoinRowDto[], x: Column, y: Column): Answer {
+export function answer(
+  items: readonly JoinRowDto[],
+  x: Column,
+  y: Column,
+  subjectPlural = 'subjects',
+): Answer {
   const { pairs: ps, left } = pairs(items, x, y);
+  const overall = overallOf(ps);
   if (x.numeric) {
-    return {
-      mode: 'bands',
-      groups: byBand(ps),
-      r: pearson(
-        ps.map((p) => p.x as number),
-        ps.map((p) => p.y),
-      ),
-      left,
-    };
+    const groups = byBand(ps);
+    const r = pearson(
+      ps.map((p) => p.x as number),
+      ps.map((p) => p.y),
+    );
+    const scale = scaleFor(groups, overall?.mean ?? 0);
+    const { relevance } = computeRelevance('bands', groups, overall, r, null);
+    const verdict = buildVerdict('bands', groups, overall, r, x, y, subjectPlural, relevance);
+    return { mode: 'bands', groups, r, left, overall, scale, verdict, relevance };
   }
   const dated = looksLikeDates(ps.map((p) => p.x));
-  const groups = byCategory(dated ? ps.map((p) => ({ ...p, x: monthOf(p.x) })) : ps);
-  return { mode: 'categories', groups: dated ? inOrder(groups) : groups, r: null, left };
+  const rawGroups = byCategory(dated ? ps.map((p) => ({ ...p, x: monthOf(p.x) })) : ps);
+  const groups = dated
+    ? inOrder(rawGroups)
+    : x.order?.length
+      ? byConfiguredOrder(rawGroups, x.order)
+      : rawGroups;
+  const scale = scaleFor(groups, overall?.mean ?? 0);
+  const bestPair = bestCategoryPair(groups);
+  const { relevance } = computeRelevance('categories', groups, overall, null, bestPair);
+  const verdict = buildVerdict(
+    'categories',
+    groups,
+    overall,
+    null,
+    x,
+    y,
+    subjectPlural,
+    relevance,
+    bestPair,
+  );
+  return { mode: 'categories', groups, r: null, left, overall, scale, verdict, relevance };
 }

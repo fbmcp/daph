@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
+import { plural } from '../core/dataset';
 import { Comparison } from '../overview/attention';
 
 /** One source in the ranking: its events, its share of the biggest, and how it changed. */
@@ -26,12 +27,15 @@ const numberFormat = new Intl.NumberFormat();
   template: `
     <section class="panel terminals">
       <div class="panel-head">
-        <h2>Sources <span class="faint hint">unusual first, then by events</span></h2>
+        <h2>
+          {{ sourcesTitle() }}
+          <span class="faint hint">unusual first, then by {{ rowLabel() }}</span>
+        </h2>
         <input
           class="input small mono"
           type="search"
-          placeholder="Find a source…"
-          aria-label="Find a source"
+          [placeholder]="'Find a ' + sourceLabel().toLowerCase() + '…'"
+          [attr.aria-label]="'Find a ' + sourceLabel().toLowerCase()"
           [value]="query()"
           (input)="query.set($any($event.target).value)"
         />
@@ -65,7 +69,11 @@ const numberFormat = new Intl.NumberFormat();
             }
           } @else {
             <li class="muted none">
-              {{ query() ? 'No listed source matches.' : 'No events in this range.' }}
+              {{
+                query()
+                  ? 'No listed ' + sourceLabel().toLowerCase() + ' matches.'
+                  : 'No ' + rowLabel() + ' in this range.'
+              }}
             </li>
           }
         }
@@ -82,7 +90,9 @@ const numberFormat = new Intl.NumberFormat();
             </button>
           }
           @if (hasOther()) {
-            <span class="faint hint">Under 3 days, only the biggest sources are listed.</span>
+            <span class="faint hint"
+              >Under 3 days, only the biggest {{ sourcesTitle().toLowerCase() }} are listed.</span
+            >
           }
         </div>
       }
@@ -135,11 +145,15 @@ export class TerminalsPanel {
   readonly hasOther = input(false);
   /** The source already picked: the list is then one source long and cannot be narrowed further. */
   readonly picked = input<string | undefined>();
+  readonly sourceLabel = input('Source');
+  readonly rowLabel = input('events');
   /** "the day before", "the 30 days before": what the change badges compare with. */
   readonly previousText = input('');
   readonly query = model('');
   readonly all = model(false);
   readonly pick = output<string>();
+
+  protected readonly sourcesTitle = computed(() => plural(this.sourceLabel()));
 
   protected fmt(n: number | null): string {
     return n === null ? '—' : numberFormat.format(n);

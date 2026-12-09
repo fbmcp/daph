@@ -5,7 +5,7 @@ import { RowDto, SummaryTotalDto } from '../api/generated/models';
 import { formatDuration } from './rules';
 import { DAY } from './view';
 
-// The pure parts of linking workflows (docs/features/graphs.md, "Linking workflows"): the log lines around one
+// The pure parts of linking workflows (docs/features/graphs.md, "Linking workflows"): the records around one
 // line, and which sources and days two workflows were unusually high on together.
 
 // ---------- Related lines (the row drawer) ----------
@@ -97,7 +97,7 @@ export function mergeAround(
     );
 }
 
-/** The same log line listed under another id (a second request): same run, file and line. */
+/** The same record listed under another id (a second request): same run, file and line. */
 function sameLine(a: RowDto, b: RowDto): boolean {
   return a.runId === b.runId && a.file === b.file && a.line === b.line && a.workflow === b.workflow;
 }

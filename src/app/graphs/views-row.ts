@@ -92,10 +92,14 @@ import { defaultWidth } from '../dashboards/tile-data';
     </section>
   `,
   styles: `
+    .wrap {
+      margin-top: 16px;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
       gap: 12px;
+      padding: 14px 16px 16px;
     }
     .view {
       display: flex;
@@ -115,7 +119,7 @@ import { defaultWidth } from '../dashboards/tile-data';
       color: var(--fg-2);
     }
     .msg.err {
-      color: var(--bad, var(--fg-2));
+      color: var(--danger);
     }
     @media (max-width: 760px) {
       .view {

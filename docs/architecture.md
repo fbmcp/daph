@@ -43,16 +43,18 @@ src/app/
   app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
   core/                   services shared by every screen
   charts/                 uPlot charts, SVG pie and histogram shapes, and their pure helpers
-  overview/               the landing page: status, what needs attention, workflow cards
+  overview/               the landing page: status, problem map, top problems, datasets table
+  drill/                  pure drill-down model: breakdown options (lens), scan budget, scope picks
   graphs/                 the drill-down page (Explore)
   dashboards/             dashboards, tiles, sharing, folders, pinning from Explore
   ai/                     the AI mode chat and the fbmcp-assist client
   fleet/                  the fleet health map: a pure model, then the page
   runs/                   work items and their live runs
-  sandbox/                try a workflow config on a sample log, through fbmcp-c's sandbox
+  sandbox/                try a workflow config on a sample file, through fbmcp-c's sandbox
   settings/               workflows, agents, activity, audit trail, licenses, AI model, appearance
   usage/                  the admin Usage page: time per user, page and action
   license/                the portal's license check, the license page, guard and banner
+  filters/                the top filter bar: the filter in the URL, the bar, and the cohort for the subject join
   ui/                     small shared components and directives (workflow picker, sparkline, brand logo)
   api/generated/          the client generated from api/operator.openapi.json (never edited by hand)
 ```
@@ -155,6 +157,7 @@ flowchart TB
 | `data-clock.ts`                                 | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
 | `dataset.ts`                                    | Reads a workflow's `dataset` section: shape, mode, field roles, source label and views.                                                                                                                  |
 | `workflow-views.ts`                             | `WorkflowViews`: saves a workflow's views (`dataset.views`) as a new config revision with `If-Match`, reading again and retrying once on 412. The pure edits (add, rename, move, remove) are tested.     |
+| `saved-filter-store.ts`                         | `SavedFilterStore`: the user's saved filters for the top bar, read once and saved whole to fbmcp-c with `If-Match`, like the workflow groups.                                                            |
 | `workflow-groups.ts`, `workflow-group-store.ts` | `WorkflowGroupStore`: the user's named workflow groups, read once and saved whole to fbmcp-c with `If-Match`. The pure helpers (matching, ticking, checks) are tested. The workflow picker shows them.   |
 
 ### charts/
@@ -175,10 +178,15 @@ The landing page. See [features/overview.md](features/overview.md).
 
 | File                  | Responsibility                                                                                                                                   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `overview-page.ts`    | System status, what needs attention, one card per workflow, dashboard shortcuts. Loads the last 24 hours and the 14 days before.                 |
+| `overview-page.ts`    | System status, the problem map, top problems, the datasets table, dashboard shortcuts. Loads the last 24 hours and the 14 days before.           |
+| `problem-map.ts`      | The problem map component: a strip of cells per workflow (sources or rules). Its pure model is `problem-map-model.ts`. Tested.                   |
 | `overview-numbers.ts` | `OverviewNumbers`: reads the last 24 hours and the usual day per workflow. Used by the page and the attention tile.                              |
 | `attention.ts`        | Pure: the signals (events, terminals, flows, runs, agents), their thresholds and wording. Tested.                                                |
 | `datasets.ts`         | Pure: the Datasets tiles (records, measurements, snapshots): headline numbers, and the since-last-export and against-the-others signals. Tested. |
+
+### drill/
+
+Pure code behind Explore's "Break down by" (no UI, all tested in `drill.spec.ts`): `lens.ts` builds the breakdown options (source, category, dataset fields) from the shown workflows, `scan-budget.ts` chooses the cheapest endpoint for a scope and refuses a raw scan over a wide one, and `scope.ts` encodes drilled values for the URL.
 
 ### graphs/
 
@@ -236,6 +244,17 @@ The assistant. See [features/ai-mode.md](features/ai-mode.md).
 | `assist.ts`      | The fbmcp-assist client (`/v1/info`, the `/v1/chat` event stream).          |
 | `chat-memory.ts` | The history sent with a question, and the follow-up lines. Pure and tested. |
 
+### filters/
+
+The top filter bar (time, workflows, source, conditions) for Overview, Explore, the fleet and subjects. The filter is the URL, so pages read it and never call each other. See [features/filters.md](features/filters.md).
+
+| File                    | Responsibility                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `global-filter.ts`      | The pure model: URL encode and decode, the fields of the workflows in view, how far a condition reaches, the join request, saved form. |
+| `filter-state.ts`       | `FilterState`: the filter read from the URL on the four pages, `set()`, and `carry()` for links between them (never to Dashboards).   |
+| `cohort.ts`             | `Cohort.narrow()`: puts the time and the conditions into a subject join (`from`, `to`, `where`).                                      |
+| `global-filter-bar.ts`  | The bar in the app shell: time, workflows, source, condition chips, and saved filters.                                                |
+
 ### subjects/
 
 One subject (a student) across every workflow linked by `dataset.subject`. See [features/subjects.md](features/subjects.md).
@@ -265,7 +284,7 @@ The fleet health map. See [features/fleet.md](features/fleet.md).
 
 ### sandbox/
 
-Operators try a workflow config on a pasted log or an uploaded file. Nothing is stored. See [features/sandbox.md](features/sandbox.md).
+Operators try a workflow config on a pasted sample or an uploaded file. Nothing is stored. See [features/sandbox.md](features/sandbox.md).
 
 | File                 | Responsibility                                                                                                       |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------- |

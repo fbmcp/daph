@@ -31,7 +31,14 @@ export interface Slice {
           <path
             [attr.d]="a.d"
             [attr.fill]="slices()[$index].color"
-            [appTip]="slices()[$index].label + '\\n' + fmt(slices()[$index].value) + ' (' + pct(a.share) + ')'"
+            [appTip]="
+              slices()[$index].label +
+              '\\n' +
+              fmt(slices()[$index].value) +
+              ' (' +
+              pct(a.share) +
+              ')'
+            "
           ></path>
         }
       }
@@ -421,7 +428,7 @@ export class HeatmapChart {
       background: var(--surface);
     }
     tr:hover td {
-      background: var(--surface-2, var(--surface));
+      background: var(--hover);
     }
   `,
 })

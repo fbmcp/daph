@@ -1,6 +1,6 @@
 # The fbmcp system
 
-fbmcp finds events in log files that sit inside archives on many machines, and shows them to people.
+fbmcp ingests raw data (files, workbooks, archives) from many machines, finds the events and records in it, and shows them to people.
 This page is the architecture of the whole system. Each repository's own `docs/architecture.md` describes its inside.
 
 ## The repositories
@@ -10,7 +10,7 @@ All repositories are siblings in one folder.
 | Repository   | What it is                                                                                                                                                                                                                                                                       | Language                                        |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | fbme         | Fast bare metal extractor. Pulls the files you ask for out of ZIP, CAB and nested ZIP/CAB archives. Reports byte locations, hands bytes to a callback, or writes files to a folder.                                                                                              | C++20 library with a C API and a C# binding     |
-| fbmp         | Fast bare metal parser. Reads log files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Reads written dates in any common layout, with a day order and a time zone. Filters with combinable predicates. | C++20 library with a C API and a C# binding     |
+| fbmp         | Fast bare metal parser. Reads raw files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Reads written dates in any common layout, with a day order and a time zone. Filters with combinable predicates. | C++20 library with a C API and a C# binding     |
 | fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API.                                                                                                                                          | C++17 library with a C API and a C# binding     |
 | fbmcp-w      | The agent. One program, `fbmcp`, that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Plain files and Excel workbooks (each sheet as CSV) skip fbme. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c.                          | C# (.NET 10), NativeAOT                         |
 | fbmcp-c      | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox.                                                                          | ASP.NET Core (.NET 10), PostgreSQL 17, Keycloak |
@@ -29,7 +29,7 @@ Every running part, what it talks to, over which protocol, and with which creden
 ```mermaid
 flowchart LR
   subgraph site["Machines with archives (one agent each)"]
-    arch[("Log archives<br/>ZIP, CAB, nested;<br/>plain files, XLSX")]
+    arch[("Raw data<br/>ZIP, CAB, nested;<br/>plain files, XLSX")]
     subgraph agent["fbmcp-w process"]
       w["fbmcp serve"]
       fbme["libfbme"]
@@ -196,7 +196,7 @@ sequenceDiagram
   Note over C: LeaseExpiryJob (every 10 s) gives a lost claim back to the queue
 ```
 
-### One log line on its way
+### One record on its way
 
 ```mermaid
 flowchart LR
@@ -304,7 +304,7 @@ revoked, dates, major version). Nothing calls home.
 
 ### Trying a workflow in the sandbox
 
-daph's Sandbox (and fbmcp-admin's `test_workflow_config`) sends a config and a sample log to fbmcp-c. fbmcp-c runs it
+daph's Sandbox (and fbmcp-admin's `test_workflow_config`) sends a config and a sample file to fbmcp-c. fbmcp-c runs it
 through the fbmcp-w that ships inside its image, with the agent's and the libraries' licenses, and returns what
 matched. Nothing is stored.
 
@@ -368,6 +368,7 @@ changes goes through fbmcp-c, except the AI mode chat and the AI model settings,
 | Overview       | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rules/totals`, `GET /agents`, `GET /work`, `GET /dashboards`                                                                                                                                                         |
 | Explore        | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET/PUT` workflow groups                                          |
 | Dashboards     | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode                                  |
+| Filter bar     | `GET/PUT /saved-filters`, `GET /measures` (the values of a field), and `POST /measures/join` with `where` for conditions across linked workflows |
 | Fleet          | `GET /summaries/totals`                                                                                                                                                                                                                                                    |
 | Runs           | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}`                                                                                                                                    |
 | Sandbox        | `GET /sandbox`, the sandbox run                                                                                                                                                                                                                                            |

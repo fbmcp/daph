@@ -99,7 +99,7 @@ const numberFormat = new Intl.NumberFormat();
           </div>
           <dl class="metrics">
             <div>
-              <dt>Log files parsed</dt>
+              <dt>Files parsed</dt>
               <dd class="data">{{ count(s.files) }}</dd>
             </div>
             <div>
@@ -107,7 +107,7 @@ const numberFormat = new Intl.NumberFormat();
               <dd class="data">{{ count(s.records) }}</dd>
             </div>
             <div>
-              <dt>Log size</dt>
+              <dt>Data size</dt>
               <dd class="data">{{ bytes(s.bytes) }}</dd>
             </div>
             <div>

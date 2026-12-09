@@ -10,6 +10,7 @@ import {
   measureOptions,
   measureText,
   SOURCE_DIMENSION,
+  vsAllComparison,
 } from './measures';
 
 const grades = datasetOf({
@@ -62,5 +63,38 @@ describe('measures', () => {
     expect(bins).toHaveLength(10);
     expect(bins.reduce((s, b) => s + b.count, 0)).toBe(100);
     expect(distributionBars([])).toEqual([]);
+  });
+
+  it('compares a value average against all rows using polarity', () => {
+    // Within 10%: no chip.
+    expect(vsAllComparison(10.5, 10, 'higherBetter')).toBeNull();
+    expect(vsAllComparison(null, 10, 'higherBetter')).toBeNull();
+    expect(vsAllComparison(5, 0, 'higherBetter')).toBeNull();
+
+    // Higher is better: lower is bad ('up' = danger), higher is good ('down' = ok).
+    expect(vsAllComparison(7.8, 10, 'higherBetter')).toMatchObject({
+      label: '−22%',
+      tone: 'up',
+    });
+    expect(vsAllComparison(12.5, 10, 'higherBetter')).toMatchObject({
+      label: '+25%',
+      tone: 'down',
+    });
+
+    // Lower is better: higher is bad ('up'), lower is good ('down').
+    expect(vsAllComparison(13, 10, 'lowerBetter')).toMatchObject({
+      label: '+30%',
+      tone: 'up',
+    });
+    expect(vsAllComparison(8, 10, 'lowerBetter')).toMatchObject({
+      label: '−20%',
+      tone: 'down',
+    });
+
+    // Neutral polarity: flagged but plain tone.
+    expect(vsAllComparison(12, 10, 'neutral')).toMatchObject({
+      label: '+20%',
+      tone: 'flat',
+    });
   });
 });

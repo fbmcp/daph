@@ -1,7 +1,7 @@
 # Rules: the Flows view
 
 A workflow can have business rules (fbmcp-w `docs/features/rules.md`). A rule measures something about the
-workflow's log lines:
+workflow's records:
 
 - A **duration** rule measures how long it takes from a start line to an end line.
 - A **sequence** rule checks that lines happened in order for one flow. A missing expected line or a

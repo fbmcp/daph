@@ -21,6 +21,7 @@ export interface GetRowSeries$Params {
   Attrs?: string;
   Attr?: string;
   Buckets?: (number | string);
+  By?: string;
   Rule?: string;
 }
 
@@ -38,6 +39,7 @@ export function getRowSeries(http: HttpClient, rootUrl: string, params?: GetRowS
     rb.query('Attrs', params.Attrs, {});
     rb.query('Attr', params.Attr, {});
     rb.query('Buckets', params.Buckets, {});
+    rb.query('By', params.By, {});
     rb.query('Rule', params.Rule, {});
   }
 

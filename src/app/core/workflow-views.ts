@@ -23,6 +23,8 @@ const STATUS_KINDS: readonly string[] = ['attention', 'runs', 'agents', 'note', 
 export function asView(spec: TileSpec, workflow: string): TileSpec | string {
   if (STATUS_KINDS.includes(spec.kind)) return 'Only charts of one workflow’s data can be views.';
   if (spec.workflows?.length) return 'This tile shows several workflows; a view belongs to one.';
+  if (spec.dimensionWorkflow || spec.dimension2Workflow)
+    return 'This tile groups by another workflow’s field; a view belongs to one workflow.';
   if (spec.workflow && spec.workflow !== workflow) return `This tile shows ${spec.workflow}.`;
   const view: TileSpec = { ...spec };
   for (const k of ['workflow', 'workflows', 'range', 'from', 'to', 'terminal', 'compare'] as const)

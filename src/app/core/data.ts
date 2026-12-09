@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { HttpClient, HttpEvent } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import { Api } from '../api/generated/api';
 import {
   getCategoryTotals,
@@ -9,6 +11,7 @@ import {
   getMeasureDistribution,
   joinMeasures,
   GetMeasureDistribution$Params,
+  getPortalUploadStatus,
   getRow,
   getRowHistogram,
   GetRowHistogram$Params,
@@ -18,6 +21,7 @@ import {
   GetRuleHistogram$Params,
   getRuleTotals,
   GetRuleTotals$Params,
+  getRun,
   getOverview,
   GetOverview$Params,
   getSummaryTotals,
@@ -28,6 +32,7 @@ import {
   ListMeasureTotals$Params,
   listRules,
   listWorkflows,
+  queryAnalytics,
   searchRows,
   SearchRows$Params,
 } from '../api/generated/functions';
@@ -40,11 +45,16 @@ import {
   PageOfOfMeasureTotalDto,
   OverviewDto,
   PageOfOfRowDto,
+  PortalUploadResponseDto,
+  PortalUploadStatusDto,
+  QueryRequestDto,
+  QueryResponseDto,
   RowDto,
   RowHistogramDto,
   RuleDto,
   RuleDurationSeriesDto,
   RuleTotalDto,
+  RunDto,
   SummaryTotalDto,
   WorkflowDto,
 } from '../api/generated/models';
@@ -66,6 +76,7 @@ export interface Histogram {
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly cache = new Map<string, Promise<unknown>>();
   private static readonly MaxCached = 64;
 
@@ -173,6 +184,16 @@ export class DataService {
     return { ...first, items: [first, ...rest].flatMap((p) => p.items) };
   }
 
+  /**
+   * The groups of a join, without its rows (docs/features/measures.md "Group by"): the stats of each numeric column per
+   * value of the dimension column `groupBy`, and over every subject.
+   */
+  joinGroups(body: JoinRequest): Promise<JoinDto> {
+    return this.cached('join-groups:' + JSON.stringify(body), () =>
+      this.api.invoke(joinMeasures, { body: { ...body, page: 1, pageSize: 1 } }),
+    );
+  }
+
   /** One page of a range's category values, most matches first, with how many there are in all. */
   categories(params: ListCategoryTotals$Params): Promise<PageOfOfCategoryTotalDto> {
     return this.cached('cats:' + JSON.stringify(params), () =>
@@ -221,6 +242,48 @@ export class DataService {
 
   row(id: number | string): Promise<RowDto> {
     return this.api.invoke(getRow, { id: Number(id) });
+  }
+
+  /** Unified multi-dimensional analytical query (rollup fast path or FC2 column-pruned scan). */
+  queryAnalytics(body: QueryRequestDto): Promise<QueryResponseDto> {
+    return this.cached('query:' + JSON.stringify(body), () =>
+      this.api.invoke(queryAnalytics, { body }),
+    );
+  }
+
+  /** Checks whether universal streaming file upload is enabled on fbmcp-c. */
+  portalUploadStatus(): Promise<PortalUploadStatusDto> {
+    return this.api.invoke(getPortalUploadStatus).catch(() => ({
+      available: false,
+      reason: 'Upload status unavailable',
+      maxUploadBytes: 0,
+      maxFiles: 0,
+    }));
+  }
+
+  /** Streams files/archives of any supported format to fbmcp-c with upload progress events. */
+  uploadWorkflowFiles(
+    workflowId: string,
+    files: readonly File[],
+    terminal?: string,
+  ): Observable<HttpEvent<PortalUploadResponseDto>> {
+    const form = new FormData();
+    if (terminal?.trim()) {
+      form.append('terminal', terminal.trim());
+    }
+    for (const file of files) {
+      form.append('files', file, file.name);
+    }
+    return this.http.post<PortalUploadResponseDto>(
+      `${this.api.rootUrl}/api/v1/workflows/${encodeURIComponent(workflowId)}/ingest`,
+      form,
+      { reportProgress: true, observe: 'events' },
+    );
+  }
+
+  /** Fetches the latest state of a single ingestion run. */
+  run(runId: string): Promise<RunDto> {
+    return this.api.invoke(getRun, { runId }).then((d) => d.run);
   }
 
   private cached<T>(key: string, load: () => Promise<T>): Promise<T> {

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 6,
+  "id": "hotel-daily-operations",
+  "description": "Daily operational metrics per hotel property (occupancy, arrivals, departures, new bookings, cancellations, revenue, ADR, RevPAR).",
+  "extract": {
+    "kind": "file"
+  },
+  "parse": {
+    "parser": "csv",
+    "settings": {
+      "header": true,
+      "time_keys": ["date"],
+      "time_format": "auto"
+    }
+  },
+  "report": {
+    "attributes": [
+      "property_id",
+      "month",
+      "rooms_available",
+      "rooms_sold",
+      "occupancy",
+      "guests_in_house",
+      "arrivals",
+      "departures",
+      "new_bookings",
+      "cancellations",
+      "no_shows",
+      "room_revenue",
+      "fb_revenue",
+      "other_revenue",
+      "cancellation_fee_revenue",
+      "total_revenue",
+      "adr",
+      "revpar"
+    ],
+    "runtime": {
+      "on_row_error": "skip"
+    },
+    "reporters": [
+      {
+        "type": "http",
+        "url": "http://127.0.0.1:5080/ingest/rows",
+        "body": {
+          "mode": "batch",
+          "format": "template",
+          "template": "{\"request\":{{request_index}},\"rows\":{{rows}}}"
+        }
+      }
+    ]
+  },
+  "terminal": {
+    "source": "archiveName",
+    "pattern": "^(?<terminal>[^/\\\\]+?)\\.csv$"
+  },
+  "dataset": {
+    "group": "Hotel Management",
+    "shape": "measurements",
+    "mode": "snapshot",
+    "source": { "label": "Property" },
+    "labels": { "one": "operating day", "many": "operating days" },
+    "subject": { "field": "property_id", "label": "Property" },
+    "fields": {
+      "property_id": { "role": "dimension", "label": "Property" },
+      "month": { "role": "dimension", "label": "Month" },
+      "rooms_available": { "role": "measure", "label": "Rooms Available", "format": "integer", "defaultAgg": "sum" },
+      "rooms_sold": { "role": "measure", "label": "Rooms Sold", "format": "integer", "defaultAgg": "sum" },
+      "occupancy": { "role": "measure", "label": "Occupancy", "format": "percent", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "guests_in_house": { "role": "measure", "label": "Guests In House", "format": "integer", "defaultAgg": "avg" },
+      "arrivals": { "role": "measure", "label": "Arrivals", "format": "integer", "defaultAgg": "sum" },
+      "departures": { "role": "measure", "label": "Departures", "format": "integer", "defaultAgg": "sum" },
+      "new_bookings": { "role": "measure", "label": "New Bookings", "format": "integer", "defaultAgg": "sum" },
+      "cancellations": { "role": "measure", "label": "Cancellations", "format": "integer", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "no_shows": { "role": "measure", "label": "No-Shows", "format": "integer", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "room_revenue": { "role": "measure", "label": "Room Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "fb_revenue": { "role": "measure", "label": "F&B Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "other_revenue": { "role": "measure", "label": "Other Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "cancellation_fee_revenue": { "role": "measure", "label": "Cancellation Fee Rev", "format": "currency", "unit": "EUR", "defaultAgg": "sum" },
+      "total_revenue": { "role": "measure", "label": "Total Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "adr": { "role": "measure", "label": "ADR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "revpar": { "role": "measure", "label": "RevPAR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" }
+    },
+    "dashboard": {
+      "preset": "hotels",
+      "role": "operations",
+      "title": "Hotel Management",
+      "defaultRange": "all",
+      "currency": "EUR",
+      "slots": {
+        "entity": "property_id",
+        "flows": ["arrivals", "departures", "new_bookings", "cancellations", "no_shows"],
+        "rates": ["occupancy", "adr", "revpar"]
+      }
+    }
+  },
+  "summary": {
+    "groupBy": ["terminal", "day"],
+    "reporters": [
+      {
+        "type": "http",
+        "url": "http://127.0.0.1:5080/ingest/summaries",
+        "body": {
+          "mode": "batch",
+          "format": "template",
+          "template": "{\"request\":{{request_index}},\"rows\":{{rows}}}"
+        }
+      }
+    ]
+  }
+}

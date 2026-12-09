@@ -57,7 +57,7 @@ interface Base {
 const LINES_SHOWN = 500;
 
 /**
- * The workflow sandbox (docs/features/sandbox.md): run a config on a pasted log or an uploaded file through
+ * The workflow sandbox (docs/features/sandbox.md): run a config on a pasted sample or an uploaded file through
  * fbmcp-w's real pipeline on the server, see what it would extract, match and count, and why a line did not
  * match. Nothing is stored; the config is saved only through "Save".
  */
@@ -71,7 +71,7 @@ const LINES_SHOWN = 500;
       <div>
         <h2>Sandbox</h2>
         <p class="muted sub">
-          Try a workflow config on a sample log. It runs through the agents' engine on the server;
+          Try a workflow config on a sample file. It runs through the agents' engine on the server;
           nothing is stored, and a refresh clears the page.
         </p>
       </div>
@@ -130,7 +130,7 @@ const LINES_SHOWN = 500;
                 class="mono"
                 [value]="s.name"
                 (input)="saveName($any($event.target).value)"
-                placeholder="atm-logs"
+                placeholder="sales-2026"
                 spellcheck="false"
               />
               <span class="faint hint">
@@ -196,7 +196,7 @@ const LINES_SHOWN = 500;
 
       <section class="panel logs">
         <div class="panel-head">
-          <div class="seg" appSegPill role="group" aria-label="Logs">
+          <div class="seg" appSegPill role="group" aria-label="Input">
             <button [class.on]="inputMode() === 'paste'" (click)="inputMode.set('paste')">
               Paste
             </button>
@@ -210,7 +210,7 @@ const LINES_SHOWN = 500;
           @if (inputMode() === 'paste') {
             <textarea
               class="mono paste"
-              placeholder="Paste log lines here"
+              placeholder="Paste sample lines or CSV/JSON rows here"
               spellcheck="false"
               wrap="off"
               [value]="pasted()"
@@ -222,7 +222,7 @@ const LINES_SHOWN = 500;
                 class="mono"
                 [value]="fileName()"
                 (input)="fileName.set($any($event.target).value)"
-                title="The name the pasted lines get. A name ending in .zip is the archive's name, as archive-name terminals see it in production; any other name is the log file's."
+                title="The name the pasted data gets. A name ending in .zip is the archive's name, as archive-name sources see it in production; any other name is the file's."
               />
             </label>
           } @else {
@@ -232,7 +232,7 @@ const LINES_SHOWN = 500;
                 <span class="mono">{{ f.name }}</span>
                 <span class="faint">{{ size(f.size) }}</span>
               } @else {
-                <span class="muted">Choose a log file or a zip/cab archive</span>
+                <span class="muted">Choose a CSV, Excel workbook, log file, or ZIP/CAB archive</span>
               }
             </label>
           }
@@ -243,8 +243,8 @@ const LINES_SHOWN = 500;
                 class="mono"
                 [value]="machineName()"
                 (input)="machineName.set($any($event.target).value)"
-                placeholder="ATM-0412"
-                title="The config takes the terminal from the machine name; the sandbox runs on the server, so give the one to test."
+                placeholder="source-01"
+                title="The config takes the source from the machine name; the sandbox runs on the server, so give the one to test."
               />
             </label>
           }
@@ -396,6 +396,7 @@ const LINES_SHOWN = 500;
                     <span class="faint mono loc" [title]="l.file">{{ l.line }}</span>
                     <span class="verdict">{{ verdictText[l.verdict] ?? l.verdict }}</span>
                     <div class="body">
+                      <!-- prettier-ignore -->
                       <!-- No whitespace inside: .text keeps it (pre-wrap) and it would indent the line. -->
                       <div class="mono text">{{ l.text }}@if (l.textTruncated) {<span class="faint">…</span>}</div>
                       @if (why(l); as w) {
@@ -898,7 +899,7 @@ export class SandboxPage {
   );
   protected readonly askMachine = computed(() => needsMachineName(this.config()));
 
-  /** Config edits, logs or a result that a navigation would lose. */
+  /** Config edits, input or a result that a navigation would lose. */
   protected readonly dirty = computed(
     () =>
       this.text() !== (this.base()?.text ?? '{}') ||
@@ -1063,7 +1064,7 @@ export class SandboxPage {
   }
 
   protected discard(): void {
-    if (!confirm('Clear the config edits, the logs and the result?')) return;
+    if (!confirm('Clear the config edits, the input and the result?')) return;
     this.text.set(this.base()?.text ?? '{}');
     this.pasted.set('');
     this.file.set(null);

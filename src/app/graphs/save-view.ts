@@ -126,7 +126,7 @@ import type { PinOption } from '../dashboards/spec';
       color: var(--fg-2);
     }
     .msg.err {
-      color: var(--bad, var(--fg-2));
+      color: var(--danger);
     }
   `,
 })

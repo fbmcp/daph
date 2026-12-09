@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -13,6 +14,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { formatShare } from '../charts/format';
 import { TimeChart, TimeRange } from '../charts/time-chart';
 import { seriesVar } from '../charts/palette';
 import { DataService } from '../core/data';
@@ -526,6 +528,7 @@ export class CategoryPanel {
 
   constructor() {
     effect(() => this.available.emit(this.answered() || this.category() ? this.visible() : null));
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
   }
 
   protected colorOf(c: CategoryChart, i: number): string {
@@ -569,7 +572,7 @@ export class CategoryPanel {
       `${numberFormat.format(values)} ${values === 1 ? 'value' : 'values'}`,
     ];
     if (this.terminalFiltered()) parts.push('all sources');
-    parts.push('click a value for its log lines');
+    parts.push('click a value for its records');
     return parts.join(' · ');
   });
 
@@ -594,13 +597,14 @@ export class CategoryPanel {
   }
 
   protected pct(share: number): string {
-    return share >= 0.995 ? '100%' : share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`;
+    return formatShare(share);
   }
 
   /** A match time in UTC: "13 May 03:37". */
   protected when(ts: string | null): string {
     if (!ts) return '—';
     const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '—';
     return `${dateFormat.format(d)} ${clockFormat.format(d)}`;
   }
 }

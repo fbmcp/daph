@@ -256,7 +256,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
   styles: `
     .subject-link {
       margin-left: 8px;
-      font-family: var(--font-sans, inherit);
+      font-family: var(--ub-font);
       font-size: 12px;
     }
     .backdrop {
@@ -320,7 +320,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
     .masked-note {
       margin: 6px 0 0;
-      font-size: var(--fs-small);
+      font-size: 12px;
     }
     .tag {
       margin-left: 6px;
@@ -544,11 +544,11 @@ export class RowDrawer {
 
   private readonly data = inject(DataService);
   private readonly workflows = resource({ loader: () => this.data.workflows() });
-  /** What a row of this workflow is called, capitalised: "Grade", else "Log line". */
+  /** What a row of this workflow is called, capitalised: "Grade", else "Record". */
   protected rowName(workflow: string | null | undefined): string {
     const w = (this.workflows.value() ?? []).find((x) => x.id === workflow);
     const one = w ? datasetOf(w).labels?.one : undefined;
-    const name = one ?? 'log line';
+    const name = one ?? 'record';
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
   /** The subject of a workflow's rows (`dataset.subject`), to link its field to the subject page. */

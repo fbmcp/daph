@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { chartsOfSpec } from './tile-data';
 import { describe, expect, it } from 'vitest';
 import { RuleDto, TileSpec } from '../api/generated/models';
 import {
@@ -102,6 +103,36 @@ describe('specToExplore', () => {
       NOW,
     );
     expect(text.query).toEqual({ range: '7d', tab: 'rows', q: 'jam' });
+    const meas = specToExplore(
+      {
+        kind: 'measures',
+        title: 'x',
+        workflow: 'sales',
+        measure: 'price',
+        dimension: 'county',
+      },
+      NOW,
+    );
+    expect(meas.query).toEqual({ wf: 'sales', m: 'price', dim: 'county' });
+    const spread = specToExplore(
+      {
+        kind: 'measureSpread',
+        title: 'x',
+        workflow: 'sales',
+        measure: 'price',
+        dimension: 'county',
+        value: 'Kent',
+        range: 'last_7d',
+      },
+      NOW,
+    );
+    expect(spread.query).toEqual({
+      wf: 'sales',
+      range: '7d',
+      m: 'price',
+      dim: 'county',
+      val: 'Kent',
+    });
   });
 });
 
@@ -280,6 +311,101 @@ describe('formSpec', () => {
     compare: true,
     chart: '',
     ...over,
+  });
+
+  it('builds a measures tile that reads every row, and fills the form back', () => {
+    const f = form({
+      kind: 'measures',
+      workflow: 'school-grades',
+      range: 'every',
+      measure: 'grade',
+      dimension: 'studytime',
+      measureAgg: 'avg',
+    });
+    const spec = formSpec(f);
+    expect(spec).toEqual({
+      kind: 'measures',
+      title: 'Average grade by studytime · school-grades',
+      workflow: 'school-grades',
+      measure: 'grade',
+      dimension: 'studytime',
+      agg: 'avg',
+      limit: 10,
+    });
+    expect(specToForm(spec)).toMatchObject({
+      kind: 'measures',
+      range: 'every',
+      measure: 'grade',
+      dimension: 'studytime',
+      measureAgg: 'avg',
+    });
+  });
+
+  it('groups a measure by a linked workflow, which needs both the value and the field', () => {
+    const f = form({
+      kind: 'measures',
+      workflow: 'school-grades',
+      range: 'every',
+      dimensionWorkflow: 'school-students',
+      measureAgg: 'sum',
+    });
+    expect(formReady(f)).toBe(false);
+    const ready = { ...f, measure: 'grade', dimension: 'Medu' };
+    expect(formReady(ready)).toBe(true);
+    // A sum over subjects is not offered: it becomes the average.
+    expect(formSpec(ready)).toMatchObject({ dimensionWorkflow: 'school-students', agg: 'avg' });
+    expect(formReady(form({ kind: 'measures', workflow: 'school-grades', range: 'every' }))).toBe(
+      true,
+    );
+    expect(formReady(form({ kind: 'measures', range: 'every' }))).toBe(false);
+  });
+
+  it('builds a two-factor tile, which needs the value and the first factor', () => {
+    const f = form({
+      kind: 'measures',
+      workflow: 'school-grades',
+      range: 'every',
+      measure: 'grade',
+      dimension: 'studytime',
+      dimension2: 'Medu',
+      dimension2Workflow: 'school-students',
+      measureAgg: 'sum',
+    });
+    expect(formReady(f)).toBe(true);
+    expect(formReady({ ...f, dimension: '' })).toBe(false);
+    const spec = formSpec(f);
+    // A sum over subjects is not offered: it becomes the average.
+    expect(spec).toMatchObject({
+      dimension2: 'Medu',
+      dimension2Workflow: 'school-students',
+      agg: 'avg',
+      title: 'Average grade by studytime and Medu · school-grades',
+    });
+    expect(specToForm(spec)).toMatchObject({
+      dimension2: 'Medu',
+      dimension2Workflow: 'school-students',
+    });
+    expect(chartsOfSpec(spec)).toEqual(['heatmap', 'table']);
+  });
+
+  it('builds a "who the best are" tile, without an agg', () => {
+    const f = form({
+      kind: 'measures',
+      workflow: 'school-grades',
+      range: 'every',
+      measure: 'grade',
+      dimension: 'Medu',
+      dimensionWorkflow: 'school-students',
+      measureAgg: 'avg',
+      top: 10,
+    });
+    const spec = formSpec(f);
+    expect(spec).toMatchObject({ top: 10, dimensionWorkflow: 'school-students' });
+    expect(spec.agg).toBeUndefined();
+    expect(spec.title).toBe('Top 10 by grade, by Medu · school-grades');
+    expect(formReady({ ...f, measure: '' })).toBe(false);
+    expect(specToForm(spec).top).toBe(10);
+    expect(chartsOfSpec(spec)).toEqual(['bar', 'table']);
   });
 
   it('builds a total over all workflows, compared', () => {
@@ -802,5 +928,30 @@ describe('the tile form’s workflow picker', () => {
     const all = formSpec({ ...f, ...pickedFields([]) });
     expect(all.workflow).toBeUndefined();
     expect(all.workflows).toBeUndefined();
+  });
+
+  it('opens query tiles in Explore Analyze mode with filters and groups', () => {
+    expect(
+      specToExplore({
+        kind: 'query',
+        title: 'Rev by Region',
+        workflow: 'sales',
+        measure: 'revenue',
+        agg: 'sum',
+        groupBy: ['region', 'channel'],
+        filters: [{ field: 'status', op: 'eq', value: 'paid' }],
+      }),
+    ).toEqual({
+      path: ['/explore'],
+      query: {
+        wf: 'sales',
+        view: 'analyze',
+        m: 'revenue',
+        agg: 'sum',
+        dim: 'region',
+        dim2: 'channel',
+        flt: '[{"field":"status","op":"eq","value":"paid"}]',
+      },
+    });
   });
 });

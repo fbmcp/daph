@@ -15,12 +15,20 @@ import {
 import { RouterLink } from '@angular/router';
 import { Api } from '../api/generated/api';
 import { listAgents, listMeasureChanges, listWork } from '../api/generated/functions';
+import { FilterState } from '../filters/filter-state';
 import { DataService } from '../core/data';
 import { DataClock, last24hName } from '../core/data-clock';
 import { LiveService } from '../core/live';
+import { Me } from '../core/me';
+import { datasetOf } from '../core/dataset';
+import { UploadDialog } from '../ui/upload-dialog';
 import { DAY, isoParam, newestDataEnd } from '../graphs/view';
 import { workState } from '../runs/status';
 import { FleetSpark } from '../fleet/fleet-spark';
+import { ProblemMap } from './problem-map';
+import type { DatasetMapInput } from './problem-map-model';
+import { TopProblems } from './top-problems';
+import { VerdictStrip } from './verdict-strip';
 import { OverviewNumbers, WorkflowCard } from './overview-numbers';
 import { datasetHeadline, exportSignals, mainMeasure, peerSignals } from './datasets';
 import type { MeasureTotalDto } from '../api/generated/models';
@@ -70,268 +78,197 @@ interface Entry {
 @Component({
   selector: 'app-overview-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FleetSpark],
+  imports: [RouterLink, FleetSpark, UploadDialog, ProblemMap, VerdictStrip, TopProblems],
   template: `
     <header class="head">
       <div>
         <h1>Overview</h1>
         <p class="muted sub">
-          {{ windowTitle() }}, compared with the usual day: the average of the
-          {{ BASELINE_DAYS }} days before.
+          @if (onlyDatasets()) {
+            Snapshot and dataset summary across your workflows.
+          } @else {
+            {{ windowTitle() }}, compared with the usual day: the average of the
+            {{ BASELINE_DAYS }} days before.
+          }
         </p>
       </div>
-      @if (entries()?.length && entries()!.length > SEARCH_FROM) {
-        <input
-          class="input small search"
-          type="search"
-          placeholder="Find a workflow…"
-          aria-label="Find a workflow"
-          [value]="query()"
-          (input)="query.set($any($event.target).value)"
-        />
-      }
-    </header>
-
-    <section class="summary" aria-label="System status">
-      @if (entries(); as list) {
-        @if (list.length) {
-          <div class="verdict" [attr.data-tone]="verdictTone()" aria-live="polite">
-            <span class="verdict-icon" aria-hidden="true">
-              @switch (verdictTone()) {
-                @case ('bad') {
-                  <svg viewBox="0 0 20 20"><path d="M10 6v5M10 14h.01" /></svg>
-                }
-                @case ('idle') {
-                  <svg viewBox="0 0 20 20"><path d="M10 6v4l3 2" /></svg>
-                }
-                @default {
-                  <svg viewBox="0 0 20 20"><path d="m6 10.5 2.5 2.5L14 7.5" /></svg>
-                }
-              }
-            </span>
-            <div class="verdict-text">
-              @if (older(); as o) {
-                <p class="verdict-title">No data in the last {{ BASELINE_DAYS + 1 }} days</p>
-                <p class="verdict-sub">
-                  The newest data is from {{ o.label }}.
-                  <a routerLink="/explore" [queryParams]="{ from: o.from, to: o.to }"
-                    >Explore the 7 days up to {{ o.label }} ›</a
-                  >
-                </p>
-              } @else {
-                <p class="verdict-title">{{ lead() }}</p>
-              }
-            </div>
-          </div>
+      <div class="head-actions">
+        @if (canUpload()) {
+          <button type="button" class="btn small" (click)="uploadDlg?.open()">Upload data</button>
         }
-      } @else if (!error()) {
-        <div class="skeleton verdict-skel"></div>
-      }
-
-      <div class="chips">
-        @if (!onlyDatasets()) {
-          <a
-            class="chip"
-            routerLink="/explore"
-            [queryParams]="{ range: '24h' }"
-            title="Every workflow's events in {{ windowName() }}"
-          >
-            <span class="chip-label">Events</span>
-            @if (totals(); as t) {
-              <b class="data">{{ compactFmt(t.last24h) }}</b>
-              @if (t.compare; as c) {
-                <span
-                  class="change"
-                  [class.up]="c.tone === 'up'"
-                  [class.down]="c.tone === 'down'"
-                  [title]="c.title"
-                  >{{ c.label === 'new' ? 'new' : c.label + ' usual' }}</span
-                >
-              }
-            } @else {
-              <span class="skeleton chip-skel"></span>
-            }
-          </a>
-        }
-        <a class="chip" routerLink="/settings/agents" [title]="offlineText()">
-          <span class="dot" [attr.data-tone]="agentTone()"></span>
-          <span class="chip-label">Agents</span>
-          @if (agentCounts(); as a) {
-            <b class="data"
-              >{{ a.online }}<span class="of">/{{ a.enabled }}</span></b
-            >
-            @if (a.online < a.enabled) {
-              <span class="bad">{{ offlineShort() }}</span>
-            }
-          } @else {
-            <span class="skeleton chip-skel"></span>
-          }
-        </a>
-        <a class="chip" routerLink="/settings/runs">
-          <span class="dot" [attr.data-tone]="runCounts()?.failed ? 'bad' : 'ok'"></span>
-          <span class="chip-label">Failed runs</span>
-          @if (runCounts(); as r) {
-            <b class="data" [class.bad]="r.failed > 0">{{ r.failed }}</b>
-            <span class="faint" title="Runs that finished in the last 24 hours"
-              >of {{ r.finished }}</span
-            >
-          } @else {
-            <span class="skeleton chip-skel"></span>
-          }
-        </a>
-        @if (!onlyDatasets()) {
-          <span class="chip" [title]="'The newest event the server has: ' + (newest() ?? 'none')">
-            <span
-              class="dot"
-              [class.pulse]="!!cards() && !stale()"
-              [attr.data-tone]="stale() ? 'warn' : 'ok'"
-            ></span>
-            <span class="chip-label">Newest data</span>
-            <b [class.warn]="stale()">{{ newestAgo() }}</b>
-          </span>
+        @if (entries()?.length && entries()!.length > SEARCH_FROM) {
+          <input
+            class="input small search"
+            type="search"
+            placeholder="Find a workflow…"
+            aria-label="Find a workflow"
+            [value]="query()"
+            (input)="query.set($any($event.target).value)"
+          />
         }
       </div>
-    </section>
+    </header>
+    <app-upload-dialog
+      #uploadDlg
+      [workflows]="allWorkflows.value() ?? []"
+      [status]="uploadStatus.value() ?? null"
+      (completed)="refresh()"
+    />
+
+    <app-verdict-strip
+      [hasEntries]="!!entries()?.length"
+      [loading]="!entries() && !error()"
+      [verdictTone]="verdictTone()"
+      [older]="older()"
+      [lead]="lead()"
+      [onlyDatasets]="onlyDatasets()"
+      [windowName]="windowName()"
+      [totals]="totals()"
+      [agentCounts]="agentCounts()"
+      [agentTone]="agentTone()"
+      [offlineText]="offlineText()"
+      [offlineShort]="offlineShort()"
+      [runCounts]="runCounts()"
+      [hasCards]="!!cards()"
+      [stale]="stale()"
+      [newest]="newest()"
+      [newestAgo]="newestAgo()"
+    />
 
     @if (entries(); as list) {
       @if (list.length) {
-        @if (flagged().length) {
-          <section class="block" aria-label="Workflows that need a look">
+        @if (cards()?.length || datasetMapRows().length) {
+          <section class="block" aria-label="Where the problems are">
             <div class="block-head">
-              <h2>Needs a look</h2>
+              <h2>Where</h2>
               <span class="faint hint"
-                >{{ flagged().length }} {{ flagged().length === 1 ? 'workflow' : 'workflows' }},
-                most unusual first</span
+                >Each cell against its own usual · click one to drill in</span
               >
             </div>
-            <div class="panel flagged">
-              @for (e of flagged(); track e.id) {
-                <article class="item">
+            <div class="panel map">
+              <app-problem-map [workflows]="cards() ?? []" [datasets]="datasetMapRows()" />
+            </div>
+          </section>
+        }
+
+        <app-top-problems
+          [items]="problems()"
+          [workflowCount]="allFlagged().length"
+          [moreCount]="moreProblems()"
+        />
+
+        @if (calm().length || mapless()) {
+          <section class="block" aria-label="Datasets">
+            <div class="block-head">
+              <h2>{{ mapless() ? 'Workflows' : 'Datasets' }}</h2>
+              <span class="faint hint">{{ calm().length }} with nothing to flag</span>
+            </div>
+            @if (availableGroups().length) {
+              <div class="group-pills" role="group" aria-label="Filter workflows by domain group">
+                <button
+                  type="button"
+                  class="pill"
+                  [class.on]="selectedGroup() === ''"
+                  (click)="selectedGroup.set('')"
+                >
+                  All
+                </button>
+                @for (g of availableGroups(); track g) {
+                  <button
+                    type="button"
+                    class="pill"
+                    [class.on]="selectedGroup() === g"
+                    (click)="selectedGroup.set(g)"
+                  >
+                    {{ g }}
+                  </button>
+                }
+                @if (hasUngroupedWorkflows()) {
+                  <button
+                    type="button"
+                    class="pill"
+                    [class.on]="selectedGroup() === '__other__'"
+                    (click)="selectedGroup.set('__other__')"
+                  >
+                    Other
+                  </button>
+                }
+              </div>
+            }
+            @if (calm().length) {
+              <div class="panel table">
+                <div class="tr th" aria-hidden="true">
+                  <span>Workflow</span>
+                  <span>Kind</span>
+                  <span class="r">{{ onlyDatasets() ? 'Size' : 'Now' }}</span>
+                  <span class="r">{{ onlyDatasets() ? '' : 'Against usual' }}</span>
+                  <span class="trend">{{ onlyDatasets() ? 'Summary' : 'Trend' }}</span>
+                  <span></span>
+                </div>
+                @for (e of calmShown(); track e.id) {
                   <a
-                    class="item-top"
+                    class="tr"
                     routerLink="/explore"
-                    [queryParams]="e.link"
-                    [title]="'Explore ' + e.id"
+                    [queryParams]="filters.link(e.link)"
+                    [title]="e.description || 'Explore ' + e.id"
                   >
                     <span class="wf-name">
-                      <b class="mono name">{{ e.id }}</b>
+                      <span class="mono name">{{ e.id }}</span>
                       @if (e.description) {
                         <span class="faint desc">{{ e.description }}</span>
                       }
                     </span>
                     <span class="kind">{{ e.kind }}</span>
+                    <span class="r data">{{ e.now }}</span>
+                    <span class="r">
+                      @if (e.row?.compare; as c) {
+                        <span
+                          class="change"
+                          [class.up]="c.tone === 'up'"
+                          [class.down]="c.tone === 'down'"
+                          [title]="c.title + ' a day'"
+                          >{{ c.label === 'new' ? 'new' : c.label }}</span
+                        >
+                      } @else {
+                        <span class="faint">—</span>
+                      }
+                    </span>
                     @if (e.row; as r) {
                       <app-fleet-spark
-                        class="item-spark"
+                        class="trend spark"
                         [days]="r.spark.slice(0, -1)"
                         [now]="r.last24h"
                         [usual]="r.usual"
-                        [state]="r.compare?.tone === 'up' ? 'alert' : 'normal'"
                       />
+                    } @else {
+                      <span class="trend faint small-text">{{ e.extra }}</span>
                     }
+                    <span class="open faint" aria-hidden="true">›</span>
                   </a>
-                  <ul class="signals">
-                    @for (i of e.signals.slice(0, MAX_SIGNALS); track i.short) {
-                      <li>
-                        <a
-                          [routerLink]="i.link.path"
-                          [queryParams]="i.link.query ?? {}"
-                          [title]="i.text + ' · ' + i.why"
-                        >
-                          <span class="tag" [attr.data-kind]="i.kind">{{ kindName(i.kind) }}</span>
-                          <span class="sig-text">{{ i.short }}</span>
-                          <span class="open faint" aria-hidden="true">›</span>
-                        </a>
-                      </li>
-                    }
-                    @if (e.signals.length > MAX_SIGNALS) {
-                      <li class="more-signals faint">
-                        {{ e.signals.length - MAX_SIGNALS }} more in Explore
-                      </li>
-                    }
-                  </ul>
-                </article>
-              }
-            </div>
+                }
+                @if (hiddenCount(); as n) {
+                  <button class="more" (click)="showAll.set(true)">
+                    Show {{ n }} more {{ n === 1 ? 'workflow' : 'workflows' }}
+                  </button>
+                }
+              </div>
+            } @else {
+              <p class="faint none">
+                {{
+                  query().trim()
+                    ? 'No workflow matches “' + query() + '”.'
+                    : 'None: every workflow needs a look.'
+                }}
+              </p>
+            }
           </section>
         }
-
-        <section class="block" aria-label="Other workflows">
-          <div class="block-head">
-            <h2>{{ allFlagged().length ? 'Other workflows' : 'Workflows' }}</h2>
-            <span class="faint hint">{{ calm().length }} with nothing to flag</span>
-          </div>
-          @if (calm().length) {
-            <div class="panel table">
-              <div class="tr th" aria-hidden="true">
-                <span>Workflow</span>
-                <span>Kind</span>
-                <span class="r">Now</span>
-                <span class="r">Against usual</span>
-                <span class="trend">Trend</span>
-                <span></span>
-              </div>
-              @for (e of calmShown(); track e.id) {
-                <a
-                  class="tr"
-                  routerLink="/explore"
-                  [queryParams]="e.link"
-                  [title]="e.description || 'Explore ' + e.id"
-                >
-                  <span class="wf-name">
-                    <span class="mono name">{{ e.id }}</span>
-                    @if (e.description) {
-                      <span class="faint desc">{{ e.description }}</span>
-                    }
-                  </span>
-                  <span class="kind">{{ e.kind }}</span>
-                  <span class="r data">{{ e.now }}</span>
-                  <span class="r">
-                    @if (e.row?.compare; as c) {
-                      <span
-                        class="change"
-                        [class.up]="c.tone === 'up'"
-                        [class.down]="c.tone === 'down'"
-                        [title]="c.title + ' a day'"
-                        >{{ c.label === 'new' ? 'new' : c.label }}</span
-                      >
-                    } @else {
-                      <span class="faint">—</span>
-                    }
-                  </span>
-                  @if (e.row; as r) {
-                    <app-fleet-spark
-                      class="trend spark"
-                      [days]="r.spark.slice(0, -1)"
-                      [now]="r.last24h"
-                      [usual]="r.usual"
-                    />
-                  } @else {
-                    <span class="trend faint small-text">{{ e.extra }}</span>
-                  }
-                  <span class="open faint" aria-hidden="true">›</span>
-                </a>
-              }
-              @if (hiddenCount(); as n) {
-                <button class="more" (click)="showAll.set(true)">
-                  Show {{ n }} more {{ n === 1 ? 'workflow' : 'workflows' }}
-                </button>
-              }
-            </div>
-          } @else {
-            <p class="faint none">
-              {{
-                query().trim()
-                  ? 'No workflow matches “' + query() + '”.'
-                  : 'None: every workflow needs a look.'
-              }}
-            </p>
-          }
-        </section>
       } @else {
         <section class="panel empty-state">
           <h2>No workflows yet</h2>
-          <p class="muted">A workflow says which log lines to look for. Add one to start.</p>
+          <p class="muted">
+            A workflow defines how to ingest and analyze a data source. Add one to start.
+          </p>
           <a class="btn small" routerLink="/settings/workflows">Open workflows</a>
         </section>
       }
@@ -355,6 +292,37 @@ interface Entry {
       gap: 16px;
       margin-bottom: 18px;
     }
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .group-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--fg-2);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .pill:hover {
+      border-color: var(--line-strong);
+      color: var(--fg);
+    }
+    .pill.on {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 500;
+    }
     .head h1 {
       margin: 0;
     }
@@ -366,147 +334,6 @@ interface Entry {
       width: 240px;
       max-width: 100%;
     }
-
-    /* One slim panel: the verdict on top, the system's health as a row of chips under it. */
-    .summary {
-      margin-bottom: 28px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      background: var(--surface);
-      box-shadow: var(--shadow-card);
-      overflow: hidden;
-    }
-    .verdict {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--line);
-      --tone: var(--ok);
-    }
-    .verdict[data-tone='bad'] {
-      --tone: var(--danger);
-      background: color-mix(in srgb, var(--danger) 5%, var(--surface));
-      border-bottom-color: color-mix(in srgb, var(--danger) 20%, var(--line));
-    }
-    .verdict[data-tone='idle'] {
-      --tone: var(--fg-3);
-    }
-    .verdict-icon {
-      display: grid;
-      place-items: center;
-      flex: none;
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--tone) 14%, transparent);
-      color: var(--tone);
-    }
-    .verdict-icon svg {
-      width: 18px;
-      height: 18px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .verdict-text {
-      flex: 1;
-      min-width: 0;
-    }
-    .verdict-title {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 500;
-      color: var(--fg);
-    }
-    .verdict-sub {
-      margin: 2px 0 0;
-      font-size: 13px;
-      color: var(--fg-2);
-    }
-    .verdict-skel {
-      height: 58px;
-      border-radius: 0;
-    }
-    .sw {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-    }
-
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 22px;
-      padding: 10px 18px;
-    }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
-      font-size: 13px;
-      color: var(--fg);
-      text-decoration: none;
-    }
-    a.chip:hover .chip-label {
-      color: var(--fg);
-      text-decoration: underline;
-    }
-    .chip-label {
-      color: var(--fg-2);
-    }
-    .chip .of {
-      color: var(--fg-3);
-    }
-    .chip .bad,
-    .chip b.bad {
-      color: var(--danger);
-    }
-    .chip b.warn {
-      color: var(--warn);
-    }
-    .chip-skel {
-      width: 40px;
-      height: 14px;
-    }
-    .dot {
-      display: inline-block;
-      flex: none;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--fg-3);
-    }
-    .dot[data-tone='ok'] {
-      background: var(--ok);
-    }
-    .dot[data-tone='bad'] {
-      background: var(--danger);
-    }
-    .dot[data-tone='warn'] {
-      background: var(--warn);
-    }
-    .dot.pulse {
-      animation: pulse 2s var(--ease) infinite;
-    }
-    @keyframes pulse {
-      0% {
-        box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent);
-      }
-      100% {
-        box-shadow: 0 0 0 7px transparent;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .dot.pulse {
-        animation: none;
-      }
-    }
-
     .block {
       margin-bottom: 28px;
     }
@@ -524,29 +351,8 @@ interface Entry {
     .hint {
       font-size: 12.5px;
     }
-
-    /* Needs a look: one panel, one block per workflow, its signals as lines. */
-    .flagged {
+    .map {
       overflow: hidden;
-    }
-    .item + .item {
-      border-top: 1px solid var(--line);
-    }
-    .item-top {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 16px 6px;
-      color: var(--fg);
-      text-decoration: none;
-    }
-    .item-top:hover .name {
-      text-decoration: underline;
-    }
-    .item-spark {
-      flex: none;
-      width: 110px;
-      height: 24px;
     }
     .wf-name {
       display: flex;
@@ -572,55 +378,6 @@ interface Entry {
       font-size: 12px;
       color: var(--fg-3);
       white-space: nowrap;
-    }
-    .signals {
-      list-style: none;
-      margin: 0;
-      padding: 0 0 6px;
-    }
-    .signals a {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 6px 16px;
-      font-size: 13px;
-      color: var(--fg);
-      text-decoration: none;
-    }
-    .signals a:hover {
-      background: var(--hover);
-    }
-    .more-signals {
-      padding: 4px 16px 2px;
-      font-size: 12px;
-    }
-    .sig-text {
-      flex: 1;
-      min-width: 0;
-    }
-    .tag {
-      flex: none;
-      min-width: 64px;
-      padding: 1px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      text-align: center;
-      background: color-mix(in srgb, var(--danger) 10%, transparent);
-      color: var(--danger);
-    }
-    .tag[data-kind='slow'] {
-      background: color-mix(in srgb, var(--warn) 16%, transparent);
-      color: var(--warn);
-    }
-    .tag[data-kind='terminal'] {
-      background: color-mix(in srgb, var(--s2) 14%, transparent);
-      color: var(--s2);
-    }
-    .tag[data-kind='export'],
-    .tag[data-kind='peer'] {
-      min-width: 0;
-      background: color-mix(in srgb, var(--s1) 14%, transparent);
-      color: var(--s1);
     }
     .change {
       font-size: 12px;
@@ -729,7 +486,6 @@ interface Entry {
         gap: 10px;
       }
       .tr .open,
-      .item-spark,
       .kind {
         display: none;
       }
@@ -742,6 +498,19 @@ export class OverviewPage {
   private readonly overviewNumbers = inject(OverviewNumbers);
   private readonly clock = inject(DataClock);
   private readonly live = inject(LiveService);
+  private readonly me = inject(Me);
+
+  protected readonly uploadStatus = resource({ loader: () => this.data.portalUploadStatus() });
+  protected readonly allWorkflows = resource({
+    params: () => ({ v: this.data.version() }),
+    loader: () => this.data.workflows(),
+  });
+  protected readonly canUpload = computed(
+    () =>
+      this.me.canChangeWorkflows() &&
+      !!this.uploadStatus.value()?.available &&
+      (this.allWorkflows.value()?.length ?? 0) > 0,
+  );
 
   /** Now, in epoch seconds; moved on by refresh, so every number of one load shares it. */
   private readonly now = signal(Math.floor(Date.now() / 1000));
@@ -770,7 +539,14 @@ export class OverviewPage {
   });
 
   /** The cards, kept while the next load runs so a refresh does not flash skeletons. */
-  protected readonly cards = signal<WorkflowCard[] | null>(null);
+  private readonly loaded = signal<WorkflowCard[] | null>(null);
+  protected readonly filters = inject(FilterState);
+  /** The loaded cards of the workflows the top bar picks, or all of them (docs/features/filters.md). */
+  protected readonly cards = computed(() => {
+    const all = this.loaded();
+    const picked = this.filters.filter().workflows;
+    return all && picked.length ? all.filter((c) => picked.includes(c.id)) : all;
+  });
 
   /** True when every workflow is a dataset read as it is: events per day and "newest data" mean nothing then. */
   protected readonly onlyDatasets = computed(() => {
@@ -809,6 +585,16 @@ export class OverviewPage {
         (a, b) =>
           (b.signals[0]?.score ?? 0) - (a.signals[0]?.score ?? 0) || a.id.localeCompare(b.id),
       ),
+  );
+
+  /** Dataset rows formatted for the problem map's "Dimensions" lens. */
+  protected readonly datasetMapRows = computed<DatasetMapInput[]>(() =>
+    this.datasetRows().map((d) => ({
+      id: d.id,
+      description: d.description,
+      signals: d.signals,
+      extra: d.nums.map((n) => `${n.label}: ${n.value}`).join(' · '),
+    })),
   );
 
   /**
@@ -852,6 +638,32 @@ export class OverviewPage {
   protected readonly MAX_SIGNALS = 4;
   protected readonly query = signal('');
   protected readonly showAll = signal(false);
+  protected readonly selectedGroup = signal<string>('');
+
+  private readonly groupByWorkflow = computed(() => {
+    const map = new Map<string, string | undefined>();
+    for (const w of this.allWorkflows.value() ?? []) {
+      map.set(w.id, datasetOf(w).group);
+    }
+    return map;
+  });
+
+  protected readonly availableGroups = computed(() => {
+    const groups = new Set<string>();
+    for (const g of this.groupByWorkflow().values()) {
+      if (g) groups.add(g);
+    }
+    return [...groups].sort((a, b) => a.localeCompare(b));
+  });
+
+  protected readonly hasUngroupedWorkflows = computed(() => {
+    if (!this.availableGroups().length) return false;
+    for (const g of this.groupByWorkflow().values()) {
+      if (!g) return true;
+    }
+    return false;
+  });
+
   /**
    * Every workflow on one list, whatever it holds: events that are compared with their usual day, and datasets read
    * as they are (their own signals). Flagged ones first, events by their worst ratio, then datasets, then by name.
@@ -884,9 +696,14 @@ export class OverviewPage {
     }));
     return [...timed, ...datasets].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   });
-  /** The workflows a search leaves; all without one. */
+  /** The workflows a search and selected domain group leave. */
   private readonly matching = computed(() => {
-    const list = this.entries() ?? [];
+    let list = this.entries() ?? [];
+    const grp = this.selectedGroup();
+    if (grp) {
+      const gm = this.groupByWorkflow();
+      list = list.filter((e) => (grp === '__other__' ? !gm.get(e.id) : gm.get(e.id) === grp));
+    }
     const q = this.query().trim().toLowerCase();
     return q ? list.filter((e) => e.id.toLowerCase().includes(q)) : list;
   });
@@ -895,11 +712,26 @@ export class OverviewPage {
   /** The workflows that need a look, the most unusual first. */
   protected readonly flagged = computed(() => this.matching().filter((e) => e.score > 0));
   /** The rest, as a table: the first SEARCH_FROM, then "Show N more". A search shows every match. */
-  protected readonly calm = computed(() => this.matching().filter((e) => e.score === 0));
+  protected readonly calm = computed(() =>
+    this.matching().filter((e) => e.score === 0 && (e.row === null || this.mapless())),
+  );
+  /** The problem map draws the events workflows; this is true when it is not shown (the top bar picked none of them). */
+  protected readonly mapless = computed(() => !this.cards()?.some((c) => c.timed !== false));
   protected readonly calmShown = computed(() =>
     this.showAll() || this.query().trim() ? this.calm() : this.calm().slice(0, this.SEARCH_FROM),
   );
   protected readonly hiddenCount = computed(() => this.calm().length - this.calmShown().length);
+  /** Every signal of every workflow on one ranked list: the worst first, at most MAX_PROBLEMS. */
+  protected readonly MAX_PROBLEMS = 8;
+  private readonly allProblems = computed(() =>
+    this.matching()
+      .filter((e) => e.score > 0)
+      .flatMap((e) => e.signals.map((signal) => ({ id: e.id, signal, rank: e.score }))),
+  );
+  protected readonly problems = computed(() => this.allProblems().slice(0, this.MAX_PROBLEMS));
+  protected readonly moreProblems = computed(() =>
+    Math.max(0, this.allProblems().length - this.MAX_PROBLEMS),
+  );
   /** The verdict's color: red with anything unusual, grey for old data only, green otherwise. */
   protected readonly verdictTone = computed(() =>
     this.older() ? 'idle' : this.allFlagged().length ? 'bad' : 'ok',
@@ -927,6 +759,14 @@ export class OverviewPage {
   protected readonly lead = computed(() => {
     const list = this.entries() ?? [];
     const n = this.allFlagged().length;
+    if (this.onlyDatasets()) {
+      if (n === 0)
+        return list.length === 1
+          ? 'The dataset looks consistent.'
+          : `All ${list.length} datasets look consistent.`;
+      if (list.length === 1) return 'The dataset has items to inspect.';
+      return `${n} of ${list.length} datasets have items to inspect.`;
+    }
     const w = this.windowName();
     if (n === 0)
       return list.length === 1
@@ -1029,7 +869,7 @@ export class OverviewPage {
     effect(() => {
       if (this.numbers.hasValue()) {
         const v = this.numbers.value();
-        untracked(() => this.cards.set(v));
+        untracked(() => this.loaded.set(v));
       }
     });
     // Read again when a run finishes, and every minute while the page shows.
@@ -1045,7 +885,7 @@ export class OverviewPage {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
-  private refresh(): void {
+  protected refresh(): void {
     this.data.invalidate();
     this.now.set(Math.floor(Date.now() / 1000));
   }

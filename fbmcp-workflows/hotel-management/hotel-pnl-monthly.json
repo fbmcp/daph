@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 6,
+  "id": "hotel-pnl-monthly",
+  "description": "USALI monthly income statement per hotel property (revenue, departmental expenses, undistributed costs, GOP, EBITDA, NOI).",
+  "extract": {
+    "kind": "file"
+  },
+  "parse": {
+    "parser": "csv",
+    "settings": {
+      "header": true,
+      "time_keys": ["month"],
+      "time_format": "auto"
+    }
+  },
+  "report": {
+    "attributes": [
+      "property_id",
+      "month",
+      "days",
+      "rooms_available",
+      "rooms_sold",
+      "occupancy",
+      "adr",
+      "revpar",
+      "rev_rooms",
+      "rev_fb",
+      "rev_other_operated",
+      "total_revenue",
+      "exp_rooms_payroll",
+      "exp_rooms_other",
+      "exp_fb_cost_of_sales",
+      "exp_fb_payroll_other",
+      "exp_other_operated",
+      "total_departmental_expenses",
+      "total_departmental_profit",
+      "exp_admin_general",
+      "exp_it_telecom",
+      "exp_sales_marketing",
+      "exp_property_ops_maint",
+      "exp_utilities",
+      "total_undistributed_expenses",
+      "gop",
+      "mgmt_fee",
+      "income_before_fixed_charges",
+      "fixed_property_taxes",
+      "fixed_insurance",
+      "ebitda",
+      "ffe_reserve",
+      "net_operating_income",
+      "gop_margin",
+      "goppar",
+      "trevpar"
+    ],
+    "runtime": {
+      "on_row_error": "skip"
+    },
+    "reporters": [
+      {
+        "type": "http",
+        "url": "http://127.0.0.1:5080/ingest/rows",
+        "body": {
+          "mode": "batch",
+          "format": "template",
+          "template": "{\"request\":{{request_index}},\"rows\":{{rows}}}"
+        }
+      }
+    ]
+  },
+  "terminal": {
+    "source": "archiveName",
+    "pattern": "^(?<terminal>[^/\\\\]+?)\\.csv$"
+  },
+  "dataset": {
+    "group": "Hotel Management",
+    "shape": "measurements",
+    "mode": "snapshot",
+    "source": { "label": "Property" },
+    "labels": { "one": "P&L month", "many": "P&L months" },
+    "subject": { "field": "property_id", "label": "Property" },
+    "fields": {
+      "property_id": { "role": "dimension", "label": "Property" },
+      "month": { "role": "dimension", "label": "Month" },
+      "days": { "role": "measure", "label": "Days", "format": "integer", "defaultAgg": "sum" },
+      "rooms_available": { "role": "measure", "label": "Rooms Available", "format": "integer", "defaultAgg": "sum" },
+      "rooms_sold": { "role": "measure", "label": "Rooms Sold", "format": "integer", "defaultAgg": "sum" },
+      "occupancy": { "role": "measure", "label": "Occupancy", "format": "percent", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "adr": { "role": "measure", "label": "ADR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "revpar": { "role": "measure", "label": "RevPAR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "rev_rooms": { "role": "measure", "label": "Rooms Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "rev_fb": { "role": "measure", "label": "F&B Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "rev_other_operated": { "role": "measure", "label": "Other Operated Rev", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "total_revenue": { "role": "measure", "label": "Total Revenue", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "exp_rooms_payroll": { "role": "measure", "label": "Rooms Payroll", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_rooms_other": { "role": "measure", "label": "Rooms Other & OTA", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_fb_cost_of_sales": { "role": "measure", "label": "F&B Cost of Sales", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_fb_payroll_other": { "role": "measure", "label": "F&B Payroll & Other", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_other_operated": { "role": "measure", "label": "Other Operated Exp", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "total_departmental_expenses": { "role": "measure", "label": "Departmental Expenses", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "total_departmental_profit": { "role": "measure", "label": "Departmental Profit", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "exp_admin_general": { "role": "measure", "label": "Admin & General", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_it_telecom": { "role": "measure", "label": "IT & Telecom", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_sales_marketing": { "role": "measure", "label": "Sales & Marketing", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_property_ops_maint": { "role": "measure", "label": "Property Ops & Maint", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "exp_utilities": { "role": "measure", "label": "Utilities", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "total_undistributed_expenses": { "role": "measure", "label": "Undistributed Expenses", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "gop": { "role": "measure", "label": "GOP", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "mgmt_fee": { "role": "measure", "label": "Management Fee", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "income_before_fixed_charges": { "role": "measure", "label": "Income Before Fixed", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "fixed_property_taxes": { "role": "measure", "label": "Property Taxes", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "fixed_insurance": { "role": "measure", "label": "Insurance", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "ebitda": { "role": "measure", "label": "EBITDA", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "ffe_reserve": { "role": "measure", "label": "FF&E Reserve", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "lowerBetter" },
+      "net_operating_income": { "role": "measure", "label": "Net Operating Income", "format": "currency", "unit": "EUR", "defaultAgg": "sum", "polarity": "higherBetter" },
+      "gop_margin": { "role": "measure", "label": "GOP Margin", "format": "percent", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "goppar": { "role": "measure", "label": "GOPPAR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" },
+      "trevpar": { "role": "measure", "label": "TRevPAR", "format": "currency", "unit": "EUR", "defaultAgg": "avg", "polarity": "higherBetter" }
+    },
+    "dashboard": {
+      "preset": "hotels",
+      "role": "pnl",
+      "title": "Hotel Management",
+      "defaultRange": "all",
+      "currency": "EUR",
+      "slots": {
+        "entity": "property_id",
+        "period": "month",
+        "revenue": ["rev_rooms", "rev_fb", "rev_other_operated"],
+        "totalRevenue": "total_revenue",
+        "departmentalExpenses": ["exp_rooms_payroll", "exp_rooms_other", "exp_fb_cost_of_sales", "exp_fb_payroll_other", "exp_other_operated"],
+        "undistributedExpenses": ["exp_admin_general", "exp_it_telecom", "exp_sales_marketing", "exp_property_ops_maint", "exp_utilities"],
+        "profit": ["total_departmental_profit", "gop", "ebitda", "net_operating_income"],
+        "unitEconomics": ["occupancy", "adr", "revpar", "trevpar", "goppar", "gop_margin"]
+      }
+    }
+  },
+  "summary": {
+    "groupBy": ["terminal", "day"],
+    "reporters": [
+      {
+        "type": "http",
+        "url": "http://127.0.0.1:5080/ingest/summaries",
+        "body": {
+          "mode": "batch",
+          "format": "template",
+          "template": "{\"request\":{{request_index}},\"rows\":{{rows}}}"
+        }
+      }
+    ]
+  }
+}

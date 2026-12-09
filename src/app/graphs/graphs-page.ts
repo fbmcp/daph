@@ -17,30 +17,39 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { DatasetTrendPanel } from './dataset-trend-panel';
+import { LensBar, ThenByOption } from './lens-bar';
+import { LinesPanel } from './lines-panel';
+import { MatrixPanel } from './matrix-panel';
+import { ScopeBar } from './scope-bar';
+import { TrendPanel } from './trend-panel';
 import { Pin } from '../dashboards/pin';
 import { pinOptions } from '../dashboards/spec';
 import { Comparison, compareToUsual } from '../overview/attention';
 import { usualBand } from '../charts/usual';
-import { CdkMenu, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { WorkflowHeatmap } from './workflow-heatmap';
 import { DatasetCards } from './dataset-cards';
 import { ComparePanel } from './compare-panel';
 import { datasetHeadline } from '../overview/datasets';
 import { formatRange } from '../charts/format';
-import { TimeChart, TimeRange } from '../charts/time-chart';
+import type { TimeRange } from '../charts/time-chart';
 import { seriesToken, seriesVar } from '../charts/palette';
+import { FilterState } from '../filters/filter-state';
+import { decodeWhere, encodeWhere, exactAttrs, inView } from '../filters/global-filter';
 import { DataService } from '../core/data';
 import { DataClock } from '../core/data-clock';
 import { LiveService } from '../core/live';
+import { Me } from '../core/me';
+import { UploadDialog } from '../ui/upload-dialog';
 import { LiveScope } from '../ui/live-scope';
-import { SegPill } from '../ui/seg-pill';
 import { CategoryPanel } from './category-panel';
 import { MeasuresPanel } from './measures-panel';
+import { QueryWorkbench } from './query-workbench';
 import { ViewsRow } from './views-row';
-import { hasDimensions, hasMeasures } from './measures';
+import { dimensionLensId, LensOption, lensOptions } from '../drill/lens';
+import { metricParams, scopeChips } from '../drill/drill-state';
+import { hasDimensions, hasMeasures, measureOptions } from './measures';
 import { RowDrawer } from './row-drawer';
 import { TogetherPanel } from './together-panel';
-import { WorkflowPicker } from '../ui/workflow-picker';
 import { RowsTable } from './rows-table';
 import { isOutcome, parseRule, RulePick, ruleParam } from './rules';
 import { RuleFilter, RulesPanel } from './rules-panel';
@@ -60,6 +69,7 @@ import { eventsChart } from './events-chart';
 import {
   activeTab,
   categoryParam,
+  clampRange,
   collectWorkflowIds,
   Crumb,
   crumbs,
@@ -71,13 +81,17 @@ import {
   latestWindow,
   dataSpan,
   listTerminals,
+  panRange,
   parseCategory,
   parseWorkflows,
   PRESETS,
+  previousPeriodText,
   resolveRange,
   toggleWorkflow,
   widthLabel,
   splitChart,
+  zoomInRange,
+  zoomOutRange,
 } from './view';
 
 const numberFormat = new Intl.NumberFormat();
@@ -95,26 +109,26 @@ const numberFormat = new Intl.NumberFormat();
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatasetCards,
+    DatasetTrendPanel,
     ComparePanel,
     RulesPanel,
     TerminalsPanel,
-    TimeChart,
+    TrendPanel,
+    MatrixPanel,
     RowsTable,
     RowDrawer,
     TogetherPanel,
-    WorkflowPicker,
-    SegPill,
     LiveScope,
     CategoryPanel,
     MeasuresPanel,
+    QueryWorkbench,
     ViewsRow,
     RouterLink,
+    ScopeBar,
+    LensBar,
+    LinesPanel,
     Pin,
-    WorkflowHeatmap,
-    CdkMenu,
-    CdkMenuItem,
-    CdkMenuItemRadio,
-    CdkMenuTrigger,
+    UploadDialog,
   ],
   template: `
     <div class="head">
@@ -151,122 +165,75 @@ const numberFormat = new Intl.NumberFormat();
           </button>
         }
       </p>
+      @if (canUpload()) {
+        <button
+          type="button"
+          class="btn small head-upload"
+          (click)="uploadDlg.open(singleWorkflow())"
+        >
+          Upload data
+        </button>
+      }
     </div>
+    <app-upload-dialog
+      #uploadDlg
+      [workflows]="workflows.value() ?? []"
+      [initialWorkflow]="singleWorkflow()"
+      [status]="uploadStatus.value() ?? null"
+      (completed)="data.invalidate()"
+    />
 
-    <div class="filter-bar" role="search" aria-label="Filters">
-      <div class="controls">
-        <app-workflow-picker
-          [workflows]="allWorkflowIds()"
-          [selected]="selectedWorkflows()"
-          (selectedChange)="setWorkflow($event.join(','))"
-        />
-        <input
-          class="input mono terminal"
-          list="terminal-list"
-          [placeholder]="'All ' + plural(sourceName()).toLowerCase()"
-          [attr.aria-label]="sourceName()"
-          [value]="t() ?? ''"
-          (change)="setTerminal($any($event.target).value.trim() || undefined)"
-        />
-        <datalist id="terminal-list">
-          @for (term of knownTerminals(); track term) {
-            <option [value]="term"></option>
-          }
-        </datalist>
-        @if (!everyRow()) {
-          <div class="seg" appSegPill role="group" aria-label="Time range">
-            @for (p of presets; track p.id) {
-              <button
-                [class.on]="!zoomed() && !spanned() && preset() === p.id"
-                (click)="setPreset(p.id)"
-              >
-                {{ p.id }}
-              </button>
-            }
-            <button
-              [class.on]="zoomed()"
-              [attr.aria-expanded]="datesOpen()"
-              title="Pick two UTC days"
-              (click)="datesOpen.set(!datesOpen())"
-            >
-              Custom
-            </button>
-          </div>
-          @if (zoomed() && !wholeDays() && !datesOpen()) {
-            <button
-              class="custom-range"
-              title="The custom range (UTC). Click to pick days instead."
-              (click)="datesOpen.set(true)"
-            >
-              {{ rangeText() }}
-            </button>
-          } @else if (datesOpen() || zoomed()) {
-            <div class="dates fade-in" role="group" aria-label="Custom UTC date range">
-              <input
-                type="date"
-                class="input date mono"
-                aria-label="From date (UTC)"
-                [value]="fromDate()"
-                (change)="setDateRange($any($event.target).value, toDate())"
-              />
-              <span class="faint">–</span>
-              <input
-                type="date"
-                class="input date mono"
-                aria-label="To date (UTC)"
-                [value]="toDate()"
-                (change)="setDateRange(fromDate(), $any($event.target).value)"
-              />
-            </div>
-          }
-        }
-        <button class="btn reset" [disabled]="!filtered()" (click)="reset()">Reset</button>
-      </div>
-
-      <nav class="trail" aria-label="Where you are">
-        @for (c of trail(); track $index; let last = $last) {
-          @if (c.params === null) {
-            <span class="here" aria-current="location" [class.mono]="c.kind === 'source'">{{
-              c.label
-            }}</span>
-          } @else if (c.path) {
-            <a [routerLink]="c.path">{{ c.label }}</a>
-          } @else {
-            <button [class.mono]="c.kind === 'source'" (click)="goCrumb(c)">{{ c.label }}</button>
-          }
-          @if (!last) {
-            <span class="sep" aria-hidden="true">›</span>
-          }
-        }
-      </nav>
-    </div>
+    <app-scope-bar
+      [trail]="trail()"
+      [chips]="activeChips()"
+      [canReset]="filtered()"
+      (crumb)="goCrumb($event)"
+      (removeChip)="navigate($event.removeParams)"
+      (reset)="reset()"
+    />
 
     @if (!records()) {
+      @if (!events() || analyzing()) {
+        <div class="views" role="tablist" aria-label="What to explore">
+          <button
+            role="tab"
+            [class.on]="events() && !analyzing()"
+            [attr.aria-selected]="events() && !analyzing()"
+            (click)="setView('events')"
+          >
+            <span class="view-name">Events</span>
+            <span class="view-sub">How often it happened</span>
+          </button>
+          <button
+            role="tab"
+            [class.on]="!events() && !analyzing()"
+            [class.dim]="hasRules() === false"
+            [attr.aria-selected]="!events() && !analyzing()"
+            [title]="hasRules() === false ? noRulesText() : ''"
+            (click)="setView('flows')"
+          >
+            <span class="view-name">Flows</span>
+            <span class="view-sub">Did it work, and how fast</span>
+          </button>
+          @if (analyzing()) {
+            <button role="tab" class="on" aria-selected="true">
+              <span class="view-name">Slice</span>
+            </button>
+          }
+        </div>
+      }
+    } @else if (analyzing()) {
       <div class="views" role="tablist" aria-label="What to explore">
-        <button
-          role="tab"
-          [class.on]="events()"
-          [attr.aria-selected]="events()"
-          (click)="setView('events')"
-        >
-          <span class="view-name">Events</span>
-          <span class="view-sub">How often it happened</span>
+        <button role="tab" [attr.aria-selected]="false" (click)="setView('events')">
+          <span class="view-name">{{ capital(words().many) }}</span>
         </button>
-        <button
-          role="tab"
-          [class.on]="!events()"
-          [class.dim]="hasRules() === false"
-          [attr.aria-selected]="!events()"
-          [title]="hasRules() === false ? noRulesText() : ''"
-          (click)="setView('flows')"
-        >
-          <span class="view-name">Flows</span>
-          <span class="view-sub">Did it work, and how fast</span>
+        <button role="tab" class="on" aria-selected="true">
+          <span class="view-name">Slice</span>
         </button>
       </div>
     }
 
-    @if (!records() && older(); as o) {
+    @if (!records() && !analyzing() && older(); as o) {
       <div class="older fade-in" role="status">
         <span>
           No {{ words().many }} in {{ o.where }}. The newest data is from <b>{{ o.newest }}</b>.
@@ -275,8 +242,44 @@ const numberFormat = new Intl.NumberFormat();
       </div>
     }
 
-    @if (records()) {
-      <h2 class="level">{{ singleWorkflow() ?? 'Rows' }}</h2>
+    @if (analyzing()) {
+      @if (analyzeWorkflow(); as awf) {
+        <app-query-workbench
+          [workflow]="awf"
+          [workflows]="selectedWorkflows()"
+          [allWorkflows]="workflows.value() ?? []"
+          [untimed]="everyRow()"
+          [fromIso]="isoParam(range().from)"
+          [toIso]="isoParam(range().to)"
+          [terminal]="t()"
+          [sourceLabel]="sourceName()"
+          [initialMetric]="m_()"
+          [initialDim]="dim()"
+          [initialDim2]="dim2()"
+          [initialAgg]="agg()"
+          [initialFilters]="flt()"
+          (stateChange)="navigate($event)"
+        />
+      } @else {
+        <section class="panel empty-state fade-in">
+          <h2>Select a workflow to analyze</h2>
+          <p class="muted">Choose a workflow above to query and group its dimensions.</p>
+        </section>
+      }
+    } @else if (records()) {
+      @if (measured(); as m) {
+        @if (m.dataset.shape === 'measurements') {
+          <app-dataset-trend-panel
+            [workflow]="m.workflow"
+            [dataset]="m.dataset"
+            [from]="everyRow() ? undefined : fromDate()"
+            [to]="everyRow() ? undefined : dayAfterRange()"
+            [rowLabel]="words().many"
+            [initialMeasure]="m_()"
+            (measureChange)="navigate({ m: $event })"
+          />
+        }
+      }
       @if (viewed(); as w) {
         <app-views-row
           [workflow]="w.workflow"
@@ -284,52 +287,102 @@ const numberFormat = new Intl.NumberFormat();
           [range]="everyRow() ? null : range()"
         />
       }
-      @if (measured(); as m) {
-        <app-measures-panel
-          [kind]="m.dataset.shape === 'measurements' ? 'measures' : 'breakdown'"
-          [workflow]="m.workflow"
-          [dataset]="m.dataset"
-          [from]="everyRow() ? undefined : fromDate()"
-          [to]="everyRow() ? undefined : dayAfterRange()"
+      @if (measured() && lenses().length && shownTab() !== 'rows') {
+        <app-lens-bar
+          [options]="lenses()"
+          [active]="lens()"
+          [sourceName]="plural(sourceName())"
+          [rowsLabel]="capital(words().many)"
+          [canSlice]="!!analyzeWorkflow()"
+          [thenByOptions]="thenByOptions()"
+          [thenBy]="activeThenBy()"
+          (pick)="setLens($event)"
+          (thenByChange)="setThenBy($event)"
+          (rows)="setTab('rows')"
+          (slice)="sliceFromLens()"
+        />
+        @if (activeThenBy(); as d2) {
+          @if (singleWorkflow(); as wf) {
+            <app-matrix-panel
+              [workflow]="wf"
+              [workflows]="selectedWorkflows()"
+              [untimed]="everyRow()"
+              [fromIso]="isoParam(range().from)"
+              [toIso]="isoParam(range().to)"
+              [rangeSeconds]="range().to - range().from"
+              [terminal]="t()"
+              [filtersCount]="activeFilterCount()"
+              [dim1]="activePrimaryField()!"
+              [dim2]="d2"
+              [rowLabel]="fieldLabelFor(activePrimaryField()!)"
+              [colLabel]="fieldLabelFor(d2)"
+              [metricField]="activeDatasetMeasure()"
+              (clear)="setThenBy('')"
+              (narrowTo7d)="setPreset('7d')"
+            />
+          }
+        } @else if (measured(); as m) {
+          <app-measures-panel
+            [kind]="m.dataset.shape === 'measurements' ? 'measures' : 'breakdown'"
+            [showBy]="false"
+            [workflow]="m.workflow"
+            [dataset]="m.dataset"
+            [from]="everyRow() ? undefined : fromDate()"
+            [to]="everyRow() ? undefined : dayAfterRange()"
+            [sourceLabel]="sourceName()"
+            [rowLabel]="words().many"
+            [initialMeasure]="m_()"
+            [initialDimension]="activeDatasetDim()"
+            [initialValue]="val()"
+            (drill)="drillDimension($event)"
+          />
+        }
+        @if (compareField(); as f) {
+          <app-compare-panel [field]="f" [workflows]="workflows.value() ?? []" />
+        }
+      } @else {
+        @if (measured() && lenses().length) {
+          <h2 class="level">{{ capital(words().many) }}</h2>
+        } @else if (measured(); as m) {
+          <app-measures-panel
+            [kind]="m.dataset.shape === 'measurements' ? 'measures' : 'breakdown'"
+            [workflow]="m.workflow"
+            [dataset]="m.dataset"
+            [from]="everyRow() ? undefined : fromDate()"
+            [to]="everyRow() ? undefined : dayAfterRange()"
+            [sourceLabel]="sourceName()"
+            [rowLabel]="words().many"
+            [initialMeasure]="m_()"
+            [initialDimension]="dim()"
+            [initialValue]="val()"
+            (drill)="drillDimension($event)"
+          />
+        }
+        <app-lines-panel
+          [workflows]="selectedWorkflows()"
+          [terminal]="t()"
+          [untimed]="everyRow()"
+          [words]="words()"
           [sourceLabel]="sourceName()"
-        />
+          [rowsLabel]="words().many"
+          [from]="range().from"
+          [to]="range().to"
+          [text]="q() ?? ''"
+          [selected]="row()"
+          [attrs]="rowAttrs()"
+          (search)="onSearch($event)"
+          (open)="openRow($event)"
+        >
+          @if (subject(); as s) {
+            <a
+              class="btn small"
+              routerLink="/subject"
+              [queryParams]="filters.link({ field: s.field })"
+              >Find a {{ s.label.toLowerCase() }}</a
+            >
+          }
+        </app-lines-panel>
       }
-      @if (compareField(); as f) {
-        <app-compare-panel [field]="f" [workflows]="workflows.value() ?? []" />
-      }
-      <div class="rows-bar">
-        <input
-          class="input search"
-          type="search"
-          [placeholder]="'Search ' + words().many + '…'"
-          aria-label="Search rows by text"
-          [value]="q() ?? ''"
-          (input)="onSearch($any($event.target).value)"
-        />
-        @if (selectedWorkflows().length > 1) {
-          <span class="muted note">
-            Rows of {{ selectedWorkflows().length }} workflows, side by side.
-          </span>
-        }
-        @if (subject(); as s) {
-          <a class="btn small" routerLink="/subject" [queryParams]="{ field: s.field }"
-            >Find a {{ s.label.toLowerCase() }}</a
-          >
-        }
-      </div>
-      <app-rows-table
-        [workflow]="selectedWorkflows().join(',')"
-        [terminal]="t()"
-        [untimed]="everyRow()"
-        [words]="words()"
-        [from]="range().from"
-        [to]="range().to"
-        [sourceLabel]="sourceName()"
-        [text]="q()?.trim() ?? ''"
-        [selected]="row()"
-        [attrs]="rowAttrs()"
-        (open)="openRow($event)"
-      />
     } @else if (events()) {
       <div class="explain-row">
         <p class="lead">
@@ -369,203 +422,46 @@ const numberFormat = new Intl.NumberFormat();
         <app-pin [options]="pins()" />
       </div>
 
-      <section class="panel chart-panel">
-        <div class="panel-head">
-          <h2>
-            {{
-              heatMode()
-                ? capital(words().many) + ' by workflow'
-                : capital(words().many) + ' over time'
-            }}
-          </h2>
-          <div class="controls">
-            <span class="faint hint drill-hint">{{
-              heatMode()
-                ? 'Click a name or a cell to drill in'
-                : 'Click a bar to drill in · drag to zoom'
-            }}</span>
-            <button
-              class="icon-btn"
-              title="Chart options"
-              aria-label="Chart options"
-              [cdkMenuTriggerFor]="chartMenu"
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="3.5" cy="8" r="1.2" />
-                <circle cx="8" cy="8" r="1.2" />
-                <circle cx="12.5" cy="8" r="1.2" />
-              </svg>
-            </button>
-            <ng-template #chartMenu>
-              <div class="pop-menu" cdkMenu>
-                <div class="menu-label">Time</div>
-                <button
-                  class="menu-item"
-                  cdkMenuItem
-                  [cdkMenuItemDisabled]="!canZoomIn()"
-                  (cdkMenuItemTriggered)="zoomIn()"
-                >
-                  Zoom in <span class="faint key">a third as wide</span>
-                </button>
-                <button
-                  class="menu-item"
-                  cdkMenuItem
-                  [cdkMenuItemDisabled]="!canZoomOut()"
-                  (cdkMenuItemTriggered)="zoomOut()"
-                >
-                  Zoom out <span class="faint key">three times as wide</span>
-                </button>
-                <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="pan(-1)">
-                  Move earlier
-                </button>
-                <button
-                  class="menu-item"
-                  cdkMenuItem
-                  [cdkMenuItemDisabled]="followsNow()"
-                  (cdkMenuItemTriggered)="pan(1)"
-                >
-                  Move later
-                </button>
-                @if (!heatMode()) {
-                  <div class="menu-sep"></div>
-                  <div class="menu-label">Scale</div>
-                  <button
-                    class="menu-item"
-                    cdkMenuItemRadio
-                    [cdkMenuItemChecked]="!logScale()"
-                    (cdkMenuItemTriggered)="setScale('linear')"
-                  >
-                    <span class="check">{{ logScale() ? '' : '✓' }}</span>Linear
-                  </button>
-                  <button
-                    class="menu-item"
-                    cdkMenuItemRadio
-                    [cdkMenuItemChecked]="logScale()"
-                    (cdkMenuItemTriggered)="setScale('log')"
-                  >
-                    <span class="check">{{ logScale() ? '✓' : '' }}</span>Log
-                    <span class="faint key">small and big alike</span>
-                  </button>
-                }
-                @if (splittable() && !heatMode()) {
-                  <div class="menu-sep"></div>
-                  <div class="menu-label">Several workflows</div>
-                  <button
-                    class="menu-item"
-                    cdkMenuItemRadio
-                    [cdkMenuItemChecked]="!stacked()"
-                    (cdkMenuItemTriggered)="setLayout('split')"
-                  >
-                    <span class="check">{{ stacked() ? '' : '✓' }}</span>One chart each
-                  </button>
-                  <button
-                    class="menu-item"
-                    cdkMenuItemRadio
-                    [cdkMenuItemChecked]="stacked()"
-                    (cdkMenuItemTriggered)="setLayout('stack')"
-                  >
-                    <span class="check">{{ stacked() ? '✓' : '' }}</span>Stacked in one chart
-                  </button>
-                }
-              </div>
-            </ng-template>
-          </div>
-        </div>
-        <div class="chart-body">
-          @if (error(); as e) {
-            <div class="error-box">{{ e }}</div>
-          } @else if (heatMode()) {
-            @if (heat().length) {
-              <app-workflow-heatmap
-                [rows]="heat()"
-                [dayBefore]="!daily()"
-                [changes]="heatChanges()"
-                (pick)="pickWf($event)"
-                (cell)="drillInto($event.workflow, $event.range)"
-              />
-            } @else if (heatLoading()) {
-              <div class="skeleton" style="height: 120px"></div>
-            } @else {
-              <p class="faint">No workflow here holds events over time.</p>
-            }
-          } @else if (multiples().length) {
-            <div class="multiples">
-              @for (m of multiples(); track m.label) {
-                <div class="multiple">
-                  <div class="m-head">
-                    @if (m.other) {
-                      <span class="m-name muted">
-                        <span class="dot" style="background: var(--s-other)"></span>Other workflows
-                      </span>
-                    } @else {
-                      <button
-                        class="m-name data"
-                        [title]="'Show only ' + m.label"
-                        (click)="pickWf(m.label)"
-                      >
-                        <span class="dot" [style.background]="workflowVar(m.label)"></span
-                        >{{ m.label }}
-                      </button>
-                    }
-                    <span class="m-total mono">{{ fmt(m.total) }}</span>
-                    @if (m.change; as c) {
-                      <span
-                        class="change"
-                        [class.up]="c.tone === 'up'"
-                        [class.down]="c.tone === 'down'"
-                        [title]="c.title.replace('usually', previousText() + ':')"
-                        >{{ c.label }}</span
-                      >
-                    }
-                  </div>
-                  <app-time-chart
-                    [data]="m.data"
-                    [height]="130"
-                    syncKey="explore-multiples"
-                    [usual]="m.usual"
-                    [scale]="logScale() ? 'log' : 'linear'"
-                    (bucketClick)="drillInto(m.other ? null : m.label, $event)"
-                    (rangeSelect)="zoom($event)"
-                  />
-                </div>
-              }
-            </div>
-          } @else if (chart(); as c) {
-            <app-time-chart
-              [data]="c"
-              [height]="260"
-              [usual]="usual()"
-              [scale]="logScale() ? 'log' : 'linear'"
-              (bucketClick)="drill($event)"
-              (rangeSelect)="zoom($event)"
-            />
-            <div class="legend">
-              @for (id of legendWorkflows(); track id) {
-                <button
-                  class="item data"
-                  [class.off]="!isWorkflowActive(id)"
-                  (click)="toggleWf(id)"
-                  [title]="
-                    isWorkflowActive(id)
-                      ? 'Click to hide ' + id + ' from the graph'
-                      : 'Click to add ' + id + ' to the graph'
-                  "
-                >
-                  <span class="dot" [style.background]="workflowVar(id)"></span>{{ id }}
-                </button>
-              }
-              @if (hasOtherSeries()) {
-                <span class="item muted"
-                  ><span class="dot" style="background: var(--s-other)"></span>Other</span
-                >
-              }
-            </div>
-          } @else {
-            <div class="skeleton" style="height: 260px"></div>
-          }
-          <p class="caption faint">{{ eventsText() }}</p>
-        </div>
-      </section>
+      <app-trend-panel
+        [title]="
+          heatMode()
+            ? capital(words().many) + ' by workflow'
+            : capital(words().many) + ' over time'
+        "
+        [heatMode]="heatMode()"
+        [heat]="heat()"
+        [heatLoading]="heatLoading()"
+        [heatChanges]="heatChanges()"
+        [daily]="daily()"
+        [multiples]="multiples()"
+        [chart]="chart()"
+        [usual]="usual()"
+        [error]="error()"
+        [logScale]="logScale()"
+        [stacked]="stacked()"
+        [splittable]="splittable()"
+        [canZoomIn]="canZoomIn()"
+        [canZoomOut]="canZoomOut()"
+        [followsNow]="followsNow()"
+        [legendWorkflows]="legendWorkflows()"
+        [selectedWorkflows]="selectedWorkflows()"
+        [hasOtherSeries]="hasOtherSeries()"
+        [workflowVar]="workflowVarFn"
+        [previousText]="previousText()"
+        [caption]="eventsText()"
+        [hasRules]="hasRules() === true"
+        (zoomIn)="zoomIn()"
+        (zoomOut)="zoomOut()"
+        (pan)="pan($event)"
+        (scaleChange)="setScale($event)"
+        (layoutChange)="setLayout($event)"
+        (pickWf)="pickWf($event)"
+        (toggleWf)="toggleWf($event)"
+        (drill)="drill($event)"
+        (drillInto)="drillInto($event.workflow, $event.range)"
+        (zoom)="zoom($event)"
+        (metricChange)="setMetric($event)"
+      />
 
       @if (selectedWorkflows().length === 2 && chart(); as c) {
         <app-together-panel
@@ -584,44 +480,57 @@ const numberFormat = new Intl.NumberFormat();
       }
 
       @if (heatMode()) {
-        <p class="pick-hint faint">Pick a workflow to see its sources, categories and log lines.</p>
+        <p class="pick-hint faint">
+          Pick a workflow to see its {{ plural(sourceName()).toLowerCase() }}, categories and
+          {{ words().many }}.
+        </p>
       } @else {
         @if (shownTab() === 'rows') {
-          <h2 class="level">Log lines</h2>
+          <h2 class="level">{{ capital(words().many) }}</h2>
         } @else {
-          <div class="breakdown">
-            <span class="muted">Break down by</span>
-            <div class="seg" appSegPill role="tablist" aria-label="Break down by">
-              <button
-                role="tab"
-                [class.on]="shownTab() === 'terminals'"
-                [attr.aria-selected]="shownTab() === 'terminals'"
-                (click)="setTab('terminals')"
-              >
-                {{ plural(sourceName()) }}
-              </button>
-              @if (hasCategories() !== false || shownTab() === 'categories') {
-                <button
-                  role="tab"
-                  [class.on]="shownTab() === 'categories'"
-                  [attr.aria-selected]="shownTab() === 'categories'"
-                  (click)="setTab('categories')"
-                >
-                  Categories
-                </button>
-              }
-            </div>
-            <button class="text-btn to-rows" (click)="setTab('rows')">Log lines ›</button>
-          </div>
+          <app-lens-bar
+            [options]="lenses()"
+            [active]="lens()"
+            [sourceName]="plural(sourceName())"
+            [rowsLabel]="capital(words().many)"
+            [canSlice]="!!analyzeWorkflow()"
+            [thenByOptions]="thenByOptions()"
+            [thenBy]="activeThenBy()"
+            (pick)="setLens($event)"
+            (thenByChange)="setThenBy($event)"
+            (rows)="setTab('rows')"
+            (slice)="sliceFromLens()"
+          />
         }
 
-        @if (shownTab() === 'terminals') {
+        @if (activeThenBy(); as d2) {
+          @if (singleWorkflow(); as wf) {
+            <app-matrix-panel
+              [workflow]="wf"
+              [workflows]="selectedWorkflows()"
+              [untimed]="false"
+              [fromIso]="isoParam(range().from)"
+              [toIso]="isoParam(range().to)"
+              [rangeSeconds]="range().to - range().from"
+              [terminal]="t()"
+              [filtersCount]="activeFilterCount()"
+              [dim1]="activePrimaryField()!"
+              [dim2]="d2"
+              [rowLabel]="fieldLabelFor(activePrimaryField()!)"
+              [colLabel]="fieldLabelFor(d2)"
+              (clear)="setThenBy('')"
+              (narrowTo7d)="setPreset('7d')"
+            />
+          }
+        } @else if (shownTab() === 'terminals') {
           <app-terminals-panel
             [list]="terminalList()"
             [total]="ranked().length"
             [loading]="terminalsLoading()"
             [hasOther]="hasOtherTerminals()"
             [picked]="t()"
+            [sourceLabel]="sourceName()"
+            [rowLabel]="words().many"
             [previousText]="previousText()"
             [(query)]="terminalQuery"
             [(all)]="allTerminals"
@@ -642,31 +551,18 @@ const numberFormat = new Intl.NumberFormat();
         }
 
         <div [hidden]="shownTab() !== 'rows'">
-          <div class="rows-bar">
-            <input
-              class="input search"
-              type="search"
-              placeholder="Search log lines…"
-              aria-label="Search log lines by text"
-              [value]="q() ?? ''"
-              (input)="onSearch($any($event.target).value)"
-            />
-            @if (selectedWorkflows().length > 1) {
-              <span class="muted note">
-                Log lines of {{ selectedWorkflows().length }} workflows, newest first, side by side.
-              </span>
-            }
-          </div>
           @if (shownTab() === 'rows') {
-            <app-rows-table
-              [workflow]="selectedWorkflows().join(',') || undefined"
+            <app-lines-panel
+              [workflows]="selectedWorkflows()"
               [terminal]="t()"
               [sourceLabel]="sourceName()"
+              [rowsLabel]="words().many"
               [from]="range().from"
               [to]="range().to"
-              [text]="q()?.trim() ?? ''"
+              [text]="q() ?? ''"
               [selected]="row()"
               [attrs]="rowAttrs()"
+              (search)="onSearch($event)"
               (open)="openRow($event)"
             />
           }
@@ -696,15 +592,26 @@ const numberFormat = new Intl.NumberFormat();
           [from]="fromDate()"
           [to]="dayAfterRange()"
           [sourceLabel]="sourceName()"
+          [initialMeasure]="m_()"
+          [initialDimension]="dim()"
+          [initialValue]="val()"
         />
-      } @else if (m.dataset.shape === 'events' && hasDimensions(m.dataset)) {
+      } @else if (
+        m.dataset.shape === 'events' &&
+        hasDimensions(m.dataset) &&
+        shownTab() === 'dimension' &&
+        !activeThenBy()
+      ) {
         <app-measures-panel
           kind="breakdown"
+          [showBy]="false"
+          (drill)="drillDimension($event)"
           [workflow]="m.workflow"
           [dataset]="m.dataset"
           [from]="fromDate()"
           [to]="dayAfterRange()"
           [sourceLabel]="sourceName()"
+          [initialDimension]="dim()"
         />
       }
     }
@@ -734,12 +641,17 @@ const numberFormat = new Intl.NumberFormat();
       [rule]="rulePick()"
       [outcome]="outcomePick()"
       [terminal]="t()"
+      [sourceLabel]="sourceName()"
       [scale]="logScale() ? 'log' : 'linear'"
-      [shown]="!events() && !records()"
+      [shown]="
+        (!events() && !records() && !analyzing()) ||
+        (events() && !records() && !heatMode() && shownTab() === 'rule')
+      "
       [measure]="measure() === 'duration' ? 'duration' : 'outcomes'"
       [previousText]="previousText()"
       [flowsOpen]="shownTab() === 'rows'"
       (measureChange)="navigate({ measure: $event === 'duration' ? 'duration' : null })"
+      (showEvents)="setView('events')"
       (available)="hasRules.set($event)"
       (opened)="openedRule.set($event)"
       (pick)="setRule($event)"
@@ -749,7 +661,7 @@ const numberFormat = new Intl.NumberFormat();
       <app-pin [options]="pins()" />
     </app-rules-panel>
 
-    @if (!events() && !records() && shownTab() === 'rows' && tableRule(); as r) {
+    @if (!events() && !records() && !analyzing() && shownTab() === 'rows' && tableRule(); as r) {
       <div #flows class="flows">
         <app-rows-table
           [workflow]="r.workflow"
@@ -787,6 +699,9 @@ const numberFormat = new Intl.NumberFormat();
       gap: 12px;
       flex-wrap: wrap;
     }
+    .head-upload {
+      margin-left: auto;
+    }
     .sub {
       margin: 0;
       font-family: var(--ub-mono);
@@ -813,38 +728,22 @@ const numberFormat = new Intl.NumberFormat();
       align-items: center;
       flex-wrap: wrap;
     }
-    .filter-bar {
-      position: sticky;
-      top: 56px;
-      z-index: 9;
-      margin: 6px -4px 0;
-      padding: 8px 4px;
-      background: var(--bg);
-    }
-    .terminal {
-      width: 140px;
-    }
-    .reset {
-      margin-left: auto;
-    }
-    /* Events | Flows: the two things to explore, each with what it answers. */
+    /* Events | Flows | Analyze: one slim tab strip. */
     .views {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      margin: 12px 0 0;
+      display: flex;
+      gap: 4px;
+      margin: 0 0 14px;
+      border-bottom: 1px solid var(--line);
     }
     .views button {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-      padding: 10px 16px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      background: var(--surface);
+      padding: 8px 14px;
+      margin-bottom: -1px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: none;
       color: var(--fg-2);
-      text-align: left;
+      font: inherit;
+      font-size: 14px;
       cursor: pointer;
       transition:
         border-color var(--t-fast) var(--ease),
@@ -852,22 +751,16 @@ const numberFormat = new Intl.NumberFormat();
     }
     .views button:hover {
       color: var(--fg);
-      border-color: var(--line-strong);
     }
     .views button.on {
       color: var(--fg);
-      border-color: var(--fg);
-      box-shadow: var(--shadow-card);
-    }
-    .view-name {
-      font-size: 15px;
-      font-weight: 500;
+      font-weight: 600;
+      border-bottom-color: var(--fg);
     }
     .view-sub {
-      font-size: 12px;
-      color: var(--fg-3);
+      display: none;
     }
-    .views button.dim .view-name {
+    .views button.dim {
       opacity: 0.55;
     }
     .rows-bar {
@@ -899,11 +792,6 @@ const numberFormat = new Intl.NumberFormat();
       margin-top: 16px;
       scroll-margin-top: 120px;
     }
-    .dates {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
     .older {
       display: flex;
       flex-wrap: wrap;
@@ -920,110 +808,6 @@ const numberFormat = new Intl.NumberFormat();
     .older b {
       color: var(--fg);
       font-weight: 500;
-    }
-    .custom-range {
-      padding: 0 4px;
-      border: 0;
-      background: none;
-      color: var(--fg-2);
-      font: inherit;
-      font-size: 12.5px;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-      cursor: pointer;
-    }
-    .custom-range:hover {
-      color: var(--fg);
-    }
-    .input.date {
-      width: auto;
-      padding: 0 8px;
-      font-size: 12px;
-    }
-    .trail {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 4px 6px;
-      margin-top: 8px;
-      font-size: 13px;
-    }
-    .trail a,
-    .trail button {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: var(--fg-2);
-      font: inherit;
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .trail a:hover,
-    .trail button:hover {
-      color: var(--fg);
-      text-decoration: underline;
-    }
-    .trail .mono {
-      font-family: var(--ub-mono);
-      font-size: 12.5px;
-    }
-    .trail .here {
-      color: var(--fg);
-      font-weight: 500;
-    }
-    .trail .sep {
-      color: var(--fg-3);
-    }
-    .hint {
-      font-size: 12px;
-      font-weight: 400;
-      color: var(--fg-3);
-    }
-    .note {
-      font-size: 12.5px;
-    }
-    .chart-body {
-      padding: 12px 16px 14px;
-    }
-    .multiples {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-      gap: 14px 20px;
-      margin-bottom: 12px;
-    }
-    .m-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 4px;
-      font-size: 13px;
-    }
-    .m-name {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      margin-right: auto;
-      padding: 0;
-      border: 0;
-      background: none;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-    }
-    button.m-name:hover {
-      text-decoration: underline;
-    }
-    .legend .item.off {
-      text-decoration: line-through;
-    }
-    @media (max-width: 640px) {
-      .filter-bar {
-        position: static;
-      }
-      .drill-hint {
-        display: none;
-      }
     }
   `,
 })
@@ -1047,10 +831,25 @@ export class GraphsPage {
   readonly outcome = input<string>();
   /** Flows' chart: `duration`, or the outcomes (the default, left out). */
   readonly measure = input<string>();
+  /** Dataset measure, dimension, and picked value from a dashboard tile or Overview link. */
+  readonly m_ = input<string>(undefined, { alias: 'm' });
+  readonly dim = input<string>();
+  readonly dim2 = input<string>();
+  readonly agg = input<string>();
+  readonly flt = input<string>();
+  readonly val = input<string>();
+  /** The top bar's conditions (filters/global-filter.ts). */
+  readonly where = input<string>();
 
-  /** `flows` for the Flows view; Events otherwise. */
+  /** `flows` for the Flows view; `analyze` for the multi-dimensional workbench; Events otherwise. */
   readonly view = input<string>();
-  protected readonly events = computed(() => this.view() !== 'flows');
+  protected readonly activeView = computed(() => exploreView(this.view(), this.tab(), this.rule()));
+  protected readonly events = computed(() => this.activeView() === 'events');
+  protected readonly analyzing = computed(() => this.activeView() === 'analyze');
+  protected readonly isoParam = isoParam;
+  protected readonly analyzeWorkflow = computed(
+    () => this.selectedWorkflows()[0] ?? this.allWorkflowIds()[0] ?? '',
+  );
 
   /** Set by the Categories panel: there are categories to show; null until it knows. */
   protected readonly hasCategories = signal<boolean | null>(null);
@@ -1086,6 +885,21 @@ export class GraphsPage {
       search: this.q()?.trim() || undefined,
     }),
   );
+  /** Removable scope chips built from the URL via drill/drill-state.ts. */
+  protected readonly activeChips = computed(() =>
+    scopeChips({
+      workflows: this.selectedWorkflows(),
+      source: this.t(),
+      category: this.category(),
+      rule: this.rulePick(),
+      outcome: this.outcomePick(),
+      where: decodeWhere(this.where()),
+      zoomedText: this.zoomed() && !this.everyRow() ? this.rangeText() : null,
+      preset: this.preset(),
+      search: this.q(),
+    }),
+  );
+
   /** The rule whose flows the table lists. */
   protected readonly tableRule = computed(() => this.rulePick() ?? this.openedRule());
   protected readonly outcomePick = computed(() => {
@@ -1098,7 +912,6 @@ export class GraphsPage {
     return o ? { outcome: o } : undefined;
   });
 
-  protected readonly datesOpen = signal(false);
   /**
    * When the shown range has no events at all (old logs), where the newest data is: the same length of time, up to
    * the newest day with data. Explore never moves there on its own; the notice offers it.
@@ -1158,19 +971,46 @@ export class GraphsPage {
   /** The rows' attribute filter for a picked category value. */
   protected readonly rowAttrs = computed(() => {
     const c = this.category();
-    return c?.value ? { [c.name]: c.value } : undefined;
+    const attrs = { ...(c?.value ? { [c.name]: c.value } : {}), ...this.barAttrs() };
+    return Object.keys(attrs).length ? attrs : undefined;
+  });
+  /**
+   * The top bar's conditions with one value, as the lines' attribute filter. The lines endpoint matches one exact
+   * value for every workflow in view, so a condition is sent only when every workflow in view has its field; a
+   * condition with several values or a range narrows subjects and comparisons instead (filters/cohort.ts).
+   */
+  private readonly barAttrs = computed(() => {
+    const view = inView(this.workflows.value() ?? [], {
+      workflows: this.selectedWorkflows(),
+      where: [],
+    });
+    const out: Record<string, string> = {};
+    for (const c of decodeWhere(this.where())) {
+      if (view.length && view.every((w) => c.field in datasetOf(w).fields)) {
+        Object.assign(out, exactAttrs([c]));
+      }
+    }
+    return out;
   });
 
   private readonly data = inject(DataService);
   private readonly clock = inject(DataClock);
   private readonly router = inject(Router);
-  protected readonly presets = PRESETS;
+  protected readonly filters = inject(FilterState);
   protected readonly color = seriesVar;
 
   /** Now, fixed per navigation, so a view doesn't shift while it loads. */
   private readonly now = signal(Math.floor(Date.now() / 1000));
 
   protected readonly live = inject(LiveService);
+  private readonly me = inject(Me);
+  protected readonly uploadStatus = resource({ loader: () => this.data.portalUploadStatus() });
+  protected readonly canUpload = computed(
+    () =>
+      this.me.canChangeWorkflows() &&
+      !!this.uploadStatus.value()?.available &&
+      (this.workflows.value()?.length ?? 0) > 0,
+  );
   readonly liveParam = input<string>(undefined, { alias: 'live' });
   /** The view reaches the present, so new data can appear in it. */
   protected readonly followsNow = computed(() => this.range().to >= this.now() - 120);
@@ -1208,14 +1048,7 @@ export class GraphsPage {
   );
   protected readonly daily = computed(() => this.range().to - this.range().from >= DAILY_FROM);
   protected readonly rangeText = computed(() => formatRange(this.range().from, this.range().to));
-  /** The range is whole UTC days, so the two date inputs show it exactly. */
-  protected readonly wholeDays = computed(
-    () => this.range().from % DAY === 0 && this.range().to % DAY === 0,
-  );
   protected readonly fromDate = computed(() => dateParam(this.range().from));
-  protected readonly toDate = computed(() =>
-    dateParam(Math.max(this.range().from, this.range().to - 1)),
-  );
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
   protected readonly allWorkflowIds = computed(() =>
@@ -1256,6 +1089,141 @@ export class GraphsPage {
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
   protected readonly hasDimensions = hasDimensions;
+
+  /**
+   * What the breakdown under the chart can be: the source, a category, or a dataset dimension. One selector for all of
+   * them (drill/lens.ts); dimensions need one workflow, since a field belongs to a dataset.
+   */
+  protected readonly lenses = computed<LensOption[]>(() => {
+    if (this.heatMode()) return [];
+    if (this.records()) {
+      if (!this.singleWorkflow()) return [];
+      return lensOptions({
+        datasets: this.datasets(),
+        hasRules: false,
+        hasCategories: false,
+        hasEvents: false,
+      });
+    }
+    const all = lensOptions({
+      datasets: this.datasets(),
+      hasRules: this.hasRules() === true,
+      hasCategories: this.hasCategories() !== false || this.shownTab() === 'categories',
+      hasEvents: true,
+    });
+    // Outcomes are a breakdown of one rule, so they live in the rule's view, not here.
+    const some = all.filter((o) => o.kind !== 'outcome');
+    return this.singleWorkflow() ? some : some.filter((o) => o.kind !== 'dimension');
+  });
+  /** The active dimension field when a dataset workflow is broken down by its lens bar. */
+  protected readonly activeDatasetDim = computed(() => {
+    const dims = this.lenses().filter((o) => o.kind === 'dimension');
+    const named = this.dim();
+    return dims.find((o) => o.field === named)?.field ?? dims[0]?.field;
+  });
+  /** The lens on screen: the open tab, and for a dimension the one `dim` names (else the first). */
+  protected readonly lens = computed(() => {
+    if (this.records()) {
+      const f = this.activeDatasetDim();
+      return f ? dimensionLensId(f) : '';
+    }
+    const tab = this.shownTab();
+    if (tab === 'categories') return 'category';
+    if (tab === 'rule') return 'rule';
+    if (tab !== 'dimension') return 'source';
+    const dims = this.lenses().filter((o) => o.kind === 'dimension');
+    const named = this.dim() ? dimensionLensId(this.dim()!) : undefined;
+    return dims.find((o) => o.id === named)?.id ?? dims[0]?.id ?? 'source';
+  });
+
+  /** The queryable field of the currently active lens, for the inline "then by" 2D matrix. */
+  protected readonly activePrimaryField = computed<string | undefined>(() => {
+    if (!this.singleWorkflow()) return undefined;
+    if (this.records()) return this.activeDatasetDim();
+    const tab = this.shownTab();
+    if (tab === 'terminals') return '@source';
+    if (tab === 'dimension') {
+      const dims = this.lenses().filter((o) => o.kind === 'dimension');
+      return dims.find((o) => o.field === this.dim())?.field ?? dims[0]?.field;
+    }
+    return undefined;
+  });
+
+  /** Choices for the inline "then by" matrix dropdown: other queryable fields besides the active lens. */
+  protected readonly thenByOptions = computed<ThenByOption[]>(() => {
+    const primary = this.activePrimaryField();
+    if (!primary || !this.singleWorkflow()) return [];
+    const out: ThenByOption[] = [];
+    if (!this.records() && primary !== '@source') {
+      out.push({ value: '@source', label: this.sourceName() });
+    }
+    for (const o of this.lenses()) {
+      if (o.kind === 'dimension' && o.field && o.field !== primary) {
+        out.push({ value: o.field, label: o.label });
+      }
+    }
+    return out;
+  });
+
+  protected readonly activeThenBy = computed(() => {
+    const d2 = this.dim2();
+    return d2 && this.thenByOptions().some((o) => o.value === d2) ? d2 : '';
+  });
+
+  protected readonly activeFilterCount = computed(() => decodeWhere(this.where()).length);
+
+  protected readonly activeDatasetMeasure = computed(() => {
+    const m = this.measured();
+    if (!m || m.dataset.shape !== 'measurements') return undefined;
+    const ms = measureOptions(m.dataset);
+    const init = this.m_();
+    if (init && ms.some((o) => o.value === init)) return init;
+    return ms[0]?.value;
+  });
+
+  protected fieldLabelFor(field: string): string {
+    if (field === '@source') return this.sourceName();
+    return this.lenses().find((o) => o.field === field)?.label ?? field;
+  }
+
+  protected setThenBy(field: string): void {
+    this.navigate({ dim2: field || null });
+  }
+
+  /** A value of a dimension was clicked: narrow to it (a top-bar condition) and open its records. */
+  protected drillDimension(d: { dimension: string; value: string }): void {
+    if (d.dimension === '@source') {
+      this.setTerminal(d.value);
+      return;
+    }
+    const where = decodeWhere(this.where()).filter((c) => c.field !== d.dimension);
+    where.push({ field: d.dimension, values: [d.value] });
+    this.navigate({ where: encodeWhere(where), tab: 'rows', dim: null, val: null, row: null });
+  }
+
+  /** Two fields at once: opens the slicer on the breakdown that is on screen, so nothing is picked twice. */
+  protected sliceFromLens(): void {
+    const dim = this.records()
+      ? (this.activeDatasetDim() ?? null)
+      : this.shownTab() === 'dimension'
+        ? this.dim() || null
+        : this.shownTab() === 'terminals'
+          ? '@source'
+          : null;
+    this.navigate({ view: 'analyze', row: null, tab: null, dim, dim2: null });
+  }
+
+  protected setLens(o: LensOption): void {
+    if (this.records()) {
+      this.navigate({ tab: null, dim: o.field ?? null, dim2: null, val: null });
+      return;
+    }
+    if (o.kind === 'category') this.navigate({ tab: 'categories', dim: null, dim2: null });
+    else if (o.kind === 'rule') this.navigate({ tab: 'rule', dim: null, dim2: null });
+    else if (o.kind === 'dimension')
+      this.navigate({ tab: 'dimension', dim: o.field ?? null, dim2: null });
+    else this.navigate({ tab: null, dim: null, dim2: null });
+  }
   /** One picked snapshot workflow: when its data was last replaced, and its rows. */
   protected readonly snapshotText = computed(() => {
     const id = this.singleWorkflow();
@@ -1314,6 +1282,7 @@ export class GraphsPage {
   protected workflowVar(id: string): string {
     return `var(${this.workflowToken(id)})`;
   }
+  protected readonly workflowVarFn = (id: string) => this.workflowVar(id);
 
   protected isWorkflowActive(id: string): boolean {
     const sel = this.selectedWorkflows();
@@ -1488,12 +1457,7 @@ export class GraphsPage {
     const before = this.previousTotal();
     return now === null || before === null ? null : compareToUsual(now, before);
   });
-  protected readonly previousText = computed(() => {
-    const { from, to } = this.range();
-    const days = (to - from) / DAY;
-    if (Number.isInteger(days)) return days === 1 ? 'the day before' : `the ${days} days before`;
-    return `the ${widthLabel(to - from)} before`;
-  });
+  protected readonly previousText = computed(() => previousPeriodText(this.range()));
 
   /** What one bar of the Events chart is, in plain words. */
   protected readonly eventsText = computed(() => {
@@ -1505,19 +1469,19 @@ export class GraphsPage {
         ? ' The grey band is the usual day: the middle half of the days shown, the dashed line their median.'
         : ' The grey band is the usual for that time of day: the middle half of the last 7 days, the dashed line their median.'
       : '';
-    if (one) return `Each bar counts the log lines that matched ${one}${per}.${band}`;
+    if (one) return `Each bar counts the records that matched ${one}${per}.${band}`;
     if (this.heatMode())
       return `One row per workflow, one cell${per}. Each cell is that workflow's events against ${this.daily() ? 'its own usual day' : 'the same time the day before'}, so a small workflow's spike shows as clearly as a big one's.`;
     return this.stacked()
-      ? `Each bar counts the log lines each workflow matched${per}, one color per workflow, stacked.`
-      : `One chart per workflow, each with its own scale. Each bar counts the log lines that workflow matched${per}.${this.daily() ? " The grey band is that workflow's usual day: the middle half of the days shown, the dashed line their median." : ''}`;
+      ? `Each bar counts the records each workflow matched${per}, one color per workflow, stacked.`
+      : `One chart per workflow, each with its own scale. Each bar counts the records that workflow matched${per}.${this.daily() ? " The grey band is that workflow's usual day: the middle half of the days shown, the dashed line their median." : ''}`;
   });
 
   protected readonly noRulesText = computed(() => {
     const one = this.singleWorkflow();
     return (
       (one ? `${one} has no rules. ` : 'None of the shown workflows has rules. ') +
-      'A rule follows a flow, such as one request, through its log lines and tells whether it ' +
+      'A rule follows a flow, such as one request, through its records and tells whether it ' +
       'completed and how long it took. Rules are set in the workflow config.'
     );
   });
@@ -1540,7 +1504,6 @@ export class GraphsPage {
   protected readonly ranked = this.sources.ranked;
   protected readonly hasOtherTerminals = this.sources.hasOther;
   protected readonly terminalsLoading = this.sources.loading;
-  protected readonly knownTerminals = this.sources.known;
   protected readonly terminalsWithMatches = this.sources.withMatches;
 
   protected readonly terminalList = computed(() =>
@@ -1557,22 +1520,6 @@ export class GraphsPage {
   }
 
   constructor() {
-    // Links from before the two views (tab=rules, or the Rows tab with a rule), and from before Flows was called
-    // Transactions (view=transactions), open Flows.
-    effect(() => {
-      const view = this.view();
-      const tab = this.tab();
-      const rule = this.rule();
-      if (view !== 'flows' && view !== 'events' && exploreView(view, tab, rule) === 'flows') {
-        untracked(() =>
-          this.router.navigate([], {
-            queryParams: { view: 'flows', tab: null },
-            queryParamsHandling: 'merge',
-            replaceUrl: true,
-          }),
-        );
-      }
-    });
     // Refresh when a run finishes, and every 30 s for data that arrives without a work item (cycles).
     let seen = this.live.finished();
     effect(() => {
@@ -1628,7 +1575,14 @@ export class GraphsPage {
         this.cat() ||
         this.rule() ||
         this.q() ||
-        this.view()
+        this.view() ||
+        this.m_() ||
+        this.dim() ||
+        this.dim2() ||
+        this.agg() ||
+        this.flt() ||
+        this.val() ||
+        this.where()
       ),
   );
 
@@ -1641,7 +1595,6 @@ export class GraphsPage {
   /** Back to the default view: all workflows, the last 30 days. Kept in history, so Back undoes it. */
   protected reset(): void {
     clearTimeout(this.searchTimer);
-    this.datesOpen.set(false);
     this.terminalQuery.set('');
     this.allTerminals.set(false);
     this.now.set(Math.floor(Date.now() / 1000));
@@ -1652,10 +1605,6 @@ export class GraphsPage {
     this.navigate({ scale: s === 'log' ? 'log' : null });
   }
 
-  protected setWorkflow(wf: string): void {
-    this.navigate({ wf: wf || null, from: null, to: null, row: null });
-  }
-
   /** Toggles one workflow on or off in the graph without losing the current time range. */
   protected toggleWf(id: string): void {
     const next = toggleWorkflow(this.selectedWorkflows(), this.knownWorkflowIds(), id);
@@ -1664,7 +1613,7 @@ export class GraphsPage {
 
   protected setTerminal(t: string | undefined): void {
     if (t === 'Other') return;
-    // In Events, a picked terminal leads to its log lines; in Flows the table below follows it.
+    // In Events, a picked terminal leads to its records; in Flows the table below follows it.
     this.navigate({ t: t ?? null, row: null, ...(t && this.events() ? { tab: 'rows' } : {}) });
   }
 
@@ -1677,15 +1626,20 @@ export class GraphsPage {
     this.navigate({ tab: id === 'terminals' ? null : id });
   }
 
+  protected setMetric(m: 'events' | 'outcomes' | 'duration'): void {
+    this.navigate(metricParams(m));
+  }
+
   /**
    * Switches between Events and Flows. A picked rule belongs to Flows, so Events drops
    * it (Back brings it back); that also keeps an old `tab=rows&rule=…` link meaning Flows.
    */
-  protected setView(v: 'events' | 'flows'): void {
-    // The open records (log lines or flows) belong to one view: switching closes them.
+  protected setView(v: 'events' | 'flows' | 'analyze'): void {
+    // The open records (records or flows) belong to one view: switching closes them.
     if (v === 'events')
       this.navigate({ view: null, rule: null, outcome: null, row: null, tab: null });
-    else this.navigate({ view: 'flows', row: null, tab: null });
+    else if (v === 'flows') this.navigate({ view: 'flows', row: null, tab: null });
+    else this.navigate({ view: 'analyze', row: null, tab: null });
   }
 
   /** Searches once typing pauses. */
@@ -1708,24 +1662,13 @@ export class GraphsPage {
   }
 
   protected setPreset(id: string): void {
-    this.datesOpen.set(false);
     this.now.set(Math.floor(Date.now() / 1000));
     this.navigate({ range: id === '30d' ? null : id, from: null, to: null, row: null });
   }
 
   /** Shows a fixed range, e.g. the newest data from the "no events" notice. */
   protected goTo(from: number, to: number): void {
-    this.datesOpen.set(false);
     this.navigate({ from: isoParam(from), to: isoParam(to), row: null });
-  }
-
-  protected setDateRange(fromDay: string, toDay: string): void {
-    const f = Date.parse(`${fromDay}T00:00:00Z`) / 1000;
-    const t = Date.parse(`${toDay}T00:00:00Z`) / 1000;
-    if (Number.isNaN(f) || Number.isNaN(t)) return;
-    const start = Math.min(f, t);
-    const end = Math.max(f, t) + DAY;
-    this.navigate({ from: isoParam(start), to: isoParam(end), row: null });
   }
 
   /** One level down: the clicked bucket becomes the range. A day opens its hours; an hour its minutes. */
@@ -1744,16 +1687,19 @@ export class GraphsPage {
   /** A bar of one workflow's chart: that workflow, at that time. */
   protected drillInto(wf: string | null, r: TimeRange): void {
     if (r.to - r.from <= 1) return;
-    const from = Math.max(r.from, this.range().from);
-    const to = Math.min(r.to, this.range().to);
-    if (to - from < 1) return;
-    this.navigate({ ...(wf ? { wf } : {}), from: isoParam(from), to: isoParam(to), row: null });
+    const next = clampRange(r, this.range());
+    if (!next) return;
+    this.navigate({
+      ...(wf ? { wf } : {}),
+      from: isoParam(next.from),
+      to: isoParam(next.to),
+      row: null,
+    });
   }
   protected zoom(r: TimeRange): void {
-    const from = Math.max(r.from, this.range().from);
-    const to = Math.min(r.to, this.range().to);
-    if (to - from < 1) return;
-    this.navigate({ from: isoParam(from), to: isoParam(to), row: null });
+    const next = clampRange(r, this.range());
+    if (!next) return;
+    this.navigate({ from: isoParam(next.from), to: isoParam(next.to), row: null });
   }
 
   /** Zooming in stops at a few minutes, the finest the chart shows in detail. */
@@ -1763,30 +1709,19 @@ export class GraphsPage {
 
   /** Step in: the range a third as wide, around the same middle. */
   protected zoomIn(): void {
-    const { from, to } = this.range();
-    const third = (to - from) / 3;
-    this.zoom({ from: Math.floor(from + third), to: Math.ceil(to - third) });
+    this.zoom(zoomInRange(this.range()));
   }
 
   /** Slide the range half its width earlier (-1) or later (1), keeping its width. It stops at the newest data. */
   protected pan(dir: -1 | 1): void {
-    const { from, to } = this.range();
-    const width = to - from;
-    const now = this.clock.at();
-    let next = to + dir * Math.round(width / 2);
-    if (next > now) next = now;
-    this.navigate({ from: isoParam(next - width), to: isoParam(next), row: null });
+    const next = panRange(this.range(), dir, this.clock.at());
+    this.navigate({ from: isoParam(next.from), to: isoParam(next.to), row: null });
   }
 
   /** Back up: the range three times as wide, around the same middle. */
   protected zoomOut(): void {
-    const { from, to } = this.range();
-    const width = to - from;
-    const mid = (from + to) / 2;
-    const now = this.clock.at();
-    let next = { from: Math.floor(mid - width * 1.5), to: Math.ceil(mid + width * 1.5) };
-    if (next.to > now) next = { from: next.from - (next.to - now), to: now };
-    if (next.to >= now - DAY && next.to - next.from >= 90 * DAY) {
+    const next = zoomOutRange(this.range(), this.clock.at());
+    if (next === '90d') {
       this.setPreset('90d');
       return;
     }
@@ -1826,7 +1761,7 @@ export class GraphsPage {
       });
   }
 
-  /** A source-day both workflows were unusual on: that source, that day, its log lines. */
+  /** A source-day both workflows were unusual on: that source, that day, its records. */
   protected openSourceDay(p: { terminal: string; day: string }): void {
     const from = Date.parse(p.day + 'T00:00:00Z') / 1000;
     this.navigate({

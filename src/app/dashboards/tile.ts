@@ -20,6 +20,8 @@ import {
 } from '@angular/core';
 import { DashboardTile } from '../api/generated/models';
 import { seriesVar } from '../charts/palette';
+import { CohortChart, CohortData } from '../charts/cohort-chart';
+import { GridChart, GridData } from '../charts/grid-chart';
 import { DataTable, HeatmapChart, HistogramChart, PieChart } from '../charts/shape-charts';
 import { histogramBins } from '../charts/shapes';
 import { ChartData, TimeChart } from '../charts/time-chart';
@@ -53,7 +55,7 @@ import {
 import { TileLoader } from './tile-loader';
 import { distributionBars, measureText } from '../graphs/measures';
 import { MeasureDistributionDto } from '../api/generated/models';
-import { isMeasureKind, spreadAxis, spreadPos } from './tile-measures';
+import { isMeasureKind, rankBarPct, rankMax, spreadAxis, spreadPos } from './tile-measures';
 import { openLabel, specToExplore, specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
 import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
@@ -69,6 +71,8 @@ import { Tip } from '../ui/tip';
     PieChart,
     HistogramChart,
     HeatmapChart,
+    GridChart,
+    CohortChart,
     DataTable,
     CdkDragHandle,
     CdkMenuTrigger,
@@ -148,7 +152,7 @@ import { Tip } from '../ui/tip';
                 Save to workflow
               </button>
             }
-            @if (!locked() && !measureTile()) {
+            @if (!locked() && tile().spec.kind !== 'measureSpread') {
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit.emit()">
                 Edit tile…
               </button>
@@ -373,7 +377,10 @@ import { Tip } from '../ui/tip';
                   [attr.aria-label]="'Spread of ' + v.measure"
                 >
                   @for (b of spreadBars(v.dist); track $index) {
-                    <span class="col" [appTip]="b.label + '\\n' + b.count.toLocaleString() + ' values'">
+                    <span
+                      class="col"
+                      [appTip]="b.label + '\\n' + b.count.toLocaleString() + ' values'"
+                    >
                       <span class="b" [style.height.%]="Math.max(b.height * 100, 2)"></span>
                     </span>
                   }
@@ -387,13 +394,33 @@ import { Tip } from '../ui/tip';
                 </p>
               }
             }
+            @case ('cohort') {
+              @if (v.cohort.rows.length === 0 || v.cohort.topTotal === 0) {
+                <p class="muted">{{ emptyRank({ what: 'cohort' }) }}</p>
+              } @else if (chart() === 'table') {
+                @if (cohortTable(v.cohort); as t) {
+                  <app-data-table [head]="t.head" [rows]="t.rows" />
+                }
+              } @else {
+                <app-cohort-chart [data]="v.cohort" />
+              }
+            }
+            @case ('grid') {
+              @if (v.grid.rows.length === 0 || v.grid.cols.length === 0) {
+                <p class="muted">{{ emptyRank(v) }}</p>
+              } @else if (chart() === 'table') {
+                @if (gridTable(v.grid); as t) {
+                  <app-data-table [head]="t.head" [rows]="t.rows" />
+                }
+              } @else {
+                <app-grid-chart [data]="v.grid" />
+              }
+            }
             @case ('rank') {
               @if (v.rows.length === 0) {
-                <p class="muted">
-                  {{ v.what ? 'No rows in this period.' : 'No matches in this period.' }}
-                </p>
+                <p class="muted">{{ emptyRank(v) }}</p>
               } @else {
-                @switch (chart()) {
+                @switch (rankChart(v)) {
                   @case ('pie') {
                     <div class="shape" [style.height.px]="shapeHeight()">
                       <app-pie-chart [slices]="rankSlices(v.rows)" />
@@ -408,13 +435,13 @@ import { Tip } from '../ui/tip';
                     <div class="shape" [style.height.px]="shapeHeight()">
                       <app-histogram-chart
                         [bins]="rankBins(v.rows)"
-                        [unit]="tile().spec.kind === 'terminals' ? 'terminals' : 'values'"
+                        [unit]="tile().spec.kind === 'terminals' ? 'sources' : 'values'"
                         what="matches"
                       />
                     </div>
                   }
-                  @case ('spread') {
-                    @if (axisOf(v.rows); as ax) {
+                  @case ('dots') {
+                    @if (axisOf(v.rows, v.overall); as ax) {
                       <ol class="rank-list spread-list">
                         @for (r of v.rows; track r.name) {
                           <li
@@ -429,6 +456,9 @@ import { Tip } from '../ui/tip';
                           >
                             <span class="name mono">{{ r.name }}</span>
                             <span class="range">
+                              @if (v.overall !== null && v.overall !== undefined) {
+                                <i class="ref" [style.left.%]="pos(v.overall, ax)"></i>
+                              }
                               @if (
                                 r.low !== null &&
                                 r.low !== undefined &&
@@ -444,15 +474,28 @@ import { Tip } from '../ui/tip';
                               <i class="dot" [style.left.%]="pos(r.value, ax)"></i>
                             </span>
                             <span class="num">{{ measureText(r.value) }}</span>
+                            <span class="n faint">{{
+                              r.n === null || r.n === undefined ? '' : 'n=' + r.n
+                            }}</span>
                           </li>
                         }
                       </ol>
                       <p class="faint spread-q">
-                        Dot: {{ (v.what ?? '').toLowerCase() }} · bar: the middle 80% of values
-                        (10th–90th) · axis
+                        Dot: {{ (v.what ?? '').toLowerCase() }}
+                        @if (hasBand(v.rows)) {
+                          · bar: the middle 80% of values (10th–90th)
+                        }
+                        @if (v.overall !== null && v.overall !== undefined) {
+                          · line: all together
+                          <span class="data">{{ measureText(v.overall) }}</span>
+                        }
+                        · axis
                         <span class="data"
                           >{{ measureText(ax.min) }}–{{ measureText(ax.max) }}</span
                         >
+                        @if (v.nWhat) {
+                          · n: {{ v.nWhat }} in the group
+                        }
                       </p>
                     }
                   }
@@ -462,12 +505,13 @@ import { Tip } from '../ui/tip';
                     }
                   }
                   @default {
+                    @let maxRank = rankMax(v.rows);
                     <ol class="rank-list">
                       @for (r of v.rows; track r.name) {
                         <li>
                           <span class="name mono">{{ r.name }}</span>
                           <span class="bar"
-                            ><i [style.width.%]="(100 * r.value) / v.rows[0].value"></i
+                            ><i [style.width.%]="rankBarPct(r.value, maxRank)"></i
                           ></span>
                           <span class="num">{{
                             v.what ? measureText(r.value) : r.value.toLocaleString()
@@ -761,7 +805,7 @@ import { Tip } from '../ui/tip';
     }
     .spread .b {
       width: 100%;
-      background: var(--series-1, var(--accent));
+      background: var(--s1, var(--accent));
       border-radius: 2px 2px 0 0;
     }
     .spread-q {
@@ -789,7 +833,18 @@ import { Tip } from '../ui/tip';
       white-space: nowrap;
     }
     .spread-list li {
-      grid-template-columns: minmax(64px, 30%) 1fr auto;
+      grid-template-columns: minmax(64px, 30%) 1fr auto 52px;
+    }
+    .spread-list .n {
+      font-size: 11px;
+      text-align: right;
+    }
+    .range .ref {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 0;
+      border-left: 2px dashed var(--fg-3);
     }
     .range {
       position: relative;
@@ -1146,7 +1201,56 @@ export class TileCard {
   });
   protected readonly Math = Math;
   protected readonly measureText = measureText;
+  protected readonly rankMax = rankMax;
+  protected readonly rankBarPct = rankBarPct;
   protected readonly axisOf = spreadAxis;
+  /** The top group against everyone as a table: the value, how many of each group have it, and the shares. */
+  protected cohortTable(c: CohortData): { head: string[]; rows: string[][] } {
+    const share = (n: number, t: number) => (t ? `${Math.round((1000 * n) / t) / 10}%` : '–');
+    return {
+      head: [c.factor, 'All', 'All %', c.topLabel, 'Top %'],
+      rows: c.rows.map((r) => [
+        r.name,
+        String(r.all),
+        share(r.all, c.allTotal),
+        String(r.top),
+        share(r.top, c.topTotal),
+      ]),
+    };
+  }
+  /** A two-factor grid as a table: a row per value of the first factor, a column per value of the second. */
+  protected gridTable(g: GridData): { head: string[]; rows: string[][] } {
+    return {
+      head: [`${g.rowLabel} \\ ${g.colLabel}`, ...g.cols],
+      rows: g.rows.map((r, i) => [
+        r,
+        ...g.values[i].map((v) => (v === null ? '–' : measureText(v))),
+      ]),
+    };
+  }
+  /** True when a row has its 10th–90th percentiles. */
+  protected hasBand = (rows: readonly RankRow[]) =>
+    rows.some((r) => r.low != null && r.high != null);
+  /**
+   * How a ranking is drawn: bars, or dots on an axis that fits the values. Averages and the like do not start at zero
+   * (18 and 18.5 would look the same as bars from 0), so they take the dot axis even when "bar" is asked.
+   */
+  protected rankChart(v: { additive?: boolean }): Chart | 'dots' {
+    const c = this.chart();
+    return c === 'spread' || (c === 'bar' && v.additive === false) ? 'dots' : c;
+  }
+  /** What an empty ranking says, in words that point at what to change. */
+  protected emptyRank(v: { what?: string }): string {
+    const s = this.tile().spec;
+    if (!v.what) return 'No matches in this period.';
+    const what = [
+      s.measure ? `“${s.measure}”` : 'rows',
+      s.dimension ? `grouped by “${s.dimension}”` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `Nothing to show: ${s.workflow ?? s.dimensionWorkflow} has no ${what}. Check that the measure and the dimension belong to these workflows.`;
+  }
   protected readonly pos = spreadPos;
   protected spreadBars(d: MeasureDistributionDto) {
     return distributionBars(d.points);

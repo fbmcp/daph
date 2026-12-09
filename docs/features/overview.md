@@ -24,7 +24,7 @@ Explore, Fleet and the dashboards use the same time, so a link from one page ope
 ## What is on the page
 
 From top to bottom. Every workflow is one entry, whether it holds events or a dataset (`Entry` in
-`overview/overview-page.ts`), so the page has three parts and no separate block per kind of data.
+`overview/overview-page.ts`), so the page has four parts and no separate block per kind of data.
 
 - **The status panel.** On top, the verdict: one sentence in a colored row, so the answer comes before any number:
   "2 of 5 workflows need a look in the last 24 hours" (red), or "All 5 workflows look as usual…" (green). Datasets
@@ -36,14 +36,20 @@ From top to bottom. Every workflow is one entry, whether it holds events or a da
   - Runs that failed or were abandoned in the last 24 hours, out of the runs that finished. Opens Runs.
   - How old the newest data is, with a pulsing dot while data arrives. It turns amber after an hour without new data.
     System problems are only here, not in the lists below, which are about the data.
-- **Needs a look.** One panel with one block per workflow that has a signal. The head is the workflow's name, what kind
-  of data it is ("Events", "Snapshot · Records") and, for events, the daily bars (`fleet/fleet-spark.ts`: the usual
-  days in grey, the last 24 hours as the last bar, a dashed line at the usual day). Under it, one line per signal,
-  worst first, with a tag that says its kind (Events, Source, Failures, Slow, Since last export, Against the others),
-  at most 4 and then "N more in Explore". Each line opens Explore already filtered, as in the table below; the head
-  opens the workflow. Workflows with events come first, the most unusual first (by the worst signal's score), then the
-  datasets (scores of different kinds are not comparable).
-- **Other workflows.** One table for everything with nothing to flag, with the same columns for events and datasets:
+- **Where** (`overview/problem-map.ts`, model in `overview/problem-map-model.ts`). The problem map shows where the
+  problems are, not only that they exist. Each workflow with events is one row: its name, its size ("24.4k · ×1.2")
+  and a strip of cells, one per source, sorted so the worst come first. A cell is red when the source is far above its
+  own usual (`terminalRatio`), dashed amber when a source that is usually busy went quiet, and grey otherwise, darker
+  the bigger it is. The right of the row names the worst source ("ATM-007 ×7.2"). Click a cell to open Explore on that
+  workflow and source; click the name to open the workflow. A **Sources | Rules** switch changes the cells to the
+  workflow's rules (failure rate and p95 against before). fbmcp-c returns at most 20 sources per workflow, so a
+  source outside that list is never drawn as quiet, and unusual sources that do not fit in the strip show as "+N". The map is built from
+  the same `GET /overview` answer as the rest of the page, with no extra request, and uses the thresholds below.
+- **Top problems.** One flat list of the signals, worst first, at most 8, then "N more in Explore". Each line has a tag
+  that says its kind (Events, Source, Failures, Slow, Since last export, Against the others), names its workflow and
+  opens Explore already filtered, as in the table below. Workflows with events come first, the most unusual first (by
+  the worst signal's score), then the datasets (scores of different kinds are not comparable).
+- **Datasets** (or **Workflows** when no workflow has timed events, so there is no map). One table for what the map does not show, with the same columns for events and datasets:
   workflow, kind, how big it is now ("12,400 in 24 h", "3,132 grades"), against usual, and a trend. For events the
   trend is the last 15 days as bars; for a dataset it is its main measure ("Average grade 10.4"), and it has no
   "against usual". The first 8 show; "Show N more" shows the rest. With nothing flagged, it is called "Workflows".

@@ -14,10 +14,12 @@ import {
   signal,
 } from '@angular/core';
 import { RuleDto } from '../api/generated/models';
+import { formatShare } from '../charts/format';
 import { DurationChart } from '../charts/duration-chart';
 import { ChartData, TimeChart, TimeRange } from '../charts/time-chart';
 import { sumCounts, usualBand, usualOfEarlierDays, UsualSeries } from '../charts/usual';
 import { DataService } from '../core/data';
+import { plural } from '../core/dataset';
 import { SegPill } from '../ui/seg-pill';
 import {
   dailyOutcomeChart,
@@ -44,7 +46,6 @@ const RULE_BUCKETS = 160;
 const RANK_TOP = 10;
 
 const numberFormat = new Intl.NumberFormat();
-const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
 
 /** What the panel asks the page for: a rule, and optionally its flows (of one outcome or one terminal). */
 export interface RuleFilter {
@@ -124,11 +125,20 @@ export interface RuleFilter {
         @if (openCard(); as c) {
           <section class="panel chart">
             <div class="panel-head">
-              <div class="seg" appSegPill role="group" aria-label="Measure">
-                <button [class.on]="!byDuration()" (click)="measureChange.emit('outcomes')">
+              <div class="seg" appSegPill role="group" aria-label="Metric">
+                <button type="button" (click)="showEvents.emit()">Events</button>
+                <button
+                  type="button"
+                  [class.on]="!byDuration()"
+                  (click)="measureChange.emit('outcomes')"
+                >
                   Outcomes
                 </button>
-                <button [class.on]="byDuration()" (click)="measureChange.emit('duration')">
+                <button
+                  type="button"
+                  [class.on]="byDuration()"
+                  (click)="measureChange.emit('duration')"
+                >
                   Duration
                 </button>
               </div>
@@ -233,7 +243,7 @@ export interface RuleFilter {
                   [attr.aria-selected]="by() === 'sources'"
                   (click)="by.set('sources')"
                 >
-                  Sources
+                  {{ plural(sourceLabel()) }}
                 </button>
               </div>
               <button class="text-btn to-rows" (click)="showFlows()">Flows ›</button>
@@ -486,6 +496,7 @@ export class RulesPanel {
   readonly rule = input<RulePick>();
   readonly outcome = input<Outcome>();
   readonly terminal = input<string>();
+  readonly sourceLabel = input('Source');
   readonly scale = input<'linear' | 'log'>('linear');
   /** The chart's measure: the outcomes over time, or the durations. */
   readonly measure = input<'outcomes' | 'duration'>('outcomes');
@@ -505,8 +516,11 @@ export class RulesPanel {
   readonly drill = output<TimeRange>();
   readonly zoom = output<TimeRange>();
   readonly measureChange = output<'outcomes' | 'duration'>();
+  /** Switch back to the Events trend chart from the shared metric switch. */
+  readonly showEvents = output<void>();
 
   protected readonly byDuration = computed(() => this.measure() === 'duration');
+  protected readonly plural = plural;
   /** What the open rule's list breaks the flows down by. */
   protected readonly by = signal<'outcomes' | 'sources'>('outcomes');
   /** The duration chart shows every percentile and the min–max band, not only p95. */
@@ -820,7 +834,7 @@ export class RulesPanel {
   }
 
   protected pct(v: number): string {
-    return percent.format(v);
+    return formatShare(v);
   }
 
   protected fmt(n: number): string {

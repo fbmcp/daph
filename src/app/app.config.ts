@@ -39,24 +39,24 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
   // licenseInterceptor first: it sees fbmcp-c's 402.
   const interceptors: HttpInterceptorFn[] = [licenseInterceptor, authInterceptor()];
   const auth: (Provider | EnvironmentProviders)[] = [
-        provideAuth(
-          {
-            config: {
-              authority: config.auth.authority,
-              clientId: config.auth.clientId,
-              redirectUrl: window.location.origin,
-              postLogoutRedirectUri: window.location.origin,
-              scope: 'openid profile',
-              responseType: 'code',
-              silentRenew: true,
-              useRefreshToken: true,
-              // The token goes only to fbmcp-c's operator API, never anywhere else.
-              secureRoutes: [(config.apiUrl || window.location.origin) + '/api/'],
-              logLevel: LogLevel.Warn,
-            },
-          },
-          withAppInitializerAuthCheck(),
-        ),
+    provideAuth(
+      {
+        config: {
+          authority: config.auth.authority,
+          clientId: config.auth.clientId,
+          redirectUrl: window.location.origin,
+          postLogoutRedirectUri: window.location.origin,
+          scope: 'openid profile',
+          responseType: 'code',
+          silentRenew: true,
+          useRefreshToken: true,
+          // The token goes only to fbmcp-c's operator API, never anywhere else.
+          secureRoutes: [(config.apiUrl || window.location.origin) + '/api/'],
+          logLevel: LogLevel.Warn,
+        },
+      },
+      withAppInitializerAuthCheck(),
+    ),
   ];
 
   return {

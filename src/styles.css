@@ -866,34 +866,34 @@ select.input {
   background: color-mix(in srgb, var(--bg) 16%, transparent);
 }
 
-/* Resize grips of AI dashboard tiles (ai-tile.ts); here to keep the component under its style budget. */
-app-ai-tile .grip {
+/* Resize grips of dashboard tiles (tile.ts); here to keep the component under its style budget. */
+app-tile .grip {
   position: absolute;
   touch-action: none;
   z-index: 1;
 }
-app-ai-tile .grip-e {
+app-tile .grip-e {
   top: 12px;
   right: -5px;
   bottom: 16px;
   width: 10px;
   cursor: ew-resize;
 }
-app-ai-tile .grip-s {
+app-tile .grip-s {
   left: 16px;
   right: 16px;
   bottom: -5px;
   height: 10px;
   cursor: ns-resize;
 }
-app-ai-tile .grip-se {
+app-tile .grip-se {
   right: -5px;
   bottom: -5px;
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
 }
-app-ai-tile .grip::after {
+app-tile .grip::after {
   content: '';
   position: absolute;
   border-radius: 2px;
@@ -901,21 +901,21 @@ app-ai-tile .grip::after {
   opacity: 0;
   transition: opacity var(--t-fast) var(--ease);
 }
-app-ai-tile .grip-e::after {
+app-tile .grip-e::after {
   top: 50%;
   left: 3px;
   width: 4px;
   height: 32px;
   margin-top: -16px;
 }
-app-ai-tile .grip-s::after {
+app-tile .grip-s::after {
   left: 50%;
   top: 3px;
   height: 4px;
   width: 32px;
   margin-left: -16px;
 }
-app-ai-tile .grip-se::after {
+app-tile .grip-se::after {
   right: 6px;
   bottom: 6px;
   width: 8px;
@@ -925,19 +925,19 @@ app-ai-tile .grip-se::after {
   border: solid var(--line-strong);
   border-width: 0 2px 2px 0;
 }
-app-ai-tile:hover .grip::after,
-app-ai-tile.resizing .grip::after {
+app-tile:hover .grip::after,
+app-tile.resizing .grip::after {
   opacity: 1;
 }
-app-ai-tile .grip:hover::after {
+app-tile .grip:hover::after {
   background: var(--fg-2);
 }
-app-ai-tile .grip-se:hover::after {
+app-tile .grip-se:hover::after {
   background: none;
   border-color: var(--fg-2);
 }
 
-/* Chart picker in an AI tile's menu, and the box a pie, histogram, heatmap or table fills (ai-tile.ts). */
+/* Chart picker in a tile's menu, and the box a pie, histogram, heatmap or table fills (tile.ts). */
 .menu-charts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -948,7 +948,7 @@ app-ai-tile .grip-se:hover::after {
   align-items: center;
   padding: 6px;
 }
-app-ai-tile .shape {
+app-tile .shape {
   flex: 1;
   min-height: 0;
   display: flex;

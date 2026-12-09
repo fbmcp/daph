@@ -11,8 +11,12 @@ import {
   signal,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { DataClock } from '../core/data-clock';
+import { Cohort, filterDays } from '../filters/cohort';
+import { FilterState } from '../filters/filter-state';
+import { cohortSentence } from '../filters/global-filter';
 import { DataService } from '../core/data';
-import { datasetOf, linkedBy } from '../core/dataset';
+import { datasetOf, linkedBy, plural } from '../core/dataset';
 import { mainMeasure } from '../overview/datasets';
 import { measureText } from '../graphs/measures';
 import { ComparePanel } from '../graphs/compare-panel';
@@ -44,6 +48,10 @@ import { RowsTable } from '../graphs/rows-table';
         }
       </p>
     </div>
+
+    @if (cohortNote(); as n) {
+      <p class="faint">{{ n }}</p>
+    }
 
     <form class="find" role="search" (submit)="$event.preventDefault(); find(box.value)">
       <label class="field">
@@ -102,6 +110,8 @@ import { RowsTable } from '../graphs/rows-table';
         @if (list.value().length === pageSize) {
           <p class="faint">The first {{ pageSize }}. Type in the box to narrow them.</p>
         }
+      } @else if (list.error()) {
+        <div class="error-box">The {{ plural().toLowerCase() }} list could not be loaded.</div>
       } @else if (list.isLoading()) {
         <p class="muted">Loading…</p>
       }
@@ -112,7 +122,7 @@ import { RowsTable } from '../graphs/rows-table';
         <section class="block">
           <div class="block-head">
             <h2>
-              <a routerLink="/explore" [queryParams]="{ wf: w.id }" class="mono">{{ w.id }}</a>
+              <a routerLink="/explore" [queryParams]="filters.link({ wf: w.id })" class="mono">{{ w.id }}</a>
             </h2>
             <span class="faint">{{ w.many }}</span>
           </div>
@@ -196,17 +206,28 @@ export class SubjectPage {
   readonly id = input<string>();
 
   private readonly data = inject(DataService);
+  private readonly clock = inject(DataClock);
   private readonly router = inject(Router);
+  private readonly cohort = inject(Cohort);
+  protected readonly filters = inject(FilterState);
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
   /** The workflows linked by the field, by id. */
-  protected readonly linked = computed(() => linkedBy(this.workflows.value() ?? [], this.field()));
+  protected readonly linked = computed(() => {
+    const all = linkedBy(this.workflows.value() ?? [], this.field());
+    // The top bar's workflows, when it names some that are linked here.
+    const picked = this.filters.filter().workflows;
+    const some = all.filter((l) => picked.includes(l.id));
+    return picked.length && some.length ? some : all;
+  });
+  /** What the top bar's conditions did to the list, in words. */
+  protected readonly cohortNote = signal('');
   protected readonly label = computed(() => this.linked()[0]?.label ?? 'Subject');
   protected readonly filter = computed(() => ({ [this.field()]: this.id() ?? '' }));
 
   protected readonly pageSize = 50;
   protected readonly search = signal('');
-  protected readonly plural = computed(() => `${this.label()}s`.replace(/ss$/, 's'));
+  protected readonly plural = computed(() => plural(this.label()));
   /** The workflow the list reads: the first linked one with a measure (average grades), else the first linked. */
   private readonly source = computed(() => {
     const ws = this.workflows.value() ?? [];
@@ -228,11 +249,39 @@ export class SubjectPage {
     params: () => {
       const src = this.source();
       return src && this.field() && !this.id()
-        ? { src, field: this.field(), q: this.search().trim() }
+        ? { src, field: this.field(), q: this.search().trim(), f: JSON.stringify(this.filters.filter()) }
         : undefined;
     },
     loader: async ({ params }) => {
+      const f = this.filters.filter();
+      if (f.where.length) {
+        // Conditions on other fields narrow the subjects through the join (filters/cohort.ts).
+        const { request, query } = await this.cohort.narrow({
+          columns: [
+            { name: 'n', workflow: params.src.id, kind: 'count', field: null },
+            ...(params.src.measure
+              ? [{ name: 'm', workflow: params.src.id, kind: 'mean', field: params.src.measure }]
+              : []),
+          ],
+          subject: params.q || undefined,
+        });
+        this.cohortNote.set(cohortSentence(query));
+        const answer = await this.data.join(request, 1);
+        return answer.items
+          .map((r) => ({ subject: r.subject, values: r.values as Record<string, unknown> }))
+          .filter((r) => r.values['n'] !== null && r.values['n'] !== undefined)
+          .slice(0, this.pageSize)
+          .map((r) => ({
+            value: r.subject,
+            n: Number(r.values['n']).toLocaleString('en-US'),
+            mean: params.src.measure ? measureText((r.values['m'] ?? null) as number | null) : '',
+          }));
+      }
+      this.cohortNote.set('');
+      const days = filterDays(f, this.clock.at());
       const page = await this.data.measures({
+        From: days?.from,
+        To: days?.to,
         Workflow: params.src.id,
         Dimension: params.field,
         Measure: params.src.measure,
@@ -250,11 +299,11 @@ export class SubjectPage {
   protected find(v: string): void {
     const id = v.trim();
     void this.router.navigate(['/subject'], {
-      queryParams: { field: this.field(), id: id || null },
+      queryParams: { ...this.filters.carry(), field: this.field(), id: id || null },
     });
   }
 
   protected openRow(workflow: string, row: string): void {
-    void this.router.navigate(['/explore'], { queryParams: { wf: workflow, row } });
+    void this.router.navigate(['/explore'], { queryParams: this.filters.link({ wf: workflow, row }) });
   }
 }

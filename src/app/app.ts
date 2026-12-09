@@ -11,23 +11,25 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
+import { forgetChat } from './ai/ai-chat';
 import { AssistService } from './ai/assist';
 import { Api } from './api/generated/api';
 import { getMe } from './api/generated/functions';
-import { forgetChat } from './ai/ai-chat';
 import { signOut } from './core/auth';
+import { portalName } from './core/brand';
 import { PORTAL_CONFIG } from './core/config';
-import { Kiosk } from './core/kiosk';
 import { DataService } from './core/data';
-import { datasetOf, isTimed, plural, sourceLabel } from './core/dataset';
+import { Kiosk } from './core/kiosk';
 import { LiveService } from './core/live';
 import { ThemeService } from './core/theme';
 import { UsageTracker } from './core/usage';
 import { LicenseBanner } from './license/license-banner';
-import { BrandLogo } from './ui/brand-logo';
-import { portalName } from './core/brand';
 import { SandboxService } from './sandbox/sandbox-service';
+import { BrandLogo } from './ui/brand-logo';
+import { resolveWorkspaces } from './workspaces/shared/workspace-resolver';
+import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
 
 @Component({
   selector: 'app-root',
@@ -37,18 +39,23 @@ import { SandboxService } from './sandbox/sandbox-service';
     '(document:click)': 'closeMenu($event)',
     '(document:keydown.escape)': 'menuOpen.set(false)',
   },
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandLogo, LicenseBanner],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    BrandLogo,
+    LicenseBanner,
+    WorkspaceSwitcher,
+  ],
   template: `
     @if (!kiosk.active()) {
       <header class="top">
-        <a class="brand" routerLink="/" [attr.aria-label]="portal + ' home'">
+        <a class="brand" routerLink="/workspaces" [attr.aria-label]="portal + ' home'">
           @if (brand.logo) {
-            <!-- The customer's logo (config.json brand.logo), with an optional dark-theme variant. -->
             <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
             @if (brand.logoDark) {
               <img class="brand-img dark" [src]="brand.logoDark" alt="" />
             }
-            <!-- The portal name next to the logo; left empty when the logo already carries it. -->
             @if (brand.name) {
               <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
             }
@@ -56,26 +63,17 @@ import { SandboxService } from './sandbox/sandbox-service';
             <app-brand-logo [name]="portal" />
           }
         </a>
+
+        <app-workspace-switcher [workspaces]="workspaces()" [activeSlug]="activeWorkspaceSlug()" />
+
         <nav>
-          <a routerLink="/overview" routerLinkActive="active">Overview</a>
-          <a routerLink="/explore" routerLinkActive="active">Explore</a>
-          <a routerLink="/dashboards" routerLinkActive="active">Dashboards</a>
-          @if (fleetTab(); as name) {
-            <a routerLink="/fleet" routerLinkActive="active">{{ name }}</a>
-          }
-          @if (subjectTab(); as t) {
-            <a
-              routerLink="/subject"
-              [queryParams]="{ field: t.field }"
-              routerLinkActive="active"
-              >{{ t.name }}</a
-            >
-          }
+          <a routerLink="/workspaces" routerLinkActive="active">Workspaces</a>
+          <a routerLink="/dashboards" routerLinkActive="active">Custom Boards</a>
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
         </nav>
+
         <div class="right">
           @if (aiAvailable()) {
-            <!-- Asks the assistant: opens the chat beside the dashboards, ready to type. -->
             <a
               class="btn small ask"
               routerLink="/dashboards"
@@ -176,7 +174,7 @@ import { SandboxService } from './sandbox/sandbox-service';
       z-index: 10;
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 20px;
       height: 56px;
       padding: 0 24px;
       background: color-mix(in srgb, var(--bg) 86%, transparent);
@@ -205,14 +203,11 @@ import { SandboxService } from './sandbox/sandbox-service';
       display: flex;
       gap: 4px;
       min-width: 0;
-      /* On narrow screens the links scroll sideways instead of pushing the page wider. */
       overflow-x: auto;
       scrollbar-width: none;
     }
     nav a {
       flex: none;
-    }
-    nav a {
       padding: 6px 10px;
       border-radius: var(--r-sm);
       text-decoration: none;
@@ -256,13 +251,6 @@ import { SandboxService } from './sandbox/sandbox-service';
         opacity: 1;
         transform: rotate(0deg) scale(1);
       }
-    }
-    .badge {
-      font-size: 12px;
-      color: var(--fg-2);
-      border: 1px dashed var(--line-strong);
-      border-radius: 999px;
-      padding: 2px 10px;
     }
     .user {
       border: 0;
@@ -319,7 +307,6 @@ import { SandboxService } from './sandbox/sandbox-service';
         gap: 12px;
         padding: 0 16px;
       }
-      .badge,
       .ask {
         display: none;
       }
@@ -331,55 +318,32 @@ import { SandboxService } from './sandbox/sandbox-service';
 })
 export class App {
   protected readonly theme = inject(ThemeService);
-  /** TV mode (`?kiosk=1`): the header and the license banner are hidden, the page fills the screen. */
   protected readonly kiosk = inject(Kiosk);
-  constructor() {
-    void this.sandbox.check();
-    // Usage is measured once the user is known: before that, fbmcp-c would refuse the report.
-    effect(() => {
-      if (this.me.hasValue()) this.usage.start();
-    });
-    // One connection to fbmcp-c's work stream for the whole app.
-    inject(LiveService).start();
-    // Whether AI mode is on: off until fbmcp-assist says so.
-    void inject(AssistService).check();
-  }
+  private readonly router = inject(Router);
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
-
-  /** Ask needs AI mode switched on. Dashboards do not. */
   protected readonly aiAvailable = inject(AssistService).available;
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);
-
   private readonly data = inject(DataService);
-  private readonly workflows = resource({ loader: () => this.data.workflows() });
-  /**
-   * The Fleet tab: only when some workflow adds events over time (otherwise the page has nothing to show), named
-   * after the source label the workflows share (`dataset.source.label`, e.g. Terminals), else Fleet.
-   */
-  protected readonly fleetTab = computed(() => {
-    if (!this.workflows.hasValue()) return 'Fleet';
-    const all = this.workflows.value();
-    const timed = all.map((w) => datasetOf(w)).filter(isTimed);
-    if (all.length > 0 && timed.length === 0) return null;
-    const label = sourceLabel(timed);
-    return label === 'Source' ? 'Fleet' : plural(label);
+  private readonly sandbox = inject(SandboxService);
+  private readonly usage = inject(UsageTracker);
+
+  private readonly workflows = resource({
+    params: () => ({ v: this.data.version() }),
+    loader: () => this.data.workflows(),
   });
-  /** A tab for the subject the workflows share (`dataset.subject`), e.g. Students. */
-  protected readonly subjectTab = computed(() => {
-    if (!this.workflows.hasValue()) return null;
-    for (const w of this.workflows.value()) {
-      const sub = datasetOf(w).subject;
-      if (sub) return { field: sub.field, name: plural(sub.label) };
-    }
-    return null;
+  protected readonly workspaces = computed(() =>
+    this.workflows.hasValue() ? resolveWorkspaces(this.workflows.value()) : [],
+  );
+
+  private readonly currentUrl = signal(this.router.url);
+  protected readonly activeWorkspaceSlug = computed(() => {
+    const m = /^\/w\/([^/?#]+)/.exec(this.currentUrl());
+    return m ? decodeURIComponent(m[1]!) : null;
   });
 
   private readonly me = resource({ loader: () => this.api.invoke(getMe) });
-  /** Whether the user may use the sandbox, asked once so Settings can show its link (403 for other roles). */
-  private readonly sandbox = inject(SandboxService);
-  private readonly usage = inject(UsageTracker);
   protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().name : null));
   protected readonly initials = computed(() =>
     (this.userName() ?? '')
@@ -389,10 +353,20 @@ export class App {
       .map((p) => p[0]!.toUpperCase())
       .join(''),
   );
-
   protected readonly menuOpen = signal(false);
 
-  /** A click anywhere outside the account menu closes it. */
+  constructor() {
+    void this.sandbox.check();
+    effect(() => {
+      if (this.me.hasValue()) this.usage.start();
+    });
+    inject(LiveService).start();
+    void inject(AssistService).check();
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe((e) => this.currentUrl.set(e.urlAfterRedirects));
+  }
+
   protected closeMenu(e: Event): void {
     if (!(e.target as Element).closest('.account')) this.menuOpen.set(false);
   }

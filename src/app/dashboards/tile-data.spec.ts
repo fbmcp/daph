@@ -192,3 +192,25 @@ describe('rule tiles', () => {
     expect(c.series).toEqual([]);
   });
 });
+
+import { chartsOfSpec } from './tile-data';
+
+describe('query tiles', () => {
+  it('picks fitting charts for query tiles by grouping shape', () => {
+    expect(chartsOfSpec({ kind: 'query', title: 'KPI', workflow: 'sales' })).toEqual([
+      'number',
+      'table',
+    ]);
+    expect(
+      chartsOfSpec({ kind: 'query', title: 'Trend', workflow: 'sales', groupBy: ['@time'] })[0],
+    ).toBe('line');
+    expect(
+      chartsOfSpec({
+        kind: 'query',
+        title: 'Matrix',
+        workflow: 'sales',
+        groupBy: ['region', 'channel'],
+      }),
+    ).toEqual(['heatmap', 'table']);
+  });
+});

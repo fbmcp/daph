@@ -180,7 +180,7 @@ const RANGES = [
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4" class="muted">Nothing yet.</td>
+                  <td [attr.colspan]="selected() ? 3 : 4" class="muted">Nothing yet.</td>
                 </tr>
               }
             </tbody>
@@ -214,7 +214,7 @@ const RANGES = [
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4" class="muted">Nothing yet.</td>
+                  <td [attr.colspan]="selected() ? 3 : 4" class="muted">Nothing yet.</td>
                 </tr>
               }
             </tbody>

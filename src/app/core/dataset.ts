@@ -8,22 +8,159 @@ export type DatasetMode = 'append' | 'snapshot';
 
 export type FieldRole = 'id' | 'dimension' | 'measure' | 'time' | 'text' | 'personal';
 
+export type FieldFormat = 'plain' | 'currency' | 'percent' | 'integer' | 'compact' | 'durationMs';
+
+export type FieldAgg = 'avg' | 'sum' | 'min' | 'max' | 'p50' | 'p90' | 'p95' | 'count';
+
+export type FieldPolarity = 'higherBetter' | 'lowerBetter' | 'neutral';
+
+/** Dedicated domain dashboard preset configured at ingestion time (schemaVersion 6). */
+export type DashboardPreset = 'monitoring' | 'schools' | 'hotels' | 'financial' | 'real-estate';
+
+/** Visual severity tier for monitoring workflows. */
+export type DashboardSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+
+/** Preset dashboard configuration stored in `dataset.dashboard`. */
+export interface DatasetDashboard {
+  preset: DashboardPreset;
+  role?: string;
+  title?: string;
+  defaultRange?: '24h' | '7d' | '30d' | '90d' | '12m' | 'all';
+  severity?: DashboardSeverity;
+  currency?: string;
+  slots: Record<string, unknown>;
+}
+
+export interface FieldMeta {
+  role: FieldRole;
+  label?: string;
+  unit?: string;
+  format?: FieldFormat;
+  defaultAgg?: FieldAgg;
+  polarity?: FieldPolarity;
+}
+
 /** The `dataset` section of a workflow config, as fbmcp-c returns it on the workflow list. */
 export interface Dataset {
   shape: DatasetShape;
   mode: DatasetMode;
+  group?: string;
   key?: string;
   fields: Record<string, FieldRole>;
+  fieldMeta: Record<string, FieldMeta>;
   sourceLabel?: string;
   /** What one row and many rows are called (`dataset.labels`), e.g. grade and grades. */
   labels?: { one: string; many: string };
   /** Who the rows are about (`dataset.subject`): the field that names one, and what one is called. */
   subject?: { field: string; label: string };
+  /** The order of a dimension's values, lowest first (`dataset.order`): education levels, size bands… */
+  order: Record<string, string[]>;
   /** The workflow's views: charts its owners saved (`dataset.views`, tile specs without workflow and range). */
   views: TileSpec[];
+  /** Dedicated domain dashboard preset & slot bindings configured at ingestion setup (`dataset.dashboard`). */
+  dashboard?: DatasetDashboard;
 }
 
 const SHAPES: readonly DatasetShape[] = ['events', 'records', 'measurements'];
+const ROLES: readonly FieldRole[] = ['id', 'dimension', 'measure', 'time', 'text', 'personal'];
+const FORMATS: readonly FieldFormat[] = ['plain', 'currency', 'percent', 'integer', 'compact', 'durationMs'];
+const AGGS: readonly FieldAgg[] = ['avg', 'sum', 'min', 'max', 'p50', 'p90', 'p95', 'count'];
+const POLARITIES: readonly FieldPolarity[] = ['higherBetter', 'lowerBetter', 'neutral'];
+const PRESETS: readonly DashboardPreset[] = [
+  'monitoring',
+  'schools',
+  'hotels',
+  'financial',
+  'real-estate',
+];
+const SEVERITIES: readonly DashboardSeverity[] = ['critical', 'high', 'medium', 'low', 'info'];
+const RANGES: readonly NonNullable<DatasetDashboard['defaultRange']>[] = [
+  '24h',
+  '7d',
+  '30d',
+  '90d',
+  '12m',
+  'all',
+];
+
+function parseDashboard(raw: unknown): DatasetDashboard | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const preset =
+    typeof o['preset'] === 'string' && PRESETS.includes(o['preset'] as DashboardPreset)
+      ? (o['preset'] as DashboardPreset)
+      : undefined;
+  if (!preset) return undefined;
+  const out: DatasetDashboard = {
+    preset,
+    slots:
+      o['slots'] && typeof o['slots'] === 'object' && !Array.isArray(o['slots'])
+        ? (o['slots'] as Record<string, unknown>)
+        : {},
+  };
+  if (typeof o['role'] === 'string' && o['role'].trim()) out.role = o['role'].trim();
+  if (typeof o['title'] === 'string' && o['title'].trim()) out.title = o['title'].trim();
+  if (typeof o['currency'] === 'string' && o['currency'].trim()) out.currency = o['currency'].trim();
+  if (
+    typeof o['defaultRange'] === 'string' &&
+    RANGES.includes(o['defaultRange'] as NonNullable<DatasetDashboard['defaultRange']>)
+  )
+    out.defaultRange = o['defaultRange'] as NonNullable<DatasetDashboard['defaultRange']>;
+  if (
+    typeof o['severity'] === 'string' &&
+    SEVERITIES.includes(o['severity'] as DashboardSeverity)
+  )
+    out.severity = o['severity'] as DashboardSeverity;
+  return out;
+}
+
+function parseFields(raw: unknown): {
+  fields: Record<string, FieldRole>;
+  fieldMeta: Record<string, FieldMeta>;
+} {
+  const fields: Record<string, FieldRole> = {};
+  const fieldMeta: Record<string, FieldMeta> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { fields, fieldMeta };
+  for (const [name, entry] of Object.entries(raw)) {
+    if (typeof entry === 'string') {
+      if (ROLES.includes(entry as FieldRole)) {
+        const role = entry as FieldRole;
+        fields[name] = role;
+        fieldMeta[name] = { role };
+      }
+      continue;
+    }
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      const role = typeof obj['role'] === 'string' && ROLES.includes(obj['role'] as FieldRole)
+        ? (obj['role'] as FieldRole)
+        : undefined;
+      if (!role) continue;
+      fields[name] = role;
+      const meta: FieldMeta = { role };
+      if (typeof obj['label'] === 'string' && obj['label'].trim()) meta.label = obj['label'].trim();
+      if (typeof obj['unit'] === 'string' && obj['unit'].trim()) meta.unit = obj['unit'].trim();
+      if (typeof obj['format'] === 'string' && FORMATS.includes(obj['format'] as FieldFormat))
+        meta.format = obj['format'] as FieldFormat;
+      if (typeof obj['defaultAgg'] === 'string' && AGGS.includes(obj['defaultAgg'] as FieldAgg))
+        meta.defaultAgg = obj['defaultAgg'] as FieldAgg;
+      if (typeof obj['polarity'] === 'string' && POLARITIES.includes(obj['polarity'] as FieldPolarity))
+        meta.polarity = obj['polarity'] as FieldPolarity;
+      fieldMeta[name] = meta;
+    }
+  }
+  return { fields, fieldMeta };
+}
+
+/** `dataset.order`: per field a list of values; anything else is left out. */
+function orderOf(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw))
+    for (const [field, values] of Object.entries(raw))
+      if (Array.isArray(values))
+        out[field] = values.filter((v): v is string => typeof v === 'string');
+  return out;
+}
 
 /** Reads a workflow's dataset. A workflow without one is a plain events workflow. */
 export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset {
@@ -31,10 +168,8 @@ export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset 
   const shape = SHAPES.includes(d['shape'] as DatasetShape)
     ? (d['shape'] as DatasetShape)
     : 'events';
-  const fields =
-    d['fields'] && typeof d['fields'] === 'object'
-      ? (d['fields'] as Record<string, FieldRole>)
-      : {};
+  const { fields, fieldMeta } = parseFields(d['fields']);
+  const group = typeof d['group'] === 'string' && d['group'].trim() ? d['group'].trim() : undefined;
   const source = d['source'] as { label?: unknown } | undefined;
   const label =
     typeof source?.label === 'string' && source.label.trim() ? source.label.trim() : undefined;
@@ -49,14 +184,18 @@ export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset 
     labels: one && many ? { one, many } : undefined,
     shape,
     mode: d['mode'] === 'snapshot' ? 'snapshot' : 'append',
+    group,
     key: typeof d['key'] === 'string' ? d['key'] : undefined,
     fields,
+    fieldMeta,
     sourceLabel: label,
+    order: orderOf(d['order']),
     views: Array.isArray(d['views'])
       ? (d['views'] as unknown[]).filter(
           (v): v is TileSpec => !!v && typeof v === 'object' && !Array.isArray(v),
         )
       : [],
+    dashboard: parseDashboard(d['dashboard']),
   };
 }
 
@@ -117,9 +256,14 @@ export function personalFields(datasets: readonly Dataset[]): Set<string> {
   return out;
 }
 
-/** "Student" → "Students"; a label that already ends in s stays. */
+/** "Student" → "Students", "Branch" → "Branches", "Property" → "Properties"; a label already ending in s stays. */
 export function plural(label: string): string {
-  return /s$/i.test(label) ? label : `${label}s`;
+  const s = label.trim();
+  if (!s) return s;
+  if (/s$/i.test(s)) return s;
+  if (/(x|z|ch|sh)$/i.test(s)) return `${s}es`;
+  if (/[^aeiou]y$/i.test(s)) return `${s.slice(0, -1)}ies`;
+  return `${s}s`;
 }
 
 /** A workflow linked to others by its subject field, for the subject page. */

@@ -115,6 +115,8 @@ export interface RankRow {
   /** Measures: the 10th and 90th percentiles, for the spread chart. */
   low?: number | null;
   high?: number | null;
+  /** Measures: how many rows (or, for a grouped tile, subjects) the value is over, so a small group is visible. */
+  n?: number | null;
 }
 
 /** Terminals by matches, most first; with `previous`, each terminal's change. */
@@ -285,6 +287,8 @@ export function chartsFor(kind: TileKind): Chart[] {
       return ['bar', 'spread', 'table', 'pie', 'donut'];
     case 'measureSpread':
       return ['histogram', 'table'];
+    case 'query':
+      return ['number', 'bar', 'line', 'area', 'pie', 'donut', 'spread', 'histogram', 'heatmap', 'table'];
     case 'attention':
     case 'runs':
     case 'agents':
@@ -298,7 +302,23 @@ export function chartsFor(kind: TileKind): Chart[] {
 /** The charts that fit a spec: its kind's, without pie and donut for measure values that do not add up. */
 export function chartsOfSpec(spec: TileSpec): Chart[] {
   const fits = chartsFor(spec.kind);
+  if (spec.kind === 'query') {
+    if (spec.top) return ['bar', 'table'];
+    if ((spec.groupBy?.length ?? 0) >= 2 || spec.dimension2) return ['heatmap', 'table'];
+    if (spec.groupBy?.[0] === '@time') return ['line', 'bar', 'area', 'heatmap', 'table'];
+    if (spec.groupBy?.length === 1 || spec.dimension) return ['bar', 'pie', 'donut', 'histogram', 'table'];
+    return ['number', 'table'];
+  }
   if (spec.kind !== 'measures') return fits;
+  // The best N against everyone: paired bars, or a table.
+  if (spec.top) return ['bar', 'table'];
+  // Two factors: a grid of cells, shaded or as a table.
+  if (spec.dimension2) return ['heatmap', 'table'];
+  // Grouped by another workflow's dimension: the values are over subjects, so no spread; pie and donut only for the subjects' count.
+  if (spec.dimensionWorkflow)
+    return spec.agg === 'n'
+      ? fits.filter((c) => c !== 'spread')
+      : fits.filter((c) => c !== 'spread' && c !== 'pie' && c !== 'donut');
   // A count or a total has no spread; an average, extreme or percentile does not add up to a whole.
   return measureAddsUp(spec)
     ? fits.filter((c) => c !== 'spread')
@@ -321,7 +341,14 @@ export function describeSpec(spec: TileSpec): string {
   if (spec.category) parts.push(spec.category);
   if (spec.attr) parts.push(spec.attr);
   if (spec.measure) parts.push(spec.measure);
-  if (spec.dimension) parts.push(`by ${spec.dimension}`);
+  if (spec.dimension)
+    parts.push(`by ${spec.dimensionWorkflow ? spec.dimensionWorkflow + ' ' : ''}${spec.dimension}`);
+  if (spec.groupBy?.length) parts.push(`by ${spec.groupBy.join(', ')}`);
+  if (spec.top) parts.push(`top ${spec.top}`);
+  if (spec.dimension2)
+    parts.push(
+      `and ${spec.dimension2Workflow ? spec.dimension2Workflow + ' ' : ''}${spec.dimension2}`,
+    );
   if (spec.value) parts.push(spec.value);
   if (spec.kind === 'note') parts.push(`“${(spec.note ?? '').slice(0, 60)}”`);
   else if (spec.kind === 'attention') parts.push('last 24 hours');

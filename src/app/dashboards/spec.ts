@@ -6,6 +6,7 @@
 
 import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
 import { iso, isStatus, resolveRange } from './tile-data';
+import { measureWhat } from './tile-measures';
 
 /** The most workflows a tile or the filter bar may name (fbmcp-c's `TileSpecs.MaxWorkflows`). */
 export const MAX_WORKFLOWS = 20;
@@ -81,15 +82,40 @@ export function specToExplore(spec: TileSpec, now = Math.floor(Date.now() / 1000
   const wfs = specWorkflows(spec);
   if (wfs.length) q['wf'] = wfs.join(',');
   if (spec.terminal) q['t'] = spec.terminal;
+  const isMeasure =
+    spec.kind === 'measures' || spec.kind === 'measureSpread' || spec.kind === 'query';
   const preset = spec.range ? PRESET_OF[spec.range.trim().toLowerCase()] : undefined;
   if (preset !== undefined) {
     if (preset) q['range'] = preset;
-  } else {
+  } else if (spec.range || (spec.from && spec.to) || !isMeasure) {
     const r = resolveRange(spec, now);
     q['from'] = iso(r.from);
     q['to'] = iso(r.to);
   }
   switch (spec.kind) {
+    case 'query':
+      q['view'] = 'analyze';
+      if (spec.measure) q['m'] = spec.measure;
+      if (spec.agg)
+        q['agg'] = spec.agg === 'n' ? 'count' : spec.agg === 'median' ? 'p50' : spec.agg;
+      if (spec.groupBy?.[0]) q['dim'] = spec.groupBy[0];
+      else if (spec.dimension)
+        q['dim'] = spec.dimensionWorkflow
+          ? `${spec.dimensionWorkflow}:${spec.dimension}`
+          : spec.dimension;
+      if (spec.groupBy?.[1]) q['dim2'] = spec.groupBy[1];
+      else if (spec.dimension2)
+        q['dim2'] = spec.dimension2Workflow
+          ? `${spec.dimension2Workflow}:${spec.dimension2}`
+          : spec.dimension2;
+      if (spec.filters?.length) q['flt'] = JSON.stringify(spec.filters);
+      break;
+    case 'measures':
+    case 'measureSpread':
+      if (spec.measure) q['m'] = spec.measure;
+      if (spec.dimension) q['dim'] = spec.dimension;
+      if (spec.kind === 'measureSpread' && spec.value) q['val'] = spec.value;
+      break;
     case 'ruleOutcomes':
     case 'ruleDurations':
       q['view'] = 'flows';
@@ -102,7 +128,7 @@ export function specToExplore(spec: TileSpec, now = Math.floor(Date.now() / 1000
       break;
     case 'attribute':
     case 'timeline':
-      // The text a tile searches for only narrows the log lines in Explore.
+      // The text a tile searches for only narrows the records in Explore.
       if (spec.text) {
         q['tab'] = 'rows';
         q['q'] = spec.text;
@@ -364,14 +390,15 @@ export function templates(workflows: readonly string[], rules: readonly RuleDto[
 }
 
 /** The groups the kinds of tile fall in, for the form's grouped list. */
-export type TileGroup = 'Events' | 'Sources' | 'Categories' | 'Numbers' | 'Flows' | 'Status';
+export type TileGroup =
+  'Events' | 'Sources' | 'Categories' | 'Numbers' | 'Measures' | 'Flows' | 'Status';
 
 /** The kinds of tile "Add tile" offers, in plain words, by group. */
 export const TILE_KINDS: {
   kind: TileKind;
   label: string;
   group: TileGroup;
-  needs?: 'rule' | 'category' | 'attr';
+  needs?: 'rule' | 'category' | 'attr' | 'measure';
   /** What it shows, under the list. */
   hint: string;
 }[] = [
@@ -397,7 +424,7 @@ export const TILE_KINDS: {
     kind: 'terminals',
     label: 'Top sources, ranked',
     group: 'Sources',
-    hint: 'The sources (terminals) with the most events, each with its change.',
+    hint: 'The sources with the most events, each with its change.',
   },
   {
     kind: 'categories',
@@ -415,10 +442,17 @@ export const TILE_KINDS: {
   },
   {
     kind: 'attribute',
-    label: 'A number from the log lines, over time',
+    label: 'A number from the rows, over time',
     group: 'Numbers',
     needs: 'attr',
-    hint: 'The average, highest, lowest or last value of a number the log lines carry.',
+    hint: 'The average, highest, lowest or last value of a number the rows carry.',
+  },
+  {
+    kind: 'measures',
+    label: 'A value by group',
+    group: 'Measures',
+    needs: 'measure',
+    hint: 'A dataset value (average, total, count…) for each group of a field, such as average value by category. The field can come from a linked workflow.',
   },
   {
     kind: 'ruleOutcomes',
@@ -456,6 +490,7 @@ export const TILE_GROUPS: { group: TileGroup; kinds: typeof TILE_KINDS }[] = [
   'Sources',
   'Categories',
   'Numbers',
+  'Measures',
   'Flows',
   'Status',
 ].map((g) => ({ group: g as TileGroup, kinds: TILE_KINDS.filter((k) => k.group === g) }));
@@ -468,7 +503,7 @@ export function splitChoices(workflow: string): { by: FormSplit; label: string }
   return [
     { by: 'none', label: 'Nothing: one line' },
     ...(workflow ? [] : [{ by: 'workflow' as const, label: 'Workflow' }]),
-    { by: 'terminal', label: 'Source (terminal)' },
+    { by: 'terminal', label: 'Source' },
     { by: 'archive', label: 'Archive' },
     { by: 'file', label: 'File' },
   ];
@@ -483,7 +518,12 @@ export function formSplit(f: Pick<TileForm, 'by' | 'workflow'>): FormSplit {
 /** Kinds that show a list or several lines, so "how many" applies (fbmcp-c's `limit`, 1–20). */
 export function formLimited(f: Pick<TileForm, 'kind' | 'by' | 'workflow'>): boolean {
   if (f.kind === 'timeline') return formSplit(f) !== 'none';
-  return f.kind === 'terminals' || f.kind === 'categories' || f.kind === 'workflows';
+  return (
+    f.kind === 'terminals' ||
+    f.kind === 'categories' ||
+    f.kind === 'workflows' ||
+    f.kind === 'measures'
+  );
 }
 
 /** The default "how many" of a kind, as fbmcp-c fills it in. */
@@ -525,6 +565,26 @@ export const TILE_RANGES: { range: string; label: string }[] = [
   { range: 'last_30d', label: 'Last 30 days' },
   { range: 'last_90d', label: 'Last 90 days' },
 ];
+
+/** The time choice of a measures tile that reads every row, with or without a time (no range in the spec). */
+export const EVERY_ROW_RANGE = 'every';
+
+/** The values a measures tile can take: its own agg, or over a linked workflow's subjects (no sum or percentile). */
+export function measureAggChoices(linked: boolean): { agg: string; label: string }[] {
+  return [
+    { agg: 'avg', label: 'Average' },
+    { agg: 'median', label: 'Median' },
+    { agg: 'max', label: 'Highest' },
+    { agg: 'min', label: 'Lowest' },
+    ...(linked
+      ? [{ agg: 'n', label: 'Number of subjects' }]
+      : [
+          { agg: 'sum', label: 'Total' },
+          { agg: 'p90', label: '90th percentile' },
+          { agg: 'n', label: 'Rows with a value' },
+        ]),
+  ];
+}
 
 /** The time choice that asks for two dates instead of a range name. */
 export const CUSTOM_RANGE = 'custom';
@@ -623,11 +683,22 @@ export interface TileForm {
   by?: FormSplit | '';
   /** How many sources, values, workflows or lines; 0 or unset uses the kind's default. */
   limit?: number;
-  /** For a timeline or a number: only the log lines that contain this text. */
+  /** For a timeline or a number: only the records that contain this text. */
   text?: string;
   /** With `range` set to `custom`: the first and the last UTC day, both included, as `YYYY-MM-DD`. */
   from?: string;
   to?: string;
+  /** For measures: the dataset measure (empty counts rows), the dimension to group by (empty: all rows) and its agg. */
+  measure?: string;
+  dimension?: string;
+  /** For measures: another workflow that has the dimension, linked by the subject both share; empty: this one. */
+  dimensionWorkflow?: string;
+  measureAgg?: string;
+  /** For measures: a second dimension, so the tile is a grid of two factors; and the workflow that has it, if not the tile's own. */
+  dimension2?: string;
+  dimension2Workflow?: string;
+  /** For measures: show who the best N are by the dimension, against everyone; 0 or unset: off. */
+  top?: number;
 }
 
 /** Whether the form names everything its kind needs (a workflow for rules, categories and numbers). */
@@ -637,6 +708,11 @@ export function formReady(f: TileForm): boolean {
   const needs = TILE_KINDS.find((k) => k.kind === f.kind)?.needs;
   if (!needs) return true;
   if (!f.workflow) return false;
+  // A linked workflow's dimension groups a measure per subject, so both are needed.
+  if (needs === 'measure') {
+    if ((f.dimension2 || f.top) && !(f.measure && f.dimension)) return false;
+    return !f.dimensionWorkflow || (!!f.measure && !!f.dimension);
+  }
   return needs === 'rule' ? !!f.rule : needs === 'category' ? !!f.category : !!f.attr;
 }
 
@@ -648,6 +724,7 @@ export function formSpec(f: TileForm): TileSpec {
   const scope = workflowsText(wfs);
   const where = f.terminal ? ` on ${f.terminal}` : '';
   const spec: TileSpec = { kind: f.kind, title: '', range: f.range };
+  if (f.kind === 'measures' && f.range === EVERY_ROW_RANGE) delete spec.range;
   if (f.range === CUSTOM_RANGE) {
     // A fixed from–to, like a zoomed range pinned from Explore: it reaches data of any age.
     delete spec.range;
@@ -708,6 +785,34 @@ export function formSpec(f: TileForm): TileSpec {
       spec.rule = f.rule;
       spec.title = `${f.rule} duration${where}`;
       break;
+    case 'measures': {
+      const grid = !!f.dimension2 && !!f.dimension && !!f.measure;
+      const top = !grid && !!f.top && !!f.dimension && !!f.measure ? f.top : 0;
+      // A grid or a linked workflow's groups are over subjects: avg, median, min, max or n.
+      const linked = (!!f.dimensionWorkflow && !!f.dimension) || grid;
+      const agg = f.measure ? f.measureAgg || 'avg' : undefined;
+      // Over a linked workflow's subjects there is no sum or percentile: avg, median, min, max or n.
+      const kept =
+        linked && agg && !['avg', 'median', 'min', 'max', 'n'].includes(agg) ? 'avg' : agg;
+      if (f.measure) spec.measure = f.measure;
+      if (f.dimension) spec.dimension = f.dimension;
+      if (f.dimensionWorkflow && f.dimension) spec.dimensionWorkflow = f.dimensionWorkflow;
+      if (grid) {
+        spec.dimension2 = f.dimension2;
+        if (f.dimension2Workflow) spec.dimension2Workflow = f.dimension2Workflow;
+      }
+      if (kept && !top) spec.agg = kept as TileSpec['agg'];
+      if (top) spec.top = top;
+      spec.limit = limit;
+      const what =
+        kept === 'n' && linked
+          ? 'Subjects'
+          : measureWhat({ measure: f.measure, agg: kept as TileSpec['agg'] });
+      spec.title = top
+        ? `Top ${top} by ${f.measure}, by ${f.dimension} · ${scope}`
+        : `${what}${f.dimension ? ` by ${f.dimension}` : ''}${grid ? ` and ${f.dimension2}` : ''} · ${scope}`;
+      break;
+    }
     case 'workflows':
       spec.title = (wfs.length > 1 ? `Workflows · ${scope}` : 'All workflows') + where;
       spec.limit = limit;
@@ -730,7 +835,9 @@ export function specToForm(spec: TileSpec): TileForm {
     category: spec.category ?? '',
     attr: spec.attr ?? '',
     agg: spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' ? spec.agg : 'avg',
-    range: fixed ? CUSTOM_RANGE : (spec.range ?? 'last_7d'),
+    range: fixed
+      ? CUSTOM_RANGE
+      : (spec.range ?? (spec.kind === 'measures' ? EVERY_ROW_RANGE : 'last_7d')),
     ...(days ? { from: days.from, to: days.to } : {}),
     compare: spec.compare === 'previousPeriod',
     chart: spec.chart ?? '',
@@ -738,6 +845,17 @@ export function specToForm(spec: TileSpec): TileForm {
     by: spec.kind === 'timeline' ? (spec.by ?? 'none') : '',
     limit: limit === defaultLimit(spec.kind) ? 0 : limit,
     text: spec.text ?? '',
+    ...(spec.kind === 'measures'
+      ? {
+          measure: spec.measure ?? '',
+          dimension: spec.dimension ?? '',
+          dimensionWorkflow: spec.dimensionWorkflow ?? '',
+          measureAgg: spec.agg ?? '',
+          dimension2: spec.dimension2 ?? '',
+          dimension2Workflow: spec.dimension2Workflow ?? '',
+          top: Number(spec.top ?? 0) || 0,
+        }
+      : {}),
   };
 }
 

@@ -1,6 +1,6 @@
 # Sandbox
 
-The Sandbox page (`/settings/sandbox`, operators; `/sandbox` redirects there) tries a workflow config on a sample log before it goes to the agents. It runs
+The Sandbox page (`/settings/sandbox`, operators; `/sandbox` redirects there) tries a workflow config on a sample file before it goes to the agents. It runs
 through the agents' engine on the server (fbmcp-c `docs/features/sandbox.md`) and stores nothing: the config, the
 log and the result live in the page, and a refresh clears them. Code: `src/app/sandbox/`.
 
@@ -17,10 +17,10 @@ log and the result live in the page, and a refresh clears them. Code: `src/app/s
 ## Running
 
 - **Config**: the same Form and JSON editor as Settings (`settings/config-editor.ts`).
-- **Logs**: paste lines (with a file name, default `paste.log`) or upload a log file or a zip/cab archive. The
+- **Logs**: paste lines (with a file name, default `paste.log`) or upload a file or a zip/cab archive. The
   browser sends the file as it is (multipart) and never opens it. Pasted lines are put into a zip on the server,
   because workflows read archives. A file name ending in `.zip` (`T-0412_logs.zip`) is that archive's name, as
-  `terminal.source: archiveName` sees it in production; any other name is the log file's.
+  `terminal.source: archiveName` sees it in production; any other name is the file's.
 - The server reads at most 50,000 lines (fbmcp-c `Sandbox:MaxRecords`). A longer input stops there, and a note above
   the tabs says that every count, row and flow is about those lines.
 - **Machine name** shows only when the config takes the terminal from the machine name (`terminal.source:
@@ -65,5 +65,5 @@ the "why not", checks the input, and diffs configs.
 - **New workflow**: an id (lowercase letters, digits, `-` and `_`); the config's `id` is set to it. Sent with
   `If-None-Match: *`, so an existing workflow is never replaced.
 
-**Discard** clears the config edits, the logs and the result. Leaving the page, or closing the tab, with any of them
+**Discard** clears the config edits, the input and the result. Leaving the page, or closing the tab, with any of them
 asks first (`sandboxLeaveGuard`), since none is stored anywhere.

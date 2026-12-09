@@ -1,0 +1,332 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+import type { WorkflowDto } from '../../api/generated/models';
+import {
+  DashboardPreset,
+  DashboardSeverity,
+  Dataset,
+  DatasetDashboard,
+  datasetOf,
+  isTimed,
+} from '../../core/dataset';
+
+export interface PresetMeta {
+  preset: DashboardPreset;
+  label: string;
+  tagline: string;
+  defaultEntityLabel: string;
+  defaultRange: NonNullable<DatasetDashboard['defaultRange']>;
+  badgeToken: string;
+}
+
+export const PRESET_META: Record<DashboardPreset, PresetMeta> = {
+  monitoring: {
+    preset: 'monitoring',
+    label: 'Monitoring',
+    tagline: 'Fleet health, incident timelines, SLA flows, and raw log drill-down.',
+    defaultEntityLabel: 'Terminal',
+    defaultRange: '30d',
+    badgeToken: '--s4',
+  },
+  schools: {
+    preset: 'schools',
+    label: 'Schools',
+    tagline: 'Student rosters, grades, cohorts, wellbeing surveys, incidents, and PII-safe 360° dossiers.',
+    defaultEntityLabel: 'Student',
+    defaultRange: 'all',
+    badgeToken: '--s1',
+  },
+  hotels: {
+    preset: 'hotels',
+    label: 'Hotels',
+    tagline: 'Multi-property USALI P&L statements, daily operations, channel mix, and bookings ledger.',
+    defaultEntityLabel: 'Property',
+    defaultRange: 'all',
+    badgeToken: '--s3',
+  },
+  financial: {
+    preset: 'financial',
+    label: 'Financial',
+    tagline: 'OHLCV candlesticks, watchlist screener, return volatility, and session liquidity.',
+    defaultEntityLabel: 'Symbol',
+    defaultRange: '90d',
+    badgeToken: '--s2',
+  },
+  'real-estate': {
+    preset: 'real-estate',
+    label: 'Real Estate',
+    tagline: 'Property sales volume, geographic valuation drill-down, price bands, and PII-safe registry.',
+    defaultEntityLabel: 'County',
+    defaultRange: 'all',
+    badgeToken: '--s6',
+  },
+};
+
+export interface WorkspaceWorkflow {
+  dto: WorkflowDto;
+  dataset: Dataset;
+  role: string;
+  severity: DashboardSeverity;
+  explicitPreset: boolean;
+}
+
+export interface WorkspaceDef {
+  slug: string;
+  title: string;
+  group?: string;
+  preset: DashboardPreset;
+  inferred: boolean;
+  defaultRange: NonNullable<DatasetDashboard['defaultRange']>;
+  currency?: string;
+  entityLabel: string;
+  subjectField?: string;
+  workflows: WorkspaceWorkflow[];
+}
+
+const SEVERITY_ORDER: Record<DashboardSeverity, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4,
+};
+
+const PRESET_ORDER: Record<DashboardPreset, number> = {
+  monitoring: 0,
+  hotels: 1,
+  financial: 2,
+  'real-estate': 3,
+  schools: 4,
+};
+
+/** URL-safe slug from a workspace title or group name. */
+export function slugifyWorkspace(name: string): string {
+  const s = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return s || 'workspace';
+}
+
+/**
+ * Fallback preset inference for legacy workflows without `dataset.dashboard`.
+ * Explicit `dataset.dashboard.preset` always wins.
+ */
+export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {
+  if (d.dashboard?.preset) return d.dashboard.preset;
+  const fieldNames = new Set(Object.keys(d.fields).map((k) => k.toLowerCase()));
+  // Financial OHLCV detection
+  if (
+    fieldNames.has('open') &&
+    fieldNames.has('high') &&
+    fieldNames.has('low') &&
+    fieldNames.has('close')
+  ) {
+    return 'financial';
+  }
+  // Real Estate / property sales detection
+  if (
+    (fieldNames.has('price') &&
+      (fieldNames.has('postcode') ||
+        fieldNames.has('property_type_name') ||
+        fieldNames.has('tenure_name'))) ||
+    /real[-_]?estate|ppd|property[-_]?sales/i.test(workflowId)
+  ) {
+    return 'real-estate';
+  }
+  // Hotels / USALI P&L / hospitality detection
+  if (
+    fieldNames.has('gop') ||
+    fieldNames.has('revpar') ||
+    fieldNames.has('net_operating_income') ||
+    fieldNames.has('total_revenue') ||
+    fieldNames.has('booking_id') ||
+    /hotel|pnl|usali/i.test(workflowId)
+  ) {
+    return 'hotels';
+  }
+  // Subject-linked records/measurements (e.g. schools)
+  if (d.subject || d.shape === 'records' || d.shape === 'measurements') {
+    return 'schools';
+  }
+  if (isTimed(d)) return 'monitoring';
+  return 'monitoring';
+}
+
+function inferRole(d: Dataset, preset: DashboardPreset, id: string): string {
+  if (d.dashboard?.role) return d.dashboard.role;
+  const lower = id.toLowerCase();
+  if (preset === 'monitoring') {
+    if (lower.includes('ueh') || lower.includes('crash')) return 'crashes';
+    if (lower.includes('xfs') || lower.includes('dispense') || lower.includes('deposit'))
+      return 'device-faults';
+    if (lower.includes('reboot') || lower.includes('restart')) return 'reboots';
+    if (lower.includes('warn')) return 'warnings';
+    if (lower.includes('error') || lower.includes('exception')) return 'errors';
+    return 'events';
+  }
+  if (preset === 'schools') {
+    if (d.shape === 'records') return 'directory';
+    if (d.shape === 'events') return 'incidents';
+    if (lower.includes('wellbeing') || lower.includes('survey')) return 'survey';
+    return 'assessments';
+  }
+  if (preset === 'hotels') {
+    if (lower.includes('pnl') || lower.includes('usali')) return 'pnl';
+    if (lower.includes('daily') || lower.includes('ops') || lower.includes('operation'))
+      return 'operations';
+    return 'transactions';
+  }
+  if (preset === 'real-estate') {
+    return 'sales';
+  }
+  return 'ohlcv';
+}
+
+function inferSeverity(role: string, explicit?: DashboardSeverity): DashboardSeverity {
+  if (explicit) return explicit;
+  if (role === 'crashes') return 'critical';
+  if (role === 'device-faults' || role === 'errors') return 'high';
+  if (role === 'reboots') return 'medium';
+  if (role === 'warnings') return 'low';
+  return 'info';
+}
+
+/**
+ * Groups workflows into dedicated Workspaces.
+ * Workflows sharing `dataset.group` (or same `dataset.subject.field` when ungrouped) assemble into one Workspace.
+ */
+export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceDef[] {
+  const buckets = new Map<
+    string,
+    {
+      title: string;
+      group?: string;
+      items: WorkspaceWorkflow[];
+    }
+  >();
+
+  for (const dto of workflows) {
+    const d = datasetOf(dto);
+    const preset = inferPreset(d, dto.id);
+    const role = inferRole(d, preset, dto.id);
+    const severity = inferSeverity(role, d.dashboard?.severity);
+    const item: WorkspaceWorkflow = {
+      dto,
+      dataset: d,
+      role,
+      severity,
+      explicitPreset: !!d.dashboard?.preset,
+    };
+
+    const groupKey = d.group
+      ? `g:${d.group}`
+      : d.subject?.field
+        ? `s:${d.subject.field}`
+        : `w:${dto.id}`;
+    const title =
+      d.dashboard?.title ??
+      d.group ??
+      (d.subject?.label ? `${d.subject.label} Hub` : dto.id);
+
+    const existing = buckets.get(groupKey);
+    if (existing) {
+      existing.items.push(item);
+      if (d.dashboard?.title) existing.title = d.dashboard.title;
+    } else {
+      buckets.set(groupKey, { title, group: d.group, items: [item] });
+    }
+  }
+
+  const usedSlugs = new Set<string>();
+  const out: WorkspaceDef[] = [];
+
+  for (const bucket of buckets.values()) {
+    // Explicit preset wins over inferred; otherwise majority/first preset.
+    const explicit = bucket.items.find((x) => x.explicitPreset);
+    const preset = explicit
+      ? explicit.dataset.dashboard!.preset
+      : inferPreset(bucket.items[0]!.dataset, bucket.items[0]!.dto.id);
+    const inferred = bucket.items.every((x) => !x.explicitPreset);
+
+    // Sort monitoring workflows by severity then id; others by role/id.
+    const sorted = [...bucket.items].sort((a, b) => {
+      if (preset === 'monitoring') {
+        const diff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+        if (diff !== 0) return diff;
+      }
+      return a.dto.id.localeCompare(b.dto.id);
+    });
+
+    const meta = PRESET_META[preset];
+    const defaultRange =
+      sorted.find((x) => x.dataset.dashboard?.defaultRange)?.dataset.dashboard?.defaultRange ??
+      meta.defaultRange;
+    const currency = sorted.find((x) => x.dataset.dashboard?.currency)?.dataset.dashboard?.currency;
+    const subjectField = sorted.find((x) => x.dataset.subject?.field)?.dataset.subject?.field;
+    const entityLabel =
+      sorted.find((x) => x.dataset.subject?.label)?.dataset.subject?.label ??
+      sorted.find((x) => x.dataset.sourceLabel)?.dataset.sourceLabel ??
+      meta.defaultEntityLabel;
+
+    let slug = slugifyWorkspace(bucket.title);
+    if (usedSlugs.has(slug)) {
+      let n = 2;
+      while (usedSlugs.has(`${slug}-${n}`)) n++;
+      slug = `${slug}-${n}`;
+    }
+    usedSlugs.add(slug);
+
+    out.push({
+      slug,
+      title: bucket.title,
+      group: bucket.group,
+      preset,
+      inferred,
+      defaultRange,
+      currency,
+      entityLabel,
+      subjectField,
+      workflows: sorted,
+    });
+  }
+
+  return out.sort((a, b) => {
+    const p = PRESET_ORDER[a.preset] - PRESET_ORDER[b.preset];
+    return p !== 0 ? p : a.title.localeCompare(b.title);
+  });
+}
+
+/** Finds a workflow inside a workspace by its semantic role (falls back to first workflow). */
+export function workflowByRole(
+  ws: WorkspaceDef,
+  role: string,
+): WorkspaceWorkflow | undefined {
+  return ws.workflows.find((w) => w.role === role);
+}
+
+/** Reads a typed string slot from a workflow's `dataset.dashboard.slots`. */
+export function stringSlot(
+  w: WorkspaceWorkflow | undefined,
+  key: string,
+  fallback?: string,
+): string | undefined {
+  const v = w?.dataset.dashboard?.slots?.[key];
+  return typeof v === 'string' && v.trim() ? v.trim() : fallback;
+}
+
+/** Reads a string array slot from a workflow's `dataset.dashboard.slots`. */
+export function listSlot(
+  w: WorkspaceWorkflow | undefined,
+  key: string,
+  fallback: readonly string[] = [],
+): string[] {
+  const v = w?.dataset.dashboard?.slots?.[key];
+  if (Array.isArray(v)) {
+    const out = v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+    if (out.length) return out;
+  }
+  return [...fallback];
+}

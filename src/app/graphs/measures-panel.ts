@@ -5,15 +5,25 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   linkedSignal,
+  output,
   resource,
   signal,
 } from '@angular/core';
+import { formatShare } from '../charts/format';
+import { compareToUsual } from '../overview/attention';
 import { DataService } from '../core/data';
 import { Dataset } from '../core/dataset';
-import { dimensionOptions, distributionBars, measureOptions, measureText } from './measures';
+import {
+  dimensionOptions,
+  distributionBars,
+  measureOptions,
+  measureText,
+  vsAllComparison,
+} from './measures';
 import { Pin } from '../dashboards/pin';
 import type { PinOption } from '../dashboards/spec';
 import { SaveView } from './save-view';
@@ -57,24 +67,28 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
               (change)="pickMeasure($any($event.target).value)"
             >
               @for (m of measures(); track m.value) {
-                <option [value]="m.value">{{ m.label }}</option>
+                <option [value]="m.value" [selected]="m.value === measure()">{{ m.label }}</option>
               }
             </select>
           </label>
         }
-        <label>
-          <span class="faint">By</span>
-          <select
-            class="input"
-            aria-label="Group by"
-            [value]="dimension()"
-            (change)="pickDimension($any($event.target).value)"
-          >
-            @for (d of dimensions(); track d.value) {
-              <option [value]="d.value">{{ d.label }}</option>
-            }
-          </select>
-        </label>
+        @if (showBy()) {
+          <label>
+            <span class="faint">By</span>
+            <select
+              class="input"
+              aria-label="Group by"
+              [value]="dimension()"
+              (change)="pickDimension($any($event.target).value)"
+            >
+              @for (d of dimensions(); track d.value) {
+                <option [value]="d.value" [selected]="d.value === dimension()">
+                  {{ d.label }}
+                </option>
+              }
+            </select>
+          </label>
+        }
         @if (dimension()) {
           <input
             class="input search"
@@ -116,11 +130,17 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
                     </button>
                   </th>
                   @if (breakdown()) {
+                    <th class="r" title="Rows against the same number of days just before">
+                      Before
+                    </th>
                     <th class="c-share">Share of all rows</th>
                   } @else {
                     <th class="r">
                       <button class="sort" (click)="sortBy('mean')">Mean{{ arrow('mean') }}</button>
                     </th>
+                    @if (dimension()) {
+                      <th class="r" title="Average against the average of every row">vs all</th>
+                    }
                     <th class="r">
                       <button class="sort" (click)="sortBy('min')">Min{{ arrow('min') }}</button>
                     </th>
@@ -139,20 +159,48 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
                 @for (v of page.items; track v.value) {
                   <tr
                     [class.on]="picked() === v.value"
-                    [class.pickable]="!breakdown()"
+                    [class.pickable]="!breakdown() || (!!dimension() && v.value !== '')"
                     (click)="pick(v.value)"
                   >
                     <td class="data">{{ v.value === '' ? emptyLabel() : v.value }}</td>
                     <td class="r data">{{ fmt(v.n) }}</td>
                     @if (breakdown()) {
+                      <td class="r">
+                        @if (change(v.value, v.n); as c) {
+                          <span
+                            class="change"
+                            [class.up]="c.tone === 'up'"
+                            [class.down]="c.tone === 'down'"
+                            [title]="c.title"
+                            >{{ c.label }}</span
+                          >
+                        }
+                      </td>
                       <td class="c-share">
                         <span class="share">
-                          <span class="bar"><span [style.width.%]="share(v.n) * 100"></span></span>
-                          <span class="data faint pct">{{ pct(share(v.n)) }}</span>
+                          <span class="bar"
+                            ><span [style.width.%]="shareReady() ? share(v.n) * 100 : 0"></span
+                          ></span>
+                          <span class="data faint pct">{{
+                            shareReady() ? pct(share(v.n)) : '—'
+                          }}</span>
                         </span>
                       </td>
                     } @else {
                       <td class="r data">{{ num(v.mean) }}</td>
+                      @if (dimension()) {
+                        <td class="r">
+                          @if (vsAll(v.mean); as c) {
+                            <span
+                              class="change"
+                              [class.up]="c.tone === 'up'"
+                              [class.down]="c.tone === 'down'"
+                              [title]="c.title"
+                              >{{ c.label }}</span
+                            >
+                          }
+                        </td>
+                      }
                       <td class="r data faint">{{ num(v.min) }}</td>
                       <td class="r data">{{ num(v.p50) }}</td>
                       <td class="r data faint">{{ num(v.p90) }}</td>
@@ -162,11 +210,14 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
                   </tr>
                   @if (picked() === v.value && !breakdown()) {
                     <tr class="dist">
-                      <td [attr.colspan]="8">
+                      <td [attr.colspan]="9">
                         @if (spread.value(); as d) {
                           <div class="bars" role="img" [attr.aria-label]="'Spread of ' + measure()">
                             @for (b of bars(); track $index) {
-                              <span class="col" [appTip]="b.label + '\\n' + fmt(b.count) + ' values'">
+                              <span
+                                class="col"
+                                [appTip]="b.label + '\\n' + fmt(b.count) + ' values'"
+                              >
                                 <span
                                   class="b"
                                   [style.height.%]="Math.max(b.height * 100, 2)"
@@ -174,14 +225,25 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
                               </span>
                             }
                           </div>
-                          <p class="faint q">
-                            {{ d.exact ? 'Exact values' : 'Values within 1%' }} · 10th
-                            <span class="data">{{ num(d.p10) }}</span> · 25th
-                            <span class="data">{{ num(d.p25) }}</span> · median
-                            <span class="data">{{ num(d.p50) }}</span> · 75th
-                            <span class="data">{{ num(d.p75) }}</span> · 90th
-                            <span class="data">{{ num(d.p90) }}</span>
-                          </p>
+                          <div class="spread-foot">
+                            <p class="faint q">
+                              {{ d.exact ? 'Exact values' : 'Values within 1%' }} · 10th
+                              <span class="data">{{ num(d.p10) }}</span> · 25th
+                              <span class="data">{{ num(d.p25) }}</span> · median
+                              <span class="data">{{ num(d.p50) }}</span> · 75th
+                              <span class="data">{{ num(d.p75) }}</span> · 90th
+                              <span class="data">{{ num(d.p90) }}</span>
+                            </p>
+                            @if (dimension() && v.value !== '') {
+                              <button
+                                type="button"
+                                class="text-btn drill-rows"
+                                (click)="drillValue(v.value)"
+                              >
+                                Show {{ rowLabel() }} ›
+                              </button>
+                            }
+                          </div>
                         } @else if (spread.error()) {
                           <p class="muted">The spread could not be loaded.</p>
                         } @else {
@@ -286,7 +348,23 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
       cursor: pointer;
     }
     tr.on td {
-      background: var(--surface-2, rgba(127, 127, 127, 0.08));
+      background: var(--hover);
+    }
+    .change {
+      font-size: 12px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--hover);
+      color: var(--fg-2);
+      white-space: nowrap;
+    }
+    .change.up {
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+      color: var(--danger);
+    }
+    .change.down {
+      background: color-mix(in srgb, var(--ok) 10%, transparent);
+      color: var(--ok);
     }
     .c-share {
       width: 40%;
@@ -334,10 +412,21 @@ type Sort = 'n' | 'mean' | 'min' | 'max' | 'value';
       background: var(--accent);
       border-radius: 2px 2px 0 0;
     }
+    .spread-foot {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
     .q {
-      margin: 6px 0 0;
+      margin: 0;
       font-size: 12px;
       white-space: normal;
+    }
+    .drill-rows {
+      font-size: 12.5px;
     }
     .more {
       display: flex;
@@ -357,6 +446,10 @@ export class MeasuresPanel {
   private readonly data = inject(DataService);
   protected readonly Math = Math;
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
+  }
+
   readonly workflow = input.required<string>();
   readonly dataset = input.required<Dataset>();
   /** breakdown: row counts per value (records); measures: a measure's numbers per value. */
@@ -366,6 +459,15 @@ export class MeasuresPanel {
   /** The UTC day after the last. */
   readonly to = input<string | undefined>(undefined);
   readonly sourceLabel = input('Source');
+  /** Plural label for rows, e.g. "grades", for the drill button inside a measure's spread. */
+  readonly rowLabel = input('rows');
+  readonly initialMeasure = input<string | undefined>(undefined);
+  readonly initialDimension = input<string | undefined>(undefined);
+  readonly initialValue = input<string | undefined>(undefined);
+  /** Show the "By" picker. The page hides it when its own "Break down by" already says which field. */
+  readonly showBy = input(true);
+  /** A value of the breakdown was clicked: drill down to it. */
+  readonly drill = output<{ dimension: string; value: string }>();
 
   protected readonly breakdown = computed(() => this.kind() === 'breakdown');
   protected readonly dimensions = computed(() =>
@@ -373,19 +475,29 @@ export class MeasuresPanel {
   );
   protected readonly measures = computed(() => measureOptions(this.dataset()));
 
-  /** The first dimension field when there is one, else the source. */
+  /** The picked dimension if available, else the first dimension field, else the source. */
   protected readonly dimension = linkedSignal(() => {
     const d = this.dimensions();
+    const init = this.initialDimension();
+    if (init !== undefined && d.some((o) => o.value === init)) return init;
     return (d.find((o) => o.value && !o.value.startsWith('@')) ?? d[d.length - 1]).value;
   });
-  protected readonly measure = linkedSignal(() =>
-    this.breakdown() ? '' : (this.measures()[0]?.value ?? ''),
-  );
+  protected readonly measure = linkedSignal(() => {
+    if (this.breakdown()) return '';
+    const ms = this.measures();
+    const init = this.initialMeasure();
+    if (init !== undefined && ms.some((o) => o.value === init)) return init;
+    return ms[0]?.value ?? '';
+  });
   protected readonly search = signal('');
+  private readonly searchSent = signal('');
   protected readonly sort = signal<Sort>('n');
   protected readonly desc = signal(true);
   protected readonly page = signal(1);
-  protected readonly picked = signal<string | null>(null);
+  protected readonly picked = linkedSignal<string | null>(() => {
+    const init = this.initialValue();
+    return init !== undefined && !this.breakdown() ? init : null;
+  });
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly dimensionLabel = computed(
@@ -400,7 +512,7 @@ export class MeasuresPanel {
       Measure: this.measure(),
       From: this.from(),
       To: this.to(),
-      Search: this.search() || undefined,
+      Search: this.searchSent() || undefined,
       Sort: this.sort(),
       Desc: this.desc(),
       Page: this.page(),
@@ -412,17 +524,57 @@ export class MeasuresPanel {
   /** Every row, for the breakdown's shares. */
   private readonly allRows = resource({
     params: () =>
-      this.breakdown()
+      this.breakdown() || (this.measure() && this.dimension())
         ? {
             Workflow: this.workflow(),
             Dimension: '',
-            Measure: '',
+            Measure: this.breakdown() ? '' : this.measure(),
             From: this.from(),
             To: this.to(),
           }
         : undefined,
     loader: ({ params }) => this.data.measures(params),
   });
+
+  /**
+   * A value's average against the average of every row: "−12%" when it is 10% or more away (`EXPORT_MEAN`, the same
+   * line the Overview draws). Which way is bad comes from the measure's polarity; with none, both ways are plain.
+   */
+  protected vsAll(mean: number | string | null | undefined) {
+    const all = this.allRows.value()?.items[0]?.mean;
+    const polarity = this.dataset().fieldMeta[this.measure()]?.polarity ?? 'neutral';
+    return vsAllComparison(mean, all, polarity);
+  }
+
+  /** The breakdown over the same number of UTC days just before, to say which values grew. */
+  private readonly previous = resource({
+    params: () => {
+      const f = this.from();
+      const t = this.to();
+      if (!this.breakdown() || !f || !t) return undefined;
+      const a = Date.parse(`${f}T00:00:00Z`);
+      const b = Date.parse(`${t}T00:00:00Z`);
+      if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return undefined;
+      const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+      return {
+        Workflow: this.workflow(),
+        Dimension: this.dimension(),
+        Measure: '',
+        From: day(a - (b - a)),
+        To: day(a),
+        PageSize: 200,
+      };
+    },
+    loader: ({ params }) => this.data.measures(params),
+  });
+
+  /** A value's rows against the same days before: "×4.2" in red when it passes the Overview's thresholds. */
+  protected change(value: string, now: number | string) {
+    const before = this.previous.value();
+    if (!before) return null;
+    const was = before.items.find((i) => i.value === value);
+    return compareToUsual(Number(now), was ? Number(was.n) : 0);
+  }
 
   protected readonly spread = resource({
     params: () => {
@@ -498,13 +650,15 @@ export class MeasuresPanel {
   protected pickDimension(d: string): void {
     this.dimension.set(d);
     this.search.set('');
+    this.searchSent.set('');
     this.reset();
   }
 
   protected onSearch(text: string): void {
+    this.search.set(text);
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => {
-      this.search.set(text.trim());
+      this.searchSent.set(text.trim());
       this.reset();
     }, SEARCH_DELAY_MS);
   }
@@ -528,13 +682,25 @@ export class MeasuresPanel {
   }
 
   protected pick(value: string): void {
-    if (this.breakdown()) return;
+    if (this.breakdown()) {
+      // A row of a breakdown is a way down: the page narrows to that value.
+      this.drillValue(value);
+      return;
+    }
     this.picked.update((p) => (p === value ? null : value));
+  }
+
+  protected drillValue(value: string): void {
+    if (this.dimension() && value !== '') this.drill.emit({ dimension: this.dimension(), value });
   }
 
   private reset(): void {
     this.page.set(1);
     this.picked.set(null);
+  }
+
+  protected shareReady(): boolean {
+    return this.allRows.hasValue() || !!this.allRows.error();
   }
 
   protected share(n: number | string): number {
@@ -551,7 +717,7 @@ export class MeasuresPanel {
   }
 
   protected pct(share: number): string {
-    return `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`;
+    return formatShare(share);
   }
 
   protected num(v: number | string | null | undefined): string {

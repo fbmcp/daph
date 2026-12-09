@@ -50,7 +50,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
           <button
             class="btn ghost"
             [disabled]="!!parseError()"
-            title="Run this config, with your edits, on a sample log in the sandbox. Nothing is saved."
+            title="Run this config, with your edits, on a sample file in the sandbox. Nothing is saved."
             (click)="test()"
           >
             Test in sandbox

@@ -4,6 +4,7 @@
 import { TileAgg } from '../models/tile-agg';
 import { TileChart } from '../models/tile-chart';
 import { TileCompare } from '../models/tile-compare';
+import { TileFilterSpec } from '../models/tile-filter-spec';
 import { TileKind } from '../models/tile-kind';
 import { TileSplit } from '../models/tile-split';
 export interface TileSpec {
@@ -14,17 +15,24 @@ export interface TileSpec {
   chart?: (null | TileChart);
   compare?: (null | TileCompare);
   dimension?: (string | null);
+  dimension2?: (string | null);
+  dimension2Workflow?: (string | null);
+  dimensionWorkflow?: (string | null);
+  filters?: (Array<TileFilterSpec> | null);
   from?: (string | null);
+  groupBy?: (Array<string> | null);
   kind: TileKind;
   limit?: (number | string | null);
   measure?: (string | null);
   note?: (string | null);
   range?: (string | null);
   rule?: (string | null);
+  seriesBy?: (string | null);
   terminal?: (string | null);
   text?: (string | null);
   title: string;
   to?: (string | null);
+  top?: (number | string | null);
   value?: (string | null);
   workflow?: (string | null);
   workflows?: (Array<string> | null);

@@ -193,7 +193,7 @@ export function inputProblem(
     if (input.file.size > maxBytes) return `The file is larger than ${mb(maxBytes)}.`;
     return null;
   }
-  if (input.text.trim() === '') return 'Paste some log lines or choose a file.';
+  if (input.text.trim() === '') return 'Paste some records or choose a file.';
   if (new TextEncoder().encode(input.text).length > maxBytes)
     return `The pasted text is larger than ${mb(maxBytes)}.`;
   return null;

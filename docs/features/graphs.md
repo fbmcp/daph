@@ -1,7 +1,7 @@
 # Explore: the drill-down
 
 The Explore page (`src/app/graphs/graphs-page.ts`, route `/explore`) shows what the workflows found over time. You
-start at 30 days and click down to single log lines. Everything on the page follows the URL. Old `/graphs` links
+start at 30 days and click down to single records. Everything on the page follows the URL. Old `/graphs` links
 redirect to `/explore` with the same parameters (`app.routes.ts`).
 
 ## Words
@@ -10,17 +10,19 @@ Every screen uses the same words:
 
 | Word          | Means                                                                                                                                                                                                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Events**    | Log lines a workflow matched. Earlier called "matches".                                                                                                                                                                                                                   |
+| **Events**    | Records a workflow matched. Earlier called "matches".                                                                                                                                                                                                                   |
 | **Flows**     | One pass through a rule's steps, such as one request from start to end, with an outcome and a duration. Earlier called "instances", then "transactions".                                                                                                                  |
 | **Sources**   | The machines the archives came from (servers, devices, …). The API and the URL call them `terminal` (`t=`); only the words on screen say "source". A workflow's `dataset.source.label` renames it (for example "Workbook"), when every shown workflow has the same label. |
-| **Log lines** | The matched rows themselves. Earlier called "rows".                                                                                                                                                                                                                       |
+| **Records** | The matched rows themselves. Earlier called "rows".                                                                                                                                                                                                                       |
 
 ## What is on the page
 
 From top to bottom:
 
-- **Filter bar.** Workflows, terminal, time range (24h, 7d, 30d, 90d or Custom UTC dates) and Reset. It stays at the
-  top while you scroll (not on phones). The filters apply to both views.
+- **Scope bar.** Explore has no filter bar of its own. Time, workflows, source and conditions are set in the bar under
+  the top navigation (see [filters.md](filters.md)). Under the page title a slim line shows where you are (the
+  breadcrumb below), a chip for a zoomed range ("10 Dec 08:00 – 09:00 ✕", click it to go back to the time picked in the
+  top bar) and Reset. The filters apply to every view.
   - **The workflow picker** (`ui/workflow-picker.ts`, also on Fleet) has a checkbox per workflow and
     "All workflows". Tick any set; "only" next to a name keeps just that one. Unticking one from "all" keeps the
     others; unticking the last one, or ticking every one, is all workflows again (`togglePick`). Unticking "All
@@ -36,11 +38,20 @@ From top to bottom:
     link works for someone without the group. Groups are each user's own, saved in fbmcp-c
     (`GET`/`PUT /api/v1/workflow-groups`, fbmcp-c's `docs/features/workflow-groups.md`), and every picker (Explore,
     Fleet, dashboards) shows the same ones. A group's workflow that no longer exists is left out.
+- **Filters.** The bar under the top navigation (time, workflows, source, conditions, saved filters) writes the same
+  `range`, `from`, `to`, `wf` and `t` keys and a `where` key. See [filters.md](filters.md).
 - **Breadcrumb** (`crumbs` in `graphs/view.ts`). Where the drill-down is, one level per crumb: Overview › All
-  workflows › workflow › (in Flows: rule › outcome) › source › category › Log lines › "search". Click a crumb to go
+  workflows › workflow › (in Flows: rule › outcome) › source › category › Records › "search". Click a crumb to go
   back up to it: everything below it is dropped, and the time range stays. The last crumb is where you are.
-- **Events | Flows.** Two views of the same filters. Each says what it answers ("How often it happened",
-  "Did it work, and how fast"). Flows is dimmed when the shown workflows have no rules.
+- **Events and Flows.** Events counts how often it happened; Flows tells whether it worked and how fast. You do not
+  pick between them up front: a workflow with rules has a **Rules** option in "Break down by" (`tab=rule`) that lists
+  its rules worst first, with failure rate and p95 against before, and a click on a rule opens its flows (`view=flows`).
+  The "Events | Flows" tab strip only shows while Flows or Slice is open, so you can go back. A workflow that holds a
+  dataset has "Summary & Rows | Analyze" instead.
+- **Slice** (`view=analyze`, `graphs/query-workbench.ts`). Grouping by two fields, picking a measure and its
+  aggregation, linked fields across workflows, insights and pinning a `query` tile. It is not a top-level tab: the
+  "Slice by two fields ›" link in the "Break down by" bar opens it with the breakdown on screen as its first field, and
+  a "Slice" tab shows beside Events and Flows while it is open.
 
 ### Events (the default)
 
@@ -93,24 +104,28 @@ From top to bottom:
 - **Stacked in one chart** (`layout=stack`, in the "⋯" menu) puts the picked workflows in one chart, one color per workflow. Linear scale stacks the
   bars, and every non-zero workflow keeps at least 4 px so small ones stay visible (`charts/bars.ts:18`). Log scale
   puts them side by side. A workflow keeps its color in both layouts, and when others are hidden.
-- **Break down by Sources | Categories**, and a "Log lines ›" link (`tab` in the URL). Categories only shows when
-  the workflows count categories. With the log lines open, the list is replaced by a "Log lines" heading and the
+- **Break down by** one of Sources, Rules, Categories or a field of the dataset (`lens` options in `drill/lens.ts`; `tab` and
+  `dim` in the URL), and a "Records ›" link. Categories only shows when the workflows count categories. A field
+  (school, branch…) only shows when exactly one workflow is picked, because a field belongs to one dataset. A field's
+  list has each value's rows, a "Before" chip (against the same number of days just before, the Overview's
+  thresholds, red when far above) and its share. Click a value to add it as a `where` condition in the top bar and
+  open its records. With the records open, the list is replaced by a "Records" heading and the
   breadcrumb leads back.
   - **Sources** (the default). Each source has its events and "× before" (the same length of time just before,
     `compareToUsual`). Sources far above the period before come first, the furthest first (red bar and chip), then
     the rest by events: a list sorted only by size repeats "the busiest source is the busiest". The top 10, "Show
-    all", and a search box. Click one to filter by it; its log lines open. Below 3 days only the biggest 19 are
+    all", and a search box. Click one to filter by it; its records open. Below 3 days only the biggest 19 are
     listed, the rest as "Other"; a source missing from the period before's top 20 gets no comparison rather than a
     false "new".
   - **Categories.** For workflows that count categories (a `categories` block in the workflow config, see fbmcp-w's
     `docs/features/categories.md`). A stacked bar chart of the top 8 values per UTC day, plus the picked value
     when it is further down; the other values are left out, never added up as "Other". Below it, every value is
     ranked, 50 at a time with "Show more", and a search box finds a value (`category-panel.ts`). A category keeps
-    every value it sees, so a ranking of thousands of values (a student id, say) is normal. Click a value to filter the log lines by it; click it again to
+    every value it sees, so a ranking of thousands of values (a student id, say) is normal. Click a value to filter the records by it; click it again to
     keep only the category name. Categories are counted per UTC day and not per terminal: a terminal filter does not
     narrow them, and below 3 days only the ranking shows. With several workflows selected, fbmcp-c ranks them together in one list. When there are none, the choice is hidden; an old link to it says why and
     links to the workflow config.
-  - **Log lines.** A search box (`q`; it filters only the log lines, not the charts), then the log lines of the
+  - **Records.** A search box (`q`; it filters only the records, not the charts), then the records of the
     current view, see below.
 
 ### Records and measurements
@@ -211,13 +226,13 @@ The 3-day threshold is `DAILY_FROM` (`view.ts:26`). Daily ranges snap to whole U
 | Zoom out                                            | A range three times as wide around the same middle; 90 days or more ending now becomes the 90d preset (`graphs-page.ts:1068`).                                                                                                               |
 | Click a workflow in the legend                      | Hide or show it. Hiding the last one, or showing all, goes back to "all workflows" (`view.ts:138`).                                                                                                                                          |
 | Click Events or Flows                               | Switch views. Going to Events drops the picked rule; Back brings it back.                                                                                                                                                                    |
-| Click a terminal in the ranking or the drawer       | Filter by that terminal. In Events, its log lines open.                                                                                                                                                                                      |
+| Click a terminal in the ranking or the drawer       | Filter by that terminal. In Events, its records open.                                                                                                                                                                                      |
 | Type a terminal in the filter bar                   | Filter by that terminal.                                                                                                                                                                                                                     |
-| Click a category value                              | Filter the log lines by it (`cat`) and open them.                                                                                                                                                                                            |
+| Click a category value                              | Filter the records by it (`cat`) and open them.                                                                                                                                                                                            |
 | Click a rule in Flows                               | Open that rule (`rule`).                                                                                                                                                                                                                     |
 | Click an outcome or a source in Flows, or "Flows ›" | Open the rule's flows (`tab=rows`), of that outcome (`outcome`) or source (`t`), and scroll to them.                                                                                                                                         |
 | Click a crumb                                       | Back up to that level: the filters below it go, the time range stays.                                                                                                                                                                        |
-| Search log lines (with the log lines open)          | Log lines holding that text (`q`). It does not narrow the charts.                                                                                                                                                                            |
+| Search records (with the records open)          | Records holding that text (`q`). It does not narrow the charts.                                                                                                                                                                            |
 | Custom, then pick dates                             | A custom UTC day range. While one is on (picked, zoomed or pinned), Custom is highlighted and the range shows next to it: the two days, or the exact times after a zoom under a day ("4 Dec 2026 06:00 – 18:00 UTC", click it to pick days). |
 | Reset                                               | Events, all workflows, 30 days, no filters. The browser's Back undoes it, and steps through earlier views.                                                                                                                                   |
 | Live switch                                         | Shown when the view reaches the present. See [live-updates.md](live-updates.md).                                                                                                                                                             |
@@ -242,10 +257,10 @@ Example: `/explore?wf=atm-errors,printer-faults&t=T-007&from=2026-12-01T00:00:00
 | `from`, `to` | A fixed UTC range (ISO 8601). Without them, `range` decides.                                                                                                                                |
 | `range`      | Preset `24h`, `7d`, `90d` (30d is the default and is left out).                                                                                                                             |
 | `view`       | `flows` for the Flows view (Events is the default and is left out). An old link with `tab=rules`, or `tab=rows` with a `rule`, opens Flows.                                                 |
-| `row`        | The open log line or flow.                                                                                                                                                                  |
-| `q`          | Log line search text.                                                                                                                                                                       |
-| `tab`        | What is open under the chart: in Events `categories`, or `rows` for the log lines (Sources is the default and is left out); in Flows `rows` for the rule's flows. Switching views drops it. |
-| `cat`        | The category filter: `name` narrows the Categories panel to one category; `name:value` also filters the log lines by that value. The first colon splits them (`view.ts:187`).               |
+| `row`        | The open record or flow.                                                                                                                                                                  |
+| `q`          | Record search text.                                                                                                                                                                       |
+| `tab`        | What is open under the chart: in Events `categories`, or `rows` for the records (Sources is the default and is left out); in Flows `rows` for the rule's flows. Switching views drops it. |
+| `cat`        | The category filter: `name` narrows the Categories panel to one category; `name:value` also filters the records by that value. The first colon splits them (`view.ts:187`).               |
 | `rule`       | The open rule in Flows, `<workflow>:<name>`. See [rules.md](rules.md).                                                                                                                      |
 | `outcome`    | An outcome of the rule's flows, for the list under the charts.                                                                                                                              |
 | `measure`    | `duration` for the Flows chart of durations; outcomes are the default and are left out.                                                                                                     |
@@ -253,11 +268,11 @@ Example: `/explore?wf=atm-errors,printer-faults&t=T-007&from=2026-12-01T00:00:00
 | `layout`     | `stack` for one stacked chart of several workflows; one chart per workflow otherwise.                                                                                                       |
 | `live`       | `off` to stop live refresh.                                                                                                                                                                 |
 
-## Log lines table
+## Records table
 
-`rows-table.ts` lists the log lines of the current view, newest first, in pages of 25, 50 or 100 (default 50). It has
+`rows-table.ts` lists the records of the current view, newest first, in pages of 25, 50 or 100 (default 50). It has
 no filters of its own: the filter bar, a picked category value and the search box above it decide what it lists. The
-search is sent as `Text`, 250 ms after typing pauses. With several workflows picked, their log lines are listed
+search is sent as `Text`, 250 ms after typing pauses. With several workflows picked, their records are listed
 together, in time order (`Workflow=a,b`), so the lines of two workflows on one source can be read side by side. Each line shows its time, terminal, workflow, a
 level badge and the message, picked from common keys such as `level`/`severity` and `msg`/`message` (`view.ts`). A
 Raw switch shows the original line, and a button copies it. On narrow screens each line is a card, so nothing scrolls
@@ -275,7 +290,7 @@ them, and the drawer tags each one "personal" and says when the whole raw line w
 unmasks anything itself, and masked attributes are not offered for related lines. For a flow it also shows the outcome
 and a timeline of its steps ([rules.md](rules.md)).
 
-Under the attributes, **Related lines in all workflows** lists the log lines of every workflow near this one in time
+Under the attributes, **Related lines in all workflows** lists the records of every workflow near this one in time
 (±1, ±5 or ±30 minutes; ±5 by default), oldest first, with each line's time from this one. The line itself is marked.
 Click a line to open it. The list is made of:
 
@@ -298,7 +313,7 @@ Explore answers three questions with the data fbmcp-c already has, without new e
 | ------------------------------------------------------- | -------------------------------------------------------------------- |
 | Do they rise and fall together?                         | "How they relate", over time                                         |
 | Are they unusually high on the same sources and days?   | "How they relate", source-days                                       |
-| Which lines of the other workflow belong with this one? | The drawer's related lines, and the log lines of `wf=a,b&t=<source>` |
+| Which lines of the other workflow belong with this one? | The drawer's related lines, and the records of `wf=a,b&t=<source>` |
 
 **Over time.** From the chart already on screen (one bucket per day for 3 days or more), the panel gives Spearman's
 rank correlation of the two series in words: "strongly" (0.7 or more), "somewhat" (0.4), "hardly", or "in opposite
@@ -317,7 +332,7 @@ range, a missing day counting 0) and with 10 events or more. Each workflow is me
 source, because busy sources and busy days have more of everything: raw counts would make almost any two
 workflows look linked. The panel says how often B was unusual when A was, against how often B was unusual on the
 other source-days, and lists the source-days both were unusual on, the strongest first (the smaller of the two
-lifts). Click one to open that source on that day, with its log lines.
+lifts). Click one to open that source on that day, with its records.
 
 What this does not do: link lines across workflows by rule (a sequence that starts in one workflow and ends in
 another). Rules see one workflow's lines in one run ([rules.md](rules.md)). When both kinds of lines come from the

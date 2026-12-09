@@ -5,9 +5,13 @@ import { inject, Injectable } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { getRowSeries } from '../api/generated/functions';
 import { GetSummaryTotals$Params } from '../api/generated/functions';
-import { MeasureDistributionDto, TileSpec } from '../api/generated/models';
+import { QueryFilterDto, QueryGroupByDto, MeasureDistributionDto, TileSpec } from '../api/generated/models';
+import type { CohortData } from '../charts/cohort-chart';
+import type { GridData } from '../charts/grid-chart';
 import { ChartData } from '../charts/time-chart';
+import { toQueryGrid, toQueryTimeChart } from '../graphs/query-model';
 import { DataService } from '../core/data';
+import { datasetOf } from '../core/dataset';
 import { DataClock } from '../core/data-clock';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
 import { HeatRow, heatRows } from '../graphs/heatmap';
@@ -31,11 +35,21 @@ import { specWorkflows } from './spec';
 import {
   EVERY_ROW,
   isMeasureKind,
+  crossGrid,
+  MAX_GRID_COLS,
+  cohortData,
+  crossJoin,
+  groupedAgg,
+  groupedJoin,
+  groupedRanking,
+  groupStat,
+  measureAddsUp,
   measureAgg,
   measureDays,
   measureRanking,
   measureSort,
   measureWhat,
+  topJoin,
 } from './tile-measures';
 
 /** What one tile draws, read from fbmcp-c with the user's own token. */
@@ -47,8 +61,24 @@ export type TileView =
    */
   | { kind: 'chart'; range: Range; chart: ChartData; measure?: string; unit?: 's' }
   /** A ranking. `what` names the values when they are not matches ("Average grade"). */
-  | { kind: 'rank'; range: Range; rows: RankRow[]; compared: boolean; what?: string }
+  | {
+      kind: 'rank';
+      range: Range;
+      rows: RankRow[];
+      compared: boolean;
+      what?: string;
+      /** Measures: false when the values do not add up (an average), so bars from zero would hide the differences. */
+      additive?: boolean;
+      /** Measures: the same value over every row, drawn as a reference line. */
+      overall?: number | null;
+      /** What each row's `n` counts: "rows" or "subjects". */
+      nWhat?: string;
+    }
   /** How one measure's values spread (measureSpread). */
+  /** Two factors: a value per pair of dimension values (a measures tile with `dimension2`). */
+  | { kind: 'grid'; range: Range; grid: GridData; what: string }
+  /** The best N subjects against everyone, by one factor (a measures tile with `top`). */
+  | { kind: 'cohort'; range: Range; cohort: CohortData }
   | { kind: 'spread'; range: Range; dist: MeasureDistributionDto; measure: string }
   /**
    * Every workflow against its own usual (the Explore heatmap): the most unusual rows, at most `limit`. `dayBefore`:
@@ -81,6 +111,7 @@ export class TileLoader {
 
   /** `now` defaults to the newest data's time (core/data-clock.ts), so old logs fill the tiles. */
   async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
+    if (spec.kind === 'query') return this.loadQuery(spec, now);
     if (isMeasureKind(spec.kind)) return this.loadMeasures(spec, now);
     const range = resolveRange(spec, now);
     const limit = Number(spec.limit ?? 10);
@@ -204,31 +235,44 @@ export class TileLoader {
       }
       case 'attribute': {
         const agg =
-          spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' ? spec.agg : 'avg';
+          spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' || spec.agg === 'sum'
+            ? spec.agg
+            : 'avg';
         const s = await this.api.invoke(getRowSeries, {
           ...scope,
           ...span(range),
           Text: spec.text ?? undefined,
           Attr: spec.attr ?? undefined,
+          By: spec.seriesBy ?? undefined,
           Buckets: 60,
         });
         const start = Date.parse(s.start) / 1000;
         const width = Number(s.bucketSeconds);
-        const values = s[agg];
-        // Buckets without a value are NaN: gaps in a line, empty cells in a heatmap.
         const measure = `${agg} ${spec.attr}`;
+        const toNums = (arr: readonly (number | string | null)[] | undefined) =>
+          Float64Array.from(arr ?? [], (v) => (v === null || v === '' ? NaN : Number(v)));
+        if (s.series?.length) {
+          return {
+            kind: 'chart',
+            range,
+            measure,
+            chart: {
+              x: Float64Array.from({ length: Number(s.buckets) }, (_, i) => start + i * width),
+              bucketSeconds: width,
+              series: s.series.map((ns) => ({
+                label: ns.key ?? 'Other',
+                counts: toNums(ns[agg]),
+                other: ns.key === null,
+              })),
+            },
+          };
+        }
+        const values = s[agg];
         const chart: ChartData = {
-          x: Float64Array.from(values, (_, i) => start + i * width),
+          x: Float64Array.from(values ?? [], (_, i) => start + i * width),
           bucketSeconds: width,
-          series: values.some((v) => v !== null && v !== '')
-            ? [
-                {
-                  label: measure,
-                  counts: Float64Array.from(values, (v) =>
-                    v === null || v === '' ? NaN : Number(v),
-                  ),
-                },
-              ]
+          series: values?.some((v) => v !== null && v !== '')
+            ? [{ label: measure, counts: toNums(values) }]
             : [],
         };
         return { kind: 'chart', range, chart, measure };
@@ -294,6 +338,16 @@ export class TileLoader {
     }
   }
 
+  /** The order `dataset.order` gives a dimension's values, from the workflow that has the dimension. */
+  private async orderOf(
+    workflow: string | null | undefined,
+    field?: string | null,
+  ): Promise<string[] | undefined> {
+    if (!workflow || !field) return undefined;
+    const w = (await this.data.workflows()).find((x) => x.id === workflow);
+    return datasetOf(w).order[field];
+  }
+
   /** Measures and measureSpread: one workflow's dataset, every row unless the tile has a range. */
   private async loadMeasures(spec: TileSpec, now: number): Promise<TileView> {
     const range = spec.range || (spec.from && spec.to) ? resolveRange(spec, now) : null;
@@ -309,6 +363,64 @@ export class TileLoader {
       return { kind: 'spread', range: shown, dist, measure: spec.measure ?? '' };
     }
     const limit = Number(spec.limit ?? 10);
+    if (spec.top) {
+      // Who the best are: the top subjects by their average, spread over the factor's values, against everyone.
+      const joined = await this.data.joinGroups(topJoin(spec, measureDays(range)));
+      return {
+        kind: 'cohort',
+        range: shown,
+        cohort: cohortData(
+          joined.groups ?? [],
+          joined.cohort,
+          limit,
+          { factor: spec.dimension ?? '', measure: spec.measure ?? '' },
+          await this.orderOf(spec.dimensionWorkflow || spec.workflow, spec.dimension),
+        ),
+      };
+    }
+    if (spec.dimension2) {
+      // Two factors: fbmcp-c joins by subject and answers one cell per pair of values (docs/features/measures.md).
+      const agg = groupedAgg(spec);
+      const joined = await this.data.joinGroups(crossJoin(spec, measureDays(range)));
+      return {
+        kind: 'grid',
+        range: shown,
+        grid: crossGrid(
+          joined.cells ?? [],
+          agg === 'n' ? null : groupStat(joined.overall?.stats['value'], agg),
+          agg,
+          { row: spec.dimension ?? '', col: spec.dimension2 },
+          { rows: limit, cols: MAX_GRID_COLS },
+          {
+            rows: await this.orderOf(spec.dimensionWorkflow || spec.workflow, spec.dimension),
+            cols: await this.orderOf(spec.dimension2Workflow || spec.workflow, spec.dimension2),
+          },
+        ),
+        what:
+          agg === 'n' ? 'Subjects' : `${measureWhat({ measure: spec.measure, agg })} per subject`,
+      };
+    }
+    if (spec.dimensionWorkflow) {
+      // Grouped by a dimension of a linked workflow: fbmcp-c joins the two by subject (docs/features/measures.md).
+      const agg = groupedAgg(spec);
+      const joined = await this.data.joinGroups(groupedJoin(spec, measureDays(range)));
+      return {
+        kind: 'rank',
+        range: shown,
+        rows: groupedRanking(
+          joined.groups ?? [],
+          agg,
+          limit,
+          await this.orderOf(spec.dimensionWorkflow, spec.dimension),
+        ),
+        compared: false,
+        additive: agg === 'n',
+        overall: agg === 'n' ? null : groupStat(joined.overall?.stats['value'], agg),
+        nWhat: 'subjects',
+        what:
+          agg === 'n' ? 'Subjects' : `${measureWhat({ measure: spec.measure, agg })} per subject`,
+      };
+    }
     const agg = measureAgg(spec);
     const sort = measureSort(agg);
     // Percentiles have no sort of their own: the largest groups are read and ranked here.
@@ -318,12 +430,173 @@ export class TileLoader {
       Desc: true,
       PageSize: sort === 'n' && agg !== 'n' ? Math.max(limit, 100) : limit,
     });
+    const additive = measureAddsUp(spec);
+    // The same value over every row, as a reference line (an average of everyone) when values do not add up.
+    const overall =
+      additive || !spec.dimension
+        ? null
+        : (measureRanking(
+            (await this.data.measures({ ...base, Dimension: undefined, PageSize: 1 })).items,
+            agg,
+            1,
+          )[0]?.value ?? null);
     return {
       kind: 'rank',
       range: shown,
-      rows: measureRanking(page.items, agg, limit),
+      rows: measureRanking(
+        page.items,
+        agg,
+        limit,
+        await this.orderOf(spec.workflow, spec.dimension),
+      ),
       compared: false,
       what: measureWhat(spec),
+      additive,
+      overall,
+      nWhat: 'rows',
+    };
+  }
+
+  /** Arbitrary multi-dimensional analytical query tile (`kind: 'query'`). */
+  private async loadQuery(spec: TileSpec, now: number): Promise<TileView> {
+    const wfs = specWorkflows(spec);
+    const primary = wfs[0] ?? '';
+    const hasRange = !!(spec.range || (spec.from && spec.to));
+    const range = hasRange ? resolveRange(spec, now) : null;
+    const shown = range ?? EVERY_ROW;
+    const limit = Number(spec.limit ?? 20);
+    const aggRaw = spec.agg ?? (spec.measure ? 'avg' : 'n');
+    const effAgg = aggRaw === 'n' ? 'count' : aggRaw === 'median' ? 'p50' : aggRaw;
+    const alias = spec.measure ? `${spec.measure}_${effAgg}` : 'count';
+
+    const groupBy: QueryGroupByDto[] = [];
+    if (spec.groupBy?.length) {
+      for (const f of spec.groupBy) {
+        groupBy.push(f === '@time' ? { field: '@time', bucket: 'auto' } : { field: f });
+      }
+    } else if (spec.dimension) {
+      groupBy.push({
+        field: spec.dimension,
+        ...(spec.dimensionWorkflow ? { workflow: spec.dimensionWorkflow } : {}),
+      });
+      if (spec.dimension2) {
+        groupBy.push({
+          field: spec.dimension2,
+          ...(spec.dimension2Workflow ? { workflow: spec.dimension2Workflow } : {}),
+        });
+      }
+    }
+
+    const filters: QueryFilterDto[] = (spec.filters ?? []).map((f) => ({
+      field: f.field,
+      op: f.op,
+      ...(f.value != null ? { value: f.value } : {}),
+      ...(f.values != null ? { values: f.values } : {}),
+      ...(f.min != null ? { min: f.min } : {}),
+      ...(f.max != null ? { max: f.max } : {}),
+      ...(f.workflow ? { workflow: f.workflow } : {}),
+    }));
+    if (spec.terminal && !filters.some((f) => f.field === '@source' && f.op === 'eq')) {
+      filters.unshift({ field: '@source', op: 'eq', value: spec.terminal });
+    }
+
+    const res = await this.data.queryAnalytics({
+      workflow: primary,
+      ...(wfs.length > 1 ? { workflows: wfs } : {}),
+      ...(range ? { time: { from: iso(range.from), to: iso(range.to), bucket: 'auto' } } : {}),
+      ...(filters.length ? { filters } : {}),
+      ...(groupBy.length ? { groupBy } : {}),
+      metrics: [{ agg: effAgg, field: spec.measure ?? null, alias }],
+      sortBy: groupBy[0]?.field === '@time' && groupBy.length === 1 ? 'group0' : alias,
+      desc: groupBy[0]?.field === '@time' && groupBy.length === 1 ? false : true,
+      page: 1,
+      pageSize: groupBy.length >= 2 ? Math.max(limit * 10, 100) : limit,
+      ...(spec.top ? { top: { limit: Number(spec.top), metric: alias, desc: true } } : {}),
+    });
+
+    const metricCol = res.metricColumns[0] ?? alias;
+    const what = spec.measure ? `${spec.measure} (${effAgg})` : 'Rows';
+
+    if (res.cohort) {
+      const allMap = new Map<string, number>();
+      const gi = Math.max(0, res.groupColumns.length - 1);
+      for (const r of res.rows) {
+        const k = r.keys[gi] ?? 'Other';
+        allMap.set(k, (allMap.get(k) ?? 0) + Number(r.count));
+      }
+      const topMap = new Map<string, number>();
+      for (const g of res.cohort.groups) {
+        topMap.set(g.value ?? 'Other', Number(g.count));
+      }
+      const names = [...new Set([...allMap.keys(), ...topMap.keys()])];
+      return {
+        kind: 'cohort',
+        range: shown,
+        cohort: {
+          rows: names
+            .map((name) => ({ name, all: allMap.get(name) ?? 0, top: topMap.get(name) ?? 0 }))
+            .sort((a, b) => b.top - a.top || b.all - a.all)
+            .slice(0, limit),
+          allTotal: Number(res.totalRows),
+          topTotal: Number(res.cohort.entities),
+          topLabel: `Top ${res.cohort.entities} by ${what}`,
+          factor: res.groupColumns[gi] ?? '',
+        },
+      };
+    }
+
+    if (res.groupColumns.length === 0) {
+      return {
+        kind: 'total',
+        range: shown,
+        total: {
+          total: Number(res.overall[metricCol] ?? res.totalRows),
+          days: [],
+          previous: null,
+        },
+      };
+    }
+
+    if (res.groupColumns.length === 1 && res.groupColumns[0] === '@time') {
+      const chart = toQueryTimeChart(res, metricCol, what) ?? {
+        x: new Float64Array(0),
+        bucketSeconds: 86400,
+        series: [],
+      };
+      return { kind: 'chart', range: shown, chart, measure: what };
+    }
+
+    if (res.groupColumns.length >= 2) {
+      const grid = toQueryGrid(res, metricCol, res.groupColumns[0], res.groupColumns[1]) ?? {
+        rowLabel: res.groupColumns[0],
+        colLabel: res.groupColumns[1],
+        rows: [],
+        cols: [],
+        values: [],
+        n: [],
+        overall: null,
+      };
+      return { kind: 'grid', range: shown, grid, what };
+    }
+
+    const rows: RankRow[] = res.rows
+      .map((r) => ({
+        name: r.keys[0] ?? '(empty)',
+        value: Number(r.values[metricCol] ?? 0),
+        delta: null,
+        n: Number(r.count),
+      }))
+      .slice(0, limit);
+    const additive = effAgg === 'count' || effAgg === 'sum';
+    return {
+      kind: 'rank',
+      range: shown,
+      rows,
+      compared: false,
+      what,
+      additive,
+      overall: additive || res.overall[metricCol] == null ? null : Number(res.overall[metricCol]),
+      nWhat: 'rows',
     };
   }
 }

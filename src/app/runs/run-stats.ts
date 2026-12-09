@@ -35,7 +35,7 @@ export interface ResourceSample {
 }
 
 export interface RunStats {
-  /** Log files parsed. */
+  /** Files parsed. */
   files: number | null;
   /** Log records (lines) read. */
   records: number | null;

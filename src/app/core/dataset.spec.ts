@@ -21,11 +21,47 @@ describe('dataset', () => {
     expect(atm).toEqual({
       shape: 'events',
       mode: 'append',
+      group: undefined,
       key: undefined,
       fields: {},
+      fieldMeta: {},
       sourceLabel: undefined,
+      labels: undefined,
+      subject: undefined,
+      order: {},
       views: [],
     });
+  });
+
+  it('parses rich field metadata and dataset.group while keeping fields role map', () => {
+    const rich = datasetOf({
+      dataset: {
+        shape: 'measurements',
+        group: 'Markets',
+        fields: {
+          price: { role: 'measure', label: 'Close price', unit: 'USD', format: 'currency', defaultAgg: 'avg', polarity: 'higherBetter' },
+          symbol: 'dimension',
+        },
+      },
+    });
+    expect(rich.group).toBe('Markets');
+    expect(rich.fields).toEqual({ price: 'measure', symbol: 'dimension' });
+    expect(rich.fieldMeta['price']).toEqual({
+      role: 'measure',
+      label: 'Close price',
+      unit: 'USD',
+      format: 'currency',
+      defaultAgg: 'avg',
+      polarity: 'higherBetter',
+    });
+    expect(rich.fieldMeta['symbol']).toEqual({ role: 'dimension' });
+  });
+
+  it('reads the order of a dimension’s values and drops what is not a list of texts', () => {
+    const d = datasetOf({
+      dataset: { order: { level: ['low', 3, 'high'], bad: 'x' } },
+    });
+    expect(d.order).toEqual({ level: ['low', 'high'] });
   });
 
   it('keeps the views that are objects', () => {
@@ -64,5 +100,7 @@ describe('dataset', () => {
   it('makes a label plural', () => {
     expect(plural('School')).toBe('Schools');
     expect(plural('Sources')).toBe('Sources');
+    expect(plural('Branch')).toBe('Branches');
+    expect(plural('Property')).toBe('Properties');
   });
 });

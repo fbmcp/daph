@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -253,7 +254,7 @@ interface RowView {
             </span>
             <select
               class="input small"
-              aria-label="Log lines per page"
+              aria-label="Records per page"
               [value]="pageSize()"
               (change)="setPageSize(+$any($event.target).value)"
             >
@@ -262,7 +263,7 @@ interface RowView {
               }
             </select>
           </div>
-          <nav class="pager-nav" aria-label="Log lines pagination">
+          <nav class="pager-nav" aria-label="Records pagination">
             <button
               type="button"
               class="btn small"
@@ -577,7 +578,7 @@ export class RowsTable {
   readonly to = input<number>(0);
   /** Rows of records workflows: list every row, with or without a time, and show no time column. */
   readonly untimed = input(false);
-  /** What a row is called (`dataset.labels`), e.g. grade and grades; "log line" when left out. */
+  /** What a row is called (`dataset.labels`), e.g. grade and grades; "record" when left out. */
   readonly words = input<{ one: string; many: string }>();
   /** What a source is called in the workflow's dataset, e.g. "School". */
   readonly sourceLabel = input('Source');
@@ -643,8 +644,8 @@ export class RowsTable {
     return cols.join(' ');
   });
 
-  /** What a row is called: the dataset's words when given, else "log line". */
-  protected readonly noun = computed(() => this.words() ?? { one: 'log line', many: 'log lines' });
+  /** What a row is called: the dataset's words when given, else "record". */
+  protected readonly noun = computed(() => this.words() ?? { one: 'record', many: 'records' });
   protected readonly totalNoun = computed(() => {
     const one = this.total() === 1;
     if (this.rule()) return one ? 'flow' : 'flows';
@@ -658,6 +659,7 @@ export class RowsTable {
   private copyTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.copyTimer));
     // Reset to page 1 whenever any filter changes.
     effect(() => {
       this.effectiveFilter();

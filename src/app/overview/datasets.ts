@@ -84,15 +84,19 @@ export function exportSignals(
       const what = `Average ${i.measure}${where ? ` of ${where}` : ''}`;
       short = `${what} ${am < bm ? 'fell' : 'rose'} from ${measureText(bm)} to ${measureText(am)} (${pct((am - bm) / Math.abs(bm || 1))})`;
     }
-    if (short)
+    if (short) {
+      const q: Record<string, string> = { wf: workflow };
+      if (i.dimension) q['dim'] = i.dimension;
+      if (i.measure) q['m'] = i.measure;
       out.push({
         kind: 'export',
         short,
         text: `${workflow}: ${short}`,
         why: 'Since the last export',
         score,
-        link: i.dimension ? { path: ['/explore'], query: { wf: workflow } } : link,
+        link: { path: ['/explore'], query: q },
       });
+    }
   }
   return out.sort((a, b) => b.score - a.score);
 }
@@ -126,7 +130,7 @@ export function peerSignals(
       text: `${workflow}: ${short}`,
       why: `The middle 80% of all values is ${measureText(p10)}–${measureText(p90)}`,
       score: off,
-      link: { path: ['/explore'], query: { wf: workflow } },
+      link: { path: ['/explore'], query: { wf: workflow, m: measure, dim: dimension } },
     });
   }
   return out;

@@ -13,17 +13,23 @@ files are in `src/app/dashboards/`.
    plain words:
    - what to show, in groups (`TILE_KINDS`, `dashboards/spec.ts`), with one line under the list that says what it
      shows: Events (one number, over time, every workflow against its usual), Sources (top sources, ranked),
-     Categories (values ranked, or per day), Numbers (a number from the log lines over time), Flows (a rule's
+     Categories (values ranked, or per day), Numbers (a number from the records over time), Measures (a value by group), Flows (a rule's
      outcomes or duration) and Status (what needs attention, newest runs, agents, a note);
    - the workflows: for events, top sources, the workflows heatmap and the status tiles, a workflow picker (all, one
      or a set of 2 to 20; `takesWorkflowSet`, `formPicked`, `pickedFields`); for a rule, category or number, one
      workflow, and then the rule, category or number it needs, read from fbmcp-c for that workflow;
+   - for **a value by group** (`measures`): the workflow, the value (a measure field, or "Count the rows"), what to take
+     of it (average, median, highest, lowest, total, 90th percentile, rows with a value), and the field to group by.
+     The fields come from the workflow's dataset. When another workflow is about the same subjects (the same subject
+     field), "Group by a field of" offers it, so grades can be grouped by the student's mother's education; then only
+     average, median, highest, lowest or the number of subjects are offered. The time starts at "Every row (no time)";
+     a range can still be set. Measure tiles have no source or text;
    - an optional source (one terminal), suggested from the workflow's sources of the last 30 days, most events first;
    - for events over time, **Split by**: nothing (one line), workflow (over all workflows or a set), source, archive
      or file (`by`; `splitChoices` and `formSplit`). Over several workflows it starts split by workflow;
    - **how many** sources, values, workflows or lines to keep (3 to 20; `limit`), where the tile shows a list or
      several lines (`formLimited`);
-   - for events over time and numbers from the log lines, an optional text: only the log lines that contain it
+   - for events over time and numbers from the records, an optional text: only the records that contain it
      (`text`);
    - the time (last 24 hours, today, yesterday, last 7, 30 or 90 days, or **Custom dates**: a first and a last UTC
      day, both included, at most 366 days apart, saved as a fixed from–to). Once both days are set, the time list
@@ -125,6 +131,41 @@ Every tile can be changed or removed afterwards.
   durations: line, area, bars or table, since percentiles do not add up. Measures of a value (an average, a
   percentile): bars, "Average and range" (`spread`: each value's number as a dot on a bar from its 10th to its 90th
   percentile, `spreadAxis` in `tile-measures.ts`) or table; counts and sums: bars, pie, donut or table.
+- **Reading averages.** Values that do not add up (an average, median, lowest, highest or percentile) are drawn as dots
+  on an axis that fits the values (`rankChart` in `dashboards/tile.ts`), also when the chart is "bar": bars from zero
+  would make 18 and 18.5 look the same. A dashed line marks the same value over every row ("all together"; the
+  join's `overall` for a grouped tile), and each row shows `n`, the rows (or subjects) behind it, so a small group
+  is visible. Groups whose names start with a number ("< 2 h", "2-5 h", "5-10 h", "> 10 h") are shown in the order of
+  that scale, not by value, so a trend reads top to bottom (`topInNaturalOrder`, `ordinalKey` in
+  `dashboards/tile-measures.ts`); other names stay highest first. Counts and sums stay bars.
+- **Two factors at once** (`dimension2`, with `dimension2Workflow` when it is another workflow's field): a measures tile
+  as a grid, one row per value of `dimension` and one column per value of `dimension2` (study time by mother's
+  education). Each cell is the average (or median, lowest, highest, or the number of subjects) of the subjects' own
+  averages with that pair, from `POST /measures/join` with `groupBy` and `groupBy2` (`crossJoin`, `crossGrid` in
+  `dashboards/tile-measures.ts`). The grid shades each cell on a scale that fits the values and writes the number in
+  it (`charts/grid-chart.ts`); hover says how many subjects are behind it, and the caption gives the overall value.
+  Rows and columns follow a number scale in the names, else go from the lowest average to the highest. Chart: heatmap
+  or table. The tile form's "Then by" picks the second factor; the assistant proposes these for "combined" questions.
+  It cannot be saved as a workflow view when it needs another workflow.
+- **Who the best are** (`top`): a measures tile with `measure` and `dimension` shows the N subjects with the highest
+  average of the measure (each subject's own average) against everyone, by the values of the factor. Each value has two
+  bars on one 0-100% scale: the share of everyone that has it, and the share of the top group that has it ("27% of all
+  students have a mother with higher education, 70% of the top 10"). Hover gives the counts. From `POST /measures/join`
+  with `groupBy`, `sort` and `top` (`topJoin`, `cohortData` in `dashboards/tile-measures.ts`, `charts/cohort-chart.ts`).
+  The form's "Who the best are" turns it on (not together with a second factor); chart bars or table.
+- **Value order.** A workflow can say how a dimension's values rank, lowest first (`dataset.order`, for example mother's
+  education from "None" to "Higher education"). Rankings, grids and "who the best are" list the values in that order
+  (`orderOf` in `dashboards/tile-loader.ts`); values it does not list go last. Without it, names that start with a number
+  follow the number, and the rest go by size.
+- **Empty measure tiles** say what they read ("Nothing to show: school-students has no “grade” grouped by “Medu”")
+  instead of "No rows in this period", because a measure tile has no period unless it has a range.
+- **Grouped by a linked workflow**: a measures tile with `dimensionWorkflow` groups a measure by a dimension that only
+  another workflow has, joined by the subject both share (the average grade per school, when grades have no school
+  field but students do). fbmcp-c does the join (`POST /measures/join` with `groupBy`, `groupedJoin` in
+  `tile-measures.ts`). Each value is the `agg` (average, median, lowest, highest, or the number of subjects) of the
+  subjects' own averages, so a student with more grades does not weigh more. Bars or table, and pie or donut for the
+  subjects' count; no spread. The assistant proposes these tiles, and the tile form edits them. It cannot be saved as a
+  workflow view.
 - **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.
 - **Open in Explore** (tile menu, and in the expanded view): opens Explore on the tile's workflow, terminal, range
   and view (`specToExplore`, `dashboards/spec.ts`). A rule tile opens its Flows; a category tile the Categories

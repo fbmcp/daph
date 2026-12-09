@@ -89,4 +89,4 @@ export class SandboxService {
 /** Asks before leaving a sandbox with edits, logs or a result: none of them is stored anywhere. */
 export const sandboxLeaveGuard: CanDeactivateFn<{ hasUnsaved(): boolean }> = (page) =>
   !page.hasUnsaved() ||
-  confirm('Leave the sandbox? Its config edits, logs and result are not stored anywhere.');
+  confirm('Leave the sandbox? Its config edits, input and result are not stored anywhere.');

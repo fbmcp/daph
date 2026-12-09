@@ -96,7 +96,9 @@ describe('licenseWarnings', () => {
         licenses: { fbmcpW: { state: 'Valid' }, fbmdr: { state: 'Expired' } },
       },
     ];
-    expect(licenseWarnings({ state: 'Valid' }, s)).toEqual(['1 agent has a license that needs attention.']);
+    expect(licenseWarnings({ state: 'Valid' }, s)).toEqual([
+      '1 agent has a license that needs attention.',
+    ]);
   });
 
   it('names the portal by its brand name', () => {

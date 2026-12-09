@@ -9,15 +9,16 @@ import {
   inject,
   resource,
   signal,
-} from '@angular/core';
+  untracked,} from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { compact } from '../charts/format';
+import { compact, formatShare } from '../charts/format';
+import { FilterState } from '../filters/filter-state';
 import { DataService } from '../core/data';
 import { WorkflowPicker } from '../ui/workflow-picker';
 import { DataClock, last24hName } from '../core/data-clock';
 import { Kiosk } from '../core/kiosk';
 import { BASELINE_DAYS, Thresholds, thresholdsOf } from '../overview/attention';
-import { datasetOf, isTimed } from '../core/dataset';
+import { datasetOf, isTimed, plural, sourceLabel } from '../core/dataset';
 import {
   buildFleet,
   cellText,
@@ -59,11 +60,11 @@ interface FleetRow extends FleetCell {
   template: `
     <header class="head">
       <div>
-        <h1>Fleet</h1>
+        <h1>{{ pageTitle() }}</h1>
         @if (!kiosk.active()) {
           <p class="muted sub">
-            Each terminal against its own usual day: {{ windowName() }}, compared with the average
-            of the {{ baselineDays }} days before.
+            Each {{ sourceLower() }} against its own usual day: {{ windowName() }}, compared with
+            the average of the {{ baselineDays }} days before.
           </p>
         }
       </div>
@@ -74,8 +75,8 @@ interface FleetRow extends FleetCell {
             <input
               class="input"
               type="search"
-              placeholder="Terminal or workflow"
-              aria-label="Find a terminal or workflow"
+              [placeholder]="sourceLabelText() + ' or workflow'"
+              [attr.aria-label]="'Find a ' + sourceLower() + ' or workflow'"
               [value]="query()"
               (input)="query.set($any($event.target).value)"
             />
@@ -85,7 +86,7 @@ interface FleetRow extends FleetCell {
             <app-workflow-picker
               [workflows]="workflowIds()"
               [selected]="pickedWfs()"
-              (selectedChange)="pickedWfs.set($event)"
+              (selectedChange)="pickWorkflows($event)"
             />
           </div>
         </div>
@@ -138,7 +139,7 @@ interface FleetRow extends FleetCell {
 
       @if (stateFilter() || query()) {
         <p class="filtering muted">
-          Showing {{ shown().length }} of {{ rows().length }} terminals
+          Showing {{ shown().length }} of {{ rows().length }} {{ sourcesLower() }}
           <button class="btn small ghost" (click)="clearFilters()">Show all</button>
         </p>
       }
@@ -196,13 +197,13 @@ interface FleetRow extends FleetCell {
       } @else if (!stateFilter() && !query() && rows().length) {
         <section class="panel all-good">
           <i class="swatch big" data-state="normal"></i>
-          Every terminal is within its usual day. Nothing needs a look.
+          Every {{ sourceLower() }} is within its usual day. Nothing needs a look.
         </section>
       }
 
       <section class="panel all">
         <div class="panel-head">
-          <h2>{{ stateFilter() ? names[stateFilter()!] : 'All terminals' }}</h2>
+          <h2>{{ stateFilter() ? names[stateFilter()!] : 'All ' + sourcesLower() }}</h2>
           <span class="faint hint">{{ terminals(shown().length) }}</span>
           @if (!kiosk.active()) {
             <div class="seg layout" role="group" aria-label="Layout">
@@ -214,12 +215,12 @@ interface FleetRow extends FleetCell {
         @if (!shown().length) {
           <p class="muted empty">
             @if (rows().length) {
-              No terminals match.
+              No {{ sourcesLower() }} match.
             } @else if (noTimed()) {
               None of the workflows add events over time, so there is no usual day to compare. Their
               datasets are on the Overview.
             } @else {
-              No terminals have sent data yet.
+              No {{ sourcesLower() }} have sent data yet.
             }
           </p>
         } @else if (tiles() || kiosk.active()) {
@@ -242,7 +243,7 @@ interface FleetRow extends FleetCell {
           <table class="table">
             <thead>
               <tr>
-                <th>Terminal</th>
+                <th>{{ sourceLabelText() }}</th>
                 <th>Status</th>
                 <th class="num">Events, 24 h</th>
                 <th class="num">Usual day</th>
@@ -330,7 +331,7 @@ interface FleetRow extends FleetCell {
             <a
               class="btn small"
               [routerLink]="['/explore']"
-              [queryParams]="{ t: c.terminal, wf: c.workflow || workflow() || null, range: '24h' }"
+              [queryParams]="filters.link({ t: c.terminal, wf: c.workflow || workflow() || null, range: '24h' })"
               >Open in Explore</a
             >
           </div>
@@ -867,6 +868,7 @@ interface FleetRow extends FleetCell {
 export class FleetPage {
   private readonly data = inject(DataService);
   private readonly clock = inject(DataClock);
+  protected readonly filters = inject(FilterState);
   protected readonly kiosk = inject(Kiosk);
 
   protected readonly baselineDays = BASELINE_DAYS;
@@ -901,6 +903,18 @@ export class FleetPage {
       .map((w) => w.id)
       .sort((a, b) => a.localeCompare(b)),
   );
+  protected readonly sourceLabelText = computed(() => {
+    const timed = (this.workflows.value() ?? [])
+      .map((w) => datasetOf(w))
+      .filter(isTimed);
+    return sourceLabel(timed);
+  });
+  protected readonly pageTitle = computed(() => {
+    const s = this.sourceLabelText();
+    return s === 'Source' ? 'Fleet' : plural(s);
+  });
+  protected readonly sourceLower = computed(() => this.sourceLabelText().toLowerCase());
+  protected readonly sourcesLower = computed(() => plural(this.sourceLabelText()).toLowerCase());
   /** True once the workflows are known and none of them adds events over time. */
   protected readonly noTimed = computed(
     () =>
@@ -1003,7 +1017,20 @@ export class FleetPage {
     }),
   );
 
+  /** The picker writes the top bar's filter; the bar's workflows come back through the effect below. */
+  protected pickWorkflows(ids: string[]): void {
+    this.filters.set({ ...this.filters.filter(), workflows: ids });
+  }
+
   constructor() {
+    // The top bar's workflows and source are the map's own picks (docs/features/filters.md).
+    effect(() => {
+      const f = this.filters.filter();
+      untracked(() => {
+        this.pickedWfs.set(f.workflows);
+        this.query.set(f.terminal ?? '');
+      });
+    });
     // A wall screen keeps itself current: read again every minute in TV mode.
     effect((onCleanup) => {
       if (!this.kiosk.active()) return;
@@ -1031,12 +1058,12 @@ export class FleetPage {
   }
 
   protected terminals(n: number): string {
-    return n === 1 ? '1 terminal' : `${n} terminals`;
+    return n === 1 ? `1 ${this.sourceLower()}` : `${n} ${this.sourcesLower()}`;
   }
 
   protected share(n: number): string {
     const total = this.summary().total;
-    return total ? `${Math.round((n / total) * 100)}%` : '0%';
+    return formatShare(total ? n / total : 0);
   }
 
   protected fmt(v: number): string {

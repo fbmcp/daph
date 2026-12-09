@@ -95,6 +95,14 @@ describe('datasets on the Overview', () => {
       'Art (subject): new, 30 grades',
       'Average grade fell from 10.4 to 9.1 (−13%)',
     ]);
+    expect(signals[0].link).toEqual({
+      path: ['/explore'],
+      query: { wf: 'school-grades', dim: 'subject' },
+    });
+    expect(signals[1].link).toEqual({
+      path: ['/explore'],
+      query: { wf: 'school-grades', m: 'grade' },
+    });
     expect(exportSignals('x', grades, { previous: null, current: null, items: [] })).toEqual([]);
   });
 
@@ -108,5 +116,9 @@ describe('datasets on the Overview', () => {
     expect(signals.map((s) => s.short)).toEqual([
       'Math (subject): average grade 6.5, far below the 11.2 of all',
     ]);
+    expect(signals[0].link).toEqual({
+      path: ['/explore'],
+      query: { wf: 'school-grades', m: 'grade', dim: 'subject' },
+    });
   });
 });

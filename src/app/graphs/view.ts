@@ -515,22 +515,17 @@ export function pageBounds(page: number, pageSize: number, total: number): PageB
 }
 
 /** The details under the chart. */
-/** The two views of Explore: how often things happened, and how flows went. */
-export type ExploreView = 'events' | 'flows';
+/** The views of Explore: how often things happened, how flows went, and multi-dimensional analysis. */
+export type ExploreView = 'events' | 'flows' | 'analyze';
 
-/**
- * The `view` URL parameter as the open view. Links from before the two views (`tab=rules`, or the
- * Rows tab with a rule) open Flows, which now holds what they showed.
- */
+/** The `view` URL parameter as the open view: `flows`, `analyze`, or `events` (the default). */
 export function exploreView(
   view: string | undefined,
   tab: string | undefined,
   rule: string | undefined,
 ): ExploreView {
-  if (view === 'flows' || view === 'events') return view;
-  // Links from before the rename say `transactions`.
-  if (view === 'transactions') return 'flows';
-  if (tab === 'rules' || (tab === 'rows' && !!rule)) return 'flows';
+  if (view === 'flows' || view === 'events' || view === 'analyze') return view;
+  if (tab === 'rows' && !!rule) return 'flows';
   return 'events';
 }
 
@@ -538,7 +533,11 @@ export function exploreView(
 export const TABS = [
   { id: 'terminals', label: 'Sources' },
   { id: 'categories', label: 'Categories' },
-  { id: 'rows', label: 'Log lines' },
+  /** The rules of the shown workflows, worst first; a click opens the rule's flows. */
+  { id: 'rule', label: 'Rules' },
+  /** A dataset dimension (school, branch…), named by the `dim` parameter. */
+  { id: 'dimension', label: 'Field' },
+  { id: 'rows', label: 'Records' },
 ] as const;
 
 export type TabId = (typeof TABS)[number]['id'];
@@ -597,7 +596,7 @@ export interface CrumbState {
   outcome?: string;
   terminal?: string;
   category?: CategoryPick;
-  /** The records are open (`tab=rows`): the log lines in Events, the rule's flows in Flows. */
+  /** The records are open (`tab=rows`): the records in Events, the rule's flows in Flows. */
   rows: boolean;
   search?: string;
 }
@@ -623,7 +622,7 @@ function below(key: (typeof DRILL_KEYS)[number]): Record<string, null> {
 
 /**
  * The breadcrumb of Explore: Overview › workflow › (rule › outcome) ›
- * source › category › Log lines › search; in Flows, the rule's flows end it. Each crumb goes back to its level, dropping everything below it, so the
+ * source › category › Records › search; in Flows, the rule's flows end it. Each crumb goes back to its level, dropping everything below it, so the
  * user always sees where they are and how they got there. The time stays as it is: it is not a level.
  */
 export function crumbs(s: CrumbState): Crumb[] {
@@ -654,7 +653,7 @@ export function crumbs(s: CrumbState): Crumb[] {
       params: below('cat'),
     });
   }
-  if (!s.flows && s.rows) out.push({ label: 'Log lines', kind: 'rows', params: below('tab') });
+  if (!s.flows && s.rows) out.push({ label: 'Records', kind: 'rows', params: below('tab') });
   if (s.flows && s.rule && s.rows) out.push({ label: 'Flows', kind: 'rows', params: below('tab') });
   if (!s.flows && s.rows && s.search)
     out.push({ label: `“${s.search}”`, kind: 'search', params: below('q') });
@@ -677,4 +676,42 @@ export function dataSpan(totals: SummaryTotalDto[]): Range | null {
     last = Math.max(last, d);
   }
   return last > -Infinity ? { from: first, to: last + DAY } : null;
+}
+
+/** Clamps a drilled/brushed sub-range to the current range; returns null if narrower than 1 s. */
+export function clampRange(inner: Range, outer: Range): Range | null {
+  const from = Math.max(inner.from, outer.from);
+  const to = Math.min(inner.to, outer.to);
+  return to - from >= 1 ? { from, to } : null;
+}
+
+/** One step closer: a third as wide, around the same middle. */
+export function zoomInRange(r: Range): Range {
+  const third = (r.to - r.from) / 3;
+  return { from: Math.floor(r.from + third), to: Math.ceil(r.to - third) };
+}
+
+/** One step wider: three times as wide, capped at `now`. Returns `'90d'` when it reaches the widest preset. */
+export function zoomOutRange(r: Range, now: number): Range | '90d' {
+  const width = r.to - r.from;
+  const mid = (r.from + r.to) / 2;
+  let next: Range = { from: Math.floor(mid - width * 1.5), to: Math.ceil(mid + width * 1.5) };
+  if (next.to > now) next = { from: next.from - (next.to - now), to: now };
+  if (next.to >= now - DAY && next.to - next.from >= 90 * DAY) return '90d';
+  return next;
+}
+
+/** Slides the range half its width earlier (-1) or later (1), keeping its width and stopping at `now`. */
+export function panRange(r: Range, dir: -1 | 1, now: number): Range {
+  const width = r.to - r.from;
+  let nextTo = r.to + dir * Math.round(width / 2);
+  if (nextTo > now) nextTo = now;
+  return { from: nextTo - width, to: nextTo };
+}
+
+/** "the 7 days before", "the day before", or "the 6 hours before". */
+export function previousPeriodText(r: Range): string {
+  const days = (r.to - r.from) / DAY;
+  if (Number.isInteger(days)) return days === 1 ? 'the day before' : `the ${days} days before`;
+  return `the ${widthLabel(r.to - r.from)} before`;
 }

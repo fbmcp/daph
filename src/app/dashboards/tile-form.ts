@@ -16,6 +16,8 @@ import { Api } from '../api/generated/api';
 import { checkTile, getRowAttrs } from '../api/generated/functions';
 import { DashboardTile, TileKind } from '../api/generated/models';
 import { DataService } from '../core/data';
+import { datasetOf } from '../core/dataset';
+import { dimensionOptions, measureOptions } from '../graphs/measures';
 import { DataClock } from '../core/data-clock';
 import { newestDataEnd } from '../graphs/view';
 import {
@@ -24,6 +26,8 @@ import {
   customDaysLabel,
   customRange,
   defaultLimit,
+  EVERY_ROW_RANGE,
+  measureAggChoices,
   formLimited,
   formReady,
   formSpec,
@@ -44,9 +48,12 @@ import {
 } from './spec';
 import { WorkflowPicker } from '../ui/workflow-picker';
 import { TileCard } from './tile';
-import { CHART_NAMES, chartsFor, defaultWidth, isStatus, resolveRange } from './tile-data';
+import { CHART_NAMES, chartsOfSpec, defaultWidth, isStatus, resolveRange } from './tile-data';
 
 const DAY = 86_400_000;
+
+/** The values a grid or a linked workflow's groups can take: over subjects. */
+const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
 
 /**
  * "Add tile": builds a tile from plain choices, without the assistant (docs/features/dashboards.md).
@@ -183,10 +190,127 @@ const DAY = 86_400_000;
           </div>
         }
 
-        @if (!status()) {
-          @if (form().kind !== 'terminals') {
+        @if (needs() === 'measure') {
+          <div class="pair">
+            <label class="field grow">
+              <span>Value</span>
+              <select
+                class="input"
+                [disabled]="!form().workflow"
+                (change)="set('measure', $any($event.target).value)"
+              >
+                <option value="" [selected]="!form().measure">Count the rows</option>
+                @for (m of measureChoices(); track m.value) {
+                  <option [value]="m.value" [selected]="form().measure === m.value">
+                    {{ m.label }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (form().measure) {
+              <label class="field">
+                <span>Take the</span>
+                <select class="input" (change)="set('measureAgg', $any($event.target).value)">
+                  @for (a of measureAggs(); track a.agg) {
+                    <option [value]="a.agg" [selected]="(form().measureAgg || 'avg') === a.agg">
+                      {{ a.label }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+          <div class="pair">
+            @if (linkedWorkflows().length) {
+              <label class="field grow">
+                <span>Group by a field of</span>
+                <select class="input" (change)="setDimensionWorkflow($any($event.target).value)">
+                  <option value="" [selected]="!form().dimensionWorkflow">
+                    {{ form().workflow || 'this workflow' }}
+                  </option>
+                  @for (w of linkedWorkflows(); track w) {
+                    <option [value]="w" [selected]="form().dimensionWorkflow === w">
+                      {{ w }} (linked by {{ subjectField() }})
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+            <label class="field grow">
+              <span>Group by</span>
+              <select class="input" (change)="set('dimension', $any($event.target).value)">
+                @for (d of dimensionChoices(); track d.value) {
+                  <option [value]="d.value" [selected]="(form().dimension ?? '') === d.value">
+                    {{ d.label }}
+                  </option>
+                }
+              </select>
+            </label>
+          </div>
+          @if (form().measure && form().dimension && form().dimension !== '@source') {
+            <div class="pair">
+              @if (linkedWorkflows().length) {
+                <label class="field grow">
+                  <span>Then by a field of <span class="faint">(optional)</span></span>
+                  <select class="input" (change)="setDimension2Workflow($any($event.target).value)">
+                    <option value="" [selected]="!form().dimension2Workflow">
+                      {{ form().workflow || 'this workflow' }}
+                    </option>
+                    @for (w of linkedWorkflows(); track w) {
+                      <option [value]="w" [selected]="form().dimension2Workflow === w">
+                        {{ w }}
+                      </option>
+                    }
+                  </select>
+                </label>
+              }
+              <label class="field grow">
+                <span>
+                  Then by
+                  @if (!linkedWorkflows().length) {
+                    <span class="faint">(optional: a grid of two factors)</span>
+                  }
+                </span>
+                <select class="input" (change)="set('dimension2', $any($event.target).value)">
+                  @for (d of dimension2Choices(); track d.value) {
+                    <option [value]="d.value" [selected]="(form().dimension2 ?? '') === d.value">
+                      {{ d.label }}
+                    </option>
+                  }
+                </select>
+              </label>
+            </div>
+          }
+          @if (
+            form().measure &&
+            form().dimension &&
+            form().dimension !== '@source' &&
+            !form().dimension2
+          ) {
             <label class="field">
-              <span>Source <span class="faint">(optional: one terminal)</span></span>
+              <span>Who the best are <span class="faint">(optional)</span></span>
+              <select class="input" (change)="set('top', +$any($event.target).value)">
+                <option value="0" [selected]="!form().top">Off: one value per group</option>
+                @for (n of tops; track n) {
+                  <option [value]="n" [selected]="form().top === n">
+                    The top {{ n }} by this value, against everyone
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          @if (form().dimensionWorkflow || form().dimension2) {
+            <p class="faint hint">
+              Each {{ subjectLabel().toLowerCase() }}'s own value is taken first, then grouped, so
+              one with more rows does not count more.
+            </p>
+          }
+        }
+
+        @if (!status()) {
+          @if (form().kind !== 'terminals' && form().kind !== 'measures') {
+            <label class="field">
+              <span>Source <span class="faint">(optional)</span></span>
               <input
                 class="input mono"
                 list="tile-form-sources"
@@ -229,7 +353,7 @@ const DAY = 86_400_000;
 
           @if (form().kind === 'timeline' || form().kind === 'attribute') {
             <label class="field">
-              <span>Only log lines containing <span class="faint">(optional)</span></span>
+              <span>Only rows containing text <span class="faint">(optional)</span></span>
               <input
                 class="input"
                 maxlength="200"
@@ -244,6 +368,11 @@ const DAY = 86_400_000;
             <label class="field grow">
               <span>Time</span>
               <select class="input" (change)="pickRange($any($event.target).value)">
+                @if (form().kind === 'measures') {
+                  <option [value]="EVERY" [selected]="form().range === EVERY">
+                    Every row (no time)
+                  </option>
+                }
                 @for (r of ranges; track r.range) {
                   <option [value]="r.range" [selected]="form().range === r.range">
                     {{ r.label }}
@@ -491,8 +620,10 @@ export class TileFormDialog implements OnInit {
   private readonly api = inject(Api);
   protected readonly groups = TILE_GROUPS;
   protected readonly limits = LIMITS;
+  protected readonly tops = [3, 5, 10, 20, 50] as const;
   protected readonly ranges = TILE_RANGES;
   protected readonly CUSTOM = CUSTOM_RANGE;
+  protected readonly EVERY = EVERY_ROW_RANGE;
   protected readonly MAX_DAYS = MAX_DAYS;
   protected readonly CHART_NAMES = CHART_NAMES;
   protected readonly aggs = [
@@ -538,6 +669,8 @@ export class TileFormDialog implements OnInit {
         return 'How many values';
       case 'workflows':
         return 'How many workflows';
+      case 'measures':
+        return 'How many groups';
       default:
         return 'At most lines';
     }
@@ -562,11 +695,12 @@ export class TileFormDialog implements OnInit {
   protected readonly comparable = computed(
     () => this.form().kind === 'total' || this.form().kind === 'terminals',
   );
-  protected readonly charts = computed(() => chartsFor(this.form().kind));
+  protected readonly charts = computed(() => chartsOfSpec(this.spec()));
   protected readonly spec = computed(() => formSpec(this.form()));
   protected readonly missing = computed(() => {
     if (this.form().kind === 'note') return 'Write the note';
     if (!this.form().workflow) return 'Pick a workflow';
+    if (this.needs() === 'measure') return 'Pick a value and a group';
     const n = this.needs();
     return n === 'rule' ? 'Pick a rule' : n === 'category' ? 'Pick a category' : 'Pick a number';
   });
@@ -579,6 +713,59 @@ export class TileFormDialog implements OnInit {
   protected readonly key = computed(() => JSON.stringify({ ...this.spec(), title: '' }));
 
   protected readonly workflows = resource({ loader: () => this.data.workflows() });
+  private readonly datasetOfPicked = computed(() =>
+    datasetOf(this.workflows.value()?.find((w) => w.id === this.form().workflow)),
+  );
+  /** The picked workflow's measure fields. */
+  protected readonly measureChoices = computed(() => measureOptions(this.datasetOfPicked()));
+  protected readonly subjectField = computed(() => this.datasetOfPicked().subject?.field ?? '');
+  protected readonly subjectLabel = computed(
+    () => this.datasetOfPicked().subject?.label ?? 'subject',
+  );
+  /** Other workflows whose rows are about the same subjects (the same subject field): they can give the group. */
+  protected readonly linkedWorkflows = computed(() => {
+    const field = this.subjectField();
+    if (!field || !this.form().workflow) return [] as string[];
+    return (this.workflows.value() ?? [])
+      .filter((w) => w.id !== this.form().workflow && datasetOf(w).subject?.field === field)
+      .map((w) => w.id)
+      .sort();
+  });
+  /** The fields to group by: this workflow's (with "All rows" and its source), or the linked workflow's dimensions. */
+  protected readonly dimensionChoices = computed(() => {
+    const other = this.form().dimensionWorkflow;
+    if (!other) {
+      const own = this.datasetOfPicked();
+      return dimensionOptions(own, own.sourceLabel ?? 'Source');
+    }
+    const d = datasetOf(this.workflows.value()?.find((w) => w.id === other));
+    return [
+      { value: '', label: 'Pick a field' },
+      ...dimensionOptions(d, d.sourceLabel ?? 'Source').filter(
+        (o) => o.value && o.value !== '@source' && o.value !== d.subject?.field,
+      ),
+    ];
+  });
+  /** The fields for the grid's columns: the picked workflow's dimensions, or the linked workflow's. */
+  protected readonly dimension2Choices = computed(() => {
+    const f = this.form();
+    const other = f.dimension2Workflow;
+    const d = datasetOf(this.workflows.value()?.find((w) => w.id === (other || f.workflow)));
+    return [
+      { value: '', label: 'Nothing: one factor' },
+      ...dimensionOptions(d, d.sourceLabel ?? 'Source')
+        .filter((o) => o.value && o.value !== '@source')
+        // The first factor is already the grid's rows.
+        .filter(
+          (o) =>
+            o.value !== f.dimension ||
+            (other || f.workflow) !== (f.dimensionWorkflow || f.workflow),
+        ),
+    ];
+  });
+  protected readonly measureAggs = computed(() =>
+    measureAggChoices(!!this.form().dimensionWorkflow || !!this.form().dimension2),
+  );
   /** The sources (terminals) of the picked workflow, most events first, over the 30 days up to its newest data. */
   protected readonly sources = resource({
     params: () => ({
@@ -612,7 +799,12 @@ export class TileFormDialog implements OnInit {
   /** When the picked time has no data at all, the days that have some, so old data can be reached. */
   protected readonly older = computed(() => {
     const end = this.newest.value();
-    if (end === undefined || this.form().range === CUSTOM_RANGE) return null;
+    if (
+      end === undefined ||
+      this.form().range === CUSTOM_RANGE ||
+      this.form().range === EVERY_ROW_RANGE
+    )
+      return null;
     const from = resolveRange({ range: this.form().range }, this.clock.at()).from;
     return olderData(end, from, 7);
   });
@@ -681,6 +873,25 @@ export class TileFormDialog implements OnInit {
         Object.assign(next, { workflows: undefined, rule: '', category: '', attr: '' });
       // Each kind has its own default "how many".
       if (key === 'kind') Object.assign(next, { limit: 0 });
+      // A workflow has its own fields; the chart choices depend on the value taken.
+      if (key === 'workflow')
+        Object.assign(next, {
+          measure: '',
+          dimension: '',
+          dimensionWorkflow: '',
+          dimension2: '',
+          dimension2Workflow: '',
+          chart: '',
+        });
+      if (key === 'measure' || key === 'measureAgg' || key === 'dimension2' || key === 'top')
+        next.chart = '';
+      // A grid and a top group are different views of the groups: one at a time.
+      if (key === 'dimension2' && value) next.top = 0;
+      // The grid's sum or percentile is not offered: it becomes the average.
+      if (key === 'dimension2' && value && !JOIN_AGGS.includes(next.measureAgg ?? 'avg'))
+        next.measureAgg = 'avg';
+      // The second factor needs a first one; changing the first starts the second over.
+      if (key === 'dimension') Object.assign(next, { dimension2: '', dimension2Workflow: '' });
       return next;
     });
   }
@@ -704,9 +915,33 @@ export class TileFormDialog implements OnInit {
   }
 
   protected setKind(kind: TileKind): void {
-    // The chart names differ per kind, so a picked chart starts over.
+    // The chart names differ per kind, so a picked chart starts over. A measures tile reads every row unless told.
     this.set('kind', kind);
     this.set('chart', '');
+    const r = this.form().range;
+    if (kind === 'measures' && r !== CUSTOM_RANGE) this.set('range', EVERY_ROW_RANGE);
+    else if (kind !== 'measures' && r === EVERY_ROW_RANGE) this.set('range', 'last_7d');
+  }
+
+  /** The grid's columns from another workflow's field, or this one's: the field starts over. */
+  protected setDimension2Workflow(id: string): void {
+    this.form.update((f) => ({ ...f, dimension2Workflow: id, dimension2: '', chart: '' }));
+  }
+
+  /** Group by another workflow's field, or this one's: the field and the chart start over. */
+  protected setDimensionWorkflow(id: string): void {
+    this.form.update((f) => ({
+      ...f,
+      dimensionWorkflow: id,
+      dimension: '',
+      dimension2: '',
+      dimension2Workflow: '',
+      chart: '',
+      measureAgg:
+        id && !['avg', 'median', 'min', 'max', 'n'].includes(f.measureAgg ?? '')
+          ? 'avg'
+          : f.measureAgg,
+    }));
   }
 
   protected choiceText(list: string[] | undefined, loading: boolean, what: string): string {

@@ -4,7 +4,7 @@
 import { IFormFile } from '../models/i-form-file';
 export interface SandboxRunForm {
   config?: string;
-  file?: (null | IFormFile | null);
+  file?: (null | IFormFile);
   fileName?: (string | null);
   machineName?: (string | null);
   text?: (string | null);

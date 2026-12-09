@@ -40,14 +40,14 @@ npm run api        # after an operator API change: copy fbmcp-c's OpenAPI docume
 - [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
 - Features
   - [docs/features/overview.md](docs/features/overview.md): the landing page: system status, what needs attention, one card per workflow.
-  - [docs/features/graphs.md](docs/features/graphs.md): Explore, the drill-down: Events and Flows, charts, log lines and the drawer.
-  - [docs/features/dashboards.md](docs/features/dashboards.md): your own dashboards: add a tile, pin from Explore, start from a template.
+  - [docs/features/graphs.md](docs/features/graphs.md): Explore, the drill-down: Events and Flows, charts, records and the drawer.
+  - [docs/features/filters.md](docs/features/filters.md): the top filter bar: time, workflows, source and conditions on dimensions and measures, with saved filters.  - [docs/features/dashboards.md](docs/features/dashboards.md): your own dashboards: add a tile, pin from Explore, start from a template.
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant: ask in plain words, keep the proposed tiles on your dashboards.
   - [docs/features/fleet.md](docs/features/fleet.md): every terminal against its usual day, the ones that need a look first, with sparklines and latest events.
   - [docs/features/runs.md](docs/features/runs.md): the work list, starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor with revisions and diff, agents, appearance.
   - [docs/features/rules.md](docs/features/rules.md): the Flows view: a workflow's business rules, their outcomes and durations.
-  - [docs/features/sandbox.md](docs/features/sandbox.md): try a workflow config on a sample log before it goes to the agents.
+  - [docs/features/sandbox.md](docs/features/sandbox.md): try a workflow config on a sample file before it goes to the agents.
   - [docs/features/usage.md](docs/features/usage.md): admins see how long each user was active, where, and what they did.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events over `fetch`, reconnects, live graphs.
   - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, where the token goes.

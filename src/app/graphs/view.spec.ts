@@ -7,6 +7,7 @@ import { Histogram } from '../core/data';
 import {
   crumbs,
   activeTab,
+  clampRange,
   splitChart,
   exploreView,
   categoryChart,
@@ -24,10 +25,14 @@ import {
   mergeCategoryTops,
   groupCategories,
   mergeHistograms,
+  panRange,
   parseCategory,
   pageBounds,
   parseWorkflows,
+  previousPeriodText,
   resolveRange,
+  zoomInRange,
+  zoomOutRange,
   summarizeRow,
   toggleWorkflow,
   widthLabel,
@@ -451,6 +456,8 @@ describe('activeTab', () => {
   it('opens the tab in the URL, Terminals otherwise', () => {
     expect(activeTab('rows')).toBe('rows');
     expect(activeTab('categories')).toBe('categories');
+    expect(activeTab('dimension')).toBe('dimension');
+    expect(activeTab('rule')).toBe('rule');
     expect(activeTab(undefined)).toBe('terminals');
     expect(activeTab('nope')).toBe('terminals');
   });
@@ -463,14 +470,13 @@ describe('activeTab', () => {
 describe('exploreView', () => {
   it('opens the view in the URL, Events otherwise', () => {
     expect(exploreView('flows', undefined, undefined)).toBe('flows');
-    expect(exploreView('events', 'rules', undefined)).toBe('events');
+    expect(exploreView('analyze', undefined, undefined)).toBe('analyze');
+    expect(exploreView('events', 'rule', undefined)).toBe('events');
     expect(exploreView(undefined, undefined, undefined)).toBe('events');
     expect(exploreView('nope', undefined, undefined)).toBe('events');
   });
 
-  it('opens Flows for links from before the two views', () => {
-    expect(exploreView(undefined, 'rules', undefined)).toBe('flows');
-    expect(exploreView('transactions', undefined, undefined)).toBe('flows');
+  it('opens Flows when rows are requested for a specific rule', () => {
     expect(exploreView(undefined, 'rows', 'atm-errors:payment')).toBe('flows');
     expect(exploreView(undefined, 'rows', undefined)).toBe('events');
   });
@@ -531,7 +537,7 @@ describe('crumbs', () => {
     expect(c[1].params).toBeNull();
   });
 
-  it('goes workflow › source › category › log lines › search, each crumb dropping what is below it', () => {
+  it('goes workflow › source › category › records › search, each crumb dropping what is below it', () => {
     const c = crumbs({
       ...base,
       workflows: ['atm-errors'],
@@ -546,7 +552,7 @@ describe('crumbs', () => {
       'atm-errors',
       'T-013',
       'fault: Paper jam',
-      'Log lines',
+      'Records',
       '“jam”',
     ]);
     expect(c[2].params).toEqual({
@@ -588,5 +594,46 @@ describe('crumbs', () => {
 
   it('counts several workflows', () => {
     expect(crumbs({ ...base, workflows: ['a', 'b'] }).at(-1)?.label).toBe('2 workflows');
+  });
+});
+
+describe('range navigation', () => {
+  const now = 1_700_000_000;
+
+  it('clamps brushed sub-ranges and rejects empty ones', () => {
+    expect(clampRange({ from: 50, to: 150 }, { from: 100, to: 200 })).toEqual({
+      from: 100,
+      to: 150,
+    });
+    expect(clampRange({ from: 100, to: 100 }, { from: 0, to: 200 })).toBeNull();
+  });
+
+  it('zooms in to the middle third', () => {
+    expect(zoomInRange({ from: 0, to: 300 })).toEqual({ from: 100, to: 200 });
+  });
+
+  it('zooms out 3x, caps at now, and snaps to 90d when wide enough', () => {
+    expect(zoomOutRange({ from: now - 10 * DAY, to: now }, now)).toEqual({
+      from: now - 30 * DAY,
+      to: now,
+    });
+    expect(zoomOutRange({ from: now - 40 * DAY, to: now }, now)).toBe('90d');
+  });
+
+  it('pans earlier and later without crossing now', () => {
+    expect(panRange({ from: now - 10 * DAY, to: now }, -1, now)).toEqual({
+      from: now - 15 * DAY,
+      to: now - 5 * DAY,
+    });
+    expect(panRange({ from: now - 10 * DAY, to: now - 2 * DAY }, 1, now)).toEqual({
+      from: now - 8 * DAY,
+      to: now,
+    });
+  });
+
+  it('describes the previous comparison period', () => {
+    expect(previousPeriodText({ from: 0, to: DAY })).toBe('the day before');
+    expect(previousPeriodText({ from: 0, to: 7 * DAY })).toBe('the 7 days before');
+    expect(previousPeriodText({ from: 0, to: 6 * 3600 })).toBe('the 6 h before');
   });
 });
