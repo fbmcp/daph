@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// The bridge from a view to a dashboard tile (docs/features/dashboards.md): a pinned view becomes a tile.
+// The bridge from a view to a dashboard tile: a pinned view becomes a tile.
 
 import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
 import { iso, isStatus } from './tile-data';

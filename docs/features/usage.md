@@ -1,40 +1,36 @@
 # Usage
 
-Admins can see how long each user was active in daph, where, and what they did there (`src/app/usage/`, route `/settings/usage`, the
-**Usage** link in the Settings menu; `/usage` redirects there). Everyone else does not see the link, and the route sends them to `/workspaces`. fbmcp-c
-checks the `admin` role too: `GET /api/v1/usage` is admin only. The storage and the API are described in
-`fbmcp-c/docs/features/usage.md`.
+Admins can see how long each user was active in daph, where, and what they did there. The page is
+`/settings/usage`; everyone else does not see the link, and the route sends them to their workspaces. fbmcp-c checks
+the admin role too.
 
 ## What is measured
 
-`UsageTracker` (`core/usage.ts`) starts once the user's name has loaded and runs for the life of the tab.
+The tracker starts once the user's name has loaded and runs for the life of the tab.
 
-- **Active time.** A tick every 5 seconds adds 5 seconds to the current page and section if the tab is visible and the user
-  moved, clicked, scrolled or typed in the last minute (`activeSeconds`, `core/usage-model.ts`). A tab left open on its own
-  adds nothing.
-- **Page and section.** `placeOf` turns the URL into two words, such as `w` and `workbench`, or `settings` and `agents`.
-  The Workspaces hub, a preset dashboard and the Workbench are separate sections.
-- **Actions.** `actionsBetween` compares the URL before and after a navigation: opening a run, a dashboard or a workflow, and
-  changing what the Workbench or a dashboard shows (workflow, rule, category, range, entity, outcome, measure, dimension, filter, row).
-  The assistant calls `tracker.action('ai.asked')` for each question. Mutations (saving a config, cancelling a run) are not
-  repeated here: fbmcp-c already records them in `portal_actions` (`GET /api/v1/activity`).
+- **Active time.** A tick every 5 seconds adds 5 seconds to the current page and section while the tab is visible and
+  the user has interacted in the last minute. A tab left open on its own adds nothing.
+- **Page and section.** The URL becomes two words, such as `w` and `workbench`, or `settings` and `agents`. The
+  Workspaces hub, a preset dashboard and the Workbench are separate sections.
+- **Actions.** A navigation records what was opened or changed: a run, a dashboard, a workflow, or what the Workbench
+  or a dashboard shows. Assistant questions are recorded as actions. Mutations are not repeated here; fbmcp-c already
+  records them in Activity.
 - **Sessions.** One random id per browser tab.
 
-Every 30 seconds, and when the tab is hidden or closed (`visibilitychange`, `pagehide`, sent with `keepalive`), what was gathered
-goes to `POST /api/v1/usage` in batches of up to 100 events. A failed call loses only that batch.
+Every 30 seconds, and when the tab is hidden or closed, the gathered events go to fbmcp-c in batches. A failed call
+loses only that batch.
 
 ## What is never sent
 
-URLs, query strings, search text (the Workbench's search only records that a search happened), field values, keystrokes and the
-text of assistant questions. A view is two words; an action is a name and, for some, an id (a workflow, rule or run id) cut to
-128 characters. fbmcp-c checks each value against a fixed pattern and refuses the batch otherwise.
+URLs, query strings, search text, field values, keystrokes and the text of assistant questions. A view is two words;
+an action is a name and, for some, an id. fbmcp-c checks each value against a fixed pattern.
 
 ## The page
 
-- A range (7, 30 or 90 days) and, in the URL, `?range=` and `?user=`.
+- A range (7, 30 or 90 days), and a user filter, both in the URL.
 - Totals: active time, active users, sessions, time per session.
-- Active time per day (UTC).
+- Active time per UTC day.
 - **Users**: active time, sessions, actions, the page they spend most time on, last seen. Click one to see only them.
 - **Where the time went**: time per page and section, with the number of users.
 - **What they did**: actions with the thing they were done to.
-- For one user: **Recent sessions** (start, active time, pages, actions).
+- For one user: recent sessions with their pages and actions.

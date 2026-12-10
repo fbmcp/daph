@@ -151,7 +151,7 @@ export class DataService {
     });
   }
 
-  /** One page of a dataset measure per value of one dimension (docs/features/measures.md). */
+  /** One page of a dataset measure per value of one dimension. */
   measures(params: ListMeasureTotals$Params): Promise<PageOfOfMeasureTotalDto> {
     return this.cached('measures:' + JSON.stringify(params), () =>
       this.api.invoke(listMeasureTotals, params),
@@ -166,7 +166,7 @@ export class DataService {
   }
 
   /**
-   * Linked workflows side by side by subject (docs/features/measures.md in fbmcp-c): one row per subject, one value
+   * Linked workflows side by side by subject: one row per subject, one value
    * per column. Reads every page, up to `maxPages` of 500 subjects.
    */
   async join(body: JoinRequest, maxPages = 20): Promise<JoinDto> {
@@ -185,7 +185,7 @@ export class DataService {
   }
 
   /**
-   * The groups of a join, without its rows (docs/features/measures.md "Group by"): the stats of each numeric column per
+   * The groups of a join, without its rows: the stats of each numeric column per
    * value of the dimension column `groupBy`, and over every subject.
    */
   joinGroups(body: JoinRequest): Promise<JoinDto> {

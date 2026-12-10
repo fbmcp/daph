@@ -109,7 +109,7 @@ export class TileLoader {
   private readonly clock = inject(DataClock);
   private readonly api = inject(Api);
 
-  /** `now` defaults to the newest data's time (core/data-clock.ts), so old logs fill the tiles. */
+  /** `now` defaults to the newest data's time, so old logs fill the tiles. */
   async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
     if (spec.kind === 'query') return this.loadQuery(spec, now);
     if (isMeasureKind(spec.kind)) return this.loadMeasures(spec, now);
@@ -379,7 +379,7 @@ export class TileLoader {
       };
     }
     if (spec.dimension2) {
-      // Two factors: fbmcp-c joins by subject and answers one cell per pair of values (docs/features/measures.md).
+      // Two factors: fbmcp-c joins by subject and answers one cell per pair of values.
       const agg = groupedAgg(spec);
       const joined = await this.data.joinGroups(crossJoin(spec, measureDays(range)));
       return {
@@ -401,7 +401,7 @@ export class TileLoader {
       };
     }
     if (spec.dimensionWorkflow) {
-      // Grouped by a dimension of a linked workflow: fbmcp-c joins the two by subject (docs/features/measures.md).
+      // Grouped by a dimension of a linked workflow: fbmcp-c joins the two by subject.
       const agg = groupedAgg(spec);
       const joined = await this.data.joinGroups(groupedJoin(spec, measureDays(range)));
       return {

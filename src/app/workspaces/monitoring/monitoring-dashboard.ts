@@ -1401,7 +1401,7 @@ export class MonitoringDashboard {
 
   protected readonly hasActiveRules = computed(() => this.ruleCards().some((rc) => rc.total > 0));
 
-  /** Currently plotted rule in the Rule Trend panel: follows focused rule, manual tab pick, or first active rule. */
+  /** Currently plotted rule in the Rule Trend panel: follows the focused rule, a tab picked by the user, or the first active rule. */
   protected readonly plottedRule = computed(() => {
     const cards = this.ruleCards();
     if (!cards.length) return null;

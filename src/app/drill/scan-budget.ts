@@ -8,7 +8,7 @@ import { LensKind } from './lens';
  * fbmcp-c answers from cheap aggregates (summaries, histograms, rollups) until a question needs a raw scan of the
  * segments: attribute filters, two dimensions, a time bucket on a dimension. The broader the scope, the cheaper the
  * answer must be, so a scan only runs once the scope is narrow. This decides which endpoint a breakdown may use, or
- * says why none (docs/performance/aggregates-only.md).
+ * says why none.
  */
 export type Engine =
   /** `summaries/totals`, per UTC day and source (3 days or more). */

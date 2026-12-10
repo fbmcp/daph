@@ -31,7 +31,7 @@ const LINES = [
 ] as const;
 
 /**
- * Rule durations over time (docs/features/rules.md): a band from the fastest to the slowest instance of each
+ * Rule durations over time: a band from the fastest to the slowest instance of each
  * bucket, and lines for p99, p95, p50 and the average. Drawn by uPlot like `TimeChart`, with the same
  * interactions: click a bucket to drill into it, drag across the chart to zoom into a range.
  */

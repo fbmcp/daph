@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Customer branding, read from the `brand` section of `config.json`.
- * Whoever installs the portal sets it in the delivered files (next to `index.html`), with no rebuild.
+ * Customer branding, read from the `brand` section of the loaded configuration.
+ * Whoever installs the portal sets it in the delivered portal, with no rebuild.
  * Every key is optional; an empty section looks exactly like daph.
  */
 export interface BrandConfig {
@@ -28,7 +28,7 @@ export interface BrandConfig {
 export interface BrandFont {
   /** The font's family name, e.g. "Inter". */
   family: string;
-  /** A font file in the delivered portal (woff2, woff, ttf), e.g. "brand/Inter.woff2". */
+  /** The font's source in the delivered portal: woff2, woff or ttf. */
   src: string;
   /** Or a stylesheet that declares the font, e.g. a Google Fonts link. */
   css: string;
@@ -86,7 +86,7 @@ export function brandCss(
   if (colors.accent) {
     root.push(`--accent: ${colors.accent};`, `--accent-fg: ${colors.accentText};`);
   }
-  // `html:root` outranks the theme rules in styles.css, whatever order the stylesheets load in.
+  // `html:root` outranks the theme rules, whatever order the stylesheets load in.
   if (root.length) out.push(`html:root { ${root.join(' ')} }`);
   if (colors.accentDark) {
     const dark = `--accent: ${colors.accentDark}; --accent-fg: ${colors.accentDarkText};`;

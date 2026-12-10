@@ -7,7 +7,7 @@ import { Api } from '../api/generated/api';
 import { listWorkflows, storeWorkflowThresholds } from '../api/generated/functions';
 import { DEFAULT_THRESHOLDS, Thresholds, thresholdsOf } from '../overview/attention';
 
-/** The fields of the form: what each threshold means, in the words of docs/features/overview.md. */
+/** The fields of the form: what each threshold means, in plain words. */
 const FIELDS: { key: keyof Thresholds; label: string; hint: string; min: number }[] = [
   {
     key: 'eventsRatio',

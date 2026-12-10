@@ -24,7 +24,7 @@ const BATCH = 100;
 
 /**
  * Measures how long the user is active on each page and section, and what they do there, and reports it to fbmcp-c
- * (docs/features/usage.md). Admins read it in Usage. It records a page and section name, an action name and, for some
+ * Admins read it in Usage. It records a page and section name, an action name and, for some
  * actions, an id: never URLs, search text or field values.
  *
  * Time counts only while the tab is visible and the user did something (moved, clicked, scrolled, typed) in the last

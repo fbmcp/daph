@@ -28,7 +28,7 @@ export function filterDays(f: GlobalFilter, at: number): { from: string; to: str
 }
 
 /**
- * Applies the top bar's filter to a subject join (docs/features/filters.md): the time as `from`/`to`, and every
+ * Applies the top bar's filter to a subject join: the time as `from`/`to`, and every
  * condition as a `where` on the workflow that has the field, found among the workflows that share the subject field
  * of the request's columns. Conditions no linked workflow has are skipped, and the answer says which.
  */

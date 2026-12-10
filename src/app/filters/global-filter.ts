@@ -4,7 +4,7 @@
 import type { JoinColumnRequest, JoinWhereRequest, WorkflowDto } from '../api/generated/models';
 import { datasetOf } from '../core/dataset';
 
-// The filters of the top bar (docs/features/filters.md): one time, workflows, source and conditions for Overview,
+// The filters of the top bar: one time, workflows, source and conditions for Overview,
 // Explore, the fleet and subjects. They live in the URL, with the keys Explore already reads, so a link keeps them.
 
 /** One condition on a field of the datasets that have it: one of `values`, and/or a number from `min` to `max`. */

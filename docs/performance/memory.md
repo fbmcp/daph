@@ -5,23 +5,21 @@ closed with the component that opened it.
 
 ## Bounded data
 
-| What                | Bound                                                | Where                                     |
-| ------------------- | ---------------------------------------------------- | ----------------------------------------- |
-| Cached aggregates   | 64 entries, least recently used evicted              | `core/data.ts:47`                         |
-| Points per chart    | a few hundred buckets per series                     | `graphs/view.ts`, `graphs/query-model.ts` |
-| Rows in the table   | one page: 25, 50 or 100                              | `graphs/rows-table.ts:30`                 |
-| Work list           | 200 items, plus live changes since the last load     | `runs/runs-page.ts:347`                   |
-| Past run events     | 5000                                                 | `runs/run-detail.ts:399`                  |
-| Event stream buffer | only the incomplete last line is kept between chunks | `core/sse.ts:42`                          |
+| What                | Bound                                                 |
+| ------------------- | ----------------------------------------------------- |
+| Cached aggregates   | 64 entries, least recently used evicted               |
+| Points per chart    | a few hundred buckets per series                      |
+| Rows in the table   | one page: 25, 50 or 100                               |
+| Work list           | 200 items, plus live changes since the last load      |
+| Past run events     | 5000                                                  |
+| Event stream buffer | only the incomplete last line is kept between chunks  |
 
-The live changes for the work list are cleared whenever the list reloads (`runs-page.ts:388`).
+The live changes for the work list are cleared whenever the list reloads.
 
 ## Everything opened is closed
 
-- **Streams.** Each stream has an `AbortController`. `LiveService.stop()` and the run page's destroy hook abort it,
-  which ends the `fetch` and its reader (`core/live.ts:48`, `runs/run-detail.ts:365`). The backoff sleep also wakes on
-  abort.
-- **Timers.** The run-duration ticks and the usage tracker are cleared on destroy (`runs-page.ts:530`,
-  `runs/run-detail.ts:480`, `core/usage.ts`).
-- **Charts.** `plot.destroy()` and `ResizeObserver.disconnect()` run on destroy (`charts/time-chart.ts`).
-- **Editor.** The CodeMirror view is destroyed with the editor page (`settings/workflow-editor.ts`).
+- **Streams.** Each stream has an abort controller; stopping it ends the request and its reader. The reconnect sleep
+  also wakes on abort.
+- **Timers.** The run-duration ticks and the usage tracker are cleared on destroy.
+- **Charts.** The chart and its resize observer are destroyed with the component.
+- **Editor.** The CodeMirror view is destroyed with the editor page.

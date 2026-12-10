@@ -23,7 +23,7 @@ const RANGES = [
   { id: '90d', label: '90 days', days: 90 },
 ] as const;
 
-/** Admins only: how long each user was active in daph, where, and what they did (docs/features/usage.md). */
+/** Admins only: how long each user was active in daph, where, and what they did. */
 @Component({
   selector: 'app-usage-page',
   changeDetection: ChangeDetectionStrategy.OnPush,

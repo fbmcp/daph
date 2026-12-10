@@ -7,7 +7,7 @@ import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 import { brandTitle } from './brand';
 import { PORTAL_CONFIG } from './config';
 
-/** Route titles end in "daph"; with a brand name in config.json they end in that name instead. */
+/** Route titles end in "daph"; with a configured brand name they end in that name instead. */
 @Injectable()
 export class BrandTitleStrategy extends TitleStrategy {
   private readonly title = inject(Title);

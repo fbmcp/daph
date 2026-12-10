@@ -70,7 +70,7 @@ export interface DashboardContext {
   tiles: { title: string; kind: string; scope?: string }[];
 }
 
-/** One event of an answer (fbmcp-assist docs/api.md). */
+/** One event of an answer. */
 export type AssistEvent =
   | { type: 'step'; text: string }
   | { type: 'text'; delta: string }

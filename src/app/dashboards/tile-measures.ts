@@ -15,7 +15,7 @@ import type { GridData } from '../charts/grid-chart';
 import { dateParam } from '../graphs/view';
 import type { Range, RankRow } from './tile-data';
 
-/** Measure tiles read every row, with or without a time, unless they have a range (docs/features/dashboards.md). */
+/** Measure tiles read every row, with or without a time, unless they have a range. */
 export function isMeasureKind(kind: TileSpec['kind']): boolean {
   return kind === 'measures' || kind === 'measureSpread';
 }

@@ -138,7 +138,7 @@ function injectSriIntoHtml(html, distDir) {
   return updated;
 }
 
-/** Obfuscates JS chunks, injects SHA-384 SRI into `index.html`, and writes signed `integrity.json`. */
+/** Obfuscates JS chunks, injects SHA-384 SRI into the page, and writes the signed integrity manifest. */
 export function hardenDist({
   rootDir = process.cwd(),
   distDir = path.join(rootDir, 'dist/daph/browser'),

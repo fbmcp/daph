@@ -12,7 +12,7 @@ const numberFormat = new Intl.NumberFormat();
 
 /**
  * Explore with all workflows: one thin row per workflow, one cell per bucket, each cell against that workflow's own
- * usual (graphs/heatmap.ts). It scales to hundreds of workflows: a search box, and the most unusual rows first.
+ * usual. It scales to hundreds of workflows: a search box, and the most unusual rows first.
  * Click a name for that workflow; click a cell for that workflow at that time.
  */
 @Component({

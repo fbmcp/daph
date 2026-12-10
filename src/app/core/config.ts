@@ -5,7 +5,7 @@ import { InjectionToken } from '@angular/core';
 import { BrandConfig, readBrand } from './brand';
 
 /**
- * Settings read at startup from `config.json`, so one build serves every deployment.
+ * Settings read at startup, so one build serves every deployment.
  * fbmcp-c can serve the portal from the same origin (`apiUrl` empty) or from another one.
  */
 export interface PortalConfig {
@@ -29,7 +29,7 @@ export interface PortalConfig {
     clientId: string;
   };
 
-  /** The customer's logo, accent color and fonts. Empty: daph's own look. See docs/features/branding.md. */
+  /** The customer's logo, accent color and fonts. Empty: daph's own look. */
   brand: BrandConfig;
 }
 

@@ -31,7 +31,7 @@ export interface ConfigEdit {
 const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
 
 /**
- * One node of the workflow config as form fields, drawn from its JSON schema (docs/features/settings.md). Objects
+ * One node of the workflow config as form fields, drawn from its JSON schema. Objects
  * open on demand, so the schema's recursive parts (filters inside filters) only draw what is opened. Everything
  * the schema has no better field for is a JSON text box. It reports changes by path and never changes the value
  * itself: the parent owns it.

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Pure helpers for the user's named workflow groups (docs/features/workflow-groups.md). A group is a label for the
+// Pure helpers for the user's named workflow groups. A group is a label for the
 // view: picking it picks its workflows, and the URL keeps the workflow ids.
 
 import { WorkflowGroup } from '../api/generated/models';

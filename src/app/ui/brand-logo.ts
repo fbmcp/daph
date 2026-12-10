@@ -17,7 +17,7 @@ import {
 const MAX_HOPS = 12;
 
 /**
- * Static transparent microchip mark + wordmark ("daph", or the portal name from config.json brand.name).
+ * Static transparent microchip mark + wordmark ("daph", or the portal name from the brand's name).
  * On load, plays the Pixar-inspired "Letter-Hopper" entrance: the chip bounces across the letters
  * from last to first (each letter ducking on contact) before leaping into its resting spot.
  */

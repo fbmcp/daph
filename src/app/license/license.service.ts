@@ -9,16 +9,16 @@ import { LicensesDto, ProductLicenseDto } from '../api/generated/models';
 import { getLicensePublicKeys } from './keys';
 import { LicenseCheck, verifyLicense } from './verifier';
 
-/** daph's major version (package.json). A license covers versions up to its max_major. */
+/** daph's major version. A license covers versions up to its max_major. */
 export const DAPH_MAJOR = 4;
 
 export interface DaphLicense {
   check: LicenseCheck;
-  /** `file`: daph.lic next to the portal. `server`: the one fbmcp-c holds. */
+  /** `file`: the license next to the portal. `server`: the one fbmcp-c holds. */
   source: 'file' | 'server' | 'none';
 }
 
-/** Why fbmcp-c refused a call with 402 (its problem document). */
+/** Why fbmcp-c refused a call with 402 (its problem details). */
 export interface LicenseRefusal {
   product: string;
   state: string;
@@ -28,7 +28,7 @@ export interface LicenseRefusal {
 /**
  * The portal's own license, checked in the browser, and fbmcp-c's view of every license.
  * fbmcp-c enforces daph's license too (402 on /api/v1); the check here lets the portal say why
- * before any call fails, and works when daph.lic is deployed with the portal.
+ * before any call fails, and works when the license is deployed with the portal.
  */
 @Injectable({ providedIn: 'root' })
 export class LicenseService {
@@ -100,7 +100,7 @@ export class LicenseService {
     });
   }
 
-  /** daph.lic next to the portal, then fbmcp-c's copy: the usable one that runs longest, else the first found. */
+  /** The license next to the portal, then fbmcp-c's copy: the usable one that runs longest, else the first found. */
   private async readDaph(): Promise<DaphLicense> {
     const found: DaphLicense[] = [];
     const file = await readFileToken();
@@ -109,7 +109,7 @@ export class LicenseService {
       const { token } = await this.api.invoke(getDaphLicenseToken);
       if (token) found.push({ check: this.check(token), source: 'server' });
     } catch {
-      // fbmcp-c unreachable: the file alone decides.
+      // fbmcp-c unreachable: the license alone decides.
     }
     const usable = found.filter((l) => l.check.usable).sort((a, b) => end(b) - end(a));
     return usable[0] ?? found[0] ?? { check: this.check(null), source: 'none' };
@@ -121,7 +121,7 @@ function end(l: DaphLicense): number {
   return !p || p.exp === 0 ? Number.MAX_SAFE_INTEGER : p.exp + p.grace_days * 86_400;
 }
 
-/** daph.lic from the portal's own origin. A missing file is normal; the dev server may answer index.html. */
+/** The license from the portal's own origin. A missing license is normal; the dev server may answer the page. */
 async function readFileToken(): Promise<string | null> {
   try {
     const r = await fetch('daph.lic', { cache: 'no-cache' });

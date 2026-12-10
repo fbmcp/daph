@@ -21,7 +21,7 @@ import { defaultWidth } from './tile-data';
 const NEW = '__new__';
 
 /**
- * "Pin": keeps what Explore shows as a tile on a dashboard (docs/features/dashboards.md). The user picks
+ * "Pin": keeps what Explore shows as a tile on a dashboard. The user picks
  * one of the view's options and a dashboard, or starts a new one. fbmcp-c checks the tile first, like
  * the assistant's tiles.
  */

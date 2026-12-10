@@ -1,117 +1,77 @@
 # Rules: the Flows view
 
-A workflow can have business rules (fbmcp-w `docs/features/rules.md`). A rule measures something about the
-workflow's records:
+A workflow can have business rules. A rule measures something about the workflow's records:
 
 - A **duration** rule measures how long it takes from a start line to an end line.
-- A **sequence** rule checks that lines happened in order for one flow. A missing expected line or a
-  forbidden line makes the instance fail.
+- A **sequence** rule checks that lines happened in order for one flow. A missing expected line or a forbidden line
+  makes the instance fail.
 
-fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it a **flow**, the word people use.
-fbmcp-w finds the instances while it reads a run. fbmcp-c stores their counts per outcome and their duration
-statistics (fbmcp-c `docs/features/rules.md`). daph shows them in the **Flows** section of the Monitoring dashboard
-([workspaces.md](workspaces.md)).
-
-Code: `src/app/graphs/rules-panel.ts` (the view), `src/app/graphs/rules.ts` (the pure parts, tested in `rules.spec.ts`),
-`src/app/charts/duration-chart.ts` (the duration chart).
+fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it a **flow**, the word people use. daph
+shows flows in the **Flows** section of the Monitoring dashboard ([workspaces.md](workspaces.md)).
 
 ## Outcomes
 
-Every instance ends with one outcome. Each outcome has one color on every chart (`rules.ts:26`).
+Every flow ends with one outcome, with one color on every chart:
 
-| Outcome     | Meaning                                                                                | Color       |
-| ----------- | -------------------------------------------------------------------------------------- | ----------- |
-| `completed` | Every required step was seen in time.                                                  | `--ok`      |
-| `failed`    | A forbidden step was seen, or an expected step was missing. Duration rules never fail. | `--danger`  |
-| `timeout`   | The last step did not come within the rule's `within`.                                 | `--warn`    |
-| `abandoned` | The run ended before the instance did.                                                 | `--s-other` |
+| Outcome     | Meaning                                                                                |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `completed` | Every required step was seen in time.                                                  |
+| `failed`    | A forbidden step was seen, or an expected step was missing. Duration rules never fail. |
+| `timeout`   | The last step did not come within the rule's `within`.                                 |
+| `abandoned` | The run ended before the flow did.                                                     |
 
 ## The Flows view
 
-A flow is one pass through a rule's steps, such as one request from start to end. The view is dimmed in the switch when no shown
-workflow has rules; opened anyway, it says what a rule is and links to the workflow config. From top to bottom:
+The view has the same shape as Events: a breadcrumb, one sentence, one chart and one list.
 
-It has the same shape as Events: the breadcrumb, one sentence, one chart, one list (`graphs/rules-panel.ts`).
-
-- **No rule open** (several rules, none picked): the sentence says how many rules got worse than the period before
-  (the same length of time just before the range), then one list of the rules. Each row has its flows, the share of
-  failed or timed out flows, and the p95 duration, each with "× before". The rules that got worse come first, the
-  furthest first, then by flows.
-  - "× before" uses the attention thresholds (`compareFailures`, `compareP95` in `graphs/rules.ts`): the share of
-    failed or timed out flows is red at 2× or more with 20 such flows or more; the p95 is red at 1.5× or more with
-    20 timed flows or more. Each is green when it fell as far, and grey otherwise.
-  - Click a rule to open it. With only one rule, it is open at once.
-- **A rule open**: the sentence gives its flows, the share failed or timed out, and the p95, with "× before".
-- **One chart**, with a switch (`measure` in the URL):
-  - **Outcomes** (the default): stacked bars, one color per outcome. Click an outcome in the legend to list its
-    flows.
-  - **Duration**: the p95 line only: 95% of the flows that started then took up to this. "All percentiles" adds the
-    band from the fastest to the slowest flow, p99, p50 and the average. The y axis stops a little above the highest
-    line shown, so one very slow flow does not flatten the rest. The tooltip always shows every number.
-  - Click a bar to drill into it; drag to zoom. A line under the chart says what the rule is and what one bar is.
-- **Break down by Outcomes | Sources**, and a "Flows ›" link.
-  - Outcomes: each outcome's flows and share.
-  - Sources follow the chart: with Outcomes, the sources with the most failed flows; with Duration, the slowest by
-    p95.
-  - Click an outcome or a source to open the rule's flows of it. "Flows ›" opens them all. The flows are the last
-    level of the breadcrumb (`tab=rows`); the list gives way to their heading.
+- **No rule open**: the sentence says how many rules got worse than the period before, then one list of the rules.
+  Each row has its flows, the share of failed or timed out flows, and the p95 duration, each against the period
+  before. The rules that got worse come first. Click a rule to open it; with only one rule, it is open at once.
+- **A rule open**: the sentence gives its flows, the share failed or timed out, and the p95.
+- **One chart** with a switch:
+  - **Outcomes**: stacked bars, one color per outcome. Click an outcome to list its flows.
+  - **Duration**: the p95 line, with an option for every percentile and the fastest to slowest band. Click a bar to
+    drill in; drag to zoom.
+- **Break down by Outcomes or Sources.** Outcomes show each outcome's flows and share. Sources follow the chart: the
+  most failed flows, or the slowest by p95. Click one to open its flows.
 
 The terminal filter narrows everything in the view. The workflow filter picks which rules are shown.
 
 ## Where the numbers come from
 
-| What                               | Request                                                                      |
-| ---------------------------------- | ---------------------------------------------------------------------------- |
-| The rules                          | `GET /api/v1/rules`, once; with `workflow=…` when one workflow is shown      |
-| The rules' numbers                 | `GET /api/v1/rules/totals?By=workflow`, and again with `By=workflow,outcome` |
-| The same, for "× before"           | The same two requests over the period before                                 |
-| Outcomes over time, 3 days or more | `GET /api/v1/rules/totals?Rule=…&By=day,outcome`                             |
-| Outcomes over time, under 3 days   | `GET /api/v1/rules/histogram?Rule=…&By=outcome&Buckets=160`                  |
-| Duration over time                 | `GET /api/v1/rules/durations?Rule=…&Buckets=160`                             |
-| Rankings                           | `GET /api/v1/rules/totals?Rule=…&By=terminal`, and `By=terminal,outcome`     |
-| The instances                      | `GET /api/v1/rows?Rule=…&Attrs={"outcome":"…"}`                              |
+| What                               | Request                                                        |
+| ---------------------------------- | -------------------------------------------------------------- |
+| The rules                          | `GET /rules`, once, or with one workflow                       |
+| The rules' numbers                 | `GET /rules/totals` by workflow, and by workflow and outcome   |
+| The same, for the period before    | The same two requests over the period before                   |
+| Outcomes over time, 3 days or more | `GET /rules/totals` by day and outcome                         |
+| Outcomes over time, under 3 days   | `GET /rules/histogram` by outcome                              |
+| Duration over time                 | `GET /rules/durations`                                         |
+| Rankings                           | `GET /rules/totals` by terminal, and by terminal and outcome   |
+| The flows                          | `GET /rows` with the rule and its attributes                   |
 
-Totals are always asked per workflow, because two workflows can have rules of the same name. The rule charts have
-buckets of at least a minute, because fbmcp-c keeps the rule statistics per minute.
+Totals are always asked per workflow, because two workflows can have rules of the same name. Rule charts use buckets
+of at least a minute.
 
 ## The URL
 
-| Parameter | Meaning                                                                        |
-| --------- | ------------------------------------------------------------------------------ |
-| `focus`   | The open rule, `<workflow>:<name>`. The list under the charts shows its flows. |
+The open rule is `focus`, as `<workflow>:<name>`, for example `/w/monitoring?focus=monitoring-errors:payment`. The
+outcome filter and the chart switch stay in the section for the session.
 
-Pick a rule in the Flows section to set `focus`; the outcome filter and the duration/outcomes chart switch stay in
-the section for the session. A picked rule shows in the breadcrumb, and clicking the workflow's crumb drops it.
+## Flow tiles
 
-Example: `/w/monitoring?focus=monitoring-errors:payment` opens that rule's flows.
-
-## Rule tiles in AI mode
-
-The assistant can answer questions about rules ("how many flows failed?", "how long does a request take?") and
-show two kinds of tile ([ai-mode.md](ai-mode.md)):
-
-- `ruleOutcomes`: the instances per outcome over time, in the outcome colors above. It reads the same calls as the
-  Flows view's outcome chart.
-- `ruleDurations`: the p50, p95 and p99 lines in seconds (`durationChart`, `ai/tile-data.ts`).
+The assistant can answer questions about rules and show two kinds of tile: the flows per outcome over time, and the
+p50, p95 and p99 durations over time. See [ai-mode.md](ai-mode.md).
 
 ## The flows list
 
-Opened from the list (`tab=rows`), the open rule's rows: one row per flow, at the time of its first step. The
-columns are start, terminal, workflow, outcome and duration. The details show the failed step and the captured
-values (`rules.ts:267`).
+The open rule's flows: one row per flow, at the time of its first step, with start, terminal, workflow, outcome and
+duration.
 
 ## Flow drawer
 
-The drawer of a flow shows the outcome, the duration and the failed step. Below them is a timeline of the steps,
-in the rule's order:
+The drawer of a flow shows the outcome, the duration and the failed step. Below them is a timeline of the steps in the
+rule's order: the time since the first step, the gap since the step before, the step's mode when it is not required,
+its line and where it came from. A step that was not seen is dashed; the failed step is red.
 
-- The time of each step since the first step, and the gap since the step before.
-- The step's mode when it is not `required` (`expected` or `forbidden`).
-- The step's line and where it came from (file and line).
-- A step that was not seen is drawn dashed. The failed step is red.
-
-The [sandbox](sandbox.md) opens the same drawer for its flows; there the steps are ordered by their times, since the
-rule may not be saved yet.
-
-The step order and modes come from the rule's config (`GET /rules`). If the rule is no longer configured, the steps are
-ordered by their times (`rules.ts:257`).
+The sandbox opens the same drawer for its flows, where the steps are ordered by their times.

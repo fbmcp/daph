@@ -282,7 +282,7 @@ export function toQueryGrid(
 }
 
 /**
- * Decides whether the slicer's query may run on fbmcp-c (drill/scan-budget.ts). Untimed datasets
+ * Decides whether the slicer's query may run on fbmcp-c. Untimed datasets
  * (records, snapshots) are small tables and always allowed; timed workflows only fire a segment
  * scan when narrowed to 7 days or one source.
  */

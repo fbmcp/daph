@@ -7,7 +7,7 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const KEY = 'daph.theme';
 
-/** Light, dark, or the system's choice. Remembered per browser; index.html applies it before the first paint. */
+/** Light, dark, or the system's choice. Remembered per browser; the page applies it before the first paint. */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   readonly choice = signal<ThemeChoice>(read());

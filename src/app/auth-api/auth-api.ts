@@ -12,8 +12,8 @@ export type AuthApiFnOptional<P, R> = (http: HttpClient, rootUrl: string, params
 export type AuthApiFnRequired<P, R> = (http: HttpClient, rootUrl: string, params: P, context?: HttpContext) => Observable<StrictHttpResponse<R>>;
 
 /**
- * fbmcp-a's API: the signed-in user's roles and the users of the realm. It has its own generated client
- * (`auth-api/generated`), because fbmcp-a is a separate service from fbmcp-c.
+ * fbmcp-a's API: the signed-in user's roles and the users of the realm. It has its own generated client,
+ * because fbmcp-a is a separate service from fbmcp-c.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthApi {

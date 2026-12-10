@@ -14,7 +14,7 @@ import { DashboardStore } from './dashboard-store';
 import { newTileId, Template, templates } from './spec';
 
 /**
- * "New dashboard": start empty, or from tiles made for the user's workflows (docs/features/dashboards.md).
+ * "New dashboard": start empty, or from tiles made for the user's workflows.
  */
 @Component({
   selector: 'app-template-chooser',

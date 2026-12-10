@@ -107,7 +107,7 @@ export function runCryptoSelfTest(): boolean {
   }
 }
 
-/** Verifies the signed `integrity.json` envelope and returns its decoded manifest or null. */
+/** Verifies the signed integrity envelope and returns its decoded manifest or null. */
 export function verifyManifestEnvelope(
   envelope: unknown,
   keys: Readonly<Record<string, string>>,
@@ -258,7 +258,7 @@ export async function verifyStartupIntegrityWithConfig(
   return verified ? { ok: true } : { ok: false, code: 'E_INT_04' };
 }
 
-/** Eagerly verifies crypto self-tests, key digests, signed `integrity.json`, and all JS/CSS assets at startup. */
+/** Eagerly verifies crypto self-tests, key digests, signed integrity manifests, and all JS/CSS assets at startup. */
 export function verifyStartupIntegrity(fetchFn: typeof fetch = fetch): Promise<IntegrityResult> {
   return verifyStartupIntegrityWithConfig(
     {

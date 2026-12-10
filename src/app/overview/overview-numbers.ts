@@ -22,7 +22,7 @@ export interface WorkflowCard extends WorkflowNumbers {
 
 /**
  * Reads the Overview's numbers: per workflow, the baseline days, the last 24 hours, its terminals and its rules
- * (docs/features/overview.md). Used by the Overview page and the dashboards' "attention" tile.
+ * Used by the Overview page and the dashboards' "attention" tile.
  */
 @Injectable({ providedIn: 'root' })
 export class OverviewNumbers {

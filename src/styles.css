@@ -6,8 +6,7 @@
 @import 'uplot/dist/uPlot.min.css';
 
 /* Design tokens. Black and white carry the interface; color is reserved for data. */
-/* --accent is the interface highlight (black by default). A customer's config.json brand can replace it and both fonts:
-   src/app/core/brand.ts, docs/features/branding.md. */
+/* --accent is the interface highlight (black by default). A customer's brand can replace it and both fonts. */
 /* Fonts: --ub-font for the interface, --ub-mono for data (values, names, ids, times, raw text). */
 :root {
   --ub-font: 'Outfit Variable', 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -189,7 +188,7 @@ textarea {
   color: var(--fg-3);
 }
 
-/* A customer's logo in the top bar (config.json brand.logo, brand.logoDark), in place of the daph mark. */
+/* A customer's logo in the top bar (the brand's logo and logoDark), in place of the daph mark. */
 .brand-img {
   display: block;
   height: 28px;
@@ -281,7 +280,7 @@ textarea {
   border-color: var(--fg-2);
 }
 
-/* Panels: the same card as an AI tile (ai-tile.ts), so both modes read as one product. */
+/* Panels: the same card as an AI tile, so both modes read as one product. */
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -544,7 +543,7 @@ textarea {
   opacity: 1;
 }
 
-/* The tooltip of the plain charts (ui/tip.ts): fixed to the window so nothing clips it. */
+/* The tooltip of the plain charts: fixed to the window so nothing clips it. */
 .chart-tip.fixed {
   position: fixed;
   z-index: 1000;
@@ -866,7 +865,7 @@ select.input {
   background: color-mix(in srgb, var(--bg) 16%, transparent);
 }
 
-/* Resize grips of dashboard tiles (tile.ts); here to keep the component under its style budget. */
+/* Resize grips of dashboard tiles; here to keep the component under its style budget. */
 app-tile .grip {
   position: absolute;
   touch-action: none;
@@ -937,7 +936,7 @@ app-tile .grip-se:hover::after {
   border-color: var(--fg-2);
 }
 
-/* Chart picker in a tile's menu, and the box a pie, histogram, heatmap or table fills (tile.ts). */
+/* Chart picker in a tile's menu, and the box a pie, histogram, heatmap or table fills. */
 .menu-charts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

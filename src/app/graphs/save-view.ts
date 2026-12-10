@@ -16,7 +16,7 @@ import type { PinOption } from '../dashboards/spec';
 
 /**
  * "Save to workflow": keeps a chart as one of its workflow's views (`dataset.views`), so everyone sees it in Explore
- * (docs/features/graphs.md). Each save stores a new config revision; it needs the operator role, which fbmcp-c
+ * Each save stores a new config revision; it needs the operator role, which fbmcp-c
  * checks; viewers do not see the button. Only charts of one workflow can be views; the button says why when it cannot save.
  */
 @Component({

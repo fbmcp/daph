@@ -56,7 +56,7 @@ const DAY = 86_400_000;
 const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
 
 /**
- * "Add tile": builds a tile from plain choices, without the assistant (docs/features/dashboards.md).
+ * "Add tile": builds a tile from plain choices, without the assistant.
  * The preview reads real data as the user picks; fbmcp-c checks the tile before it is added.
  */
 @Component({

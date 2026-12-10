@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT
 
 # Tests and builds the portal, then packages the built files as daph-X.Y.Z-web.tar.gz
-# (uploaded as the dist-web artifact). The package works on any web server: put config.json
-# next to index.html (docs/features/settings.md and fbmcp-docker/CONFIGURATION.md).
+# (uploaded as the dist-web artifact). The package works on any web server: put the
+# configuration next to the built page.
 #
-# It runs only as the ci stage of release.yml, when a vX.Y.Z tag is pushed. Nothing else starts it.
+# It runs only as the ci stage of the release workflow, when a vX.Y.Z tag is pushed. Nothing else starts it.
 name: ci
 
 on:

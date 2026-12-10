@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// The pure half of the workflow config form (settings/config-form.ts): reading fbmcp-w's JSON schema
-// (workflow.schema.json, copied by `npm run schema`) and editing a config object by path.
+// The pure half of the workflow config form: reading fbmcp-w's JSON schema
+// (fetched by `npm run schema`) and editing a config object by path.
 
-/** The part of JSON Schema that workflow.schema.json uses. */
+/** The part of JSON Schema the workflow schema uses. */
 export interface Schema {
   type?: string | string[];
   enum?: unknown[];

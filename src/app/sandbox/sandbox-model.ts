@@ -11,11 +11,11 @@ import type {
 } from '../api/generated/models';
 
 /**
- * The sandbox page's logic, without Angular (docs/features/sandbox.md): reading the engine's result into
+ * The sandbox page's logic, without Angular: reading the engine's result into
  * what the tabs show, checking the input, and preparing a save.
  */
 
-/** The standard columns of a report row (fbmcp-w docs/features/bridge.md); everything else is an attribute. */
+/** The standard columns of a report row; everything else is an attribute. */
 const STANDARD = new Set([
   'instance',
   'cycle_id',

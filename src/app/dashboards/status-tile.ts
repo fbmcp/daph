@@ -29,7 +29,7 @@ import { workState } from '../runs/status';
 import { specWorkflows } from './spec';
 
 /**
- * The status tiles: what needs attention, the newest runs, the agents, and a note (docs/features/dashboards.md).
+ * The status tiles: what needs attention, the newest runs, the agents, and a note.
  * They show the present, so they take no range; attention and runs may be narrowed to one workflow.
  */
 @Component({

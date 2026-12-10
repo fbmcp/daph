@@ -25,7 +25,7 @@ interface Row {
 }
 
 /**
- * Who a dashboard is shared with (docs/features/dashboards.md, "Sharing"): named users who may view or edit it, and
+ * Who a dashboard is shared with: named users who may view or edit it, and
  * "everyone can view". Only the owner opens it. The people to pick from are those who have signed in to the portal.
  */
 @Component({

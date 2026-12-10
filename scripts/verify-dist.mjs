@@ -63,7 +63,7 @@ function verifyDistDirectory(dir, expectedPublicKeyHex, checkForbiddenStrings = 
     }
   }
 
-  // Verify index.html SRI attributes for all local script/stylesheet tags.
+  // Verify the page's SRI attributes for all local script/stylesheet tags.
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const scriptMatches = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"[^>]*>/gi)];
   assert.ok(scriptMatches.length > 0, 'No <script src="*.js"> found in index.html');
@@ -89,7 +89,7 @@ function verifyDistDirectory(dir, expectedPublicKeyHex, checkForbiddenStrings = 
     assert.equal(sri, actualSri, `SRI mismatch for stylesheet '${href}'`);
   }
 
-  // Verify signed integrity.json manifest and every file hash/size.
+  // Verify the signed integrity manifest and every asset hash/size.
   const envelope = JSON.parse(fs.readFileSync(path.join(dir, 'integrity.json'), 'utf8'));
   assert.ok(
     verifyManifestSignature(envelope, expectedPublicKeyHex),
@@ -139,7 +139,7 @@ function runNegativeTamperTests(expectedPublicKeyHex) {
       'Expected tamper check to reject modified main-*.js',
     );
 
-    // 2. Restore main-*.js, flip 1 bit in integrity.json signature, and confirm signature check fails.
+    // 2. Restore the main bundle, flip 1 bit in the manifest signature, and confirm the check fails.
     fs.copyFileSync(path.join(distDir, mainJs), mainPath);
     const intPath = path.join(tmp, 'integrity.json');
     const env = JSON.parse(fs.readFileSync(intPath, 'utf8'));

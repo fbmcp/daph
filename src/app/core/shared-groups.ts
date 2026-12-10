@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Pure helpers for shared workflow groups: the `dataset.group` label on each workflow. A group is a filter on the
-// dashboards, not a workspace; the workflow config is the source of truth (docs/features/dashboards.md).
+// dashboards, not a workspace; the workflow config is the source of truth.
 
 import type { WorkflowDto } from '../api/generated/models';
 import { datasetOf } from './dataset';

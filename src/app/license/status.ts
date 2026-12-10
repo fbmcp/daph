@@ -116,7 +116,7 @@ export function licenseWarnings(
   template: `<span class="pill" [attr.data-tone]="s().tone"
     ><span class="d"></span>{{ s().label }}</span
   >`,
-  // The same pill as the runs' status (runs/status.ts).
+  // The same pill as the runs' status.
   styles: `
     .pill {
       display: inline-flex;

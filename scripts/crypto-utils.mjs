@@ -8,7 +8,7 @@ import path from 'node:path';
 const PKCS8_ED25519_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
 const SPKI_ED25519_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
-/** Extracts `PRODUCTION_PUBLIC_KEYS` (`kid -> 64-hex`) from `src/app/license/pubkeys.generated.ts`. */
+/** Extracts `PRODUCTION_PUBLIC_KEYS` (`kid -> 64-hex`) from the generated public keys. */
 export function loadProductionLicenseKeys(rootDir) {
   const filePath = path.join(rootDir, 'src/app/license/pubkeys.generated.ts');
   const src = fs.readFileSync(filePath, 'utf8');
@@ -24,7 +24,7 @@ export function loadProductionLicenseKeys(rootDir) {
   return keys;
 }
 
-/** Encodes a `kid -> 64-hex` map into an XOR-masked blob and SHA-512 digest matching `keys.ts`. */
+/** Encodes a `kid -> 64-hex` map into an XOR-masked blob and SHA-512 digest matching the runtime keys. */
 export function encodeMaskedKeyMap(keyRecord, seedBytes = randomBytes(32)) {
   if (!Buffer.isBuffer(seedBytes) || seedBytes.length !== 32) {
     throw new Error('seedBytes must be a 32-byte Buffer.');

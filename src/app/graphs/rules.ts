@@ -14,7 +14,7 @@ import { Histogram } from '../core/data';
 import { DAY, Range } from './view';
 
 /*
- * Rules on the Graphs page (docs/features/rules.md): the pure parts, so they can be tested without a browser.
+ * Rules on the Graphs page: the pure parts, so they can be tested without a browser.
  * A rule measures a duration (a start line to an end line) or a sequence of lines; fbmcp-w finds its instances
  * and fbmcp-c stores the counts per outcome and the duration statistics.
  */

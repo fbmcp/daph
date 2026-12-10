@@ -1,34 +1,27 @@
 # Bundle size and loading
 
-The first page must load fast, even on a slow link to an on-premises server. daph keeps the initial JavaScript small and
-loads the rest when needed.
+The first page must load fast, even on a slow link to an on-premises server. daph keeps the initial JavaScript small
+and loads the rest when needed.
 
 ## Tactics
 
-- **Every route is lazy** (`app.routes.ts`). The workspace shell, the dashboard page, the runs pages and each settings page are separate chunks.
+- **Every route is lazy**: the workspace shell, the dashboard page, the runs pages and each settings page are separate
+  chunks.
 - **The heavy parts are lazy.** CodeMirror is only in the workflow editor chunk.
-- **Small libraries.** uPlot draws the charts; CodeMirror 6 edits configs instead of a multi-megabyte editor.
-- **Self-hosted fonts.** Outfit and JetBrains Mono come from `@fontsource-variable` packages, imported in
-  `src/styles.css`. There is no call to a font CDN, so the portal works on an offline network.
-  Outfit (`--ub-font`) is for the interface: headings, labels, buttons and sentences. JetBrains Mono (`--ub-mono`,
-  classes `.mono` and `.data`) is for data: values, names, ids, times, paths and raw lines.
+- **Small libraries.** uPlot draws the charts; CodeMirror edits configs.
+- **Self-hosted fonts.** The interface and data fonts ship with the app. There is no call to a font CDN, so the portal
+  works on an offline network.
 - **One build for every deployment.** Settings come from `config.json` at runtime, so there is no per-site rebuild.
 
-## Measured sizes
+## Size
 
-`npm run build` prints the current chunk sizes. They change with every feature, so treat the output of the build in
-front of you as the truth rather than a number copied here. As a rule of thumb, the initial bundle stays well below
-the transferred target, uPlot lives in the workspace chunk and CodeMirror only in the workflow editor chunk.
+`npm run build` prints the current chunk sizes. They change with every feature, so the build in front of you is the
+truth.
 
-The target is an initial bundle under 150 kB transferred. The build does not enforce that number: `angular.json` sets
-budgets on raw size (warning at 500 kB, error at 1 MB) and 4 kB / 10 kB per component style.
+The target is an initial bundle under 150 kB transferred. The build sets budgets on raw size (warning at 500 kB, error
+at 1 MB) and per component style, but does not enforce the transferred target.
 
-## Benchmarks
-
-daph has no benchmark suite. The server side of chart speed (histogram, series and totals queries) is fbmcp-c's;
-its benchmark tool is `fbmcp-c/bench/Fbmcp.Api.Bench`.
-
-To check daph's own numbers:
+## Checking
 
 ```sh
 npm run build    # chunk sizes, raw and transferred

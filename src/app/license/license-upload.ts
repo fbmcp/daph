@@ -108,7 +108,7 @@ export class LicenseUpload {
     const file = input.files?.[0];
     if (!file) return;
     this.token.set((await file.text()).trim());
-    // Guess the product from the file name (fbmcp-l issues <module>.lic or <customer>-<kid>.lic).
+    // Guess the product from the name (fbmcp-l issues <module>.lic or <customer>-<kid>.lic).
     if (/daph/i.test(file.name)) this.product.set('daph');
     else if (/fbmcp-c/i.test(file.name)) this.product.set('fbmcp-c');
     input.value = '';

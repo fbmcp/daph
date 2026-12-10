@@ -3,7 +3,7 @@
 
 import { ed25519Verify } from './ed25519';
 
-/** fbmcp-l's states, in its validation order (fbmcp-l README, section 2). */
+/** fbmcp-l's states, in its validation order. */
 export type LicenseState =
   | 'Valid'
   | 'ExpiringSoon'

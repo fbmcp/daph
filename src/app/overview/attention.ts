@@ -6,7 +6,7 @@ import { formatDuration } from '../graphs/rules';
 import { workState } from '../runs/status';
 
 /**
- * What the Overview calls "needs attention" (docs/features/overview.md). Every signal compares the
+ * What the Overview calls "needs attention". Every signal compares the
  * last 24 hours with the usual day: the average of the BASELINE_DAYS whole UTC days before today.
  * The thresholds are here, in one place, so the reasons the page gives are easy to check.
  */

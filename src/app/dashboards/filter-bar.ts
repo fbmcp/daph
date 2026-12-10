@@ -29,7 +29,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
 
 /**
  * The dashboard's filter bar: one time, workflow or set of workflows, and terminal for every tile that has none of its own
- * (docs/features/dashboards.md). It only reports changes; the page keeps them in the URL.
+ * It only reports changes; the page keeps them in the URL.
  */
 @Component({
   selector: 'app-filter-bar',

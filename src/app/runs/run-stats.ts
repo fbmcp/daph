@@ -4,7 +4,7 @@
 import type { RunDto, RunEventDto } from '../api/generated/models';
 
 /*
- * Statistics of one run, read from what the agent reports (docs/features/runs.md, "Run statistics").
+ * Statistics of one run, read from what the agent reports.
  * Nothing here is typed by the API: `run.result` and the events carry free-form JSON, so every number
  * is optional and shown as "not reported" when the agent does not send it. For each number the first
  * of these wins: `result.stats.<key>`, `result.<key>`, what the events add up to, the run itself.

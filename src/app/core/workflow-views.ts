@@ -79,7 +79,7 @@ function refusal(e: unknown): string {
 /**
  * Changes a workflow's views: reads the latest config, applies the change, and stores it as a new revision with
  * If-Match, so someone else's newer save is never overwritten. When it changed in between, it reads it again and
- * tries once more (docs/features/graphs.md).
+ * tries once more.
  */
 @Injectable({ providedIn: 'root' })
 export class WorkflowViews {

@@ -4,7 +4,7 @@
 import { RowDto } from '../api/generated/models';
 import { formatDuration } from './rules';
 
-// The pure parts of related lines (docs/features/graphs.md, "Related lines"): the records around one line.
+// The pure parts of related lines: the records around one line.
 
 // ---------- Related lines (the row drawer) ----------
 

@@ -3,7 +3,7 @@
 
 /**
  * Pixar Luxo Jr.-inspired 2D SVG animations for the fbm / daph microchip mark.
- * Works via classic <script src="./animations.js"> (including file://) via window.FbmBrandAnimations.
+ * Loads as a classic script, including from the local filesystem, via window.FbmBrandAnimations.
  */
 (function (global) {
   const CAPTIONS = {

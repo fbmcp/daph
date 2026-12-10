@@ -51,7 +51,7 @@ describe('ed25519Verify', () => {
 });
 
 describe('verifyLicense', () => {
-  /** The test key that signs fbmcp-l's vectors, read from the vectors file. The portal never trusts it. */
+  /** The test key that signs fbmcp-l's vectors, read from the test vectors. The portal never trusts it. */
   const testKeys = { [vectors.testKid]: vectors.testPublicKeyHex };
 
   type Case = {

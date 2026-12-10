@@ -6,7 +6,7 @@ import { fieldLabel, formatFieldValue } from '../charts/format';
 import type { Dataset, FieldMeta } from '../core/dataset';
 import { measureText } from './measures';
 
-// The pure parts of comparing linked workflows by subject (docs/features/subjects.md, "Comparing"): which columns a
+// The pure parts of comparing linked workflows by subject: which columns a
 // question can use, and the numbers behind the answer. fbmcp-c does the join; this only reads its rows.
 
 /** One thing to read per subject: a number (a measure's mean, a row count) or a category (a dimension value). */

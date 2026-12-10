@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Pure logic of AI-mode tiles: resolve a tile spec's range, and turn fbmcp-c's answers into what a tile draws.
-// The rules of a spec are fbmcp-c's (docs/features/dashboards.md in fbmcp-c); this file only reads valid specs.
+// The rules of a spec are fbmcp-c's; these helpers only read valid specs.
 
 import { measureAddsUp } from './tile-measures';
 import {
@@ -257,7 +257,7 @@ export const CHART_NAMES: Record<Chart, string> = {
   table: 'Table',
 };
 
-/** The charts that fit a kind's data, the usual one first (fbmcp-c's rule, docs/features/dashboards.md). */
+/** The charts that fit a kind's data, the usual one first (fbmcp-c's rule). */
 export function chartsFor(kind: TileKind): Chart[] {
   switch (kind) {
     case 'total':

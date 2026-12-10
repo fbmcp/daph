@@ -862,7 +862,7 @@ export class DashboardPage {
   private readonly workflowViews = inject(WorkflowViews);
   protected readonly me = inject(Me);
 
-  /** A tile of one workflow's data can become one of its views (docs/features/graphs.md). */
+  /** A tile of one workflow's data can become one of its views. */
   protected savable(spec: TileSpec): boolean {
     return !!spec.workflow && typeof asView(spec, spec.workflow) !== 'string';
   }

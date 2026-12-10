@@ -81,7 +81,7 @@ export class TimeChart {
   readonly mode = input<TimeStyle>('bar');
   /**
    * The usual bucket, drawn as a faint band behind the bars (the middle half) with a dashed line at the median
-   * (charts/usual.ts). Null draws none.
+   * Null draws none.
    */
   readonly usual = input<UsualBand | UsualSeries | null>(null);
   /** Charts with the same key share one cursor: hovering one shows the same time on all of them. Read when built. */

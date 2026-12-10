@@ -921,7 +921,7 @@ export class TileCard {
   readonly ask = output<void>();
   /** Change what the tile shows: its kind, workflow, source, split, time… ("Edit tile"). */
   readonly edit = output<void>();
-  /** Operators may save the tile as one of its workflow's views (docs/features/graphs.md). */
+  /** Operators may save the tile as one of its workflow's views. */
   readonly saveable = input(false);
   readonly saveView = output<void>();
   protected readonly measureTile = computed(() => isMeasureKind(this.tile().spec.kind));

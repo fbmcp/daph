@@ -57,7 +57,7 @@ interface Base {
 const LINES_SHOWN = 500;
 
 /**
- * The workflow sandbox (docs/features/sandbox.md): run a config on a pasted sample or an uploaded file through
+ * The workflow sandbox: run a config on a pasted sample or an uploaded file through
  * fbmcp-w's real pipeline on the server, see what it would extract, match and count, and why a line did not
  * match. Nothing is stored; the config is saved only through "Save".
  */

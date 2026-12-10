@@ -41,7 +41,7 @@ interface Option {
 }
 
 /**
- * Asks one question across linked workflows (docs/features/subjects.md, "Comparing"): pick what to group
+ * Asks one question across linked workflows: pick what to group
  * subjects by on the left and what number to look at on the right, and fbmcp-c joins them by the subject field.
  * Summarizes the finding in plain language, plots every group on a shared scale with its average and middle 50%,
  * and lets users expand any row to inspect individual subjects.
