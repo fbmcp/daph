@@ -43,6 +43,7 @@ import { KpiRibbon } from '../shared/kpi-ribbon';
 import { resolveSemanticField } from '../shared/schema-introspect';
 import { SelectionHistory } from '../shared/selection-history';
 import { WorkspaceDef } from '../shared/workspace-resolver';
+import { WorkflowPicker } from '../../ui/workflow-picker';
 import {
   adaptiveMonitoringFacets,
   buildFleetCards,
@@ -119,6 +120,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
     FacetPanel,
     RowsTable,
     RowDrawer,
+    WorkflowPicker,
   ],
   template: `
     <app-drill-breadcrumb-bar
@@ -134,6 +136,23 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       (forward)="onHistoryForward()"
       (resetAll)="onReset()"
     />
+
+    <!-- Workflow filter: pick one or more signals, or a saved group -->
+    <div class="wf-filter" role="group" aria-label="Workflow filter">
+      <span class="faint wf-label">Workflows</span>
+      <app-workflow-picker
+        [workflows]="allWfIds()"
+        [selected]="drill.state().workflows"
+        (selectedChange)="onWorkflowsChange($event)"
+      />
+      <span class="muted wf-count">
+        {{
+          drill.state().workflows.length
+            ? drill.state().workflows.length + ' of ' + allWfIds().length
+            : 'All ' + allWfIds().length
+        }}
+      </span>
+    </div>
 
     <!-- Verdict banner -->
     <section class="verdict" [attr.data-tone]="verdict().tone" role="status">
@@ -444,6 +463,23 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
     }
   `,
   styles: `
+    .wf-filter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      margin-bottom: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--surface);
+    }
+    .wf-label {
+      font-size: 12px;
+    }
+    .wf-count {
+      font-size: 11.5px;
+    }
     .verdict {
       display: flex;
       align-items: center;
@@ -1509,6 +1545,10 @@ export class MonitoringDashboard {
 
   protected toggleRule(wf: string, rule: string): void {
     this.selectPlottedRule(wf, rule);
+  }
+
+  protected onWorkflowsChange(workflows: string[]): void {
+    this.drill.setWorkflows(workflows);
   }
 
   protected onToggleWorkflow(workflowId: string): void {

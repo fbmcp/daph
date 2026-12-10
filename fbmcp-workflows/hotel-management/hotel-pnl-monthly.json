@@ -10,7 +10,7 @@
     "settings": {
       "header": true,
       "time_keys": ["month"],
-      "time_format": "auto"
+      "time_format": "%Y-%m"
     }
   },
   "report": {
@@ -80,7 +80,7 @@
     "subject": { "field": "property_id", "label": "Property" },
     "fields": {
       "property_id": { "role": "dimension", "label": "Property" },
-      "month": { "role": "dimension", "label": "Month" },
+      "month": { "role": "time", "label": "Month" },
       "days": { "role": "measure", "label": "Days", "format": "integer", "defaultAgg": "sum" },
       "rooms_available": { "role": "measure", "label": "Rooms Available", "format": "integer", "defaultAgg": "sum" },
       "rooms_sold": { "role": "measure", "label": "Rooms Sold", "format": "integer", "defaultAgg": "sum" },
