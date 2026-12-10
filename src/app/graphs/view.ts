@@ -535,7 +535,7 @@ export const TABS = [
   { id: 'categories', label: 'Categories' },
   /** The rules of the shown workflows, worst first; a click opens the rule's flows. */
   { id: 'rule', label: 'Rules' },
-  /** A dataset dimension (school, branch…), named by the `dim` parameter. */
+  /** A dataset dimension (site, branch…), named by the `dim` parameter. */
   { id: 'dimension', label: 'Field' },
   { id: 'rows', label: 'Records' },
 ] as const;

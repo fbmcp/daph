@@ -141,7 +141,6 @@ export class WorkflowsSettings {
   }
 
   protected workspaceName(w: { dataset?: unknown }): string | undefined {
-    const d = datasetOf(w as never);
-    return d.dashboard?.title ?? d.group;
+    return datasetOf(w as never).dashboard?.title;
   }
 }

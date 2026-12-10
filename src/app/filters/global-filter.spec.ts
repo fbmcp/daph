@@ -24,44 +24,44 @@ import {
 const wf = (id: string, fields: Record<string, string>): WorkflowDto =>
   ({ id, dataset: { shape: 'records', fields } }) as unknown as WorkflowDto;
 
-const students = wf('school-students', { student_id: 'id', school: 'dimension', age: 'measure', name: 'personal' });
-const grades = wf('school-grades', { student_id: 'id', grade: 'measure', school: 'dimension', subject: 'dimension' });
-const incidents = wf('school-incidents', { student_id: 'id', kind: 'dimension' });
+const subjects = wf('subject-directory', { subject_id: 'id', site: 'dimension', age: 'measure', name: 'personal' });
+const grades = wf('subject-scores', { subject_id: 'id', score: 'measure', site: 'dimension', subject: 'dimension' });
+const incidents = wf('subject-incidents', { subject_id: 'id', kind: 'dimension' });
 
 describe('global filter URL', () => {
   it('round-trips values with separators and ranges', () => {
     const where = [
-      { field: 'school', values: ['A;B', 'C|D', 'é'] },
+      { field: 'site', values: ['A;B', 'C|D', 'é'] },
       { field: 'age', min: 10, max: 12 },
-      { field: 'grade', min: 12 },
+      { field: 'score', min: 12 },
     ];
     expect(decodeWhere(encodeWhere(where))).toEqual(where);
   });
 
   it('drops broken, empty and repeated conditions', () => {
-    expect(decodeWhere('x;=a;bad field=1;school=;school=A;school=B;age=r:..')).toEqual([
-      { field: 'school', values: ['A'] },
+    expect(decodeWhere('x;=a;bad field=1;site=;site=A;site=B;age=r:..')).toEqual([
+      { field: 'site', values: ['A'] },
     ]);
     expect(encodeWhere([])).toBeNull();
   });
 
   it('reads and writes Explore’s own keys', () => {
-    const f = filterFromParams({ range: '30d', wf: 'a, b,a', t: 'ATM1', where: 'school=A' });
+    const f = filterFromParams({ range: '30d', wf: 'a, b,a', t: 'T1', where: 'site=A' });
     expect(f).toEqual({
       range: '30d',
       from: undefined,
       to: undefined,
       workflows: ['a', 'b'],
-      terminal: 'ATM1',
-      where: [{ field: 'school', values: ['A'] }],
+      terminal: 'T1',
+      where: [{ field: 'site', values: ['A'] }],
     });
     expect(filterToParams(f)).toEqual({
       range: '30d',
       from: null,
       to: null,
       wf: 'a,b',
-      t: 'ATM1',
-      where: 'school=A',
+      t: 'T1',
+      where: 'site=A',
     });
   });
 
@@ -75,20 +75,20 @@ describe('global filter URL', () => {
 });
 
 describe('applicability', () => {
-  const all = [students, grades, incidents];
+  const all = [subjects, grades, incidents];
 
   it('lists dimensions and measures once, never personal fields', () => {
     const fields = fieldsOf(all);
-    expect(fields.map((f) => f.field).sort()).toEqual(['age', 'grade', 'kind', 'school', 'subject']);
-    expect(fields.find((f) => f.field === 'school')?.workflows).toEqual(['school-grades', 'school-students']);
+    expect(fields.map((f) => f.field).sort()).toEqual(['age', 'score', 'kind', 'site', 'subject']);
+    expect(fields.find((f) => f.field === 'site')?.workflows).toEqual(['subject-scores', 'subject-directory']);
   });
 
   it('says which workflows in view have the field', () => {
-    expect(reach({ field: 'school', values: ['A'] }, all)).toEqual({
-      has: ['school-students', 'school-grades'],
+    expect(reach({ field: 'site', values: ['A'] }, all)).toEqual({
+      has: ['subject-directory', 'subject-scores'],
       of: 3,
     });
-    expect(reach({ field: 'school', values: ['A'] }, [incidents]).has).toEqual([]);
+    expect(reach({ field: 'site', values: ['A'] }, [incidents]).has).toEqual([]);
   });
 
   it('matches values and ranges, never a missing value', () => {
@@ -101,13 +101,13 @@ describe('applicability', () => {
 
   it('sends one exact value as Attrs and leaves the rest to the join', () => {
     const where = [
-      { field: 'school', values: ['A'] },
-      { field: 'grade', values: ['A', 'B'] },
+      { field: 'site', values: ['A'] },
+      { field: 'score', values: ['A', 'B'] },
       { field: 'age', min: 10, max: 12 },
     ];
-    expect(exactAttrs(where)).toEqual({ school: 'A' });
+    expect(exactAttrs(where)).toEqual({ site: 'A' });
     expect(exactAttrs(where, incidents)).toEqual({});
-    expect(cohortOnly(where).map((c) => c.field)).toEqual(['grade', 'age']);
+    expect(cohortOnly(where).map((c) => c.field)).toEqual(['score', 'age']);
   });
 });
 
@@ -115,15 +115,15 @@ describe('cohortQuery', () => {
   it('reads each field from the first linked workflow that has it', () => {
     const q = cohortQuery(
       [
-        { field: 'school', values: ['A'] },
+        { field: 'site', values: ['A'] },
         { field: 'age', min: 10, max: 12 },
         { field: 'nope', values: ['x'] },
       ],
-      [grades, students, incidents],
+      [grades, subjects, incidents],
     );
     expect(q.used).toEqual([
-      { field: 'school', workflow: 'school-grades' },
-      { field: 'age', workflow: 'school-students' },
+      { field: 'site', workflow: 'subject-scores' },
+      { field: 'age', workflow: 'subject-directory' },
     ]);
     expect(q.skipped).toEqual(['nope']);
     expect(q.columns.map((c) => c.kind)).toEqual(['dimension', 'mean']);
@@ -131,7 +131,7 @@ describe('cohortQuery', () => {
   });
 
   it('writes conditions in words', () => {
-    expect(conditionText({ field: 'school', values: ['A', 'B'] })).toBe('school is A or B');
+    expect(conditionText({ field: 'site', values: ['A', 'B'] })).toBe('site is A or B');
     expect(conditionText({ field: 'age', min: 10, max: 12 }, 'Age')).toBe('Age 10 to 12');
     expect(conditionText({ field: 'g', max: 5 })).toBe('g 5 or less');
   });
@@ -139,7 +139,7 @@ describe('cohortQuery', () => {
 
 describe('saved filters', () => {
   it('round-trips through the stored form', () => {
-    const f = filterFromParams({ range: '90d', wf: 'a', t: 'x', where: 'school=A;age=r:10..12' });
+    const f = filterFromParams({ range: '90d', wf: 'a', t: 'x', where: 'site=A;age=r:10..12' });
     expect(fromSaved(toSaved('Term', f))).toEqual(f);
   });
 

@@ -230,7 +230,7 @@ function rowFixture(partial: Partial<RowDto>): RowDto {
     instance: 'agent-1',
     cycleId: 'C1',
     backupDir: '/b',
-    workflow: 'always-on-errors',
+    workflow: 'monitoring-errors',
     workflowRevision: 1,
     configHash: 'sha256:abc',
     terminal: '0891',
@@ -477,7 +477,7 @@ describe('exploreView', () => {
   });
 
   it('opens Flows when rows are requested for a specific rule', () => {
-    expect(exploreView(undefined, 'rows', 'atm-errors:payment')).toBe('flows');
+    expect(exploreView(undefined, 'rows', 'monitoring-errors:payment')).toBe('flows');
     expect(exploreView(undefined, 'rows', undefined)).toBe('events');
   });
 });
@@ -540,7 +540,7 @@ describe('crumbs', () => {
   it('goes workflow › source › category › records › search, each crumb dropping what is below it', () => {
     const c = crumbs({
       ...base,
-      workflows: ['atm-errors'],
+      workflows: ['monitoring-errors'],
       terminal: 'T-013',
       category: { name: 'fault', value: 'Paper jam' },
       rows: true,
@@ -549,7 +549,7 @@ describe('crumbs', () => {
     expect(c.map((x) => x.label)).toEqual([
       'Overview',
       'All workflows',
-      'atm-errors',
+      'monitoring-errors',
       'T-013',
       'fault: Paper jam',
       'Records',
@@ -573,9 +573,9 @@ describe('crumbs', () => {
   it('in Flows, names the rule and the outcome, not the category, and ends with the flows', () => {
     const c = crumbs({
       ...base,
-      workflows: ['atm-errors'],
+      workflows: ['monitoring-errors'],
       flows: true,
-      rule: { workflow: 'atm-errors', name: 'payment' },
+      rule: { workflow: 'monitoring-errors', name: 'payment' },
       outcome: 'failed',
       terminal: 'T-022',
       category: { name: 'fault' },
@@ -584,7 +584,7 @@ describe('crumbs', () => {
     expect(c.map((x) => x.label)).toEqual([
       'Overview',
       'All workflows',
-      'atm-errors',
+      'monitoring-errors',
       'payment',
       'Failed',
       'T-022',

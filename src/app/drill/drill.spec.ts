@@ -10,11 +10,11 @@ import { BudgetScope, planBreakdown } from './scan-budget';
 import { metricParams, parseDrillMetric, scopeChips, scopeToPicks } from './drill-state';
 import { chooseDrillEndpoint } from './drill-source';
 
-const school = datasetOf({
+const site = datasetOf({
   dataset: {
     shape: 'records',
     fields: {
-      school: 'dimension',
+      site: 'dimension',
       sex: { role: 'dimension', label: 'Sex' },
       name: 'personal',
       pupil: 'personal',
@@ -22,12 +22,12 @@ const school = datasetOf({
     },
   },
 } as never);
-const atm = datasetOf({ dataset: { shape: 'events', fields: { branch: 'dimension' } } } as never);
+const monitoring = datasetOf({ dataset: { shape: 'events', fields: { branch: 'dimension' } } } as never);
 
 describe('lensOptions', () => {
   it('offers source first for events, then rules, categories and dimensions', () => {
     const o = lensOptions({
-      datasets: [atm],
+      datasets: [monitoring],
       hasRules: true,
       hasCategories: true,
       hasEvents: true,
@@ -37,28 +37,28 @@ describe('lensOptions', () => {
 
   it('offers only dimensions for a records workflow, never personal fields', () => {
     const o = lensOptions({
-      datasets: [school],
+      datasets: [site],
       hasRules: false,
       hasCategories: false,
       hasEvents: false,
     });
-    expect(o.map((x) => x.id)).toEqual(['dim:school', 'dim:sex']);
-    expect(o[1].label).toBe('Sex');
+    expect(o.map((x) => x.id)).toEqual(['dim:sex', 'dim:site']);
+    expect(o[0].label).toBe('Sex');
   });
 
   it('says how many workflows have a dimension that not all have', () => {
     const o = lensOptions({
-      datasets: [school, atm],
+      datasets: [site, monitoring],
       hasRules: false,
       hasCategories: false,
       hasEvents: false,
     });
-    expect(o.find((x) => x.id === 'dim:school')?.inCount).toEqual({ have: 1, of: 2 });
+    expect(o.find((x) => x.id === 'dim:site')?.inCount).toEqual({ have: 1, of: 2 });
   });
 
   it('ignores a lens id the workflows do not offer', () => {
     const o = lensOptions({
-      datasets: [atm],
+      datasets: [monitoring],
       hasRules: false,
       hasCategories: false,
       hasEvents: true,
@@ -73,7 +73,7 @@ describe('scope picks', () => {
   it('round-trips through the URL, including odd characters', () => {
     const picks = [
       { lens: 'source', value: 'T-007' },
-      { lens: 'dim:school', value: 'A;B=C' },
+      { lens: 'dim:site', value: 'A;B=C' },
     ];
     expect(decodePicks(encodePicks(picks))).toEqual(picks);
     expect(encodePicks([])).toBeUndefined();
@@ -88,11 +88,11 @@ describe('scope picks', () => {
   it('picking a lens again replaces its value; going back drops what came after', () => {
     const base = [
       { lens: 'source', value: 'T-1' },
-      { lens: 'dim:school', value: 'A' },
+      { lens: 'dim:site', value: 'A' },
     ];
     expect(addPick(base, { lens: 'source', value: 'T-2' })[0].value).toBe('T-2');
     expect(removePick(base, 'source')).toEqual([]);
-    expect(removePick(base, 'dim:school')).toEqual([base[0]]);
+    expect(removePick(base, 'dim:site')).toEqual([base[0]]);
   });
 });
 
@@ -167,12 +167,12 @@ describe('drill-state and drill-source', () => {
 
   it('builds removable scope chips and picks for active drill levels', () => {
     const scopeInput = {
-      workflows: ['atm-errors'],
-      source: 'ATM-007',
+      workflows: ['monitoring-errors'],
+      source: 'T-007',
       category: { name: 'level', value: 'ERROR' },
       where: [
         { field: 'branch', values: ['Harbor'] },
-        { field: 'school', values: ['Northgate'] },
+        { field: 'site', values: ['Northgate'] },
       ],
       zoomedText: '12–13 May',
       preset: '7d',
@@ -189,12 +189,12 @@ describe('drill-state and drill-source', () => {
     ]);
     expect(chips[0].removeParams).toEqual({ t: null, row: null });
     // Removing one condition keeps the other encoded in `where`.
-    expect(chips[2].removeParams['where']).toContain('school');
+    expect(chips[2].removeParams['where']).toContain('site');
     expect(chips[2].removeParams['where']).not.toContain('branch');
     expect(chips[4].removeParams).toEqual({ range: '7d', from: null, to: null, row: null });
 
     const picks = scopeToPicks(scopeInput);
-    expect(picks.map((p) => p.lens)).toEqual(['source', 'category', 'dim:branch', 'dim:school']);
+    expect(picks.map((p) => p.lens)).toEqual(['source', 'category', 'dim:branch', 'dim:site']);
   });
 
   it('chooses drill endpoint: untimed datasets always allowed, timed wide 2D refused', () => {

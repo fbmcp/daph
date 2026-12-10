@@ -23,8 +23,8 @@ import { ComparePanel } from '../graphs/compare-panel';
 import { RowsTable } from '../graphs/rows-table';
 
 /**
- * One subject (a student, say) across every workflow whose `dataset.subject` names the same field
- * (docs/features/subjects.md): its rows in each, newest data first. Route `/subject?field=student_id&id=STU-0412`.
+ * One subject (a person, say) across every workflow whose `dataset.subject` names the same field
+ * (docs/features/subjects.md): its rows in each, newest data first. Route `/subject?field=subject_id&id=SUB-0412`.
  */
 @Component({
   selector: 'app-subject-page',

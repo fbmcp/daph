@@ -209,7 +209,7 @@ The drill-down (Explore). See [features/graphs.md](features/graphs.md).
 | `correlate.ts`        | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
 | `together-panel.ts`   | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
 | `measures-panel.ts`   | The Measures and Breakdown panels of a dataset, with Pin and Save to workflow.                                                                                                       |
-| `compare-panel.ts`    | The Compare panel on `/subject`: one question across linked workflows, joined by student in fbmcp-c.                                                                                 |
+| `compare-panel.ts`    | The Compare panel on `/subject`: one question across linked workflows, joined by subject in fbmcp-c.                                                                                 |
 | `compare.ts`          | Pure: the columns a workflow offers, bands, groups and Pearson's r of the joined rows. Tested.                                                                                       |
 | `views-row.ts`        | The picked workflow's views as tiles: pin, rename, move and remove.                                                                                                                  |
 | `save-view.ts`        | The "Save to workflow" button: keeps a chart as a view of its workflow.                                                                                                              |
@@ -257,7 +257,7 @@ The top filter bar (time, workflows, source, conditions) for Overview, Explore, 
 
 ### subjects/
 
-One subject (a student) across every workflow linked by `dataset.subject`. See [features/subjects.md](features/subjects.md).
+One subject (a subject) across every workflow linked by `dataset.subject`. See [features/subjects.md](features/subjects.md).
 
 | File              | Responsibility                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------- |

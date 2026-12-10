@@ -21,7 +21,7 @@ optional agent, and optional `NAME=value` settings for this run. It sends:
 ```json
 POST /api/v1/work
 {
-  "workflowId": "atm-errors",
+  "workflowId": "monitoring-errors",
   "revision": null,
   "archives": ["D:\\backups\\T-007\\2026-12-01.zip"],
   "sets": ["LOG_LEVEL=WARN"],

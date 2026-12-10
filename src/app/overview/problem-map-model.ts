@@ -123,8 +123,8 @@ export function sourceCell(
 export const MAP_ROW_SOURCES = 40;
 
 /**
- * Each timed workflow's sources as one strip, the unusual ones first. Sources belong to a workflow (ATM-007 is not
- * PRN-007), so rows have their own cells rather than shared columns, which would be mostly empty.
+ * Each timed workflow's sources as one strip, the unusual ones first. Sources belong to a workflow (a source is not
+ * shared across workflows), so rows have their own cells rather than shared columns, which would be mostly empty.
  */
 export function sourcesMap(
   workflows: readonly (WorkflowNumbers & { description?: string | null })[],

@@ -18,7 +18,7 @@ interface PositionedBar extends WaterfallItem {
 }
 
 /**
- * Pure-CSS horizontal P&L waterfall chart (USALI Revenue -> Dept Profit -> GOP -> EBITDA -> NOI).
+ * Pure-CSS horizontal P&L waterfall chart (Revenue → Dept Profit → Gross Profit → EBITDA → Net Income).
  * Handles negative intermediate and bottom-line totals cleanly without external chart dependencies.
  */
 @Component({

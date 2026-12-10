@@ -533,7 +533,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
 })
 export class RowDrawer {
   readonly rowId = input<string>('');
-  /** What a source is called in the row's workflow, e.g. "School". */
+  /** What a source is called in the row's workflow, e.g. "Site". */
   readonly sourceLabel = input('Source');
   /** The row itself: nothing is loaded, and the terminal is not a link (there is no stored data to narrow). */
   readonly given = input<RowDto>();

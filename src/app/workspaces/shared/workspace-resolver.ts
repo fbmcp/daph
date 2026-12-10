@@ -24,40 +24,40 @@ export const PRESET_META: Record<DashboardPreset, PresetMeta> = {
   monitoring: {
     preset: 'monitoring',
     label: 'Monitoring',
-    tagline: 'Fleet health, incident timelines, SLA flows, and raw log drill-down.',
+    tagline: 'Timed events, status timelines, and multi-level drill-down.',
     defaultEntityLabel: 'Terminal',
     defaultRange: '30d',
     badgeToken: '--s4',
   },
   schools: {
     preset: 'schools',
-    label: 'Schools',
-    tagline: 'Student rosters, grades, cohorts, wellbeing surveys, incidents, and PII-safe 360° dossiers.',
-    defaultEntityLabel: 'Student',
+    label: 'Subjects',
+    tagline: 'Subject-linked records and measurements, with hierarchy and PII-safe detail.',
+    defaultEntityLabel: 'Subject',
     defaultRange: 'all',
     badgeToken: '--s1',
   },
   hotels: {
     preset: 'hotels',
-    label: 'Hotels',
-    tagline: 'Multi-property USALI P&L statements, daily operations, channel mix, and bookings ledger.',
-    defaultEntityLabel: 'Property',
+    label: 'Entities',
+    tagline: 'Multi-entity measurements and snapshots, with unit economics and segments.',
+    defaultEntityLabel: 'Entity',
     defaultRange: 'all',
     badgeToken: '--s3',
   },
   financial: {
     preset: 'financial',
-    label: 'Financial',
-    tagline: 'OHLCV candlesticks, watchlist screener, return volatility, and session liquidity.',
-    defaultEntityLabel: 'Symbol',
+    label: 'Series',
+    tagline: 'Time-series measurements — open, high, low, close, volume.',
+    defaultEntityLabel: 'Series',
     defaultRange: '90d',
     badgeToken: '--s2',
   },
   'real-estate': {
     preset: 'real-estate',
-    label: 'Real Estate',
-    tagline: 'Property sales volume, geographic valuation drill-down, price bands, and PII-safe registry.',
-    defaultEntityLabel: 'County',
+    label: 'Transactions',
+    tagline: 'Dated transaction records with a price measure and geographic hierarchy.',
+    defaultEntityLabel: 'Region',
     defaultRange: 'all',
     badgeToken: '--s6',
   },
@@ -74,7 +74,6 @@ export interface WorkspaceWorkflow {
 export interface WorkspaceDef {
   slug: string;
   title: string;
-  group?: string;
   preset: DashboardPreset;
   inferred: boolean;
   defaultRange: NonNullable<DatasetDashboard['defaultRange']>;
@@ -100,7 +99,7 @@ const PRESET_ORDER: Record<DashboardPreset, number> = {
   schools: 4,
 };
 
-/** URL-safe slug from a workspace title or group name. */
+/** URL-safe slug from a workspace title. */
 export function slugifyWorkspace(name: string): string {
   const s = name
     .trim()
@@ -117,7 +116,7 @@ export function slugifyWorkspace(name: string): string {
 export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {
   if (d.dashboard?.preset) return d.dashboard.preset;
   const fieldNames = new Set(Object.keys(d.fields).map((k) => k.toLowerCase()));
-  // Financial OHLCV detection
+  // Time-series (open/high/low/close) detection
   if (
     fieldNames.has('open') &&
     fieldNames.has('high') &&
@@ -126,7 +125,7 @@ export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {
   ) {
     return 'financial';
   }
-  // Real Estate / property sales detection
+  // Dated transaction (price + location) detection
   if (
     (fieldNames.has('price') &&
       (fieldNames.has('postcode') ||
@@ -136,7 +135,7 @@ export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {
   ) {
     return 'real-estate';
   }
-  // Hotels / USALI P&L / hospitality detection
+  // Multi-entity P&L / operations detection
   if (
     fieldNames.has('gop') ||
     fieldNames.has('revpar') ||
@@ -147,7 +146,7 @@ export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {
   ) {
     return 'hotels';
   }
-  // Subject-linked records/measurements (e.g. schools)
+  // Subject-linked records/measurements
   if (d.subject || d.shape === 'records' || d.shape === 'measurements') {
     return 'schools';
   }
@@ -196,14 +195,14 @@ function inferSeverity(role: string, explicit?: DashboardSeverity): DashboardSev
 
 /**
  * Groups workflows into dedicated Workspaces.
- * Workflows sharing `dataset.group` (or same `dataset.subject.field` when ungrouped) assemble into one Workspace.
+ * Workflows sharing `dataset.dashboard.title` assemble into one Workspace; a workflow without a title is its own
+ * Workspace. `dataset.group` is only a filter label on the dashboard, never the workspace identity.
  */
 export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceDef[] {
   const buckets = new Map<
     string,
     {
       title: string;
-      group?: string;
       items: WorkspaceWorkflow[];
     }
   >();
@@ -221,23 +220,12 @@ export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceD
       explicitPreset: !!d.dashboard?.preset,
     };
 
-    const groupKey = d.group
-      ? `g:${d.group}`
-      : d.subject?.field
-        ? `s:${d.subject.field}`
-        : `w:${dto.id}`;
-    const title =
-      d.dashboard?.title ??
-      d.group ??
-      (d.subject?.label ? `${d.subject.label} Hub` : dto.id);
+    const title = d.dashboard?.title?.trim();
+    const bucketKey = title ? `t:${title}` : `w:${dto.id}`;
 
-    const existing = buckets.get(groupKey);
-    if (existing) {
-      existing.items.push(item);
-      if (d.dashboard?.title) existing.title = d.dashboard.title;
-    } else {
-      buckets.set(groupKey, { title, group: d.group, items: [item] });
-    }
+    const existing = buckets.get(bucketKey);
+    if (existing) existing.items.push(item);
+    else buckets.set(bucketKey, { title: title ?? dto.id, items: [item] });
   }
 
   const usedSlugs = new Set<string>();
@@ -286,7 +274,6 @@ export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceD
     out.push({
       slug,
       title: bucket.title,
-      group: bucket.group,
       preset,
       inferred,
       defaultRange,

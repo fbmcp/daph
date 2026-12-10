@@ -10,7 +10,7 @@ import {
 } from './schema-introspect';
 
 describe('schema-introspect', () => {
-  it('works identically on a single flat custom-named school workbook', () => {
+  it('works identically on a single flat custom-named site workbook', () => {
     const ws = resolveWorkspaces([
       {
         id: 'my-academy-flat',
@@ -72,11 +72,11 @@ describe('schema-introspect', () => {
         latestRevision: 1,
         updatedAt: '2026-12-01T00:00:00Z',
         dataset: {
-          group: 'Boutique Hotel',
+          group: 'Boutique Entity',
           shape: 'events',
           mode: 'snapshot',
           fields: {
-            hotel_code: 'dimension',
+            entity_code: 'dimension',
             gross_rev: 'measure',
             adr: 'measure',
           },

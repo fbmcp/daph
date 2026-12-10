@@ -21,19 +21,19 @@ import { DrillContext, toQueryFilters } from '../shared/drill-context';
 import { FacetPanel, FacetRow } from '../shared/facet-panel';
 import { KpiRibbon } from '../shared/kpi-ribbon';
 import { WorkspaceDef } from '../shared/workspace-resolver';
-import { InfoDossier } from './info-dossier';
-import { buildCohortGrid, buildInfoKpis, resolveInfoRoles } from './info-model';
+import { SchoolsDossier } from './schools-dossier';
+import { buildCohortGrid, buildSchoolsKpis, resolveSchoolsRoles } from './schools-model';
 
 const NUM = new Intl.NumberFormat();
 
 /**
- * Dedicated Schools Dashboard (`preset: "schools"`):
- * Fully schema-agnostic & feed-layout-independent: works identically whether school data
+ * Dedicated Subjects dashboard (`preset: "schools"`):
+ * Fully schema-agnostic & feed-layout-independent: works identically whether subject data
  * arrives as 1 flat workbook/CSV or 4 linked workbooks. Never exposes workbook layout in graphics;
  * preserves full file/row provenance in the 360° Dossier and Row Drawer for auditing.
  */
 @Component({
-  selector: 'app-info-dashboard',
+  selector: 'app-schools-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DrillBreadcrumbBar,
@@ -41,7 +41,7 @@ const NUM = new Intl.NumberFormat();
     FacetPanel,
     GridChart,
     ComparePanel,
-    InfoDossier,
+    SchoolsDossier,
     RowDrawer,
   ],
   template: `
@@ -304,7 +304,7 @@ const NUM = new Intl.NumberFormat();
     </section>
 
     @if (openDossier(); as eid) {
-      <app-info-dossier
+      <app-schools-dossier
         [workspace]="workspace()"
         [subjectField]="roles().subjectField"
         [entityId]="eid"
@@ -460,7 +460,7 @@ const NUM = new Intl.NumberFormat();
     }
   `,
 })
-export class InfoDashboard {
+export class SchoolsDashboard {
   private readonly api = inject(Api);
   private readonly data = inject(DataService);
   protected readonly drill = inject(DrillContext);
@@ -474,7 +474,7 @@ export class InfoDashboard {
   protected readonly dirQuery = signal('');
   protected readonly openDossier = signal<string | null>(null);
 
-  protected readonly roles = computed(() => resolveInfoRoles(this.workspace()));
+  protected readonly roles = computed(() => resolveSchoolsRoles(this.workspace()));
   protected readonly allDtos = computed(() => this.workspace().workflows.map((w) => w.dto));
   protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
   private readonly timeParam = computed(() => {
@@ -627,7 +627,7 @@ export class InfoDashboard {
       firstSurvey && this.surveySummary.value()?.overall?.[firstSurvey.field] !== undefined
         ? Number(this.surveySummary.value()!.overall[firstSurvey.field])
         : null;
-    return buildInfoKpis({
+    return buildSchoolsKpis({
       roles: this.roles(),
       entityCount: this.dirSummary.value() ? Number(this.dirSummary.value()!.totalRows) : null,
       avgPrimary:

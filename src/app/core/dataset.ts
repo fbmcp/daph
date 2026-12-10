@@ -256,7 +256,7 @@ export function personalFields(datasets: readonly Dataset[]): Set<string> {
   return out;
 }
 
-/** "Student" → "Students", "Branch" → "Branches", "Property" → "Properties"; a label already ending in s stays. */
+/** "Subject" → "Subjects", "Branch" → "Branches", "Entity" → "Entities"; a label already ending in s stays. */
 export function plural(label: string): string {
   const s = label.trim();
   if (!s) return s;
@@ -270,7 +270,7 @@ export function plural(label: string): string {
 export interface LinkedWorkflow {
   id: string;
   label: string;
-  /** What its rows are called, e.g. "grade" and "grades". */
+  /** What its rows are called, e.g. "score" and "scores". */
   one: string;
   many: string;
   sourceLabel: string;

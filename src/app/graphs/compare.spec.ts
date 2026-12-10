@@ -16,12 +16,12 @@ import {
   type Group,
 } from './compare';
 
-const grade: Column = {
+const score: Column = {
   name: 'g',
   label: 'g',
   workflow: 'grades',
   kind: 'mean',
-  field: 'grade',
+  field: 'score',
   numeric: true,
 };
 const incidents: Column = {
@@ -34,7 +34,7 @@ const incidents: Column = {
 const sex: Column = {
   name: 's',
   label: 's',
-  workflow: 'students',
+  workflow: 'subjects',
   kind: 'dimension',
   field: 'sex',
   numeric: false,
@@ -46,17 +46,17 @@ describe('compare', () => {
     const d = datasetOf({
       dataset: {
         shape: 'records',
-        subject: { field: 'student_id', label: 'Student' },
-        fields: { student_id: 'dimension', sex: 'dimension', name: 'personal', age: 'measure' },
+        subject: { field: 'subject_id', label: 'Subject' },
+        fields: { subject_id: 'dimension', sex: 'dimension', name: 'personal', age: 'measure' },
       },
     });
     expect(
-      columnsOf('students', d, { one: 'student', many: 'students' }).map((c) => c.name),
-    ).toEqual(['students.count', 'students.mean.age', 'students.dimension.sex']);
+      columnsOf('subjects', d, { one: 'subject', many: 'subjects' }).map((c) => c.name),
+    ).toEqual(['subjects.count', 'subjects.mean.age', 'subjects.dimension.sex']);
   });
 
-  it('reads a missing row count as 0 and drops subjects without a grade', () => {
-    const r = pairs([row('a', { g: 14, i: null }), row('b', { g: null, i: 2 })], grade, incidents);
+  it('reads a missing row count as 0 and drops subjects without a score', () => {
+    const r = pairs([row('a', { g: 14, i: null }), row('b', { g: null, i: 2 })], score, incidents);
     expect(r.pairs).toEqual([{ subject: 'a', x: 14, y: 0 }]);
     expect(r.left).toEqual({ total: 2, used: 1, noX: 1, noY: 0 });
   });
@@ -80,9 +80,9 @@ describe('compare', () => {
     expect(bands.reduce((a, b) => a + b.n, 0)).toBe(10);
   });
 
-  it('shows the share with incidents per grade band', () => {
+  it('shows the share with incidents per score band', () => {
     const items = Array.from({ length: 10 }, (_, i) => row(`s${i}`, { g: i, i: i < 5 ? 1 : null }));
-    const a = answer(items, grade, incidents);
+    const a = answer(items, score, incidents);
     expect(a.mode).toBe('bands');
     expect(a.groups[0].shareAbove0).toBe(1);
     expect(a.groups.at(-1)!.shareAbove0).toBe(0);
@@ -93,7 +93,7 @@ describe('compare', () => {
     const a = answer(
       [row('a', { s: 'F', g: 10 }), row('b', { s: 'F', g: 14 }), row('c', { s: 'M', g: 12 })],
       sex,
-      { ...grade, name: 'g' },
+      { ...score, name: 'g' },
     );
     expect(a.mode).toBe('categories');
     expect(a.groups[0]).toMatchObject({ label: 'F', n: 2, mean: 12, median: 12 });
@@ -108,7 +108,7 @@ describe('compare', () => {
         row('c', { d: '2025-08-30', g: 5 }),
       ],
       date,
-      grade,
+      score,
     );
     expect(a.groups.map((g) => g.label)).toEqual(['2025-08', '2025-09']);
     expect(a.groups[0].mean).toBe(4);
@@ -162,10 +162,10 @@ describe('compare', () => {
         row(`y${i}`, { [paid.name]: 'Yes', [incCount.name]: patternYes[i % patternYes.length] }),
       ),
     ];
-    const a = answer(items, paid, incCount, 'students');
+    const a = answer(items, paid, incCount, 'subjects');
     expect(a.verdict.tone).toBe('neutral');
     expect(a.verdict.headline).toBe('Little difference between No and Yes');
-    expect(a.verdict.caution).toContain('Yes has only 40 students');
+    expect(a.verdict.caution).toContain('Yes has only 40 subjects');
   });
 
   it('flags a clear signal between well-separated groups, identical groups, and single groups', () => {
@@ -216,7 +216,7 @@ describe('compare', () => {
   });
 
   it('summarizes numeric band comparisons with correlation and band averages', () => {
-    const gCol: Column = { ...grade, shortLabel: 'grade' };
+    const gCol: Column = { ...score, shortLabel: 'score' };
     const iCol: Column = {
       ...incidents,
       shortLabel: 'incidents',
@@ -224,7 +224,7 @@ describe('compare', () => {
       many: 'incidents',
     };
     const items = Array.from({ length: 20 }, (_, i) => row(`s${i}`, { g: i + 1, i: 20 - i }));
-    const a = answer(items, gCol, iCol, 'students');
+    const a = answer(items, gCol, iCol, 'subjects');
     expect(a.mode).toBe('bands');
     expect(a.verdict.tone).toBe('signal');
     expect(a.verdict.headline).toBe('A strong negative relation');
@@ -236,7 +236,7 @@ describe('compare', () => {
     const d = datasetOf({
       dataset: {
         shape: 'records',
-        subject: { field: 'id', label: 'Student' },
+        subject: { field: 'id', label: 'Subject' },
         fields: { id: 'dimension', level: 'dimension', score: 'measure' },
         order: { level: ['low', 'medium', 'high'] },
       },
@@ -266,13 +266,13 @@ describe('compare', () => {
     expect(formatMetric(NaN)).toBe('—');
     expect(
       formatMetric(0.75, {
-        ...grade,
+        ...score,
         meta: { role: 'measure', format: 'percent', unit: 'ratio' },
       }),
     ).toBe('75%');
     expect(
       formatMetric(12.345, {
-        ...grade,
+        ...score,
         meta: { role: 'measure', unit: 'pts' },
       }),
     ).toBe('12.35 pts');
@@ -295,7 +295,7 @@ describe('compare', () => {
       row('b', { g: null, i: null, o: 5 }),
       row('c', { g: 12, i: null, o: null }),
     ];
-    const r = pairs(items, grade, incidents);
+    const r = pairs(items, score, incidents);
     expect(r.left.total).toBe(2);
     expect(r.left.noX).toBe(0);
     expect(r.pairs.map((p) => p.subject)).toEqual(['a', 'c']);
@@ -304,29 +304,29 @@ describe('compare', () => {
 
   it('marks strong correlations related and noise unrelated, in step with the verdict tone', () => {
     const strong = Array.from({ length: 40 }, (_, i) => row(`s${i}`, { g: i, i: 40 - i }));
-    const a = answer(strong, grade, incidents);
+    const a = answer(strong, score, incidents);
     expect(a.relevance.related).toBe(true);
     expect(a.relevance.tier).toBe('strong');
     expect(a.verdict.tone).toBe('signal');
 
     const noise = Array.from({ length: 40 }, (_, i) => row(`s${i}`, { g: i, i: (i * 7) % 5 }));
-    const b = answer(noise, grade, incidents);
+    const b = answer(noise, score, incidents);
     expect(b.relevance.related).toBe(false);
     expect(b.relevance.score).toBe(0);
     expect(b.verdict.tone).toBe('neutral');
   });
 
   it('marks categories related only when two populated groups clearly differ', () => {
-    const score: Column = { ...grade, name: 'sc' };
+    const sc: Column = { ...score, name: 'sc' };
     const mk = (label: string, n: number, base: number) =>
       Array.from({ length: n }, (_, i) => row(`${label}${i}`, { s: label, sc: base + (i % 3) }));
 
-    const clear = answer([...mk('A', 30, 10), ...mk('B', 30, 20)], sex, score);
+    const clear = answer([...mk('A', 30, 10), ...mk('B', 30, 20)], sex, sc);
     expect(clear.relevance.related).toBe(true);
     expect(clear.relevance.score).toBeGreaterThan(0);
     expect(clear.verdict.tone).toBe('signal');
 
-    const same = answer([...mk('A', 30, 10), ...mk('B', 30, 10)], sex, score);
+    const same = answer([...mk('A', 30, 10), ...mk('B', 30, 10)], sex, sc);
     expect(same.relevance.related).toBe(false);
     expect(same.verdict.tone).toBe('neutral');
 
@@ -334,7 +334,7 @@ describe('compare', () => {
     const withOutlier = answer(
       [...mk('A', 30, 10), ...mk('B', 30, 20), ...mk('Z', 1, 100)],
       sex,
-      score,
+      sc,
     );
     expect(withOutlier.relevance.related).toBe(true);
     expect(withOutlier.verdict.tone).toBe('signal');

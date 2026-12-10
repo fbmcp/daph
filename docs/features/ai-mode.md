@@ -44,7 +44,7 @@ daph ──POST /v1/chat (SSE)──▶ fbmcp-assist ──MCP──▶ fbmcp-qu
 1. daph sends the whole conversation, a conversation id and the open dashboard (titles and kinds only) to
    fbmcp-assist. The id is new when the chat is cleared.
 2. fbmcp-assist lets the model read data through fbmcp-query's tools. Each tool call shows as a step
-   ("Counting matches, per terminal, atm-errors, last_7d").
+   ("Counting matches, per terminal, monitoring-errors, last_7d").
 3. The model proposes tiles. A tile is a **spec**: what to ask fbmcp-c, never the numbers. fbmcp-c checks every spec
    before daph sees it.
 4. daph reads each tile's data from fbmcp-c itself, with the user's token, through the same `DataService` cache as

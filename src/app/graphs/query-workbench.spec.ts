@@ -108,7 +108,7 @@ describe('query-workbench helpers', () => {
 
     // Untimed dataset: always allowed.
     expect(
-      workbenchBudget({ untimed: true, workflows: 1, filters: 2, dim1: 'school', dim2: 'subject' })
+      workbenchBudget({ untimed: true, workflows: 1, filters: 2, dim1: 'site', dim2: 'subject' })
         .ok,
     ).toBe(true);
 
@@ -165,7 +165,7 @@ describe('query-workbench helpers', () => {
         workflows: 1,
         fromIso: from30,
         toIso: to30,
-        terminal: 'ATM-007',
+        terminal: 'T-007',
         filters: 1,
         dim1: 'branch',
       }),

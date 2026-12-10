@@ -13,7 +13,7 @@ import {
 } from '../shared/schema-introspect';
 import { workflowByRole, WorkspaceDef, WorkspaceWorkflow } from '../shared/workspace-resolver';
 
-export interface CompanyRoles {
+export interface HotelsRoles {
   pnl?: WorkspaceWorkflow;
   operations?: WorkspaceWorkflow;
   transactions?: WorkspaceWorkflow;
@@ -25,15 +25,15 @@ export interface CompanyRoles {
   cancelFlag: ResolvedField | null;
   segmentDims: ResolvedField[];
   riskDims: ResolvedField[];
-  hasUsaliPnl: boolean;
+  hasPnl: boolean;
   currency: string;
 }
 
 /**
- * Resolves all Hotels dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
- * Works seamlessly on 1 flat bookings/operations file OR 3 linked USALI + Ops + Bookings files.
+ * Resolves all Entities dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
+ * Works seamlessly on one flat records/operations file or three linked statement + operations + records files.
  */
-export function resolveCompanyRoles(ws: WorkspaceDef): CompanyRoles {
+export function resolveHotelsRoles(ws: WorkspaceDef): HotelsRoles {
   const pnl = workflowByRole(ws, 'pnl');
   const operations = workflowByRole(ws, 'operations');
   const transactions = workflowByRole(ws, 'transactions') ?? ws.workflows[0];
@@ -111,7 +111,7 @@ export function resolveCompanyRoles(ws: WorkspaceDef): CompanyRoles {
     max: 4,
   });
 
-  const hasUsaliPnl = !!(
+  const hasPnl = !!(
     pnl &&
     (hasSafeField(pnl, 'gop', 'measure') ||
       hasSafeField(pnl, 'net_operating_income', 'measure') ||
@@ -130,7 +130,7 @@ export function resolveCompanyRoles(ws: WorkspaceDef): CompanyRoles {
     cancelFlag,
     segmentDims,
     riskDims,
-    hasUsaliPnl,
+    hasPnl,
     currency: ws.currency ?? 'EUR',
   };
 }
@@ -207,13 +207,13 @@ export function formatCurrencyCompact(v: number, currency = 'EUR'): string {
 }
 
 /**
- * Computes true portfolio-weighted executive KPIs from summed numerators & denominators
- * (never averaging averages). Adapts cleanly when USALI P&L columns are absent.
+ * Computes true entity-weighted executive KPIs from summed numerators & denominators
+ * (never averaging averages). Adapts cleanly when P&L columns are absent.
  */
-export function buildCompanyKpis(
+export function buildHotelsKpis(
   t: PnlTotals,
   currency: string,
-  hasUsaliPnl = true,
+  hasPnl = true,
   totalRows?: number | null,
 ): KpiCardItem[] {
   const items: KpiCardItem[] = [
@@ -230,7 +230,7 @@ export function buildCompanyKpis(
     },
   ];
 
-  if (hasUsaliPnl) {
+  if (hasPnl) {
     const gopMargin = t.totalRevenue > 0 ? (t.gop / t.totalRevenue) * 100 : 0;
     const noiMargin = t.totalRevenue > 0 ? (t.noi / t.totalRevenue) * 100 : 0;
     items.push(
@@ -301,8 +301,8 @@ export function buildCompanyKpis(
   return items;
 }
 
-/** Builds the 9-step USALI income statement waterfall. */
-export function buildUsaliWaterfall(t: PnlTotals): WaterfallItem[] {
+/** Builds the 9-step income statement waterfall. */
+export function buildPnlWaterfall(t: PnlTotals): WaterfallItem[] {
   const pct = (v: number) => (t.totalRevenue > 0 ? (v / t.totalRevenue) * 100 : 0);
   const fixedAndMgmt = t.mgmtFee + t.fixedTaxes + t.fixedInsurance;
   return [

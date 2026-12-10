@@ -16,19 +16,19 @@ import {
 const grades = datasetOf({
   dataset: {
     shape: 'measurements',
-    fields: { subject: 'dimension', grade: 'measure', class: 'dimension', name: 'personal' },
+    fields: { subject: 'dimension', score: 'measure', class: 'dimension', name: 'personal' },
   },
 });
 
 describe('measures', () => {
   it('offers every row, the dimensions and the source, never personal fields', () => {
-    expect(dimensionOptions(grades, 'School')).toEqual([
+    expect(dimensionOptions(grades, 'Site')).toEqual([
       { value: '', label: 'All rows' },
       { value: 'class', label: 'class' },
       { value: 'subject', label: 'subject' },
-      { value: SOURCE_DIMENSION, label: 'School' },
+      { value: SOURCE_DIMENSION, label: 'Site' },
     ]);
-    expect(measureOptions(grades)).toEqual([{ value: 'grade', label: 'grade' }]);
+    expect(measureOptions(grades)).toEqual([{ value: 'score', label: 'score' }]);
   });
 
   it('knows when an events dataset can be broken down', () => {

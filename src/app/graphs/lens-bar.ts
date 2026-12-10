@@ -79,7 +79,7 @@ export interface ThenByOption {
 export class LensBar {
   readonly options = input.required<readonly LensOption[]>();
   readonly active = input.required<string>();
-  /** What the source option says, e.g. "Sources" or "Schools". */
+  /** What the source option says, e.g. "Sources" or "Sites". */
   readonly sourceName = input('Sources');
   /** What the link to the records says, e.g. "Events". */
   readonly rowsLabel = input('Records');

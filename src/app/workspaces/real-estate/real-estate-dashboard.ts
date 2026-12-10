@@ -33,10 +33,10 @@ import {
 const INT = new Intl.NumberFormat();
 
 /**
- * Dedicated Real Estate Dashboard (`preset: "real-estate"`):
- * Built for property sales registries (e.g. UK HM Land Registry Price Paid Data).
- * Supports multi-dimensional geographic drill-down (County -> District -> Town -> Postcode),
- * price-band distribution, Property Type x Tenure valuation grid, and PII-safe registry inspection.
+ * Dedicated Transactions dashboard (`preset: "real-estate"`):
+ * Built for dated transaction registries.
+ * Supports multi-dimensional geographic drill-down (Region → District → Town → Postcode),
+ * price-band distribution, type × status valuation grid, and PII-safe registry inspection.
  */
 @Component({
   selector: 'app-real-estate-dashboard',

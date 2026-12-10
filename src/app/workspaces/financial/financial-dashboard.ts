@@ -37,10 +37,10 @@ const COMPACT = new Intl.NumberFormat(undefined, {
 });
 
 /**
- * Dedicated Financial Market Terminal (`preset: "financial"`):
- * Built for crypto pairs (Binance OHLCV klines) and equities/stocks.
- * Features Watchlist Tape & Screener, server-aggregated OHLC Candlesticks + Volume + SMA overlays,
- * Return/Volatility Diagnostics, Session Liquidity Heatmap, Outlier Candles, and Candle Ledger.
+ * Dedicated Series terminal (`preset: "financial"`):
+ * Built for time-series market feeds (crypto pairs and equities).
+ * Features watchlist tape & screener, server-aggregated candlesticks + volume + SMA overlays,
+ * return/volatility diagnostics, session liquidity heatmap, outlier candles, and candle ledger.
  */
 @Component({
   selector: 'app-financial-dashboard',
@@ -88,12 +88,12 @@ const COMPACT = new Intl.NumberFormat(undefined, {
     <!-- Active Asset Quote KPIs -->
     <app-kpi-ribbon [items]="kpis()" />
 
-    <!-- Row 1: Primary OHLCV Candlestick Terminal (~70%) + Market Screener (~30%) -->
+    <!-- Row 1: Primary Candlestick Terminal (~70%) + Market Screener (~30%) -->
     <div class="row-1">
       <section class="panel chart-panel">
         <header class="p-head">
           <div>
-            <h2 class="mono">{{ activeSymbol() || 'Market' }} · OHLCV</h2>
+            <h2 class="mono">{{ activeSymbol() || 'Market' }} · candles</h2>
             <p class="faint sub">
               Server-side OHLC aggregation ({{ bucket() }}) · drag to zoom, click any candle to inspect.
             </p>
@@ -132,7 +132,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
             (candleClick)="onCandleClick($event)"
           />
         } @else {
-          <p class="muted empty">No OHLCV candles in this time range.</p>
+          <p class="muted empty">No candles in this time range.</p>
         }
       </section>
 
@@ -244,7 +244,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
       <div class="panel-head">
         <div>
           <h2>Raw candle ledger · <span class="mono">{{ activeSymbol() || 'All' }}</span></h2>
-          <p class="faint sub">Click any row to inspect full OHLCV, spread, trades &amp; taker-buy fields.</p>
+          <p class="faint sub">Click any row to inspect full open/high/low/close/volume, spread, trades &amp; taker-buy fields.</p>
         </div>
       </div>
       @if (roles().ohlcv; as wf) {
@@ -494,7 +494,7 @@ export class FinancialDashboard {
     return this.screenerRows().filter((s) => !q || s.symbol.toLowerCase().includes(q));
   });
 
-  // 2. Server-Aggregated OHLCV Candles for Active Symbol
+  // 2. Server-Aggregated Candles for Active Symbol
   protected readonly candlesQuery = resource({
     params: () => ({
       v: this.data.version(),

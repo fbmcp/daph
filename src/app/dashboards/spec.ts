@@ -46,7 +46,7 @@ export function sameWorkflows(a: readonly string[], b: readonly string[]): boole
   return b.every((w) => set.has(w));
 }
 
-/** The workflows in words: "all workflows", "atm-errors", "atm-errors, net" (up to three), or "4 workflows". */
+/** The workflows in words: "all workflows", "monitoring-errors", "monitoring-errors, net" (up to three), or "4 workflows". */
 export function workflowsText(list: readonly string[]): string {
   if (!list.length) return 'all workflows';
   return list.length <= 3 ? list.join(', ') : `${list.length} workflows`;

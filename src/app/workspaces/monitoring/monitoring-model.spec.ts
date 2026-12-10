@@ -15,15 +15,15 @@ import {
 describe('monitoring-model', () => {
   const ws = resolveWorkspaces([
     {
-      id: 'always-on-ueh-exceptions',
+      id: 'monitoring-crashes',
       description: null,
       latestRevision: 1,
       updatedAt: '2026-12-01T00:00:00Z',
       dataset: {
-        group: 'ATM Always-On',
+        group: 'Monitoring',
         shape: 'events',
         mode: 'append',
-        source: { label: 'ATM' },
+        source: { label: 'Terminal' },
         fields: {
           area: { role: 'dimension', label: 'Subsystem' },
           stacktrace: { role: 'dimension', label: 'Stacktrace' },
@@ -31,6 +31,7 @@ describe('monitoring-model', () => {
         },
         dashboard: {
           preset: 'monitoring',
+          title: 'Monitoring',
           role: 'crashes',
           severity: 'critical',
           slots: { facets: ['stacktrace', 'owner', 'area'] },
@@ -38,15 +39,15 @@ describe('monitoring-model', () => {
       },
     } as never,
     {
-      id: 'always-on-errors',
+      id: 'monitoring-errors',
       description: null,
       latestRevision: 1,
       updatedAt: '2026-12-01T00:00:00Z',
       dataset: {
-        group: 'ATM Always-On',
+        group: 'Monitoring',
         shape: 'events',
         mode: 'append',
-        source: { label: 'ATM' },
+        source: { label: 'Terminal' },
         fields: {
           area: { role: 'dimension', label: 'Subsystem' },
           fault_class: { role: 'dimension', label: 'Symptom' },
@@ -54,6 +55,7 @@ describe('monitoring-model', () => {
         },
         dashboard: {
           preset: 'monitoring',
+          title: 'Monitoring',
           role: 'errors',
           severity: 'high',
           slots: { facets: ['fault_class', 'module', 'area'] },
@@ -64,14 +66,14 @@ describe('monitoring-model', () => {
 
   const overview: OverviewWorkflowDto[] = [
     {
-      workflow: 'always-on-ueh-exceptions',
+      workflow: 'monitoring-crashes',
       last24h: 12,
       days: [{ day: '2025-05-09', matched: 2 }],
       terminals24h: [{ terminal: '0891', count: 10 }],
       terminalBaseline: [{ terminal: '0891', count: 1 }],
     } as unknown as OverviewWorkflowDto,
     {
-      workflow: 'always-on-errors',
+      workflow: 'monitoring-errors',
       last24h: 1200,
       days: [{ day: '2025-05-09', matched: 200 }],
       terminals24h: [
@@ -88,7 +90,7 @@ describe('monitoring-model', () => {
   it('builds role-grouped KPI cards and critical fleet cards', () => {
     const kpis = buildMonitoringKpis(ws, overview, []);
     expect(kpis.length).toBe(2);
-    expect(kpis[0]!.label).toBe('Crashes / UEH');
+    expect(kpis[0]!.label).toBe('Crashes');
     expect(kpis[1]!.tone).toBe('danger');
 
     const cards = buildFleetCards(overview, [], []);
@@ -103,16 +105,16 @@ describe('monitoring-model', () => {
   });
 
   it('adapts technical facets to the active workflow', () => {
-    const uehFacets = adaptiveMonitoringFacets(ws, ['always-on-ueh-exceptions']);
+    const uehFacets = adaptiveMonitoringFacets(ws, ['monitoring-crashes']);
     expect(uehFacets.map((f) => f.field)).toEqual(['stacktrace', 'owner']);
   });
 
   it('builds multi-signal timeline ChartData', () => {
     const totals: SummaryTotalDto[] = [
-      { workflow: 'always-on-errors', day: '2025-05-09', matched: 100 } as unknown as SummaryTotalDto,
-      { workflow: 'always-on-errors', day: '2025-05-10', matched: 500 } as unknown as SummaryTotalDto,
+      { workflow: 'monitoring-errors', day: '2025-05-09', matched: 100 } as unknown as SummaryTotalDto,
+      { workflow: 'monitoring-errors', day: '2025-05-10', matched: 500 } as unknown as SummaryTotalDto,
     ];
-    const chart = buildMonitoringTimeline(totals, ['always-on-errors']);
+    const chart = buildMonitoringTimeline(totals, ['monitoring-errors']);
     expect(chart?.x.length).toBe(2);
     expect(Array.from(chart?.series[0]?.counts ?? [])).toEqual([100, 500]);
   });
@@ -120,7 +122,7 @@ describe('monitoring-model', () => {
   it('computes KPI totals from dailyTotals for multi-day or custom windows even when last24h is 0', () => {
     const zeroLast24hOverview: OverviewWorkflowDto[] = [
       {
-        workflow: 'always-on-ueh-exceptions',
+        workflow: 'monitoring-crashes',
         last24h: 0,
         days: [{ day: '2025-05-12', matched: 2 }],
         terminals24h: [],
@@ -130,12 +132,12 @@ describe('monitoring-model', () => {
     ];
     const dailyTotals: SummaryTotalDto[] = [
       {
-        workflow: 'always-on-ueh-exceptions',
+        workflow: 'monitoring-crashes',
         day: '2025-05-12',
         matched: 2,
       } as unknown as SummaryTotalDto,
       {
-        workflow: 'always-on-errors',
+        workflow: 'monitoring-errors',
         day: '2025-05-12',
         matched: 2045,
       } as unknown as SummaryTotalDto,

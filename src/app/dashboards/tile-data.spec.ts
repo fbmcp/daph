@@ -150,11 +150,11 @@ describe('rule tiles', () => {
       describeSpec({
         kind: 'ruleDurations',
         title: 't',
-        workflow: 'atm',
+        workflow: 'monitoring',
         rule: 'payment',
         range: 'last_7d',
       }),
-    ).toBe('ruleDurations · atm · rule payment · last_7d');
+    ).toBe('ruleDurations · monitoring · rule payment · last_7d');
   });
 
   it('draw durations as p50, p95 and p99 lines in seconds, with gaps', () => {

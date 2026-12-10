@@ -4,21 +4,21 @@ describe('dataset', () => {
   const kyc = datasetOf({
     dataset: {
       shape: 'records',
-      key: 'student_id',
-      fields: { student_id: 'id', school: 'dimension', name: 'personal', email: 'personal' },
-      source: { label: 'School' },
+      key: 'subject_id',
+      fields: { subject_id: 'id', site: 'dimension', name: 'personal', email: 'personal' },
+      source: { label: 'Site' },
     },
   });
-  const atm = datasetOf({ dataset: null });
+  const empty = datasetOf({ dataset: null });
 
   it('reads a records dataset', () => {
     expect(kyc.shape).toBe('records');
-    expect(kyc.key).toBe('student_id');
-    expect(kyc.sourceLabel).toBe('School');
+    expect(kyc.key).toBe('subject_id');
+    expect(kyc.sourceLabel).toBe('Site');
   });
 
   it('treats a workflow without a dataset as events', () => {
-    expect(atm).toEqual({
+    expect(empty).toEqual({
       shape: 'events',
       mode: 'append',
       group: undefined,
@@ -74,18 +74,18 @@ describe('dataset', () => {
   it('drops events over time only when no picked workflow holds events', () => {
     expect(noEvents([kyc])).toBe(true);
     expect(noEvents([kyc, datasetOf({ dataset: { shape: 'measurements' } })])).toBe(true);
-    expect(noEvents([kyc, atm])).toBe(false);
+    expect(noEvents([kyc, empty])).toBe(false);
     expect(noEvents([])).toBe(false);
   });
 
   it('uses the shared source label, else Source', () => {
-    expect(sourceLabel([kyc])).toBe('School');
-    expect(sourceLabel([kyc, atm])).toBe('Source');
-    expect(sourceLabel([atm])).toBe('Source');
+    expect(sourceLabel([kyc])).toBe('Site');
+    expect(sourceLabel([kyc, empty])).toBe('Source');
+    expect(sourceLabel([empty])).toBe('Source');
   });
 
   it('collects personal fields', () => {
-    expect([...personalFields([kyc, atm])].sort()).toEqual(['email', 'name']);
+    expect([...personalFields([kyc, empty])].sort()).toEqual(['email', 'name']);
   });
 
   it('says when a snapshot workflow was last replaced', () => {
@@ -98,9 +98,9 @@ describe('dataset', () => {
   });
 
   it('makes a label plural', () => {
-    expect(plural('School')).toBe('Schools');
+    expect(plural('Site')).toBe('Sites');
     expect(plural('Sources')).toBe('Sources');
     expect(plural('Branch')).toBe('Branches');
-    expect(plural('Property')).toBe('Properties');
+    expect(plural('Entity')).toBe('Entities');
   });
 });

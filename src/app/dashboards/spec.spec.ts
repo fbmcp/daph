@@ -42,13 +42,13 @@ describe('specToExplore', () => {
     const spec: TileSpec = {
       kind: 'total',
       title: 'x',
-      workflow: 'atm-errors',
+      workflow: 'monitoring-errors',
       terminal: 'T-007',
       range: 'last_7d',
     };
     expect(specToExplore(spec, NOW)).toEqual({
       path: ['/explore'],
-      query: { wf: 'atm-errors', t: 'T-007', range: '7d' },
+      query: { wf: 'monitoring-errors', t: 'T-007', range: '7d' },
     });
   });
 
@@ -75,29 +75,29 @@ describe('specToExplore', () => {
       {
         kind: 'ruleDurations',
         title: 'x',
-        workflow: 'atm-errors',
+        workflow: 'monitoring-errors',
         rule: 'payment',
         range: 'last_24h',
       },
       NOW,
     );
     expect(rule.query).toEqual({
-      wf: 'atm-errors',
+      wf: 'monitoring-errors',
       range: '24h',
       view: 'flows',
-      rule: 'atm-errors:payment',
+      rule: 'monitoring-errors:payment',
     });
     const cat = specToExplore(
       {
         kind: 'categoryTrend',
         title: 'x',
-        workflow: 'atm-errors',
+        workflow: 'monitoring-errors',
         category: 'fault',
         range: 'last_90d',
       },
       NOW,
     );
-    expect(cat.query).toEqual({ wf: 'atm-errors', range: '90d', tab: 'categories', cat: 'fault' });
+    expect(cat.query).toEqual({ wf: 'monitoring-errors', range: '90d', tab: 'categories', cat: 'fault' });
     const text = specToExplore(
       { kind: 'timeline', title: 'x', text: 'jam', range: 'last_7d' },
       NOW,
@@ -138,7 +138,7 @@ describe('specToExplore', () => {
 
 describe('pinOptions', () => {
   const state = (over: Partial<ExploreState> = {}): ExploreState => ({
-    workflows: ['atm-errors'],
+    workflows: ['monitoring-errors'],
     preset: '7d',
     view: 'events',
     ...over,
@@ -149,8 +149,8 @@ describe('pinOptions', () => {
     expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
     expect(o[0].spec).toEqual({
       kind: 'total',
-      title: 'atm-errors events',
-      workflow: 'atm-errors',
+      title: 'monitoring-errors events',
+      workflow: 'monitoring-errors',
       range: 'last_7d',
       compare: 'previousPeriod',
     });
@@ -159,7 +159,7 @@ describe('pinOptions', () => {
   it('round-trips: a pinned tile opens the same view', () => {
     for (const o of pinOptions(state({ terminal: 'T-007', preset: '24h' }))) {
       expect(specToExplore(o.spec, NOW).query).toMatchObject({
-        wf: 'atm-errors',
+        wf: 'monitoring-errors',
         t: 'T-007',
         range: '24h',
       });
@@ -176,15 +176,15 @@ describe('pinOptions', () => {
   });
 
   it('pins a set of workflows, split by workflow, and names it', () => {
-    const o = pinOptions(state({ workflows: ['atm-errors', 'network-timeouts'] }));
+    const o = pinOptions(state({ workflows: ['monitoring-errors', 'network-timeouts'] }));
     expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
     expect(o[0].spec).toMatchObject({
-      title: 'Events · atm-errors, network-timeouts',
-      workflows: ['atm-errors', 'network-timeouts'],
+      title: 'Events · monitoring-errors, network-timeouts',
+      workflows: ['monitoring-errors', 'network-timeouts'],
     });
     expect(o[0].spec.workflow).toBeUndefined();
     expect(o[1].spec).toMatchObject({ by: 'workflow', limit: 8 });
-    expect(specToExplore(o[1].spec, NOW).query['wf']).toBe('atm-errors,network-timeouts');
+    expect(specToExplore(o[1].spec, NOW).query['wf']).toBe('monitoring-errors,network-timeouts');
   });
 
   it('pins one category tile per workflow of a set', () => {
@@ -241,12 +241,12 @@ describe('pinOptions', () => {
       state({
         view: 'flows',
         workflows: [],
-        rule: { workflow: 'atm-errors', name: 'payment' },
+        rule: { workflow: 'monitoring-errors', name: 'payment' },
       }),
     );
     expect(o.map((x) => x.spec.kind)).toEqual(['ruleOutcomes', 'ruleDurations']);
-    expect(o[0].spec).toMatchObject({ workflow: 'atm-errors', rule: 'payment' });
-    expect(specToExplore(o[0].spec, NOW).query['rule']).toBe('atm-errors:payment');
+    expect(o[0].spec).toMatchObject({ workflow: 'monitoring-errors', rule: 'payment' });
+    expect(specToExplore(o[0].spec, NOW).query['rule']).toBe('monitoring-errors:payment');
   });
 });
 
@@ -263,12 +263,12 @@ describe('templates', () => {
   });
 
   it('offers blank, operations, all workflows, and one per workflow', () => {
-    const t = templates(['atm-errors', 'printer-faults'], [rule('atm-errors', 'payment')]);
+    const t = templates(['monitoring-errors', 'printer-faults'], [rule('monitoring-errors', 'payment')]);
     expect(t.map((x) => x.id)).toEqual([
       'blank',
       'operations',
       'all',
-      'wf:atm-errors',
+      'wf:monitoring-errors',
       'wf:printer-faults',
     ]);
     expect(t[1].tiles).toHaveLength(4);
@@ -282,8 +282,8 @@ describe('templates', () => {
   });
 
   it('adds a workflow’s rules to its template', () => {
-    const t = templates(['atm-errors'], [rule('atm-errors', 'payment')]);
-    const kinds = t.find((x) => x.id === 'wf:atm-errors')!.tiles.map((x) => x.spec.kind);
+    const t = templates(['monitoring-errors'], [rule('monitoring-errors', 'payment')]);
+    const kinds = t.find((x) => x.id === 'wf:monitoring-errors')!.tiles.map((x) => x.spec.kind);
     expect(kinds).toEqual(['total', 'timeline', 'terminals', 'ruleOutcomes', 'ruleDurations']);
   });
 
@@ -316,18 +316,18 @@ describe('formSpec', () => {
   it('builds a measures tile that reads every row, and fills the form back', () => {
     const f = form({
       kind: 'measures',
-      workflow: 'school-grades',
+      workflow: 'subject-scores',
       range: 'every',
-      measure: 'grade',
+      measure: 'score',
       dimension: 'studytime',
       measureAgg: 'avg',
     });
     const spec = formSpec(f);
     expect(spec).toEqual({
       kind: 'measures',
-      title: 'Average grade by studytime · school-grades',
-      workflow: 'school-grades',
-      measure: 'grade',
+      title: 'Average score by studytime · subject-scores',
+      workflow: 'subject-scores',
+      measure: 'score',
       dimension: 'studytime',
       agg: 'avg',
       limit: 10,
@@ -335,7 +335,7 @@ describe('formSpec', () => {
     expect(specToForm(spec)).toMatchObject({
       kind: 'measures',
       range: 'every',
-      measure: 'grade',
+      measure: 'score',
       dimension: 'studytime',
       measureAgg: 'avg',
     });
@@ -344,17 +344,17 @@ describe('formSpec', () => {
   it('groups a measure by a linked workflow, which needs both the value and the field', () => {
     const f = form({
       kind: 'measures',
-      workflow: 'school-grades',
+      workflow: 'subject-scores',
       range: 'every',
-      dimensionWorkflow: 'school-students',
+      dimensionWorkflow: 'subject-directory',
       measureAgg: 'sum',
     });
     expect(formReady(f)).toBe(false);
-    const ready = { ...f, measure: 'grade', dimension: 'Medu' };
+    const ready = { ...f, measure: 'score', dimension: 'Medu' };
     expect(formReady(ready)).toBe(true);
     // A sum over subjects is not offered: it becomes the average.
-    expect(formSpec(ready)).toMatchObject({ dimensionWorkflow: 'school-students', agg: 'avg' });
-    expect(formReady(form({ kind: 'measures', workflow: 'school-grades', range: 'every' }))).toBe(
+    expect(formSpec(ready)).toMatchObject({ dimensionWorkflow: 'subject-directory', agg: 'avg' });
+    expect(formReady(form({ kind: 'measures', workflow: 'subject-scores', range: 'every' }))).toBe(
       true,
     );
     expect(formReady(form({ kind: 'measures', range: 'every' }))).toBe(false);
@@ -363,12 +363,12 @@ describe('formSpec', () => {
   it('builds a two-factor tile, which needs the value and the first factor', () => {
     const f = form({
       kind: 'measures',
-      workflow: 'school-grades',
+      workflow: 'subject-scores',
       range: 'every',
-      measure: 'grade',
+      measure: 'score',
       dimension: 'studytime',
       dimension2: 'Medu',
-      dimension2Workflow: 'school-students',
+      dimension2Workflow: 'subject-directory',
       measureAgg: 'sum',
     });
     expect(formReady(f)).toBe(true);
@@ -377,13 +377,13 @@ describe('formSpec', () => {
     // A sum over subjects is not offered: it becomes the average.
     expect(spec).toMatchObject({
       dimension2: 'Medu',
-      dimension2Workflow: 'school-students',
+      dimension2Workflow: 'subject-directory',
       agg: 'avg',
-      title: 'Average grade by studytime and Medu · school-grades',
+      title: 'Average score by studytime and Medu · subject-scores',
     });
     expect(specToForm(spec)).toMatchObject({
       dimension2: 'Medu',
-      dimension2Workflow: 'school-students',
+      dimension2Workflow: 'subject-directory',
     });
     expect(chartsOfSpec(spec)).toEqual(['heatmap', 'table']);
   });
@@ -391,18 +391,18 @@ describe('formSpec', () => {
   it('builds a "who the best are" tile, without an agg', () => {
     const f = form({
       kind: 'measures',
-      workflow: 'school-grades',
+      workflow: 'subject-scores',
       range: 'every',
-      measure: 'grade',
+      measure: 'score',
       dimension: 'Medu',
-      dimensionWorkflow: 'school-students',
+      dimensionWorkflow: 'subject-directory',
       measureAgg: 'avg',
       top: 10,
     });
     const spec = formSpec(f);
-    expect(spec).toMatchObject({ top: 10, dimensionWorkflow: 'school-students' });
+    expect(spec).toMatchObject({ top: 10, dimensionWorkflow: 'subject-directory' });
     expect(spec.agg).toBeUndefined();
-    expect(spec.title).toBe('Top 10 by grade, by Medu · school-grades');
+    expect(spec.title).toBe('Top 10 by score, by Medu · subject-scores');
     expect(formReady({ ...f, measure: '' })).toBe(false);
     expect(specToForm(spec).top).toBe(10);
     expect(chartsOfSpec(spec)).toEqual(['bar', 'table']);
@@ -419,30 +419,30 @@ describe('formSpec', () => {
 
   it('splits a timeline of all workflows by workflow', () => {
     expect(formSpec(form({ kind: 'timeline' }))).toMatchObject({ by: 'workflow', limit: 8 });
-    expect(formSpec(form({ kind: 'timeline', workflow: 'atm-errors' })).by).toBeUndefined();
+    expect(formSpec(form({ kind: 'timeline', workflow: 'monitoring-errors' })).by).toBeUndefined();
   });
 
   it('names the rule, category or number it shows', () => {
     expect(
-      formSpec(form({ kind: 'ruleDurations', workflow: 'atm-errors', rule: 'payment' })),
+      formSpec(form({ kind: 'ruleDurations', workflow: 'monitoring-errors', rule: 'payment' })),
     ).toMatchObject({
-      workflow: 'atm-errors',
+      workflow: 'monitoring-errors',
       rule: 'payment',
       title: 'payment duration',
     });
     expect(
-      formSpec(form({ kind: 'attribute', workflow: 'atm-errors', attr: 'latency', agg: 'max' })),
-    ).toMatchObject({ attr: 'latency', agg: 'max', title: 'max latency · atm-errors' });
+      formSpec(form({ kind: 'attribute', workflow: 'monitoring-errors', attr: 'latency', agg: 'max' })),
+    ).toMatchObject({ attr: 'latency', agg: 'max', title: 'max latency · monitoring-errors' });
   });
 
   it('builds status tiles without range, terminal or chart', () => {
-    expect(formSpec(form({ kind: 'attention', workflow: 'atm-errors', terminal: 'T-1' }))).toEqual({
+    expect(formSpec(form({ kind: 'attention', workflow: 'monitoring-errors', terminal: 'T-1' }))).toEqual({
       kind: 'attention',
-      title: 'Needs attention · atm-errors',
-      workflow: 'atm-errors',
+      title: 'Needs attention · monitoring-errors',
+      workflow: 'monitoring-errors',
     });
     expect(formSpec(form({ kind: 'runs' }))).toEqual({ kind: 'runs', title: 'Newest runs' });
-    expect(formSpec(form({ kind: 'agents', workflow: 'atm-errors' }))).toEqual({
+    expect(formSpec(form({ kind: 'agents', workflow: 'monitoring-errors' }))).toEqual({
       kind: 'agents',
       title: 'Agents',
     });
@@ -454,7 +454,7 @@ describe('formSpec', () => {
   });
 
   it('builds a workflows tile without a workflow', () => {
-    const s = formSpec(form({ kind: 'workflows', workflow: 'atm-errors', terminal: 'T-1' }));
+    const s = formSpec(form({ kind: 'workflows', workflow: 'monitoring-errors', terminal: 'T-1' }));
     expect(s).toEqual({
       kind: 'workflows',
       title: 'All workflows on T-1',
@@ -487,10 +487,10 @@ describe('timeline splits and limits', () => {
   });
 
   it('splits by source, with the picked limit and a title that says so', () => {
-    expect(formSpec(form({ workflow: 'atm-errors', by: 'terminal', limit: 5 }))).toMatchObject({
+    expect(formSpec(form({ workflow: 'monitoring-errors', by: 'terminal', limit: 5 }))).toMatchObject({
       by: 'terminal',
       limit: 5,
-      title: 'Events per source · atm-errors',
+      title: 'Events per source · monitoring-errors',
     });
   });
 
@@ -502,8 +502,8 @@ describe('timeline splits and limits', () => {
 
   it('offers a workflow split only over all workflows', () => {
     expect(splitChoices('').map((c) => c.by)).toContain('workflow');
-    expect(splitChoices('atm-errors').map((c) => c.by)).not.toContain('workflow');
-    expect(formSplit({ by: 'workflow', workflow: 'atm-errors' })).toBe('none');
+    expect(splitChoices('monitoring-errors').map((c) => c.by)).not.toContain('workflow');
+    expect(formSplit({ by: 'workflow', workflow: 'monitoring-errors' })).toBe('none');
   });
 
   it('asks "how many" only where there is a list or several lines', () => {
@@ -577,8 +577,8 @@ describe('formReady', () => {
 
   it('needs a workflow and a rule for rule tiles, nothing for events', () => {
     expect(formReady(base)).toBe(false);
-    expect(formReady({ ...base, workflow: 'atm-errors' })).toBe(false);
-    expect(formReady({ ...base, workflow: 'atm-errors', rule: 'payment' })).toBe(true);
+    expect(formReady({ ...base, workflow: 'monitoring-errors' })).toBe(false);
+    expect(formReady({ ...base, workflow: 'monitoring-errors', rule: 'payment' })).toBe(true);
     expect(formReady({ ...base, kind: 'total' })).toBe(true);
   });
 
@@ -594,9 +594,9 @@ describe('applyFilters', () => {
   it('keeps every row of a measure tile without a range', () => {
     const m = {
       kind: 'measures' as const,
-      title: 'Students per school',
-      workflow: 'school-students',
-      dimension: 'school',
+      title: 'Subjects per site',
+      workflow: 'subject-directory',
+      dimension: 'site',
     };
     expect(applyFilters(m, { range: 'last_7d' })).toEqual({ spec: m, kept: ['every row'] });
     const ranged = { ...m, range: 'last_30d' };
@@ -611,9 +611,9 @@ describe('applyFilters', () => {
 
   it('sets the range, workflow and terminal of a tile that has none of its own', () => {
     expect(
-      applyFilters(total, { range: 'last_24h', workflows: ['atm-errors'], terminal: 'T-013' }),
+      applyFilters(total, { range: 'last_24h', workflows: ['monitoring-errors'], terminal: 'T-013' }),
     ).toEqual({
-      spec: { ...total, range: 'last_24h', workflow: 'atm-errors', terminal: 'T-013' },
+      spec: { ...total, range: 'last_24h', workflow: 'monitoring-errors', terminal: 'T-013' },
       kept: [],
     });
   });
@@ -630,7 +630,7 @@ describe('applyFilters', () => {
     };
     const r = applyFilters(own, {
       range: 'last_24h',
-      workflows: ['atm-errors'],
+      workflows: ['monitoring-errors'],
       terminal: 'T-013',
     });
     expect(r.spec).toEqual(own);
@@ -649,14 +649,14 @@ describe('applyFilters', () => {
       by: 'workflow',
       limit: 8,
     };
-    const s = applyFilters(t, { workflows: ['atm-errors'] }).spec;
+    const s = applyFilters(t, { workflows: ['monitoring-errors'] }).spec;
     expect(s.by).toBeUndefined();
     expect(s.limit).toBeUndefined();
   });
 
   it('keeps a workflows tile on every workflow under a workflow filter', () => {
     const spec: TileSpec = { kind: 'workflows', title: 'w', range: 'last_7d' };
-    expect(applyFilters(spec, { workflows: ['atm-errors'], range: 'last_24h' }).spec).toEqual({
+    expect(applyFilters(spec, { workflows: ['monitoring-errors'], range: 'last_24h' }).spec).toEqual({
       ...spec,
       range: 'last_24h',
     });
@@ -672,9 +672,9 @@ describe('applyFilters', () => {
 
 describe('status tiles', () => {
   it('follow only the workflow filter, and agents and notes not even that', () => {
-    const f = { range: 'last_24h', workflows: ['atm-errors'], terminal: 'T-013' };
+    const f = { range: 'last_24h', workflows: ['monitoring-errors'], terminal: 'T-013' };
     const att: TileSpec = { kind: 'attention', title: 'x' };
-    expect(applyFilters(att, f)).toEqual({ spec: { ...att, workflow: 'atm-errors' }, kept: [] });
+    expect(applyFilters(att, f)).toEqual({ spec: { ...att, workflow: 'monitoring-errors' }, kept: [] });
     const agents: TileSpec = { kind: 'agents', title: 'x' };
     expect(applyFilters(agents, f)).toEqual({ spec: agents, kept: [] });
     const note: TileSpec = { kind: 'note', title: 'x', note: 'hi' };

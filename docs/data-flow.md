@@ -66,7 +66,7 @@ On a miss it calls the generated client. The OIDC interceptor adds the token bec
   "total": 51234,
   "series": [
     { "key": "network-timeouts", "total": 22410, "counts": [118, 121, 97, …] },
-    { "key": "atm-errors",       "total": 18960, "counts": [95, 88, 102, …] },
+    { "key": "monitoring-errors",       "total": 18960, "counts": [95, 88, 102, …] },
     { "key": "printer-faults",   "total": 9864,  "counts": [41, 39, 44, …] }
   ]
 }

@@ -82,7 +82,7 @@ buckets of at least a minute, because fbmcp-c keeps the rule statistics per minu
 | `measure` | `duration` for the duration chart; the outcomes chart is the default and is left out.                                                                      |
 | `tab`     | `rows`: the rule's flows are open.                                                                                                                           |
 
-Example: `/explore?view=flows&rule=atm-errors:payment&outcome=failed&tab=rows` lists the failed flows of that rule. Old
+Example: `/explore?view=flows&rule=monitoring-errors:payment&outcome=failed&tab=rows` lists the failed flows of that rule. Old
 links (`view=transactions`, `/graphs?tab=rows&rule=…`, `tab=rules`) still open this view.
 
 A picked rule and outcome show in the breadcrumb. Clicking the workflow's crumb drops `rule`, `outcome` and what is

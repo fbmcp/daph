@@ -45,8 +45,8 @@ const total = (
 describe('measure tiles', () => {
   it('count rows without a measure and average with one', () => {
     expect(measureAgg({})).toBe('n');
-    expect(measureAgg({ measure: 'grade' })).toBe('avg');
-    expect(measureWhat({ measure: 'grade', agg: 'p90' })).toBe('90th percentile of grade');
+    expect(measureAgg({ measure: 'score' })).toBe('avg');
+    expect(measureWhat({ measure: 'score', agg: 'p90' })).toBe('90th percentile of score');
     expect(measureWhat({})).toBe('Rows');
   });
 
@@ -119,15 +119,15 @@ describe('measure tiles', () => {
   });
 
   it('offer pie and donut only for values that add up', () => {
-    expect(chartsOfSpec({ kind: 'measures', title: 't', measure: 'grade' })).toEqual([
+    expect(chartsOfSpec({ kind: 'measures', title: 't', measure: 'score' })).toEqual([
       'bar',
       'spread',
       'table',
     ]);
     expect(chartsOfSpec({ kind: 'measures', title: 't' })).toContain('donut');
     expect(chartsOfSpec({ kind: 'measures', title: 't' })).not.toContain('spread');
-    expect(chartOf({ kind: 'measures', title: 't', measure: 'grade', chart: 'pie' })).toBe('bar');
-    expect(chartOf({ kind: 'measureSpread', title: 't', measure: 'grade' })).toBe('histogram');
+    expect(chartOf({ kind: 'measures', title: 't', measure: 'score', chart: 'pie' })).toBe('bar');
+    expect(chartOf({ kind: 'measureSpread', title: 't', measure: 'score' })).toBe('histogram');
   });
 
   it('read whole UTC days for a range', () => {
@@ -149,16 +149,16 @@ describe('measure tiles grouped by a linked workflow', () => {
   it('ask fbmcp-c for each subject’s average, grouped by the other workflow’s dimension', () => {
     const spec = {
       kind: 'measures' as const,
-      title: 'Grade per school',
-      workflow: 'school-grades',
-      measure: 'grade',
-      dimension: 'school',
-      dimensionWorkflow: 'school-students',
+      title: 'Score per site',
+      workflow: 'subject-scores',
+      measure: 'score',
+      dimension: 'site',
+      dimensionWorkflow: 'subject-directory',
     };
     expect(groupedJoin(spec, { From: '2026-01-01' })).toEqual({
       columns: [
-        { name: 'value', workflow: 'school-grades', kind: 'mean', field: 'grade' },
-        { name: 'group', workflow: 'school-students', kind: 'dimension', field: 'school' },
+        { name: 'value', workflow: 'subject-scores', kind: 'mean', field: 'score' },
+        { name: 'group', workflow: 'subject-directory', kind: 'dimension', field: 'site' },
       ],
       groupBy: 'group',
       from: '2026-01-01',
@@ -185,8 +185,8 @@ describe('measure tiles grouped by a linked workflow', () => {
       kind: 'measures' as const,
       title: 't',
       workflow: 'g',
-      measure: 'grade',
-      dimension: 'school',
+      measure: 'score',
+      dimension: 'site',
       dimensionWorkflow: 's',
     };
     expect(chartsOfSpec(spec)).toEqual(['bar', 'table']);
@@ -213,17 +213,17 @@ describe('two-factor tiles', () => {
         kind: 'measures',
         title: 't',
         workflow: 'grades',
-        measure: 'grade',
+        measure: 'score',
         dimension: 'studytime',
         dimension2: 'Medu',
-        dimension2Workflow: 'students',
+        dimension2Workflow: 'subjects',
       },
       {},
     );
     expect(j.columns?.map((c) => [c.name, c.workflow, c.kind, c.field])).toEqual([
-      ['value', 'grades', 'mean', 'grade'],
+      ['value', 'grades', 'mean', 'score'],
       ['group', 'grades', 'dimension', 'studytime'],
-      ['group2', 'students', 'dimension', 'Medu'],
+      ['group2', 'subjects', 'dimension', 'Medu'],
     ]);
     expect([j.groupBy, j.groupBy2]).toEqual(['group', 'group2']);
   });
@@ -301,16 +301,16 @@ describe('who the best are', () => {
         kind: 'measures',
         title: 't',
         workflow: 'grades',
-        measure: 'grade',
+        measure: 'score',
         dimension: 'Medu',
-        dimensionWorkflow: 'students',
+        dimensionWorkflow: 'subjects',
         top: 10,
       },
       {},
     );
     expect([j.groupBy, j.sort, j.desc, j.top]).toEqual(['group', 'value', true, 10]);
     expect(j.columns?.[1]).toMatchObject({
-      workflow: 'students',
+      workflow: 'subjects',
       field: 'Medu',
       kind: 'dimension',
     });
@@ -327,13 +327,13 @@ describe('who the best are', () => {
         ],
       },
       10,
-      { factor: 'Medu', measure: 'grade' },
+      { factor: 'Medu', measure: 'score' },
     );
     expect(c.rows.map((r) => [r.name, r.all, r.top])).toEqual([
       ['Higher', 27, 7],
       ['Secondary', 33, 3],
       ['Primary', 40, 0],
     ]);
-    expect([c.allTotal, c.topTotal, c.topLabel]).toEqual([100, 10, 'Top 10 by grade']);
+    expect([c.allTotal, c.topTotal, c.topLabel]).toEqual([100, 10, 'Top 10 by score']);
   });
 });

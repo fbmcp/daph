@@ -94,7 +94,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               <input
                 type="text"
                 class="input"
-                placeholder="e.g. Hotel Management, ATM Always-On"
+                placeholder="e.g. Monitoring, Subjects, Entities, Series, Transactions"
                 [value]="workspaceTitle()"
                 (input)="workspaceTitle.set($any($event.target).value)"
               />
@@ -147,7 +147,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               <input
                 type="text"
                 class="input"
-                placeholder="e.g. ATM, Property, School, Symbol"
+                placeholder="e.g. Terminal, Subject, Entity, Series, Region"
                 [value]="sourceLabel()"
                 (input)="sourceLabel.set($any($event.target).value)"
               />
@@ -170,7 +170,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                 <input
                   type="text"
                   class="input mono"
-                  placeholder="e.g. student_id, property_id"
+                  placeholder="e.g. subject_id, entity_id"
                   [value]="subjectField()"
                   (input)="subjectField.set($any($event.target).value)"
                 />
@@ -219,7 +219,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
             <textarea
               class="input mono"
               rows="3"
-              placeholder="property_id, month, rooms_available, rooms_sold, occupancy, adr, revpar, total_revenue, gop, ebitda, net_operating_income"
+              placeholder="entity_id, month, capacity, sold, utilisation, unit_price, total_revenue, gross_profit, ebitda, net_income"
               [value]="columnsRaw()"
               (input)="onColumnsInput($any($event.target).value)"
             ></textarea>
@@ -531,15 +531,15 @@ export class IngestionWizard {
 
   protected readonly step = signal(0);
   protected readonly preset = signal<DashboardPreset>('monitoring');
-  protected readonly workspaceTitle = signal('ATM Always-On');
-  protected readonly workflowId = signal('atm-errors');
+  protected readonly workspaceTitle = signal('Monitoring');
+  protected readonly workflowId = signal('monitoring-errors');
   protected readonly description = signal('');
   protected readonly role = signal('errors');
   protected readonly shape = signal<'events' | 'records' | 'measurements'>('events');
   protected readonly mode = signal<'append' | 'snapshot'>('append');
   protected readonly severity = signal<DashboardSeverity | undefined>('high');
   protected readonly currency = signal('EUR');
-  protected readonly sourceLabel = signal('ATM');
+  protected readonly sourceLabel = signal('Terminal');
   protected readonly subjectField = signal('');
   protected readonly extractKind = signal<'file' | 'xlsx' | 'zip' | 'cab' | 'cabWithCab'>('file');
   protected readonly parser = signal<'csv' | 'pattern' | 'jsonl' | 'lines'>('csv');
@@ -602,31 +602,31 @@ export class IngestionWizard {
     this.severity.set(firstRole.defaultSeverity);
     this.sourceLabel.set(PRESET_META[p].defaultEntityLabel);
     if (p === 'monitoring') {
-      this.workspaceTitle.set('ATM Always-On');
-      this.workflowId.set('always-on-errors');
+      this.workspaceTitle.set('Monitoring');
+      this.workflowId.set('monitoring-errors');
       this.extractKind.set('cabWithCab');
       this.parser.set('pattern');
     } else if (p === 'schools') {
-      this.workspaceTitle.set('School 2025/26');
+      this.workspaceTitle.set('Subjects');
       this.workflowId.set('school-students');
       this.subjectField.set('student_id');
       this.extractKind.set('xlsx');
       this.parser.set('csv');
     } else if (p === 'hotels') {
-      this.workspaceTitle.set('Hotel Management');
+      this.workspaceTitle.set('Entities');
       this.workflowId.set('hotel-pnl-monthly');
       this.subjectField.set('property_id');
       this.currency.set('EUR');
       this.extractKind.set('file');
       this.parser.set('csv');
     } else if (p === 'real-estate') {
-      this.workspaceTitle.set('Real Estate');
+      this.workspaceTitle.set('Transactions');
       this.workflowId.set('real-estate-uk-ppd');
       this.currency.set('GBP');
       this.extractKind.set('file');
       this.parser.set('csv');
     } else {
-      this.workspaceTitle.set('Finance');
+      this.workspaceTitle.set('Series');
       this.workflowId.set('financial-ohlcv');
       this.currency.set('USDT');
       this.extractKind.set('file');
@@ -683,15 +683,15 @@ export class IngestionWizard {
   protected presetExample(p: DashboardPreset): string {
     switch (p) {
       case 'monitoring':
-        return 'Example: ATM Always-On logs, XFS faults, UEH crashes';
+        return 'Example: timed log lines, faults, and crash events';
       case 'schools':
-        return 'Example: School students, grades, wellbeing & incidents';
+        return 'Example: subject records, scores, and dated incidents';
       case 'hotels':
-        return 'Example: Hotel USALI P&L, daily operations & bookings';
+        return 'Example: entity measurements and periodic snapshots';
       case 'financial':
-        return 'Example: Binance crypto klines & NASDAQ equities OHLCV';
+        return 'Example: open/high/low/close/volume time series';
       case 'real-estate':
-        return 'Example: UK HM Land Registry Price Paid residential property sales';
+        return 'Example: dated transaction records with a price measure';
     }
   }
 

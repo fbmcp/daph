@@ -3,7 +3,7 @@
 
 /**
  * One drilled value: the lens it came from and the value picked. The picks are the levels of the drill under the
- * workflow, in the order they were made: "source T-007 › school A".
+ * workflow, in the order they were made: "source T-007 › site A".
  */
 export interface Pick {
   lens: string;

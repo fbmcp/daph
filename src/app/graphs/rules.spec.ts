@@ -40,7 +40,7 @@ function total(t: Partial<RuleTotalDto>): RuleTotalDto {
 }
 
 const payment: RuleDto = {
-  workflow: 'atm',
+  workflow: 'monitoring',
   name: 'payment',
   kind: 'sequence',
   description: null,
@@ -64,13 +64,13 @@ function row(attrs: Record<string, string>): RowDto {
     instance: 'w1',
     cycleId: 'C1',
     backupDir: '/b',
-    workflow: 'atm',
+    workflow: 'monitoring',
     workflowRevision: 1,
     configHash: 'sha256:abc',
     terminal: 'T-1',
     archive: 'a.zip',
     innerArchive: '',
-    file: 'atm.log',
+    file: 'monitoring.log',
     line: 10,
     raw: 'PAYMENT START',
     ts: '2026-12-01T10:00:00Z',
@@ -84,16 +84,16 @@ function row(attrs: Record<string, string>): RowDto {
 
 describe('parseRule', () => {
   it('splits at the last colon, as workflow ids may hold one', () => {
-    expect(parseRule('atm:payment')).toEqual({ workflow: 'atm', name: 'payment' });
-    expect(parseRule('team:atm:card-read')).toEqual({ workflow: 'team:atm', name: 'card-read' });
-    expect(ruleParam({ workflow: 'atm', name: 'payment' })).toBe('atm:payment');
+    expect(parseRule('monitoring:payment')).toEqual({ workflow: 'monitoring', name: 'payment' });
+    expect(parseRule('team:monitoring:card-read')).toEqual({ workflow: 'team:monitoring', name: 'card-read' });
+    expect(ruleParam({ workflow: 'monitoring', name: 'payment' })).toBe('monitoring:payment');
   });
 
   it('refuses a missing workflow or an invalid name', () => {
     expect(parseRule(undefined)).toBeUndefined();
     expect(parseRule('payment')).toBeUndefined();
     expect(parseRule(':payment')).toBeUndefined();
-    expect(parseRule('atm:Pay ment')).toBeUndefined();
+    expect(parseRule('monitoring:Pay ment')).toBeUndefined();
   });
 });
 
@@ -206,7 +206,7 @@ describe('rule rows', () => {
     failed_step: 'error',
     duration_ms: '6000',
     start_ms: '0',
-    start_file: 'atm.log',
+    start_file: 'monitoring.log',
     start_line: '10',
     start_raw: 'PAYMENT START',
     auth_ms: '2500',

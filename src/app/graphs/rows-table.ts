@@ -580,7 +580,7 @@ export class RowsTable {
   readonly untimed = input(false);
   /** What a row is called (`dataset.labels`), e.g. grade and grades; "record" when left out. */
   readonly words = input<{ one: string; many: string }>();
-  /** What a source is called in the workflow's dataset, e.g. "School". */
+  /** What a source is called in the workflow's dataset, e.g. "Site". */
   readonly sourceLabel = input('Source');
   /** Rows to show instead of loading them: the table only pages through these. */
   readonly source = input<readonly RowDto[]>();

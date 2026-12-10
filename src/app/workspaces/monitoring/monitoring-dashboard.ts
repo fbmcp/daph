@@ -19,6 +19,7 @@ import { DurationChart } from '../../charts/duration-chart';
 import { TimeChart } from '../../charts/time-chart';
 import { DataService } from '../../core/data';
 import { DataClock } from '../../core/data-clock';
+import { plural } from '../../core/dataset';
 import { FleetSpark } from '../../fleet/fleet-spark';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
@@ -39,6 +40,7 @@ import {
   toQueryFilters,
 } from '../shared/drill-context';
 import { FacetPanel, FacetRow } from '../shared/facet-panel';
+import { GroupFilter } from '../shared/group-filter';
 import { KpiRibbon } from '../shared/kpi-ribbon';
 import { resolveSemanticField } from '../shared/schema-introspect';
 import { SelectionHistory } from '../shared/selection-history';
@@ -105,7 +107,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
 
 /**
  * Dedicated Monitoring NOC Console (`preset: "monitoring"`):
- * Designed for fleet logs & telemetry (e.g. ATM Always-On 7-workflow suite).
+ * Designed for fleet logs & telemetry.
  * Supports multi-dimensional triage across Fleet -> Dates -> Signal -> Subsystem -> Technical Facets -> SLA Rules -> Raw Log Line.
  */
 @Component({
@@ -118,6 +120,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
     DurationChart,
     FleetSpark,
     FacetPanel,
+    GroupFilter,
     RowsTable,
     RowDrawer,
     WorkflowPicker,
@@ -137,8 +140,18 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       (resetAll)="onReset()"
     />
 
-    <!-- Workflow filter: pick one or more signals, or a saved group -->
+    <!-- Workflow filter: pick a group, then one or more signals, or a saved group -->
     <div class="wf-filter" role="group" aria-label="Workflow filter">
+      @if (hasGroups()) {
+        <span class="faint wf-label">Groups</span>
+        <app-group-filter
+          [workflows]="groupItems()"
+          [selected]="drill.state().workflows"
+          (selectedChange)="onWorkflowsChange($event)"
+          manageHref="/settings/groups"
+        />
+        <span class="wf-sep" aria-hidden="true"></span>
+      }
       <span class="faint wf-label">Workflows</span>
       <app-workflow-picker
         [workflows]="allWfIds()"
@@ -180,7 +193,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
     <!-- Severity KPI Ribbon -->
     <app-kpi-ribbon [items]="kpis()" (pick)="onKpiPick($event)" />
 
-    <!-- Row 1: Multi-Signal Timeline (~58%) + ATM Fleet Health Matrix (~42%) -->
+    <!-- Row 1: Multi-Signal Timeline (~58%) + Fleet Health Matrix (~42%) -->
     <div class="row-1">
       <section class="panel timeline-panel">
         <header class="p-head">
@@ -216,13 +229,13 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       <section class="panel fleet-panel">
         <header class="p-head">
           <div>
-            <h2>{{ workspace().entityLabel }} fleet ({{ fleetCards().length }})</h2>
+            <h2>{{ plural(workspace().entityLabel) }} fleet ({{ fleetCards().length }})</h2>
             <p class="faint sub">Click any {{ workspace().entityLabel }} to isolate its logs &amp; faults.</p>
           </div>
           <input
             type="search"
             class="input small fleet-search"
-            [placeholder]="'Find ' + workspace().entityLabel + '…'"
+            [placeholder]="'Find ' + plural(workspace().entityLabel) + '…'"
             [value]="fleetQuery()"
             (input)="setFleetQuery($any($event.target).value)"
           />
@@ -242,29 +255,29 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
           @for (c of visibleFleet(); track c.terminal) {
             <button
               type="button"
-              class="atm-tile"
+              class="fleet-tile"
               [attr.data-state]="c.state"
               [class.active]="drill.state().entity === c.terminal"
               (click)="toggleTerminal(c.terminal)"
             >
-              <div class="atm-top">
-                <span class="mono atm-id">{{ c.terminal }}</span>
-                <span class="mono atm-ratio">
+              <div class="fleet-top">
+                <span class="mono fleet-id">{{ c.terminal }}</span>
+                <span class="mono fleet-ratio">
                   {{ c.ratio ? c.ratio.toFixed(1) + '×' : fmt(c.events24h) }}
                 </span>
               </div>
-              <div class="atm-mid">
-                <span class="mono atm-cnt">{{ fmt(c.events24h) }}</span>
+              <div class="fleet-mid">
+                <span class="mono fleet-cnt">{{ fmt(c.events24h) }}</span>
                 @if (c.spark.length >= 2) {
                   <app-fleet-spark [days]="c.spark" [usual]="c.usualDay" />
                 }
               </div>
-              <span class="faint atm-wf mono">
+              <span class="faint fleet-wf mono">
                 {{ c.worstWorkflow ? shortWf(c.worstWorkflow) : 'Normal' }}
               </span>
             </button>
           } @empty {
-            <p class="muted empty">No {{ workspace().entityLabel }}s match this filter.</p>
+            <p class="muted empty">No {{ plural(workspace().entityLabel) }} match this filter.</p>
           }
         </div>
       </section>
@@ -444,7 +457,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
         [from]="fromSec()"
         [to]="toSec()"
         [terminal]="drill.state().entity"
-        [sourceLabel]="workspace().entityLabel"
+        [sourceLabel]="plural(workspace().entityLabel)"
         [attrs]="rowAttrs()"
         [text]="drill.state().q ?? ''"
         [selected]="drill.state().row"
@@ -455,7 +468,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
     @if (drill.state().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="workspace().entityLabel"
+        [sourceLabel]="plural(workspace().entityLabel)"
         (closed)="drill.closeRow()"
         (openRow)="drill.openRow($event)"
         (showTerminal)="drill.setEntity($event)"
@@ -473,6 +486,12 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       border: 1px solid var(--line);
       border-radius: var(--r-md);
       background: var(--surface);
+    }
+    .wf-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--line);
+      margin: 0 2px;
     }
     .wf-label {
       font-size: 12px;
@@ -622,7 +641,7 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       max-height: 240px;
       overflow-y: auto;
     }
-    .atm-tile {
+    .fleet-tile {
       display: flex;
       flex-direction: column;
       gap: 5px;
@@ -634,46 +653,46 @@ function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
       text-align: left;
       cursor: pointer;
     }
-    .atm-tile:hover {
+    .fleet-tile:hover {
       background: var(--hover);
     }
-    .atm-tile.active {
+    .fleet-tile.active {
       border-color: var(--accent);
       box-shadow: 0 0 0 1px var(--accent);
     }
-    .atm-tile[data-state='critical'] {
+    .fleet-tile[data-state='critical'] {
       border-top-color: var(--danger);
     }
-    .atm-tile[data-state='elevated'] {
+    .fleet-tile[data-state='elevated'] {
       border-top-color: var(--warn);
     }
-    .atm-tile[data-state='quiet'] {
+    .fleet-tile[data-state='quiet'] {
       border-top-style: dashed;
       border-top-color: var(--warn);
     }
-    .atm-tile[data-state='healthy'] {
+    .fleet-tile[data-state='healthy'] {
       border-top-color: var(--ok);
     }
-    .atm-top,
-    .atm-mid {
+    .fleet-top,
+    .fleet-mid {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
     }
-    .atm-id {
+    .fleet-id {
       font-weight: 600;
       font-size: 12.5px;
     }
-    .atm-ratio {
+    .fleet-ratio {
       font-size: 11px;
       color: var(--fg-2);
     }
-    .atm-cnt {
+    .fleet-cnt {
       font-size: 14px;
       font-weight: 600;
     }
-    .atm-wf {
+    .fleet-wf {
       font-size: 10.5px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -846,6 +865,7 @@ export class MonitoringDashboard {
   protected readonly drill = inject(DrillContext);
 
   readonly workspace = input.required<WorkspaceDef>();
+  protected readonly plural = plural;
 
   protected readonly fmt = (n: number) => NUM.format(Math.round(n));
   protected readonly states: readonly ('all' | FleetHealthState)[] = [
@@ -1017,6 +1037,12 @@ export class MonitoringDashboard {
   );
 
   protected readonly allWfIds = computed(() => this.workspace().workflows.map((w) => w.dto.id));
+  protected readonly groupItems = computed(() =>
+    this.workspace().workflows.map((w) => ({ id: w.dto.id, group: w.dataset.group })),
+  );
+  protected readonly hasGroups = computed(() =>
+    this.workspace().workflows.some((w) => !!w.dataset.group?.trim()),
+  );
   protected readonly activeWfIds = computed(() => {
     const picked = this.drill.state().workflows;
     return picked.length ? picked.filter((id) => this.allWfIds().includes(id)) : this.allWfIds();
@@ -1536,7 +1562,7 @@ export class MonitoringDashboard {
   });
 
   protected shortWf(id: string): string {
-    return id.replace(/^always-on-/, '');
+    return id;
   }
 
   protected toggleTerminal(terminal: string): void {

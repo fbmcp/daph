@@ -50,7 +50,7 @@ import { PRESET_META, resolveWorkspaces, WorkspaceDef } from './shared/workspace
       <section class="panel empty">
         <h2>No data workspaces configured yet</h2>
         <p class="muted">
-          Choose a dashboard preset (Monitoring, Schools, Hotels, Financial, or Real Estate) during
+          Choose a dashboard preset (Monitoring, Subjects, Entities, Series, or Transactions) during
           data ingestion setup to launch a tailored multi-dimensional dashboard immediately.
         </p>
         <div class="preset-row">

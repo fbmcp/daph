@@ -39,9 +39,9 @@ describe('toRowDto', () => {
     const r = toRowDto(
       {
         instance: 'sandbox',
-        workflow: 'atm',
-        terminal: 'ATM-1',
-        archive: 'ATM-1.zip',
+        workflow: 'monitoring',
+        terminal: 'T-1',
+        archive: 'T-1.zip',
         inner_archive: '',
         file: 'logs/app.log',
         line: 7,
@@ -56,7 +56,7 @@ describe('toRowDto', () => {
       3,
     );
     expect(r.id).toBe('r3');
-    expect(r.terminal).toBe('ATM-1');
+    expect(r.terminal).toBe('T-1');
     expect(r.file).toBe('logs/app.log');
     expect(r.line).toBe('7');
     expect(r.ts).toBe('2026-11-29T10:00:01.000Z');
@@ -67,7 +67,7 @@ describe('toRowDto', () => {
     const r = toRowDto(
       JSON.parse(
         '{"instance":"sandbox","cycle_id":"","backup_dir":"","workflow":"wf","workflow_revision":null,' +
-          '"config_hash":"8fbf","run_id":"01M97QBE7P7JPX2BKNKGB7D794","terminal":"","archive":"input/ATM-7_logs.zip",' +
+          '"config_hash":"8fbf","run_id":"01M97QBE7P7JPX2BKNKGB7D794","terminal":"","archive":"input/T-7_logs.zip",' +
           '"file":"logs/app.log","line":4,"raw":"{\\"level\\":\\"ERROR\\"}","event_ts":1795946404000000000,' +
           '"event_date":"2026-11-29","event_time":"10:00:04.000","inner_archive":"","level":"ERROR","msg":"disk full","txn":null}',
       ),
@@ -112,8 +112,8 @@ describe('terminalLines', () => {
   it('says where each terminal came from', () => {
     const [a, b, c] = terminalLines([
       {
-        archive: 'input/wrapped/ATM-0412_logs.zip',
-        terminal: 'ATM-0412',
+        archive: 'input/wrapped/T-0412_logs.zip',
+        terminal: 'T-0412',
         source: 'archiveName',
         file: null,
         holdingArchive: null,
@@ -136,7 +136,7 @@ describe('terminalLines', () => {
         error: 'no match',
       },
     ]);
-    expect(a.how).toBe('from the archive name (ATM-0412_logs.zip)');
+    expect(a.how).toBe('from the archive name (T-0412_logs.zip)');
     expect(b.how).toBe('from a file in the archive (cfg/id.txt)');
     expect(c.terminal).toBeNull();
     expect(c.error).toBe('no match');
@@ -193,8 +193,8 @@ describe('input', () => {
 
 describe('saving', () => {
   it('checks workflow ids like fbmcp-c', () => {
-    expect(isWorkflowId('atm-logs_2')).toBe(true);
-    expect(isWorkflowId('ATM')).toBe(false);
+    expect(isWorkflowId('monitoring-logs_2')).toBe(true);
+    expect(isWorkflowId('MONITORING')).toBe(false);
     expect(isWorkflowId('-x')).toBe(false);
     expect(isWorkflowId('a'.repeat(65))).toBe(false);
   });

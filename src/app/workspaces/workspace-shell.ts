@@ -15,9 +15,9 @@ import type { DashboardPreset } from '../core/dataset';
 import { Kiosk } from '../core/kiosk';
 import { Me } from '../core/me';
 import { UploadDialog } from '../ui/upload-dialog';
-import { CompanyDashboard } from './company/company-dashboard';
+import { HotelsDashboard } from './hotels/hotels-dashboard';
 import { FinancialDashboard } from './financial/financial-dashboard';
-import { InfoDashboard } from './info/info-dashboard';
+import { SchoolsDashboard } from './schools/schools-dashboard';
 import { MonitoringDashboard } from './monitoring/monitoring-dashboard';
 import { RealEstateDashboard } from './real-estate/real-estate-dashboard';
 import { PRESET_META, resolveWorkspaces } from './shared/workspace-resolver';
@@ -35,8 +35,8 @@ import { WorkspaceWorkbench } from './workspace-workbench';
     RouterLinkActive,
     UploadDialog,
     MonitoringDashboard,
-    InfoDashboard,
-    CompanyDashboard,
+    SchoolsDashboard,
+    HotelsDashboard,
     FinancialDashboard,
     RealEstateDashboard,
     WorkspaceWorkbench,
@@ -102,10 +102,10 @@ import { WorkspaceWorkbench } from './workspace-workbench';
             <app-monitoring-dashboard [workspace]="ws" />
           }
           @case ('schools') {
-            <app-info-dashboard [workspace]="ws" />
+            <app-schools-dashboard [workspace]="ws" />
           }
           @case ('hotels') {
-            <app-company-dashboard [workspace]="ws" />
+            <app-hotels-dashboard [workspace]="ws" />
           }
           @case ('financial') {
             <app-financial-dashboard [workspace]="ws" />

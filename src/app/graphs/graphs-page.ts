@@ -1074,15 +1074,15 @@ export class GraphsPage {
       this.records() &&
       this.datasets().every((d) => d.shape === 'records' || d.mode === 'snapshot'),
   );
-  /** The one picked workflow's subject (`dataset.subject`), for "Find a student". */
+  /** The one picked workflow's subject (`dataset.subject`), for "Find a subject". */
   protected readonly subject = computed(() => {
     const id = this.singleWorkflow();
     const w = id ? (this.workflows.value() ?? []).find((x) => x.id === id) : undefined;
     return w ? datasetOf(w).subject : undefined;
   });
-  /** What the picked workflows call a row: "grade" and "grades", else "event" and "events". */
+  /** What the picked workflows call a row: "score" and "scores", else "event" and "events". */
   protected readonly words = computed(() => rowWords(this.datasets()));
-  /** What the picked workflows call a source, e.g. "School"; "Source" by default. */
+  /** What the picked workflows call a source, e.g. "Site"; "Source" by default. */
   protected readonly sourceName = computed(() => sourceLabel(this.datasets()));
   protected readonly plural = plural;
   protected capital(s: string): string {

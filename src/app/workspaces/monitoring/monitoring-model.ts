@@ -3,6 +3,7 @@
 
 import type { OverviewWorkflowDto, SummaryTotalDto } from '../../api/generated/models';
 import { ChartData } from '../../charts/time-chart';
+import { plural } from '../../core/dataset';
 import { compareToUsual } from '../../overview/attention';
 import { KpiCardItem, KpiTone } from '../shared/kpi-ribbon';
 import { listSlot, WorkspaceDef } from '../shared/workspace-resolver';
@@ -85,8 +86,8 @@ export function buildMonitoringKpis(
     { label: string; ids: string[]; count: number; usual: number; spark: number[] }
   >();
   const roleLabel: Record<string, string> = {
-    crashes: 'Crashes / UEH',
-    'device-faults': 'Device / XFS Faults',
+    crashes: 'Crashes',
+    'device-faults': 'Device / Hardware Faults',
     errors: 'Errors',
     reboots: 'Reboots',
     warnings: 'Warnings',
@@ -273,12 +274,13 @@ export function buildMonitoringVerdict(
   const elev = cards.filter((c) => c.state === 'elevated');
   const quiet = cards.filter((c) => c.state === 'quiet');
   const unit = ws.entityLabel;
+  const units = plural(unit);
 
   if (crit.length) {
     const top = crit[0]!;
     return {
       tone: 'danger',
-      headline: `${crit.length} of ${cards.length} ${unit}s critical — ${top.terminal} at ${top.ratio ? top.ratio.toFixed(1) + '×' : top.events24h + ' events'}`,
+      headline: `${crit.length} of ${cards.length} ${units} critical — ${top.terminal} at ${top.ratio ? top.ratio.toFixed(1) + '×' : top.events24h + ' events'}`,
       sub: top.worstWorkflow
         ? `Primary anomaly signal: ${top.worstWorkflow}. Click a ${unit} or spike to drill down to log lines.`
         : `Click a ${unit} tile to isolate its timeline, facets, and raw logs.`,
@@ -287,14 +289,14 @@ export function buildMonitoringVerdict(
   if (elev.length || quiet.length) {
     return {
       tone: 'warn',
-      headline: `${elev.length + quiet.length} of ${cards.length} ${unit}s need a look (${elev.length} elevated, ${quiet.length} quiet)`,
+      headline: `${elev.length + quiet.length} of ${cards.length} ${units} need a look (${elev.length} elevated, ${quiet.length} quiet)`,
       sub: `Compare against the 14-day baseline and click any dimension to cross-filter.`,
     };
   }
   return {
     tone: 'ok',
     headline: cards.length
-      ? `All ${cards.length} ${unit}s operating within usual baseline`
+      ? `All ${cards.length} ${units} operating within usual baseline`
       : `Monitoring ${ws.workflows.length} signals`,
     sub: 'Drag across the timeline to zoom or pick any facet below to inspect raw log lines.',
   };

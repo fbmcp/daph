@@ -40,7 +40,7 @@ From top to bottom. Every workflow is one entry, whether it holds events or a da
   problems are, not only that they exist. Each workflow with events is one row: its name, its size ("24.4k · ×1.2")
   and a strip of cells, one per source, sorted so the worst come first. A cell is red when the source is far above its
   own usual (`terminalRatio`), dashed amber when a source that is usually busy went quiet, and grey otherwise, darker
-  the bigger it is. The right of the row names the worst source ("ATM-007 ×7.2"). Click a cell to open Explore on that
+  the bigger it is. The right of the row names the worst source ("T-007 ×7.2"). Click a cell to open Explore on that
   workflow and source; click the name to open the workflow. A **Sources | Rules** switch changes the cells to the
   workflow's rules (failure rate and p95 against before). fbmcp-c returns at most 20 sources per workflow, so a
   source outside that list is never drawn as quiet, and unusual sources that do not fit in the strip show as "+N". The map is built from
@@ -50,23 +50,23 @@ From top to bottom. Every workflow is one entry, whether it holds events or a da
   opens Explore already filtered, as in the table below. Workflows with events come first, the most unusual first (by
   the worst signal's score), then the datasets (scores of different kinds are not comparable).
 - **Datasets** (or **Workflows** when no workflow has timed events, so there is no map). One table for what the map does not show, with the same columns for events and datasets:
-  workflow, kind, how big it is now ("12,400 in 24 h", "3,132 grades"), against usual, and a trend. For events the
-  trend is the last 15 days as bars; for a dataset it is its main measure ("Average grade 10.4"), and it has no
+  workflow, kind, how big it is now ("12,400 in 24 h", "3,132 scores"), against usual, and a trend. For events the
+  trend is the last 15 days as bars; for a dataset it is its main measure ("Average score 10.4"), and it has no
   "against usual". The first 8 show; "Show N more" shows the rest. With nothing flagged, it is called "Workflows".
   With more than 8 workflows, a search box beside the title finds one by name, in both parts.
 - **Datasets** (`overview/datasets.ts`) have a headline: how many rows it has in its own words (`dataset.labels`, e.g.
-  "Grades 3,132"), and for measurements the main measure's average and the middle 80% of its values (10th to 90th
+  "Scores 3,132"), and for measurements the main measure's average and the middle 80% of its values (10th to 90th
   percentile, from fbmcp-c's `GET /api/v1/measures` over every row). They have no "against the usual day". Two kinds of
   signal instead:
   - **Since last export** (snapshots; `exportSignals`). fbmcp-c's `GET /api/v1/measures/changes` compares the current
     export with the one it replaced. A line is shown when the row count moved by 20% or more (`EXPORT_ROWS`: "34
-    students fewer than the last export (686 → 652)"), a value's rows did ("Art (subject): new, 30 grades"), or an
-    average moved by 10% or more (`EXPORT_MEAN`: "Average grade of Math (subject) fell from 10.4 to 9.1 (−13%)").
+    subjects fewer than the last export (686 → 652)"), a value's rows did ("Art (subject): new, 30 scores"), or an
+    average moved by 10% or more (`EXPORT_MEAN`: "Average score of Math (subject) fell from 10.4 to 9.1 (−13%)").
     Values with fewer than 10 rows are left out by fbmcp-c.
   - **Against the others** (measurements; `peerSignals`). For each of the first 3 dimension fields, the 50 largest
     values: one whose average of the main measure is at least half the middle 80% of all values (`PEER_SPREAD`) away
-    from the average of all, over 20 rows or more (`PEER_MIN`): "Math (subject): average grade 6.5, far below the 11.2
-    of all". Row counts are not compared across values: a smaller school has fewer students, and that is not news.
+    from the average of all, over 20 rows or more (`PEER_MIN`): "Math (subject): average score 6.5, far below the 11.2
+    of all". Row counts are not compared across values: a smaller site has fewer subjects, and that is not news.
 - The signals also make the dashboards' `attention` tile ([dashboards.md](dashboards.md)): a list of at most 8,
   worst first, including offline agents and failed runs. Both read their numbers through
   `overview/overview-numbers.ts`.

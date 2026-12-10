@@ -20,7 +20,7 @@ describe('real-estate-model', () => {
       latestRevision: 1,
       updatedAt: '2026-12-01T00:00:00Z',
       dataset: {
-        group: 'Real Estate',
+        group: 'Transactions',
         shape: 'events',
         mode: 'snapshot',
         fields: {

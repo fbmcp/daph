@@ -12,7 +12,7 @@ log and the result live in the page, and a refresh clears them. Code: `src/app/s
   handover is in memory (`SandboxService.give`), never in the URL or local storage.
 - **Start from** above the config loads any workflow's latest revision.
 
-![The sandbox: a config from atm-errors and pasted lines](images/sandbox-editor.png)
+![The sandbox: a config from monitoring-errors and pasted lines](images/sandbox-editor.png)
 
 ## Running
 
@@ -49,7 +49,7 @@ machine name you gave), or why there is none. It also sums up: files read, lines
 
 ![The Rules tab: flows by outcome](images/sandbox-rules.png)
 
-Screenshots: the atm-errors workflow and seven pasted lines named `T-0412_logs.zip`.
+Screenshots: the monitoring-errors workflow and seven pasted lines named `T-0412_logs.zip`.
 
 The model behind the page is `sandbox-model.ts` (spec: `sandbox-model.spec.ts`): it maps the engine's report rows
 (NDJSON columns such as `event_ts` and `inner_archive`) to the rows table's `RowDto`, words the terminal lines and

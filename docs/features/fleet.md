@@ -1,6 +1,6 @@
 # Fleet
 
-The Fleet tab shows only when some workflow adds events over time. It is named after the shared source label (`dataset.source.label`, for example Terminals), else Fleet. A tab named after the subject label (Students) opens the subject page (`app.ts`).
+The Fleet tab shows only when some workflow adds events over time. It is named after the shared source label (`dataset.source.label`, for example Terminals), else Fleet. A tab named after the subject label (Subjects) opens the subject page (`app.ts`).
 
 `src/app/fleet/fleet-page.ts` (`/fleet`) compares every terminal with its own usual day (the average of the 14 days
 before) and puts the ones that need a look first. The 24 hours end at the newest ingested data (`DataClock`, see

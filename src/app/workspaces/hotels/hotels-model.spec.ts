@@ -4,15 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
 import {
-  buildCompanyKpis,
-  buildUsaliWaterfall,
+  buildHotelsKpis,
+  buildPnlWaterfall,
   extractPnlTotals,
-  resolveCompanyRoles,
-} from './company-model';
+  resolveHotelsRoles,
+} from './hotels-model';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 
-describe('company-model', () => {
-  it('computes weighted Occupancy, ADR, RevPAR, and USALI waterfall accurately', () => {
+describe('hotels-model', () => {
+  it('computes weighted Occupancy, ADR, RevPAR, and P&L waterfall accurately', () => {
     const totals = extractPnlTotals({
       rooms_available: 10000,
       rooms_sold: 7000,
@@ -32,29 +32,29 @@ describe('company-model', () => {
       net_operating_income: 180000,
     });
 
-    const kpis = buildCompanyKpis(totals, 'EUR');
+    const kpis = buildHotelsKpis(totals, 'EUR');
     expect(kpis.find((k) => k.id === 'revenue')?.value).toBe('€1.00M');
     expect(kpis.find((k) => k.id === 'gop')?.delta).toBe('30.0%');
     expect(kpis.find((k) => k.id === 'occupancy')?.value).toBe('70.0%');
     expect(kpis.find((k) => k.id === 'revpar')?.value).toBe('€100.00');
     expect(kpis.find((k) => k.id === 'revpar')?.delta).toBe('RevPAR €70.00');
 
-    const wf = buildUsaliWaterfall(totals);
+    const wf = buildPnlWaterfall(totals);
     expect(wf.length).toBe(9);
     expect(wf[0]!.value).toBe(1_000_000);
     expect(wf[wf.length - 1]!.value).toBe(180_000);
     expect(wf[wf.length - 1]!.pctOfRevenue).toBeCloseTo(18.0, 2);
   });
 
-  it('adapts cleanly to a single bookings-only feed without USALI P&L columns', () => {
+  it('adapts cleanly to a single records-only feed without P&L columns', () => {
     const dto = {
-      id: 'resort-bookings',
+      id: 'resort-records',
       dataset: {
         group: 'Resort Group',
         sourceLabel: 'Workbook',
         dashboard: { preset: 'hotels', role: 'transactions', currency: 'USD' },
         fields: {
-          hotel_name: { role: 'dimension', label: 'Hotel' },
+          entity_name: { role: 'dimension', label: 'Entity' },
           channel: { role: 'dimension', label: 'Channel' },
           room_type: { role: 'dimension', label: 'Room Type' },
           total_amount: { role: 'measure', label: 'Booking Revenue' },
@@ -65,15 +65,15 @@ describe('company-model', () => {
 
     const ws = resolveWorkspaces([dto])[0]!;
 
-    expect(ws.entityLabel).toBe('Property');
-    const roles = resolveCompanyRoles(ws);
-    expect(roles.hasUsaliPnl).toBe(false);
-    expect(roles.entityField?.field).toBe('hotel_name');
+    expect(ws.entityLabel).toBe('Entity');
+    const roles = resolveHotelsRoles(ws);
+    expect(roles.hasPnl).toBe(false);
+    expect(roles.entityField?.field).toBe('entity_name');
     expect(roles.totalRevenue?.field).toBe('total_amount');
     expect(roles.cancelFlag?.field).toBe('is_canceled');
     expect(roles.segmentDims.map((d) => d.field)).toContain('channel');
 
-    const kpis = buildCompanyKpis(
+    const kpis = buildHotelsKpis(
       extractPnlTotals({ total_revenue: 250_000 }),
       'USD',
       false,

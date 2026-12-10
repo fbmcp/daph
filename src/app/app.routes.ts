@@ -79,6 +79,11 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/workflow-editor').then((m) => m.WorkflowEditor),
       },
       {
+        path: 'groups',
+        title: 'Groups · daph',
+        loadComponent: () => import('./settings/groups').then((m) => m.GroupsSettings),
+      },
+      {
         path: 'agents',
         title: 'Agents · daph',
         loadComponent: () => import('./settings/agents').then((m) => m.AgentsSettings),

@@ -33,7 +33,7 @@ export const EMPTY_FILTER: GlobalFilter = { workflows: [], where: [] };
 const FIELD = /^[A-Za-z0-9_.-]{1,128}$/;
 const RANGE = 'r:';
 
-/** `school=A|B;age=r:10..12`: conditions split by `;`, a condition by its first `=`, values by `|`, each percent-encoded. */
+/** `site=A|B;age=r:10..12`: conditions split by `;`, a condition by its first `=`, values by `|`, each percent-encoded. */
 export function encodeWhere(where: readonly Condition[]): string | null {
   const parts = where
     .filter((c) => FIELD.test(c.field))
@@ -234,7 +234,7 @@ export function cohortQuery(
   return q;
 }
 
-/** A condition in words: `school is A or B`, `age 10 to 12`, `grade 12 or more`. */
+/** A condition in words: `site is A or B`, `age 10 to 12`, `score 12 or more`. */
 export function conditionText(c: Condition, label = c.field): string {
   const parts: string[] = [];
   if (c.values?.length) parts.push(`${label} is ${c.values.join(' or ')}`);
@@ -301,7 +301,7 @@ export function sameFilter(a: GlobalFilter, b: GlobalFilter): boolean {
   return key(a) === key(b);
 }
 
-/** What conditions did to a join, in a sentence: "Narrowed by school (school-grades). Not in these datasets: age." */
+/** What conditions did to a join, in a sentence: "Narrowed by site (subject-scores). Not in these datasets: age." */
 export function cohortSentence(q: CohortQuery | undefined): string {
   if (!q || (!q.used.length && !q.skipped.length)) return '';
   const parts: string[] = [];

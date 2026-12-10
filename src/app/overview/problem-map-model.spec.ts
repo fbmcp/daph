@@ -28,7 +28,7 @@ function wf(over: Partial<WorkflowNumbers> = {}): WorkflowNumbers {
 
 function rule(over: Partial<RuleNumbers> = {}): RuleNumbers {
   return {
-    workflow: 'atm-errors',
+    workflow: 'monitoring-errors',
     name: 'payment',
     kind: 'sequence',
     last24h: { count: 1000, completed: 980, failures: 20, failed: 20, timed: 1000, p95: 4000 },
@@ -143,7 +143,7 @@ describe('rulesMap', () => {
       name: 'refund',
       last24h: { count: 1000, completed: 700, failures: 300, failed: 300, timed: 1000, p95: 4000 },
     });
-    const m = rulesMap([{ ...wf({ id: 'atm-errors' }), rules: [rule(), bad] }]);
+    const m = rulesMap([{ ...wf({ id: 'monitoring-errors' }), rules: [rule(), bad] }]);
     expect(m.rows[0].cells[0].key).toBe('refund');
     expect(m.rows[0].cells[0].tone).toBe('hot');
     expect(m.rows[0].cells[1].tone).toBe('calm');
@@ -171,23 +171,23 @@ describe('dimensionsMap', () => {
             kind: 'peer',
             score: 2.2,
             short: '−22%',
-            text: 'Northgate average grade is 22% below all rows',
+            text: 'Northgate average score is 22% below all rows',
             why: 'Peer comparison',
-            link: { path: ['/explore'], query: { wf: 'grades', dim: 'school', val: 'Northgate' } },
+            link: { path: ['/explore'], query: { wf: 'grades', dim: 'site', val: 'Northgate' } },
           },
         ],
       },
-      { id: 'roster', signals: [], extra: '120 students' },
+      { id: 'roster', signals: [], extra: '120 subjects' },
     ]);
     expect(m.lens).toBe('dimensions');
     expect(m.rows[0].id).toBe('grades');
     expect(m.rows[0].cells[0]).toMatchObject({
-      key: 'school: Northgate',
+      key: 'site: Northgate',
       tone: 'hot',
       text: '−22%',
     });
     expect(m.rows[1].id).toBe('roster');
-    expect(m.rows[1].cells[0]).toMatchObject({ key: '120 students', tone: 'calm' });
+    expect(m.rows[1].cells[0]).toMatchObject({ key: '120 subjects', tone: 'calm' });
   });
 });
 

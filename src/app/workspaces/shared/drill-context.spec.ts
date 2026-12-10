@@ -20,7 +20,7 @@ describe('drill-context pure helpers', () => {
     const filters = [
       { field: 'area', op: 'eq' as const, value: 'Cash handling' },
       { field: 'market_segment', op: 'in' as const, values: ['Online TA', 'Direct'] },
-      { field: 'grade', op: 'range' as const, min: 0, max: 10, workflow: 'school-grades' },
+      { field: 'score', op: 'range' as const, min: 0, max: 10, workflow: 'subject-scores' },
     ];
     const encoded = encodeDrillFilters(filters);
     expect(encoded).toBeTruthy();
@@ -31,7 +31,7 @@ describe('drill-context pure helpers', () => {
   it('encodes and decodes full drill state', () => {
     const state = {
       range: '7d' as const,
-      workflows: ['always-on-errors', 'always-on-xfs-dispense-errors'],
+      workflows: ['monitoring-errors', 'monitoring-device-errors'],
       entity: '0891',
       filters: [{ field: 'fault_class', op: 'eq' as const, value: 'Hardware fault' }],
       focus: 'withdrawal',
@@ -47,13 +47,13 @@ describe('drill-context pure helpers', () => {
   it('converts drill state to QueryFilterDto[] and Row Attrs JSON', () => {
     const filters = [
       { field: 'area', op: 'eq' as const, value: 'Cash handling' },
-      { field: 'grade', op: 'range' as const, max: 10 },
+      { field: 'score', op: 'range' as const, max: 10 },
     ];
     const qf = toQueryFilters(filters, '0891', '@source');
     expect(qf).toEqual([
       { field: '@source', op: 'eq', value: '0891' },
       { field: 'area', op: 'eq', value: 'Cash handling' },
-      { field: 'grade', op: 'range', min: null, max: 10 },
+      { field: 'score', op: 'range', min: null, max: 10 },
     ]);
     expect(toRowAttrsJson(filters)).toBe(JSON.stringify({ area: 'Cash handling' }));
   });

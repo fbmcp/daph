@@ -21,7 +21,7 @@ files are in `src/app/dashboards/`.
    - for **a value by group** (`measures`): the workflow, the value (a measure field, or "Count the rows"), what to take
      of it (average, median, highest, lowest, total, 90th percentile, rows with a value), and the field to group by.
      The fields come from the workflow's dataset. When another workflow is about the same subjects (the same subject
-     field), "Group by a field of" offers it, so grades can be grouped by the student's mother's education; then only
+     field), "Group by a field of" offers it, so scores can be grouped by the subject's mother's education; then only
      average, median, highest, lowest or the number of subjects are offered. The time starts at "Every row (no time)";
      a range can still be set. Measure tiles have no source or text;
    - an optional source (one terminal), suggested from the workflow's sources of the last 30 days, most events first;
@@ -46,16 +46,24 @@ files are in `src/app/dashboards/`.
    ranking and trend. In Flows it offers the open rule's outcomes and duration; with no rule open, Pin is
    off. The pinned tile keeps the workflows, terminal and range; a zoomed range stays fixed. A view of a set of
    workflows pins that set. A category belongs to one workflow, so with a set picked Pin offers the category's
-   ranking and trend once per workflow ("atm-errors: fault values, ranked"). Pick a dashboard or
+   ranking and trend once per workflow ("monitoring-errors: fault values, ranked"). Pick a dashboard or
    "New dashboard…" (`dashboards/pin.ts`, `pinOptions` in `dashboards/spec.ts`).
 3. **Ask** the assistant, and keep a tile from the answer ([ai-mode.md](ai-mode.md)).
 
 A tile holds all workflows, one, or a set of 2 to 20 (`workflow` for one, `workflows` for a set; never both). A
 rule, category or number tile holds exactly one, because those belong to one workflow's config. Several workflows over
 time are split by workflow, so each keeps its own line; the one-number tile and top sources add the
-workflows' events together. The tile's subtitle names the set ("atm-errors, network-timeouts", or "4 workflows").
+workflows' events together. The tile's subtitle names the set ("monitoring-errors, network-timeouts", or "4 workflows").
 Summaries of a set are read one workflow at a time and added up (`DataService.totalsOf`), because older fbmcp-c
 releases read `Workflow=a,b` on summaries as one id and return nothing.
+
+## Workflow groups
+
+A workflow may carry `dataset.group`, a label shown as group pills above a workspace dashboard and on the Overview.
+Picking a pill filters the dashboard to that group's workflows; All clears it, and Other covers workflows without a
+group. The URL keeps the workflow ids, never the group name. Groups are managed in [Settings > Groups](settings.md),
+which writes `dataset.group` as a new revision of each changed workflow. A group is not a workspace: workspaces are
+formed by `dataset.dashboard.title` (`workspaces/shared/workspace-resolver.ts`).
 
 ## New dashboard
 
@@ -150,20 +158,20 @@ Every tile can be changed or removed afterwards.
 - **Who the best are** (`top`): a measures tile with `measure` and `dimension` shows the N subjects with the highest
   average of the measure (each subject's own average) against everyone, by the values of the factor. Each value has two
   bars on one 0-100% scale: the share of everyone that has it, and the share of the top group that has it ("27% of all
-  students have a mother with higher education, 70% of the top 10"). Hover gives the counts. From `POST /measures/join`
+  subjects have a mother with higher education, 70% of the top 10"). Hover gives the counts. From `POST /measures/join`
   with `groupBy`, `sort` and `top` (`topJoin`, `cohortData` in `dashboards/tile-measures.ts`, `charts/cohort-chart.ts`).
   The form's "Who the best are" turns it on (not together with a second factor); chart bars or table.
 - **Value order.** A workflow can say how a dimension's values rank, lowest first (`dataset.order`, for example mother's
   education from "None" to "Higher education"). Rankings, grids and "who the best are" list the values in that order
   (`orderOf` in `dashboards/tile-loader.ts`); values it does not list go last. Without it, names that start with a number
   follow the number, and the rest go by size.
-- **Empty measure tiles** say what they read ("Nothing to show: school-students has no “grade” grouped by “Medu”")
+- **Empty measure tiles** say what they read ("Nothing to show: subject-directory has no “score” grouped by “Medu”")
   instead of "No rows in this period", because a measure tile has no period unless it has a range.
 - **Grouped by a linked workflow**: a measures tile with `dimensionWorkflow` groups a measure by a dimension that only
-  another workflow has, joined by the subject both share (the average grade per school, when grades have no school
-  field but students do). fbmcp-c does the join (`POST /measures/join` with `groupBy`, `groupedJoin` in
+  another workflow has, joined by the subject both share (the average score per site, when scores have no site
+  field but subjects do). fbmcp-c does the join (`POST /measures/join` with `groupBy`, `groupedJoin` in
   `tile-measures.ts`). Each value is the `agg` (average, median, lowest, highest, or the number of subjects) of the
-  subjects' own averages, so a student with more grades does not weigh more. Bars or table, and pie or donut for the
+  subjects' own averages, so a subject with more scores does not weigh more. Bars or table, and pie or donut for the
   subjects' count; no spread. The assistant proposes these tiles, and the tile form edits them. It cannot be saved as a
   workflow view.
 - **Expand** (⤢): shows the tile large. ← and → go to the other tiles; Esc closes.

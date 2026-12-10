@@ -28,19 +28,19 @@ describe('workflow views', () => {
     const view = asView(
       {
         kind: 'measures',
-        title: 'Average grade',
+        title: 'Average score',
         workflow: 'grades',
         range: 'last_7d',
         terminal: null,
-        measure: 'grade',
+        measure: 'score',
         dimension: 'subject',
       },
       'grades',
     );
     expect(view).toEqual({
       kind: 'measures',
-      title: 'Average grade',
-      measure: 'grade',
+      title: 'Average score',
+      measure: 'score',
       dimension: 'subject',
     });
   });

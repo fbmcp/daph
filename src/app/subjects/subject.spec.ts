@@ -9,17 +9,17 @@ const wf = (id: string, dataset: object | null) => ({ id, dataset });
 describe('subjects', () => {
   it('link the workflows that name the same subject field', () => {
     const list = [
-      wf('school-incidents', {
-        subject: { field: 'student_id', label: 'Student' },
+      wf('subject-incidents', {
+        subject: { field: 'subject_id', label: 'Subject' },
         labels: { one: 'incident', many: 'incidents' },
       }),
-      wf('school-grades', { subject: { field: 'student_id', label: 'Student' } }),
-      wf('atm-errors', null),
+      wf('subject-scores', { subject: { field: 'subject_id', label: 'Subject' } }),
+      wf('monitoring-errors', null),
       wf('staff', { subject: { field: 'staff_id', label: 'Teacher' } }),
     ];
-    expect(linkedBy(list, 'student_id').map((w) => [w.id, w.many])).toEqual([
-      ['school-grades', 'rows'],
-      ['school-incidents', 'incidents'],
+    expect(linkedBy(list, 'subject_id').map((w) => [w.id, w.many])).toEqual([
+      ['subject-scores', 'rows'],
+      ['subject-incidents', 'incidents'],
     ]);
     expect(linkedBy(list, '')).toEqual([]);
   });
@@ -27,13 +27,13 @@ describe('subjects', () => {
   it('offer the subject first to break down by, never a personal one', () => {
     const d = datasetOf({
       dataset: {
-        fields: { student_id: 'id', subject: 'dimension' },
-        subject: { field: 'student_id', label: 'Student' },
+        fields: { subject_id: 'id', subject: 'dimension' },
+        subject: { field: 'subject_id', label: 'Subject' },
       },
     });
     expect(dimensionOptions(d, 'Workbook').map((o) => o.label)).toEqual([
       'All rows',
-      'Student (student_id)',
+      'Subject (subject_id)',
       'subject',
       'Workbook',
     ]);

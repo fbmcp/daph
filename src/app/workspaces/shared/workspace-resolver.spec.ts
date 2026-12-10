@@ -22,65 +22,91 @@ function wf(id: string, dataset: Record<string, unknown>): WorkflowDto {
 
 describe('workspace-resolver', () => {
   it('slugifies workspace names cleanly', () => {
-    expect(slugifyWorkspace('ATM Always-On')).toBe('atm-always-on');
-    expect(slugifyWorkspace('School 2025/26')).toBe('school-2025-26');
-    expect(slugifyWorkspace('  Hotel Management  ')).toBe('hotel-management');
+    expect(slugifyWorkspace('Monitoring')).toBe('monitoring');
+    expect(slugifyWorkspace('Subjects')).toBe('subjects');
+    expect(slugifyWorkspace('  Entity Management  ')).toBe('entity-management');
   });
 
-  it('groups workflows by dataset.group and preserves explicit presets', () => {
+  it('groups workflows by dashboard.title and preserves explicit presets', () => {
     const list = resolveWorkspaces([
-      wf('always-on-warnings', {
-        group: 'ATM Always-On',
+      wf('monitoring-warnings', {
+        group: 'Monitoring',
         shape: 'events',
         mode: 'append',
-        source: { label: 'ATM' },
-        dashboard: { preset: 'monitoring', role: 'warnings', severity: 'low' },
-      }),
-      wf('always-on-ueh-exceptions', {
-        group: 'ATM Always-On',
-        shape: 'events',
-        mode: 'append',
-        source: { label: 'ATM' },
-        dashboard: { preset: 'monitoring', role: 'crashes', severity: 'critical' },
-      }),
-      wf('hotel-pnl-monthly', {
-        group: 'Hotel Management',
-        shape: 'measurements',
-        mode: 'snapshot',
-        subject: { field: 'property_id', label: 'Property' },
+        source: { label: 'Terminal' },
         dashboard: {
-          preset: 'hotels',
-          role: 'pnl',
-          currency: 'EUR',
-          slots: { entity: 'property_id' },
+          preset: 'monitoring',
+          title: 'Monitoring',
+          role: 'warnings',
+          severity: 'low',
         },
       }),
-      wf('hotel-bookings', {
-        group: 'Hotel Management',
+      wf('monitoring-crashes', {
+        group: 'Monitoring',
+        shape: 'events',
+        mode: 'append',
+        source: { label: 'Terminal' },
+        dashboard: {
+          preset: 'monitoring',
+          title: 'Monitoring',
+          role: 'crashes',
+          severity: 'critical',
+        },
+      }),
+      wf('entity-monthly', {
+        group: 'Entities',
+        shape: 'measurements',
+        mode: 'snapshot',
+        subject: { field: 'entity_id', label: 'Entity' },
+        dashboard: {
+          preset: 'hotels',
+          title: 'Entities',
+          role: 'pnl',
+          currency: 'EUR',
+          slots: { entity: 'entity_id' },
+        },
+      }),
+      wf('entity-records', {
+        group: 'Entities',
         shape: 'events',
         mode: 'snapshot',
-        subject: { field: 'property_id', label: 'Property' },
-        dashboard: { preset: 'hotels', role: 'transactions', currency: 'EUR' },
+        subject: { field: 'entity_id', label: 'Entity' },
+        dashboard: {
+          preset: 'hotels',
+          title: 'Entities',
+          role: 'transactions',
+          currency: 'EUR',
+        },
       }),
-      wf('financial-binance-klines', {
-        group: 'Finance',
+      wf('series-klines', {
+        group: 'Series',
         shape: 'measurements',
         mode: 'snapshot',
         source: { label: 'Symbol' },
-        dashboard: { preset: 'financial', role: 'ohlcv', currency: 'USDT' },
+        dashboard: {
+          preset: 'financial',
+          title: 'Series',
+          role: 'ohlcv',
+          currency: 'USDT',
+        },
       }),
       wf('real-estate-uk-ppd', {
-        group: 'Real Estate',
+        group: 'Transactions',
         shape: 'events',
         mode: 'snapshot',
-        dashboard: { preset: 'real-estate', role: 'sales', currency: 'GBP' },
+        dashboard: {
+          preset: 'real-estate',
+          title: 'Transactions',
+          role: 'sales',
+          currency: 'GBP',
+        },
       }),
-      wf('school-students', {
-        group: 'School 2025/26',
+      wf('subject-directory', {
+        group: 'Subjects',
         shape: 'records',
         mode: 'snapshot',
-        subject: { field: 'student_id', label: 'Student' },
-        dashboard: { preset: 'schools', role: 'directory' },
+        subject: { field: 'subject_id', label: 'Subject' },
+        dashboard: { preset: 'schools', title: 'Subjects', role: 'directory' },
       }),
     ]);
 
@@ -92,20 +118,43 @@ describe('workspace-resolver', () => {
       'schools',
     ]);
 
-    const atm = list[0]!;
-    expect(atm.slug).toBe('atm-always-on');
-    expect(atm.inferred).toBe(false);
+    const monitoring = list[0]!;
+    expect(monitoring.slug).toBe('monitoring');
+    expect(monitoring.inferred).toBe(false);
     // Critical crashes sorted ahead of low warnings
-    expect(atm.workflows.map((w) => w.dto.id)).toEqual([
-      'always-on-ueh-exceptions',
-      'always-on-warnings',
+    expect(monitoring.workflows.map((w) => w.dto.id)).toEqual([
+      'monitoring-crashes',
+      'monitoring-warnings',
     ]);
 
-    const hotel = list[1]!;
-    expect(hotel.currency).toBe('EUR');
-    expect(hotel.entityLabel).toBe('Property');
-    expect(workflowByRole(hotel, 'pnl')?.dto.id).toBe('hotel-pnl-monthly');
-    expect(stringSlot(workflowByRole(hotel, 'pnl'), 'entity')).toBe('property_id');
+    const entity = list[1]!;
+    expect(entity.currency).toBe('EUR');
+    expect(entity.entityLabel).toBe('Entity');
+    expect(workflowByRole(entity, 'pnl')?.dto.id).toBe('entity-monthly');
+    expect(stringSlot(workflowByRole(entity, 'pnl'), 'entity')).toBe('entity_id');
+  });
+
+  it('keeps workflows with the same dashboard.title together whatever their dataset.group', () => {
+    const list = resolveWorkspaces([
+      wf('group-one', {
+        group: 'One',
+        shape: 'events',
+        dashboard: { preset: 'monitoring', title: 'Terminal Operations', role: 'errors' },
+      }),
+      wf('group-two', {
+        group: 'Two',
+        shape: 'events',
+        dashboard: { preset: 'monitoring', title: 'Terminal Operations', role: 'warnings' },
+      }),
+      wf('no-title', {
+        group: 'Two',
+        shape: 'events',
+      }),
+    ]);
+
+    expect(list.map((w) => w.title)).toEqual(['no-title', 'Terminal Operations']);
+    const ops = list.find((w) => w.title === 'Terminal Operations')!;
+    expect(ops.workflows.map((w) => w.dto.id)).toEqual(['group-one', 'group-two']);
   });
 
   it('infers sensible fallback presets for legacy workflows without dataset.dashboard', () => {
@@ -114,14 +163,14 @@ describe('workspace-resolver', () => {
         shape: 'measurements',
         fields: { open: 'measure', high: 'measure', low: 'measure', close: 'measure' },
       }),
-      wf('legacy-school', {
+      wf('legacy-subject', {
         shape: 'records',
-        subject: { field: 'student_id', label: 'Student' },
+        subject: { field: 'subject_id', label: 'Subject' },
       }),
     ]);
 
     expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-klines')?.preset).toBe('financial');
     expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-klines')?.inferred).toBe(true);
-    expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-school')?.preset).toBe('schools');
+    expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-subject')?.preset).toBe('schools');
   });
 });

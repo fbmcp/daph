@@ -12,7 +12,7 @@ import {
 } from '../shared/schema-introspect';
 import { workflowByRole, WorkspaceDef, WorkspaceWorkflow } from '../shared/workspace-resolver';
 
-export interface InfoRoles {
+export interface SchoolsRoles {
   directory?: WorkspaceWorkflow;
   assessments?: WorkspaceWorkflow;
   survey?: WorkspaceWorkflow;
@@ -23,7 +23,7 @@ export interface InfoRoles {
   riskMeasure: ResolvedField | null;
   passThreshold: number;
   piiCount: number;
-  /** Top-level org hierarchy dimensions (e.g. [school, classroom] or [campus, homeroom]). */
+  /** Top-level org hierarchy dimensions (e.g. [site, group] or [campus, cohort]). */
   hierarchy: ResolvedField[];
   /** Assessment breakdown dimensions (e.g. [subject, period] or [course, term]). */
   assessmentDims: ResolvedField[];
@@ -36,10 +36,10 @@ export interface InfoRoles {
 }
 
 /**
- * Resolves all Schools dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
+ * Resolves all Subjects dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
  * Works identically whether data was ingested as 1 combined workbook/CSV or 4 linked workbooks.
  */
-export function resolveInfoRoles(ws: WorkspaceDef): InfoRoles {
+export function resolveSchoolsRoles(ws: WorkspaceDef): SchoolsRoles {
   const directory = workflowByRole(ws, 'directory') ?? ws.workflows[0];
   const assessments = workflowByRole(ws, 'assessments') ?? ws.workflows[0];
   const survey = workflowByRole(ws, 'survey');
@@ -48,7 +48,7 @@ export function resolveInfoRoles(ws: WorkspaceDef): InfoRoles {
 
   const subjectField = ws.subjectField ?? directory?.dataset.key ?? 'student_id';
   const subjectLabel =
-    ws.workflows.find((w) => w.dataset.subject?.label)?.dataset.subject?.label ?? 'Student';
+    ws.workflows.find((w) => w.dataset.subject?.label)?.dataset.subject?.label ?? 'Subject';
 
   const primaryMeasure = resolveSemanticField(ws, {
     slotKey: 'primaryMeasure',
@@ -152,9 +152,9 @@ export function resolveInfoRoles(ws: WorkspaceDef): InfoRoles {
 
 const INT = new Intl.NumberFormat();
 
-/** Builds the Schools KPI cards dynamically from whatever roles/measures exist. */
-export function buildInfoKpis(opts: {
-  roles: InfoRoles;
+/** Builds the Subjects KPI cards dynamically from whatever roles/measures exist. */
+export function buildSchoolsKpis(opts: {
+  roles: SchoolsRoles;
   entityCount: number | null;
   avgPrimary: number | null;
   avgRisk: number | null;

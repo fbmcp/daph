@@ -17,6 +17,7 @@ import { SandboxService } from '../sandbox/sandbox-service';
     <div class="layout">
       <nav aria-label="Settings">
         <a routerLink="workflows" routerLinkActive="active">Workflows</a>
+        <a routerLink="groups" routerLinkActive="active">Groups</a>
         <a routerLink="agents" routerLinkActive="active">Agents</a>
         <a routerLink="licenses" routerLinkActive="active">Licenses</a>
         <a routerLink="runs" routerLinkActive="active">Runs</a>

@@ -33,7 +33,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
     {
       id: 'device-faults',
       label: 'Device / Hardware Faults',
-      hint: 'Peripheral or XFS hardware errors.',
+      hint: 'Peripheral or hardware errors.',
       defaultShape: 'events',
       defaultMode: 'append',
       defaultSeverity: 'high',
@@ -58,22 +58,22 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
   schools: [
     {
       id: 'directory',
-      label: 'Student Directory (KYC / Roster)',
-      hint: 'One row per student, with optional PII fields masked for viewers.',
+      label: 'Subject Directory (Roster)',
+      hint: 'One row per subject, with optional PII fields masked for viewers.',
       defaultShape: 'records',
       defaultMode: 'snapshot',
     },
     {
       id: 'assessments',
-      label: 'Assessments / Grades',
-      hint: 'Grades, absences, and evaluations per student and period.',
+      label: 'Assessments / Scores',
+      hint: 'Scores, absences, and evaluations per subject and period.',
       defaultShape: 'measurements',
       defaultMode: 'snapshot',
     },
     {
       id: 'survey',
       label: 'Wellbeing Survey',
-      hint: 'Self-reported health and wellbeing scores per student.',
+      hint: 'Self-reported health and wellbeing scores per subject.',
       defaultShape: 'measurements',
       defaultMode: 'snapshot',
     },
@@ -88,22 +88,22 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
   hotels: [
     {
       id: 'pnl',
-      label: 'Monthly USALI P&L Statement',
-      hint: 'Structured revenue, departmental & undistributed costs, GOP, EBITDA, NOI.',
+      label: 'Monthly Statement',
+      hint: 'Structured revenue, costs, and profit measures.',
       defaultShape: 'measurements',
       defaultMode: 'snapshot',
     },
     {
       id: 'operations',
       label: 'Daily Operations',
-      hint: 'Daily capacity, occupancy, arrivals/departures, ADR, RevPAR.',
+      hint: 'Daily capacity, utilisation, and unit economics.',
       defaultShape: 'measurements',
       defaultMode: 'snapshot',
     },
     {
       id: 'transactions',
-      label: 'Bookings Ledger',
-      hint: 'Individual reservation rows with channel, segment, and revenue.',
+      label: 'Records Ledger',
+      hint: 'Individual rows with channel, segment, and revenue.',
       defaultShape: 'events',
       defaultMode: 'snapshot',
     },
@@ -111,8 +111,8 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
   financial: [
     {
       id: 'ohlcv',
-      label: 'OHLCV Market Candles',
-      hint: 'Open, High, Low, Close, Volume bars per symbol/ticker.',
+      label: 'Time-Series Measurements',
+      hint: 'Open, High, Low, Close, Volume bars per series.',
       defaultShape: 'measurements',
       defaultMode: 'snapshot',
     },
@@ -120,8 +120,8 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
   'real-estate': [
     {
       id: 'sales',
-      label: 'Property Sales Registry',
-      hint: 'Completed property transactions with price, type, tenure, and geographic hierarchy.',
+      label: 'Transactions Registry',
+      hint: 'Completed transactions with price, type, status, and geographic hierarchy.',
       defaultShape: 'events',
       defaultMode: 'snapshot',
     },
@@ -144,20 +144,20 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
     { key: 'message', label: 'Raw detail / message', hint: 'e.g. detail' },
   ],
   schools: [
-    { key: 'hierarchy', label: 'School / classroom hierarchy', hint: 'e.g. school, classroom', multi: true },
-    { key: 'primaryMeasure', label: 'Primary grade / score', hint: 'e.g. grade' },
-    { key: 'cohortFactors', label: 'Cohort comparison factors', hint: 'e.g. study_time, extra_curricular', multi: true },
-    { key: 'surveyMeasures', label: 'Wellbeing / survey measures', hint: 'e.g. health, family_relationship', multi: true },
+    { key: 'hierarchy', label: 'Site / group hierarchy', hint: 'e.g. site, group', multi: true },
+    { key: 'primaryMeasure', label: 'Primary score', hint: 'e.g. score' },
+    { key: 'cohortFactors', label: 'Cohort comparison factors', hint: 'e.g. hours, support', multi: true },
+    { key: 'surveyMeasures', label: 'Wellbeing / survey measures', hint: 'e.g. wellbeing, support', multi: true },
   ],
   hotels: [
-    { key: 'entity', label: 'Property identifier', hint: 'e.g. property_id', required: true },
+    { key: 'entity', label: 'Entity identifier', hint: 'e.g. entity_id', required: true },
     { key: 'totalRevenue', label: 'Total revenue measure', hint: 'e.g. total_revenue' },
-    { key: 'profit', label: 'Profit measures (GOP, EBITDA, NOI)', hint: 'e.g. gop, ebitda, net_operating_income', multi: true },
-    { key: 'unitEconomics', label: 'Unit economics (Occ, ADR, RevPAR)', hint: 'e.g. occupancy, adr, revpar', multi: true },
+    { key: 'profit', label: 'Profit measures', hint: 'e.g. gross_profit, ebitda, net_income', multi: true },
+    { key: 'unitEconomics', label: 'Unit economics', hint: 'e.g. utilisation, unit_price', multi: true },
     { key: 'segments', label: 'Commercial segments', hint: 'e.g. market_segment, distribution_channel', multi: true },
   ],
   financial: [
-    { key: 'symbol', label: 'Symbol / ticker dimension', hint: 'e.g. symbol', required: true },
+    { key: 'symbol', label: 'Series dimension', hint: 'e.g. series', required: true },
     { key: 'open', label: 'Open price', hint: 'e.g. open', required: true },
     { key: 'high', label: 'High price', hint: 'e.g. high', required: true },
     { key: 'low', label: 'Low price', hint: 'e.g. low', required: true },
@@ -169,9 +169,9 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
   'real-estate': [
     { key: 'price', label: 'Sale price measure', hint: 'e.g. price', required: true },
     { key: 'priceBand', label: 'Price band dimension', hint: 'e.g. price_band' },
-    { key: 'propertyType', label: 'Property type', hint: 'e.g. property_type_name' },
-    { key: 'tenure', label: 'Tenure (Freehold/Leasehold)', hint: 'e.g. tenure_name' },
-    { key: 'newBuild', label: 'Build status (New/Existing)', hint: 'e.g. new_build_label' },
+    { key: 'propertyType', label: 'Type', hint: 'e.g. type' },
+    { key: 'tenure', label: 'Status', hint: 'e.g. status' },
+    { key: 'newBuild', label: 'Build status', hint: 'e.g. build_status' },
     { key: 'geography', label: 'Geographic hierarchy', hint: 'e.g. county, district, town, postcode', multi: true },
   ],
 };

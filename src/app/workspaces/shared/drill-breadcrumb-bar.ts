@@ -10,6 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { plural } from '../../core/dataset';
 import { DrillContext, DrillDimFilter, DrillRange } from './drill-context';
 import { WorkspaceDef } from './workspace-resolver';
 
@@ -97,10 +98,10 @@ const RANGE_LABELS: Record<DrillRange, string> = {
 
         @if (entities().length) {
           <label class="entity-pick">
-            <span class="faint">{{ workspace().entityLabel }}</span>
+            <span class="faint">{{ plural(workspace().entityLabel) }}</span>
             <select
               class="input small mono"
-              [attr.aria-label]="workspace().entityLabel + ' filter'"
+              [attr.aria-label]="plural(workspace().entityLabel) + ' filter'"
               [value]="drill.state().entity ?? ''"
               (change)="drill.setEntity($any($event.target).value || undefined)"
             >
@@ -207,10 +208,10 @@ const RANGE_LABELS: Record<DrillRange, string> = {
         <div class="chips" aria-label="Active drill-down dimensions">
           @if (drill.state().entity; as ent) {
             <span class="chip accent mono">
-              <span>{{ workspace().entityLabel }}: {{ ent }}</span>
+              <span>{{ plural(workspace().entityLabel) }}: {{ ent }}</span>
               <button
                 type="button"
-                [attr.aria-label]="'Clear ' + workspace().entityLabel"
+                [attr.aria-label]="'Clear ' + plural(workspace().entityLabel)"
                 (click)="drill.setEntity(undefined)"
               >
                 ✕
@@ -446,6 +447,7 @@ const RANGE_LABELS: Record<DrillRange, string> = {
 })
 export class DrillBreadcrumbBar {
   protected readonly drill = inject(DrillContext);
+  protected readonly plural = plural;
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly entities = input<readonly string[]>([]);

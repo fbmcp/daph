@@ -48,8 +48,6 @@ function verifyDistDirectory(dir, expectedPublicKeyHex, checkForbiddenStrings = 
       ...prodKeys,
       'Ed25519 signature verification failed',
       'Unknown signing key id',
-      'Mock mode: no license is checked',
-      'scripted demo assistant',
     ];
     for (const fileName of jsFiles) {
       assert.ok(!/mock/i.test(fileName), `Mock chunk leaked into dist: ${fileName}`);

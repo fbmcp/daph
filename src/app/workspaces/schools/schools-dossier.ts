@@ -15,11 +15,11 @@ import type { RowDto } from '../../api/generated/models';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 
 /**
- * Slide-over 360° Entity Dossier for the Info Dashboard (e.g. one Student across KYC, Grades, Wellbeing & Incidents).
+ * Slide-over 360° Entity Dossier for the Subjects dashboard (e.g. one subject across directory, scores, wellbeing & incidents).
  * Respects server-side PII masking (`•••`) and lets operators inspect every linked record in one drawer.
  */
 @Component({
-  selector: 'app-info-dossier',
+  selector: 'app-schools-dossier',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
@@ -195,7 +195,7 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
     }
   `,
 })
-export class InfoDossier {
+export class SchoolsDossier {
   private readonly api = inject(Api);
 
   readonly workspace = input.required<WorkspaceDef>();
@@ -252,8 +252,8 @@ export class InfoDossier {
 
   protected summarize(row: RowDto): string {
     const a = (row.attrs ?? {}) as Record<string, unknown>;
-    if (a['subject'] && a['period'] && a['grade'] !== undefined) {
-      return `${a['subject']} · ${a['period']} — Grade ${a['grade']}`;
+    if (a['subject'] && a['period'] && a['score'] !== undefined) {
+      return `${a['subject']} · ${a['period']} — Score ${a['score']}`;
     }
     if (a['category'] && a['severity']) {
       return `[${a['severity']}] ${a['category']}${a['location'] ? ' · ' + a['location'] : ''}`;

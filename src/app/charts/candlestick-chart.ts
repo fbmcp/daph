@@ -49,7 +49,7 @@ export interface OhlcvCandle {
         </span>
         <span class="faint">Vol {{ fmtCompact(c.volume) }}</span>
       } @else {
-        <span class="faint">Hover a candle for OHLCV · drag across chart to zoom</span>
+        <span class="faint">Hover a candle for open/high/low/close/volume · drag across chart to zoom</span>
       }
     </div>
     <div class="host" #host></div>

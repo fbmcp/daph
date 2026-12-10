@@ -16,7 +16,7 @@ describe('remembered', () => {
   it('keeps what an answer read and showed, so a follow-up knows the workflow and dates', () => {
     const text = remembered({
       question: 'Most common exceptions?',
-      steps: ['Looking up the workflows', 'Ranking category values, always-on-other-exceptions'],
+      steps: ['Looking up the workflows', 'Ranking category values, monitoring-other-exceptions'],
       text: 'System.Net.WebException was the most common.',
       tiles: [
         {
@@ -25,7 +25,7 @@ describe('remembered', () => {
           spec: {
             kind: 'categories',
             title: 'Top exceptions',
-            workflow: 'always-on-other-exceptions',
+            workflow: 'monitoring-other-exceptions',
             category: 'exception',
             from: '2025-04-16T00:00:00Z',
             to: '2025-05-16T00:00:00Z',
@@ -37,8 +37,8 @@ describe('remembered', () => {
     });
     expect(text).toBe(
       'System.Net.WebException was the most common.\n' +
-        '[Data read: Looking up the workflows; Ranking category values, always-on-other-exceptions]\n' +
-        '[Tiles shown: Top exceptions (categories, always-on-other-exceptions, exception, 2025-04-16T00:00:00Z to 2025-05-16T00:00:00Z)]',
+        '[Data read: Looking up the workflows; Ranking category values, monitoring-other-exceptions]\n' +
+        '[Tiles shown: Top exceptions (categories, monitoring-other-exceptions, exception, 2025-04-16T00:00:00Z to 2025-05-16T00:00:00Z)]',
     );
   });
 

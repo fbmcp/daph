@@ -13,7 +13,7 @@ import { measureText } from './measures';
 export interface Column {
   /** Unique key, also the column name sent to fbmcp-c. */
   name: string;
-  /** What the person picks, e.g. "grade (average) · school-grades". */
+  /** What the person picks, e.g. "score (average) · subject-scores". */
   label: string;
   /** Clean field name without workflow suffix, e.g. "paid classes" or "incidents". */
   shortLabel?: string;

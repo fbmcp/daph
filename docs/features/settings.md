@@ -1,8 +1,8 @@
 # Settings
 
-Settings holds the pages under `/settings` (`src/app/settings/`), listed in its side menu: Workflows, Agents, Licenses,
-[Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI model, and
-Appearance. Runs, Sandbox and Usage keep their own code (`src/app/runs/`, `sandbox/`, `usage/`) and their own docs; the
+Settings holds the pages under `/settings` (`src/app/settings/`), listed in its side menu: Workflows, Groups, Agents,
+Licenses, [Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI
+model, and Appearance. Runs, Sandbox and Usage keep their own code (`src/app/runs/`, `sandbox/`, `usage/`) and their own docs; the
 old `/runs`, `/sandbox` and `/usage` links redirect to them. Usage reports still name `/settings/runs` and
 `/settings/usage` as the pages `runs` and `usage` (`core/usage-model.ts`), so older reports read the same.
 
@@ -36,6 +36,18 @@ It shows the latest revision's config.
   the next revision of this workflow, with the same `If-Match` check.
 - **Revisions** lists every revision with who saved it and from where. Pick one to see its diff against the current
   one (`GET /workflows/{id}/diff?from=…&to=…`), as a list of changed JSON paths with old and new values.
+
+## Groups
+
+`groups.ts` lists the shared workflow groups: the `dataset.group` label on each workflow. A group is a filter on the
+dashboards, not a workspace (the workspace is `dataset.dashboard.title`). The page creates, renames and deletes groups,
+and adds or removes workflows. A workflow belongs to one group, so moving it to another group takes it out of the old
+one; removing it leaves it ungrouped.
+
+A save writes a new revision of every workflow whose group changed (`GET /workflows/{id}` for the latest config and
+ETag, then `PUT /workflows/{id}/config`). A 412 is retried once on the newer revision. Operators and admins may save;
+other roles see the page read-only. The same groups appear as pills on the workspace dashboards
+([dashboards.md](dashboards.md)).
 
 ## Agents
 

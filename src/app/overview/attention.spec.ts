@@ -42,7 +42,7 @@ function workflow(over: Partial<WorkflowNumbers> = {}): WorkflowNumbers {
 
 function rule(over: Partial<RuleNumbers> = {}): RuleNumbers {
   return {
-    workflow: 'atm-errors',
+    workflow: 'monitoring-errors',
     name: 'payment',
     kind: 'sequence',
     last24h: { count: 1000, completed: 980, failures: 20, failed: 20, timed: 1000, p95: 4000 },
@@ -141,14 +141,14 @@ describe('ruleSignals', () => {
       }),
     );
     expect(items).toHaveLength(1);
-    expect(items[0].text).toBe('atm-errors › payment: 6.1% of flows failed or timed out');
+    expect(items[0].text).toBe('monitoring-errors › payment: 6.1% of flows failed or timed out');
     expect(items[0].why).toBe('usually 2.0%');
     expect(items[0].short).toBe('payment: 6.1% failed or timed out (usually 2.0%)');
     expect(items[0].link.query).toEqual({
-      wf: 'atm-errors',
+      wf: 'monitoring-errors',
       range: '24h',
       view: 'flows',
-      rule: 'atm-errors:payment',
+      rule: 'monitoring-errors:payment',
       outcome: 'failed',
     });
   });
@@ -160,7 +160,7 @@ describe('ruleSignals', () => {
         last24h: { count: 1000, completed: 950, failures: 50, failed: 0, timed: 1000, p95: 4000 },
       }),
     );
-    expect(items[0].text).toBe('atm-errors › card-read: 5.0% of flows timed out');
+    expect(items[0].text).toBe('monitoring-errors › card-read: 5.0% of flows timed out');
     expect(items[0].link.query?.['outcome']).toBe('timeout');
   });
 
@@ -188,7 +188,7 @@ describe('runSignals', () => {
   const run = (over: Partial<WorkItemDto>): WorkItemDto =>
     ({
       workId: 'w1',
-      workflowId: 'atm-errors',
+      workflowId: 'monitoring-errors',
       status: 'finished',
       resultStatus: 'failed',
       finishedAt: isoAgo(600),
@@ -207,7 +207,7 @@ describe('runSignals', () => {
       ],
       NOW,
     );
-    expect(items.map((i) => i.text)).toEqual(['atm-errors run failed', 'atm-errors run abandoned']);
+    expect(items.map((i) => i.text)).toEqual(['monitoring-errors run failed', 'monitoring-errors run abandoned']);
     expect(items[0].why).toBe('finished 10 min ago on ag-07');
     expect(items[0].link).toEqual({ path: ['/settings/runs', 'w1'] });
   });
@@ -219,7 +219,7 @@ describe('runSignals', () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].text).toBe('3 runs failed in the last 24 hours');
-    expect(items[0].why).toBe('workflows atm-errors, printer-faults');
+    expect(items[0].why).toBe('workflows monitoring-errors, printer-faults');
   });
 });
 
@@ -335,7 +335,7 @@ describe('workflowRows', () => {
         rules: [],
       },
       {
-        ...workflow({ id: 'atm-errors' }),
+        ...workflow({ id: 'monitoring-errors' }),
         rules: [
           rule({
             last24h: {
@@ -350,7 +350,7 @@ describe('workflowRows', () => {
         ],
       },
     ]);
-    expect(rows.map((r) => r.id)).toEqual(['atm-errors', 'printer-faults', 'a-calm', 'b-calm']);
+    expect(rows.map((r) => r.id)).toEqual(['monitoring-errors', 'printer-faults', 'a-calm', 'b-calm']);
     expect(rows[0].reasons.map((i) => i.kind)).toEqual(['failures']);
     expect(rows[1].reasons[0].short).toBe('3.0× the usual events, mostly T-031');
     expect(rows[1].compare).toMatchObject({ label: '3.0×', tone: 'up' });

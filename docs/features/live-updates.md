@@ -42,7 +42,7 @@ to the new "now"; a fixed range is read again as it is.
 ```
 event: work
 id: 2026-12-02T09:14:03.512Z
-data: {"workId":"01JE…","workflowId":"atm-errors","status":"finished","resultStatus":"succeeded","finishedAt":"2026-12-02T09:14:03.512Z",…}
+data: {"workId":"01JE…","workflowId":"monitoring-errors","status":"finished","resultStatus":"succeeded","finishedAt":"2026-12-02T09:14:03.512Z",…}
 
 ```
 

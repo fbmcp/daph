@@ -24,17 +24,17 @@ import { KpiRibbon } from '../shared/kpi-ribbon';
 import { filterExistingMetrics } from '../shared/schema-introspect';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import {
-  buildCompanyKpis,
+  buildHotelsKpis,
   buildPnlTrendChart,
-  buildUsaliWaterfall,
+  buildPnlWaterfall,
   extractPnlTotals,
   formatCurrencyCompact,
-  resolveCompanyRoles,
-} from './company-model';
+  resolveHotelsRoles,
+} from './hotels-model';
 
 const NUM = new Intl.NumberFormat();
 
-const USALI_METRIC_SPECS = [
+const PNL_METRIC_SPECS = [
   'rooms_available',
   'rooms_sold',
   'rev_rooms',
@@ -57,12 +57,12 @@ const USALI_METRIC_SPECS = [
 ].map((field) => ({ agg: 'sum', field, alias: field }));
 
 /**
- * Dedicated Hotels Dashboard (`preset: "hotels"`):
- * Schema-agnostic & feed-independent: works identically on 1 flat bookings/operations file
- * or 3 linked USALI P&L + Daily Ops + Bookings files. Optional panels hide cleanly when absent.
+ * Dedicated Entities dashboard (`preset: "hotels"`):
+ * Schema-agnostic & feed-independent: works identically on 1 flat records/operations file
+ * or 3 linked statement + operations + records files. Optional panels hide cleanly when absent.
  */
 @Component({
-  selector: 'app-company-dashboard',
+  selector: 'app-hotels-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DrillBreadcrumbBar,
@@ -76,26 +76,26 @@ const USALI_METRIC_SPECS = [
   template: `
     <app-drill-breadcrumb-bar
       [workspace]="workspace()"
-      [entities]="properties()"
+      [entities]="entities()"
       [showTime]="true"
-      [showCompare]="properties().length >= 2"
-      compareLabel="Compare Properties"
+      [showCompare]="entities().length >= 2"
+      compareLabel="Compare Entities"
     />
 
-    @if (properties().length > 1) {
-      <div class="prop-strip" role="group" aria-label="Property filter">
+    @if (entities().length > 1) {
+      <div class="entity-strip" role="group" aria-label="Entity filter">
         <button
           type="button"
-          class="prop-pill"
+          class="entity-pill"
           [class.on]="!drill.state().entity"
           (click)="drill.setEntity(undefined)"
         >
-          All Portfolio ({{ properties().length }})
+          All Entities ({{ entities().length }})
         </button>
-        @for (p of properties(); track p) {
+        @for (p of entities(); track p) {
           <button
             type="button"
-            class="prop-pill mono"
+            class="entity-pill mono"
             [class.on]="drill.state().entity === p"
             (click)="drill.setEntity(drill.state().entity === p ? undefined : p)"
           >
@@ -107,8 +107,8 @@ const USALI_METRIC_SPECS = [
 
     <app-kpi-ribbon [items]="kpis()" />
 
-    <!-- Row 1: Revenue Trend + Optional USALI P&L Waterfall -->
-    <div class="row-1" [class.single]="!roles().hasUsaliPnl">
+    <!-- Row 1: Revenue Trend + Optional P&L Waterfall -->
+    <div class="row-1" [class.single]="!roles().hasPnl">
       <section class="panel trend-panel">
         <header class="p-head">
           <div>
@@ -125,11 +125,11 @@ const USALI_METRIC_SPECS = [
         }
       </section>
 
-      @if (roles().hasUsaliPnl) {
+      @if (roles().hasPnl) {
         <section class="panel wf-panel">
           <header class="p-head">
             <div>
-              <h2>USALI income statement waterfall</h2>
+              <h2>Income statement waterfall</h2>
               <p class="faint sub">Revenue → Departmental Profit → GOP → EBITDA → Net Operating Income</p>
             </div>
           </header>
@@ -142,7 +142,7 @@ const USALI_METRIC_SPECS = [
       }
     </div>
 
-    <!-- Row 2: Dynamic Commercial Mix, Cancellation Risk & Property Comparison -->
+    <!-- Row 2: Dynamic Commercial Mix, Cancellation Risk & Entity Comparison -->
     <div class="row-2">
       @if (roles().segmentDims.length) {
         <section class="panel mix-panel">
@@ -190,8 +190,8 @@ const USALI_METRIC_SPECS = [
         </section>
       }
 
-      @if (roles().entityField && propertyRows().length) {
-        <section class="panel prop-table-panel">
+      @if (roles().entityField && entityRows().length) {
+        <section class="panel entity-table-panel">
           <header class="p-head">
             <div>
               <h2>{{ roles().entityField!.label }} performance</h2>
@@ -207,7 +207,7 @@ const USALI_METRIC_SPECS = [
                   <th>ADR</th>
                   <th>RevPAR</th>
                 }
-                @if (roles().hasUsaliPnl) {
+                @if (roles().hasPnl) {
                   <th>GOP %</th>
                   <th>NOI</th>
                 } @else {
@@ -216,19 +216,19 @@ const USALI_METRIC_SPECS = [
               </tr>
             </thead>
             <tbody>
-              @for (r of propertyRows(); track r.property) {
+              @for (r of entityRows(); track r.entity) {
                 <tr
                   class="clickable"
-                  [class.active-row]="drill.state().entity === r.property"
-                  (click)="drill.setEntity(drill.state().entity === r.property ? undefined : r.property)"
+                  [class.active-row]="drill.state().entity === r.entity"
+                  (click)="drill.setEntity(drill.state().entity === r.entity ? undefined : r.entity)"
                 >
-                  <td class="mono"><strong>{{ r.property }}</strong></td>
+                  <td class="mono"><strong>{{ r.entity }}</strong></td>
                   @if (hasOccupancyCol()) {
                     <td class="mono">{{ r.occ.toFixed(1) }}%</td>
                     <td class="mono">{{ money(r.adr) }}</td>
                     <td class="mono">{{ money(r.revpar) }}</td>
                   }
-                  @if (roles().hasUsaliPnl) {
+                  @if (roles().hasPnl) {
                     <td class="mono">{{ r.gopMargin.toFixed(1) }}%</td>
                     <td class="mono" [class.neg-txt]="r.noi < 0">{{ money(r.noi) }}</td>
                   } @else {
@@ -288,14 +288,14 @@ const USALI_METRIC_SPECS = [
     }
   `,
   styles: `
-    .prop-strip {
+    .entity-strip {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 6px;
       margin-bottom: 12px;
     }
-    .prop-pill {
+    .entity-pill {
       padding: 4px 12px;
       border: 1px solid var(--line);
       border-radius: 999px;
@@ -303,10 +303,10 @@ const USALI_METRIC_SPECS = [
       font-size: 12px;
       cursor: pointer;
     }
-    .prop-pill:hover {
+    .entity-pill:hover {
       background: var(--hover);
     }
-    .prop-pill.on {
+    .entity-pill.on {
       background: var(--accent);
       color: var(--accent-fg);
       border-color: var(--accent);
@@ -334,7 +334,7 @@ const USALI_METRIC_SPECS = [
     }
     .trend-panel,
     .wf-panel,
-    .prop-table-panel {
+    .entity-table-panel {
       padding: 14px;
     }
     .mix-panel,
@@ -411,7 +411,7 @@ const USALI_METRIC_SPECS = [
     }
   `,
 })
-export class CompanyDashboard {
+export class HotelsDashboard {
   private readonly api = inject(Api);
   private readonly data = inject(DataService);
   protected readonly drill = inject(DrillContext);
@@ -422,7 +422,7 @@ export class CompanyDashboard {
   protected readonly pickedRiskField = signal<string | null>(null);
   protected readonly pickedLedgerWf = signal<string | null>(null);
 
-  protected readonly roles = computed(() => resolveCompanyRoles(this.workspace()));
+  protected readonly roles = computed(() => resolveHotelsRoles(this.workspace()));
   protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
   protected readonly fromSec = computed(() =>
     this.bounds().fromIso ? Math.floor(Date.parse(this.bounds().fromIso!) / 1000) : 0,
@@ -451,7 +451,7 @@ export class CompanyDashboard {
     return base;
   });
 
-  // 1. Portfolio / Property KPI & USALI Summary (dynamically filtered to existing columns!)
+  // 1. Entity KPI & P&L Summary (dynamically filtered to existing columns!)
   protected readonly pnlSummary = resource({
     params: () => ({
       v: this.data.version(),
@@ -464,7 +464,7 @@ export class CompanyDashboard {
     }),
     loader: async ({ params }) => {
       if (!params.wf) return null;
-      const metrics = filterExistingMetrics(params.wf, USALI_METRIC_SPECS);
+      const metrics = filterExistingMetrics(params.wf, PNL_METRIC_SPECS);
       if (params.rev && !metrics.some((m) => m.field === params.rev!.field)) {
         metrics.push({ agg: 'sum', field: params.rev.field, alias: 'total_revenue' });
       }
@@ -486,7 +486,7 @@ export class CompanyDashboard {
     },
   });
 
-  // 2. Per-property comparison (only queries metrics present on primaryWf)
+  // 2. Per-entity comparison (only queries metrics present on primaryWf)
   protected readonly propComparison = resource({
     params: () => ({
       v: this.data.version(),
@@ -629,27 +629,27 @@ export class CompanyDashboard {
 
   protected readonly pnlTotals = computed(() => extractPnlTotals(this.pnlSummary.value()?.overall));
   protected readonly kpis = computed(() =>
-    buildCompanyKpis(
+    buildHotelsKpis(
       this.pnlTotals(),
       this.roles().currency,
-      this.roles().hasUsaliPnl,
+      this.roles().hasPnl,
       this.pnlSummary.value() ? Number(this.pnlSummary.value()!.totalRows) : null,
     ),
   );
-  protected readonly waterfall = computed(() => buildUsaliWaterfall(this.pnlTotals()));
+  protected readonly waterfall = computed(() => buildPnlWaterfall(this.pnlTotals()));
   protected readonly trendChart = computed(() =>
     buildPnlTrendChart(this.pnlTrend.value(), this.trendSeriesDefs()),
   );
 
-  protected readonly properties = computed(
+  protected readonly entities = computed(
     () => (this.propComparison.value()?.rows ?? []).map((r) => r.keys[0] ?? '').filter(Boolean),
   );
 
   protected readonly hasOccupancyCol = computed(() =>
-    this.propertyRows().some((r) => r.occ > 0),
+    this.entityRows().some((r) => r.occ > 0),
   );
 
-  protected readonly propertyRows = computed(() =>
+  protected readonly entityRows = computed(() =>
     (this.propComparison.value()?.rows ?? [])
       .filter((r) => !!r.keys[0])
       .map((r) => {
@@ -660,7 +660,7 @@ export class CompanyDashboard {
         const gop = Number(r.values['gop'] ?? 0);
         const noi = Number(r.values['net_operating_income'] ?? 0);
         return {
-          property: r.keys[0]!,
+          entity: r.keys[0]!,
           occ: avail > 0 ? (sold / avail) * 100 : 0,
           adr: sold > 0 ? revRooms / sold : 0,
           revpar: avail > 0 ? revRooms / avail : 0,
@@ -731,7 +731,7 @@ export class CompanyDashboard {
   });
 
   protected ledgerLabel(role: string, id: string): string {
-    if (role === 'transactions') return 'Bookings Ledger';
+    if (role === 'transactions') return 'Records Ledger';
     if (role === 'operations') return 'Daily Operations';
     if (role === 'pnl') return 'Monthly P&L';
     return id;

@@ -10,8 +10,8 @@ const grades = datasetOf({
   dataset: {
     shape: 'measurements',
     mode: 'snapshot',
-    fields: { student_id: 'id', subject: 'dimension', grade: 'measure' },
-    labels: { one: 'grade', many: 'grades' },
+    fields: { subject_id: 'id', subject: 'dimension', score: 'measure' },
+    labels: { one: 'score', many: 'grades' },
   },
 });
 
@@ -35,7 +35,7 @@ describe('datasets on the Overview', () => {
     expect(isTimed(grades)).toBe(false);
     expect(isTimed(datasetOf({ dataset: { shape: 'events', mode: 'snapshot' } }))).toBe(false);
     const w = {
-      id: 'school-grades',
+      id: 'subject-scores',
       days: [1, 1, 1],
       last24h: 3000,
       terminals24h: [{ terminal: 'x', count: 3000 }],
@@ -46,16 +46,16 @@ describe('datasets on the Overview', () => {
   });
 
   it('use the dataset words, else event and events', () => {
-    expect(rowWords([grades])).toEqual({ one: 'grade', many: 'grades' });
+    expect(rowWords([grades])).toEqual({ one: 'score', many: 'grades' });
     expect(rowWords([datasetOf({ dataset: null })])).toEqual({ one: 'event', many: 'events' });
     expect(rowWords([grades, datasetOf({ dataset: null })])).toEqual({ one: 'row', many: 'rows' });
   });
 
   it('show a snapshot of measurements by its rows, average and middle 80%', () => {
-    expect(mainMeasure(grades)).toBe('grade');
+    expect(mainMeasure(grades)).toBe('score');
     const h = datasetHeadline(
       {
-        id: 'school-grades',
+        id: 'subject-scores',
         description: null,
         dataset: grades,
         snapshot: { runId: 'r', at: '2026-12-09T00:32:03Z', rows: 3132 },
@@ -64,8 +64,8 @@ describe('datasets on the Overview', () => {
     );
     expect(h.badge).toBe('Snapshot · Measurements');
     expect(h.nums).toEqual([
-      { label: 'Grades', value: '3,132' },
-      { label: 'Average grade', value: '11.2' },
+      { label: 'Scores', value: '3,132' },
+      { label: 'Average score', value: '11.2' },
       { label: 'Middle 80%', value: '8–16' },
     ]);
     expect(h.when).toBe('As of the export of 9 Dec 2026, 00:32 UTC');
@@ -82,43 +82,43 @@ describe('datasets on the Overview', () => {
       afterMean: number | null,
       score: number,
     ) => ({ dimension, value, measure, beforeN, afterN, beforeMean, afterMean, score });
-    const signals = exportSignals('school-grades', grades, {
+    const signals = exportSignals('subject-scores', grades, {
       previous: { runId: 'a', at: '2026-12-01T00:00:00Z', rows: 3132 },
       current: { runId: 'b', at: '2026-12-09T00:00:00Z', rows: 3140 },
       items: [
         change('subject', 'Art', '', null, 30, null, null, 30),
-        change('', '', 'grade', 3132, 3140, 10.4, 9.1, 0.125),
-        change('subject', 'Math', 'grade', 395, 400, 10.4, 10.0, 0.04),
+        change('', '', 'score', 3132, 3140, 10.4, 9.1, 0.125),
+        change('subject', 'Math', 'score', 395, 400, 10.4, 10.0, 0.04),
       ],
     });
     expect(signals.map((s) => s.short)).toEqual([
       'Art (subject): new, 30 grades',
-      'Average grade fell from 10.4 to 9.1 (−13%)',
+      'Average score fell from 10.4 to 9.1 (−13%)',
     ]);
     expect(signals[0].link).toEqual({
       path: ['/explore'],
-      query: { wf: 'school-grades', dim: 'subject' },
+      query: { wf: 'subject-scores', dim: 'subject' },
     });
     expect(signals[1].link).toEqual({
       path: ['/explore'],
-      query: { wf: 'school-grades', m: 'grade' },
+      query: { wf: 'subject-scores', m: 'score' },
     });
     expect(exportSignals('x', grades, { previous: null, current: null, items: [] })).toEqual([]);
   });
 
   it('name the values far from the others', () => {
     const v = (value: string, n: number, mean: number) => ({ ...total, value, n, mean });
-    const signals = peerSignals('school-grades', 'grade', 'subject', total, [
+    const signals = peerSignals('subject-scores', 'score', 'subject', total, [
       v('Math', 395, 6.5),
       v('Portuguese', 649, 11.9),
       v('Art', 5, 2),
     ]);
     expect(signals.map((s) => s.short)).toEqual([
-      'Math (subject): average grade 6.5, far below the 11.2 of all',
+      'Math (subject): average score 6.5, far below the 11.2 of all',
     ]);
     expect(signals[0].link).toEqual({
       path: ['/explore'],
-      query: { wf: 'school-grades', m: 'grade', dim: 'subject' },
+      query: { wf: 'subject-scores', m: 'score', dim: 'subject' },
     });
   });
 });

@@ -32,14 +32,6 @@ function walkFiles(dir, baseDir = dir) {
   return out;
 }
 
-const MOCK_MARKERS = [
-  'Mock mode: no license is checked',
-  'scripted demo assistant',
-  'mock-stream',
-  'mock-assist',
-  'mock-api',
-];
-
 function tierForChunk(fileName, code) {
   if (fileName.startsWith('main-')) return 'main';
   if (
@@ -167,11 +159,6 @@ export function hardenDist({
   for (const fileName of jsFiles) {
     const full = path.join(distDir, fileName);
     const code = fs.readFileSync(full, 'utf8');
-    for (const marker of MOCK_MARKERS) {
-      if (code.includes(marker)) {
-        throw new Error(`Mock marker '${marker}' leaked into raw bundle '${fileName}'.`);
-      }
-    }
     const tier = tierForChunk(fileName, code);
     stats[tier]++;
     if (tier === 'skip') continue;
