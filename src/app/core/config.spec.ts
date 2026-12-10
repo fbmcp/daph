@@ -9,9 +9,11 @@ describe('parseConfig', () => {
     const c = parseConfig({
       apiUrl: 'https://api.example.com/',
       assistUrl: '',
+      authApiUrl: 'https://auth.example.com/',
       auth: { authority: 'https://kc', clientId: '' },
     });
     expect(c.apiUrl).toBe('https://api.example.com');
+    expect(c.authApiUrl).toBe('https://auth.example.com');
     expect(c.auth.authority).toBe('https://kc');
     expect(parseConfig({}).auth.clientId).toBe('fbmcp-portal');
   });

@@ -12,8 +12,10 @@ import {
   signal,
 } from '@angular/core';
 import { Api } from '../api/generated/api';
-import { listDashboardShares, listPortalUsers } from '../api/generated/functions';
+import { listDashboardShares } from '../api/generated/functions';
 import { DashboardDto } from '../api/generated/models';
+import { AuthApi } from '../auth-api/auth-api';
+import { listUsers } from '../auth-api/generated/functions';
 import { DashboardStore } from './dashboard-store';
 
 interface Row {
@@ -224,6 +226,7 @@ export class ShareDialog {
   readonly closed = output<void>();
 
   private readonly api = inject(Api);
+  private readonly auth = inject(AuthApi);
   private readonly store = inject(DashboardStore);
 
   protected readonly everyone = signal(false);
@@ -252,7 +255,7 @@ export class ShareDialog {
 
   protected readonly users = resource({
     params: () => this.query().trim() || undefined,
-    loader: ({ params }) => this.api.invoke(listPortalUsers, { q: params }),
+    loader: ({ params }) => this.auth.invoke(listUsers, { q: params }),
   });
   /** People who match and are not in the list yet. */
   protected readonly candidates = computed(() => {

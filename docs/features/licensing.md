@@ -3,7 +3,7 @@
 
 # Licensing
 
-daph has its own offline license (`daph`), an FBM1 token from fbmcp-l. fbmcp-c enforces it too: every `/api/v1` call except `/me` and `/licenses/*` answers 402 while daph's or fbmcp-c's license is not usable. The portal checks daph's license itself so it can say why before a call fails.
+daph has its own offline license (`daph`), an FBM1 token from fbmcp-l. fbmcp-c enforces it too: every `/api/v1` call except `/licenses/*` answers 402 while daph's or fbmcp-c's license is not usable. The portal checks daph's license itself so it can say why before a call fails.
 
 ## Where daph's license comes from
 

@@ -225,7 +225,7 @@ newest data of all workflows, so a range can be empty.
 A dashboard is private until its owner shares it. **Share…** in the ⋯ menu (owner only) opens `share-dialog.ts`:
 
 - **Named people**, each **can view** or **can edit**. Type a name to find people: the list is everyone who has signed in
-  to the portal (fbmcp-c remembers a user when the portal asks `GET /me` at sign-in), so someone who never opened the
+  to the portal (fbmcp-a reads the realm's users), so someone who never opened the
   portal cannot be added yet. Change the access in the list, or **Remove** them. **Save** sends the whole list
   (`PUT /dashboards/{id}/shares`).
 - **Everyone who signs in can view it**: `visibility: everyone`, read-only for every signed-in user. It can be combined

@@ -11,7 +11,8 @@ import {
 } from '@angular/core';
 import { AssistService, ModelSettings, ModelSettingsChange, SettingsError } from '../ai/assist';
 import { Api } from '../api/generated/api';
-import { getMe } from '../api/generated/functions';
+import { AuthApi } from '../auth-api/auth-api';
+import { getMe } from '../auth-api/generated/functions';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 
@@ -366,10 +367,11 @@ export class AiModelSettings {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   private readonly assist = inject(AssistService);
   private readonly api = inject(Api);
+  private readonly auth = inject(AuthApi);
 
   protected readonly places = PLACES;
 
-  protected readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  protected readonly me = resource({ loader: () => this.auth.invoke(getMe) });
   protected readonly isAdmin = computed(
     () => this.me.hasValue() && this.me.value().roles.includes('admin'),
   );

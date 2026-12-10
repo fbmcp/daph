@@ -7,9 +7,10 @@
     "verify:dist": "node scripts/verify-dist.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
-    "api": "cp ../fbmcp-c/docs/api/operator.openapi.json api/operator.openapi.json && ng-openapi-gen",
+    "api": "cp ../fbmcp-c/docs/api/operator.openapi.json api/operator.openapi.json && cp ../fbmcp-a/docs/api/auth.openapi.json api/auth.openapi.json && ng-openapi-gen && ng-openapi-gen --config ng-openapi-gen.auth.json",
     "schema": "cp ../fbmcp-w/docs/schema/workflow.schema.json src/app/settings/workflow.schema.json",
-    "ng": "ng"
+    "ng": "ng",
+    "api:auth": "cp ../fbmcp-a/docs/api/auth.openapi.json api/auth.openapi.json && ng-openapi-gen --config ng-openapi-gen.auth.json"
   },
   "private": true,
   "packageManager": "npm@11.12.1",

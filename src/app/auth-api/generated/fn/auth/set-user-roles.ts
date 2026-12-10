@@ -7,14 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { MeDto } from '../../models/me-dto';
+import { SetRolesRequest } from '../../models/set-roles-request';
 
-export interface GetMe$Params {
+export interface SetUserRoles$Params {
+  userId: string;
+      body: SetRolesRequest
 }
 
-export function getMe(http: HttpClient, rootUrl: string, params?: GetMe$Params, context?: HttpContext): Observable<StrictHttpResponse<MeDto>> {
-  const rb = new RequestBuilder(rootUrl, getMe.PATH, 'get');
+export function setUserRoles(http: HttpClient, rootUrl: string, params: SetUserRoles$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<string>>> {
+  const rb = new RequestBuilder(rootUrl, setUserRoles.PATH, 'put');
   if (params) {
+    rb.path('userId', params.userId, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(
@@ -22,9 +26,9 @@ export function getMe(http: HttpClient, rootUrl: string, params?: GetMe$Params, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<MeDto>;
+      return r as StrictHttpResponse<Array<string>>;
     })
   );
 }
 
-getMe.PATH = '/api/v1/me';
+setUserRoles.PATH = '/v1/users/{userId}/roles';

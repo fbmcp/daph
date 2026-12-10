@@ -4,7 +4,9 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
 import { Api } from '../api/generated/api';
-import { getMe, getSandboxStatus } from '../api/generated/functions';
+import { getSandboxStatus } from '../api/generated/functions';
+import { AuthApi } from '../auth-api/auth-api';
+import { getMe } from '../auth-api/generated/functions';
 import { SandboxStatusDto } from '../api/generated/models';
 
 /** A config handed to the sandbox from Settings: the workflow it came from, its revision and its text. */
@@ -25,6 +27,7 @@ export interface SandboxHandoff {
 @Injectable({ providedIn: 'root' })
 export class SandboxService {
   private readonly api = inject(Api);
+  private readonly auth = inject(AuthApi);
   private roles?: Promise<string[] | null>;
   private loading?: Promise<void>;
 
@@ -46,7 +49,7 @@ export class SandboxService {
    * for the status again (the page does on open). A failed roles call is asked again next time.
    */
   async check(force = false): Promise<void> {
-    this.roles ??= this.api.invoke(getMe).then(
+    this.roles ??= this.auth.invoke(getMe).then(
       (me) => me.roles,
       () => {
         this.roles = undefined;

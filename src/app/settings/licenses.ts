@@ -3,7 +3,8 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { Api } from '../api/generated/api';
-import { getMe } from '../api/generated/functions';
+import { AuthApi } from '../auth-api/auth-api';
+import { getMe } from '../auth-api/generated/functions';
 import { LicenseService } from '../license/license.service';
 import { LicenseUpload } from '../license/license-upload';
 import { expiryText, LicenseStatePill } from '../license/status';
@@ -141,8 +142,9 @@ export class LicensesSettings {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
   private readonly api = inject(Api);
+  private readonly auth = inject(AuthApi);
 
-  private readonly me = resource({ loader: () => this.api.invoke(getMe) });
+  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
   protected readonly isAdmin = computed(
     () => this.me.hasValue() && this.me.value().roles.includes('admin'),
   );

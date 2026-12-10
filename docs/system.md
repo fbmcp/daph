@@ -13,7 +13,8 @@ All repositories are siblings in one folder.
 | fbmp         | Fast bare metal parser. Reads raw files of any format (lines, pattern, jsonl, syslog, logfmt, csv) into one record shape: a timestamp plus key-value attributes. Reads written dates in any common layout, with a day order and a time zone. Filters with combinable predicates. | C++20 library with a C API and a C# binding     |
 | fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or any HTTP API.                                                                                                                                          | C++17 library with a C API and a C# binding     |
 | fbmcp-w      | The agent. One program, `fbmcp`, that runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Plain files and Excel workbooks (each sheet as CSV) skip fbme. It keeps a signed audit trail, and in `serve` mode takes work from fbmcp-c.                          | C# (.NET 10), NativeAOT                         |
-| fbmcp-c      | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox.                                                                          | ASP.NET Core (.NET 10), PostgreSQL 17, Keycloak |
+| fbmcp-c      | The server. Hands out work to agents, stores workflow configs, run events, matched rows, summaries, dashboards and a copy of every agent's audit trail. Serves the portal's API and a workflow sandbox.                                                                          | ASP.NET Core (.NET 10), PostgreSQL 17 |
+| fbmcp-a      | The Keycloak integration. Checks every token, exchanges a caller's token for another service, and reads the realm's users and roles. Every module asks it.                                                                                                                       | ASP.NET Core (.NET 10)                 |
 | daph         | The portal (this repository). Charts of the matched rows, dashboards, the fleet, runs and settings.                                                                                                                                                                              | Angular 22 single-page app                      |
 | fbmcp-ai     | AI access. fbmcp-assist is the backend of daph's AI mode. Six MCP servers: fbmcp-query (read the data), fbmcp-admin (configure the portal), and fbme-mcp, fbmp-mcp, fbmdr-mcp and fbmcp-w-mcp (run the libraries or a whole workflow on local files).                            | ASP.NET Core and .NET 10, C# MCP SDK            |
 | fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, golden test vectors, and the `Fbmcp.LicenseTool` that issues licenses.                                                                                                                                      | .NET 10                                         |
@@ -48,6 +49,7 @@ flowchart LR
     c["fbmcp-c<br/>agent API, ingest API,<br/>operator API /api/v1, SSE"]
     pg[("PostgreSQL 17<br/>configs, work, runs,<br/>row segments, summaries,<br/>dashboards, audit copies")]
     kc["Keycloak<br/>realm fbmcp"]
+    a["fbmcp-a<br/>token checks, exchanges,<br/>users and roles"]
     sbx["Sandbox fbmcp-w<br/>(inside fbmcp-c's image)"]
     query["fbmcp-query<br/>MCP, read-only"]
     admin["fbmcp-admin<br/>MCP, configure"]
@@ -68,6 +70,7 @@ flowchart LR
   c -- "runs a config on a sample" --> sbx
 
   daph -- "OIDC + PKCE sign-in" --> kc
+  daph -- "/v1/me, /v1/users<br/>(user token)" --> a
   daph -- "/api/v1 JSON + SSE<br/>(user token, aud fbmcp-c)" --> c
   daph -- "/v1/chat SSE, /v1/settings<br/>(user token, aud fbmcp-assist)" --> assist
 
@@ -82,7 +85,11 @@ flowchart LR
   query -. "RFC 8693 token exchange" .-> kc
   admin -. "token exchange" .-> kc
   assist -. "token exchange" .-> kc
-  c -. "JWT validation (JWKS)" .-> kc
+  c -. "/internal/v1<br/>(shared secret)" .-> a
+  a -. "JWT validation (JWKS),<br/>token exchange, users" .-> kc
+  query -. "/internal/v1" .-> a
+  admin -. "/internal/v1" .-> a
+  assist -. "/internal/v1" .-> a
 ```
 
 - **Libraries to agent.** fbmcp-w loads `libfbme`, `libfbmp` and `libfbmdr` and calls their C APIs in the same
@@ -102,7 +109,7 @@ flowchart LR
 - **Reports.** fbmcp-c's `GET /api/v1/reports` builds a top-down report of a date range from summaries, categories
   and rule summaries. fbmcp-query's `build_report` tool hands it to MCP clients; daph does not use it.
 - **AI access.** fbmcp-query, fbmcp-admin and fbmcp-assist keep no data of their own (fbmcp-assist keeps only the model
-  settings an admin chose). They act as the signed-in user: Keycloak exchanges the user's token for one meant for
+  settings an admin chose). They act as the signed-in user: fbmcp-a exchanges the user's token for one meant for
   fbmcp-c (or fbmcp-assist), so fbmcp-c and fbmcp-assist still check every role. They never talk to agents.
   fbmcp-admin also lets in only operators and admins, whose MCP client asked for the optional scope `fbmcp-admin`.
 - **Config flows one way.** Workflow configs flow from fbmcp-c to agents only. An agent with remote sync on checks
@@ -230,6 +237,7 @@ sequenceDiagram
   participant D as daph
   participant M as MCP client
   participant K as Keycloak
+  participant A as fbmcp-a
   participant C as fbmcp-c
   participant Q as fbmcp-query
   participant AS as fbmcp-assist
@@ -237,12 +245,14 @@ sequenceDiagram
   U->>D: open the portal
   D->>K: code flow + PKCE (client fbmcp-portal)
   K-->>D: access token (aud fbmcp-c, fbmcp-assist), refresh token
+  D->>A: /v1/me with the token
+  A->>A: check JWT, roles viewer / operator / admin
   D->>C: /api/v1 with the token
-  C->>C: validate JWT, roles viewer / operator / admin
+  C->>A: /internal/v1/introspect
   D->>AS: /v1/chat with the token
-  AS->>K: exchange (client fbmcp-assist) for aud fbmcp-mcp, fbmcp-c
+  AS->>A: exchange (as fbmcp-a) for aud fbmcp-mcp, fbmcp-c
   AS->>Q: MCP with the exchanged token
-  Q->>K: exchange (client fbmcp-mcp) for aud fbmcp-c
+  Q->>A: exchange for aud fbmcp-c
   Q->>C: GET /api/v1 as the same user
   U->>M: connect an assistant
   M->>K: sign in (public client fbmcp-mcp-client)
@@ -310,28 +320,34 @@ matched. Nothing is stored.
 
 ## Deployment
 
-fbmcp-docker runs the whole server side on one host. Agents run on the machines with the archives; one more
-agent can run beside fbmcp-c, with a token an admin created in the portal. Only the Caddy reverse proxy (profile `proxy`) is
-reachable from the network: it serves every public URL over HTTPS (`DAPH_URL`, `KEYCLOAK_URL`, …) and keeps Keycloak's
-admin console off the network. Every other port is published on 127.0.0.1 only; the databases are not published.
+fbmcp-docker runs the server side as two deployments: the auth deployment (Keycloak, its PostgreSQL and fbmcp-a) and
+one or more application deployments (daph, fbmcp-c, the MCP servers and the agent). They can be on different hosts;
+the applications reach fbmcp-a only through its public URL, and the app stack's Caddy forwards the auth host names to
+it. Agents run on the machines with the archives; one more agent can run beside fbmcp-c, with a token an admin created
+in the portal. Only the application stack's Caddy reverse proxy (profile `proxy`) is reachable from the network: it
+serves every public URL over HTTPS (`DAPH_URL`, `KEYCLOAK_URL`, …) and keeps Keycloak's admin console off the network.
+The auth deployment publishes only Keycloak's and fbmcp-a's ports, firewalled to the app hosts. The databases are not
+published.
 
 ```mermaid
 flowchart TB
-  subgraph host["Docker host (fbmcp-docker/docker-compose.yml)"]
+  subgraph authhost["Auth host (fbmcp-docker/docker-compose.auth.yml)"]
+    kc["keycloak 26.4 :8080<br/>production mode, realm import + keycloak-sync"]
+    a["fbmcp-a :5120<br/>token checks, users, roles"]
+    kpg["keycloak-postgres (not published)<br/>volume kcdata"]
+  end
+  subgraph host["App host (fbmcp-docker/docker-compose.yml)"]
     px["proxy (caddy) :80 :443<br/>HTTPS, security headers, size limits"]
     d["daph (unprivileged nginx) :4200<br/>config.json, CSP, daph.lic, brand/"]
-    kc["keycloak 26.4 :8080<br/>production mode, realm import + keycloak-sync"]
     c["fbmcp-c :5080<br/>/licenses, sandbox fbmcp-w"]
     q["fbmcp-query :5090"]
     adm["fbmcp-admin :5110"]
     as["fbmcp-assist :5100<br/>volume assist_data"]
     w["fbmcp-w (bundled agent)<br/>shares fbmcp-c's network<br/>volumes agent_data, input"]
     pg["postgres:17 (not published)<br/>volume pgdata, network data"]
-    kpg["keycloak-postgres (not published)<br/>volume kcdata, network kcdata"]
   end
   llm["Model server<br/>(host.docker.internal or cloud;<br/>LLM_ALLOWED_HOSTS)"]
   c -- "depends on, healthy" --> pg
-  c -- "depends on, healthy" --> kc
   kc -- "depends on, healthy" --> kpg
   d --> c
   q --> c
@@ -339,17 +355,21 @@ flowchart TB
   as --> q
   w --> c
   as --> llm
-  px -.-> d & c & kc & q & adm & as
+  px -.-> d & c & q & adm & as
+  px -- "KEYCLOAK_UPSTREAM,<br/>FBMCP_AUTH_UPSTREAM" --> kc & a
+  c & q & adm & as -- "FBMCP_AUTH_URL" --> a
 ```
 
 Every container drops all Linux capabilities, the application images run as non-root users, and fbmcp-c uses a
-database role that is not a superuser. A one-shot `preflight` refuses default secrets and non-https
+database role that is not a superuser. The two deployments share no Docker network; the app proxy reaches the auth
+host over the network, and the auth host allows only the app hosts in. A one-shot `preflight` refuses default secrets and non-https
 URLs. Details are in fbmcp-docker's `docs/architecture.md`.
 
 | Keycloak client    | Used by      | Kind                                                         |
 | ------------------ | ------------ | ------------------------------------------------------------ |
 | `fbmcp-portal`     | daph         | Public, code flow + PKCE                                     |
-| `fbmcp-c`          | fbmcp-c      | The audience and the roles (`viewer`, `operator`, `admin`)   |
+| `fbmcp-c`          | fbmcp-c      | The audience of the portal's tokens                          |
+| `fbmcp-a`          | fbmcp-a      | Confidential, service account; the roles (`viewer`, `operator`, `admin`) |
 | `fbmcp-mcp`        | fbmcp-query  | Confidential, token exchange                                 |
 | `fbmcp-admin`      | fbmcp-admin  | Confidential, token exchange                                 |
 | `fbmcp-assist`     | fbmcp-assist | Confidential, token exchange                                 |
@@ -372,6 +392,6 @@ changes goes through fbmcp-c, except the AI mode chat and the AI model settings,
 | Sandbox        | `GET /sandbox`, the sandbox run                                                                                                                                                                                                                                                             |
 | Settings       | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model                  |
 | Usage (admins) | `GET /usage`                                                                                                                                                                                                                                                                                |
-| Whole app      | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker)                                                                                                                                                                                                                                  |
+| Whole app      | `GET /v1/me` (fbmcp-a), `GET /stream/work`, `POST /usage` (the tracker)                                                                                                                                                                                                                                  |
 
 See [architecture.md](architecture.md) for daph's inside, and [data-flow.md](data-flow.md) for one request end to end.

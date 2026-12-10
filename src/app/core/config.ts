@@ -17,6 +17,12 @@ export interface PortalConfig {
    */
   assistUrl: string;
 
+  /**
+   * fbmcp-a's base URL: the signed-in user's roles and the users of the realm (sharing a dashboard). Empty value means
+   * no address, which the role-gated screens show as a failed call.
+   */
+  authApiUrl: string;
+
   /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
   auth: {
     authority: string;
@@ -33,6 +39,7 @@ export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
   return {
     apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
     assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
+    authApiUrl: (c.authApiUrl ?? '').replace(/\/+$/, ''),
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',

@@ -7,16 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PortalUserDto } from '../../models/portal-user-dto';
+import { UserDto } from '../../models/user-dto';
 
-export interface ListPortalUsers$Params {
+export interface ListUsers$Params {
   q?: string;
+  max?: (number | string);
 }
 
-export function listPortalUsers(http: HttpClient, rootUrl: string, params?: ListPortalUsers$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PortalUserDto>>> {
-  const rb = new RequestBuilder(rootUrl, listPortalUsers.PATH, 'get');
+export function listUsers(http: HttpClient, rootUrl: string, params?: ListUsers$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<UserDto>>> {
+  const rb = new RequestBuilder(rootUrl, listUsers.PATH, 'get');
   if (params) {
     rb.query('q', params.q, {});
+    rb.query('max', params.max, {});
   }
 
   return http.request(
@@ -24,9 +26,9 @@ export function listPortalUsers(http: HttpClient, rootUrl: string, params?: List
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<PortalUserDto>>;
+      return r as StrictHttpResponse<Array<UserDto>>;
     })
   );
 }
 
-listPortalUsers.PATH = '/api/v1/users';
+listUsers.PATH = '/v1/users';

@@ -17,18 +17,21 @@ flowchart LR
   end
   host["Web server<br/>nginx or fbmcp-c Portal:Path<br/>serves index.html, config.json, daph.lic, brand/"]
   kc["Keycloak<br/>realm fbmcp, client fbmcp-portal"]
+  a["fbmcp-a<br/>/v1/me, /v1/users"]
   c["fbmcp-c<br/>operator API /api/v1/"]
   assist["fbmcp-assist<br/>/v1/info, /v1/chat, /v1/settings"]
 
   user --> daph
   host -- "static files (GET)" --> daph
   daph -- "OIDC code flow + PKCE,<br/>silent refresh" --> kc
+  daph -- "GET /v1/me, /v1/users<br/>Bearer user token" --> a
   daph -- "HTTPS JSON + Bearer user token<br/>(only to apiUrl/api/)" --> c
   c -- "Server-Sent Events<br/>/api/v1/stream/work, /stream/runs/{id}" --> daph
   daph -- "POST /v1/chat (SSE answer)<br/>Bearer user token" --> assist
 ```
 
-- daph never talks to agents, the libraries or the database. Everything goes through fbmcp-c.
+- daph never talks to agents, the libraries or the database. Data goes through fbmcp-c; the signed-in user's roles
+  and the realm's users come from fbmcp-a.
 - fbmcp-assist is optional. Without `assistUrl` in `config.json` the chat and Settings > AI model do not exist.
 
 ## Modules
@@ -57,6 +60,7 @@ src/app/
   filters/                the condition model and the cohort for the subject join
   ui/                     small shared components and directives (workflow picker, sparkline, brand logo)
   api/generated/          the client generated from api/operator.openapi.json (never edited by hand)
+  auth-api/               AuthApi: fbmcp-a's client, generated from api/auth.openapi.json, and its wrapper
 ```
 
 ## Components and how they depend on each other
@@ -98,6 +102,7 @@ flowchart TB
   ui["ui/<br/>workflow picker, sparkline"]
   lic["license/<br/>LicenseService, verifier, ed25519"]
   gen["api/generated<br/>Api.invoke(fn)"]
+  authgen["auth-api/generated<br/>AuthApi.invoke(fn)"]
   oidc["angular-auth-oidc-client<br/>authInterceptor"]
   licint["licenseInterceptor<br/>402 → /license"]
 
@@ -467,4 +472,4 @@ sequenceDiagram
 - Colors in components come from the tokens in `src/styles.css`, so light and dark both work. Color is for data;
   the interface is black and white.
 - The token goes only to fbmcp-c's `/api/` and to fbmcp-assist. See [features/sign-in.md](features/sign-in.md).
-- `src/app/api/generated/` is regenerated with `npm run api` after fbmcp-c changes its operator API.
+- `src/app/api/generated/` and `src/app/auth-api/generated/` are regenerated with `npm run api` after fbmcp-c or fbmcp-a changes its API.

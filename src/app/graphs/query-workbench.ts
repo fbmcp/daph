@@ -22,7 +22,7 @@ import type {
 } from '../api/generated/models';
 import { fieldLabel, formatFieldValue } from '../charts/format';
 import { GridChart } from '../charts/grid-chart';
-import { TimeChart } from '../charts/time-chart';
+import { TimeChart, TimeRange } from '../charts/time-chart';
 import { DataService } from '../core/data';
 import { Dataset, datasetOf, FieldMeta, linkedBy, personalFields } from '../core/dataset';
 import { Pin } from '../dashboards/pin';
@@ -55,9 +55,9 @@ export interface WorkbenchMetricOption {
 }
 
 /**
- * Multi-dimensional slice-and-dice workbench in Explore (`view=analyze`): works identically for
- * time-series event workflows and dateless tabular/snapshot datasets. Supports 0D–2D grouping,
- * linked cross-workflow subject dimensions, instant bar-click filter drill-down, actionable insights,
+ * Multi-dimensional slice-and-dice workbench for a workspace: works identically for time-series
+ * event workflows and dateless tabular/snapshot datasets. Supports 0D–2D grouping, linked
+ * cross-workflow subject dimensions, instant bar-click filter drill-down, actionable insights,
  * and dashboard pinning (`kind: "query"`).
  */
 @Component({
@@ -261,7 +261,13 @@ export interface WorkbenchMetricOption {
           </p>
         } @else if (vizMode() === 'auto' && isTimeSeries() && timeChart(); as tc) {
           <div class="chart-wrap">
-            <app-time-chart [data]="tc" [style]="'line'" [height]="260" />
+            <app-time-chart
+              [data]="tc"
+              [mode]="'line'"
+              [height]="260"
+              (bucketClick)="zoomTo($event)"
+              (rangeSelect)="zoomTo($event)"
+            />
           </div>
         } @else if (vizMode() === 'auto' && res.groupColumns.length === 2 && gridData(); as gd) {
           <div class="grid-wrap">
@@ -844,6 +850,14 @@ export class QueryWorkbench {
 
   protected narrowTo7d(): void {
     this.stateChange.emit({ range: '7d', from: null, to: null });
+  }
+
+  /** Clicking a bar or dragging a range narrows every panel, like clicking a bucket on a dashboard. */
+  protected zoomTo(r: TimeRange): void {
+    if (r.to - r.from <= 1) return;
+    const from = new Date(r.from * 1000).toISOString();
+    const to = new Date(r.to * 1000).toISOString();
+    this.stateChange.emit({ from, to, range: null });
   }
 
   protected readonly isTimeSeries = computed(

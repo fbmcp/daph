@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/ng-openapi-gen/ng-openapi-gen-schema.json",
+  "input": "api/auth.openapi.json",
+  "output": "src/app/auth-api/generated",
+  "ignoreUnusedModels": true,
+  "removeStaleFiles": true,
+  "services": false,
+  "enumStyle": "alias"
+}

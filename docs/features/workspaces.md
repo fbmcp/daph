@@ -48,9 +48,11 @@ when the workspace has several). The analyzer is deliberately small and direct:
   average, sum, min, max, p50, p90, first, last or count.
 - **Group by.** Nothing for one KPI, one dimension for bars/table/grid, or two dimensions for the grid.
 - **Visualization.** Auto picks a line chart for time series, a grid for two dimensions, bars or a table otherwise.
-  Table is always available.
+  Table is always available. Click a bar (or drag a range on the line chart) to narrow to that value or window.
 - **Filters.** A chip strip with equality, inequality, contains, numeric range, empty and present tests. Clear all
   removes them together.
+- **URL state.** The metric, aggregation, dimensions and filters live in the URL, so Back, Forward and a shared link
+  restore the same view; the matching records below follow the same range and equality filters.
 - **Pin.** The current view becomes a dashboard tile (`dashboards/pin.ts`).
 - **Insights.** A short list of statements derived from the answer (`deriveInsights` in `graphs/query-model.ts`).
 

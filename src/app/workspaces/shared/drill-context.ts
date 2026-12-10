@@ -313,7 +313,8 @@ export function resolveTimeBounds(
 export class DrillContext {
   private readonly router = inject(Router);
   private readonly clock = inject(DataClock);
-  private readonly params = signal<Params>({});
+  /** The raw query parameters, kept in step with the router. Workbench-only params (`dim`, `flt`…) read from here. */
+  readonly params = signal<Params>({});
 
   readonly state = computed(() => decodeDrillState(this.params()));
 

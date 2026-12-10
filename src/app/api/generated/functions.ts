@@ -25,8 +25,6 @@ export type { GetReport$Params as GetReport$Params } from './fn/reports/get-repo
 export { getReport as getReport } from './fn/reports/get-report';
 export type { QueryAnalytics$Params as QueryAnalytics$Params } from './fn/query/query-analytics';
 export { queryAnalytics as queryAnalytics } from './fn/query/query-analytics';
-export type { GetMe$Params as GetMe$Params } from './fn/me/get-me';
-export { getMe as getMe } from './fn/me/get-me';
 export type { RevokeCredential$Params as RevokeCredential$Params } from './fn/credentials/revoke-credential';
 export { revokeCredential as revokeCredential } from './fn/credentials/revoke-credential';
 export type { ListCredentials$Params as ListCredentials$Params } from './fn/credentials/list-credentials';
@@ -35,8 +33,6 @@ export type { CreateCredential$Params as CreateCredential$Params } from './fn/cr
 export { createCredential as createCredential } from './fn/credentials/create-credential';
 export type { ListActivity$Params as ListActivity$Params } from './fn/activity/list-activity';
 export { listActivity as listActivity } from './fn/activity/list-activity';
-export type { ListPortalUsers$Params as ListPortalUsers$Params } from './fn/dashboards/list-portal-users';
-export { listPortalUsers as listPortalUsers } from './fn/dashboards/list-portal-users';
 export type { CheckTile$Params as CheckTile$Params } from './fn/dashboards/check-tile';
 export { checkTile as checkTile } from './fn/dashboards/check-tile';
 export type { ListDashboards$Params as ListDashboards$Params } from './fn/dashboards/list-dashboards';

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { QueryWorkbench } from '../graphs/query-workbench';
+import { decodeQueryFilters } from '../graphs/query-model';
 import { RowDrawer } from '../graphs/row-drawer';
 import { RowsTable } from '../graphs/rows-table';
 import { DrillBreadcrumbBar } from './shared/drill-breadcrumb-bar';
@@ -30,9 +32,7 @@ import { WorkspaceDef } from './shared/workspace-resolver';
             (change)="pickedWf.set($any($event.target).value)"
           >
             @for (w of workspace().workflows; track w.dto.id) {
-              <option [value]="w.dto.id">
-                {{ w.dto.id }} ({{ w.role }})
-              </option>
+              <option [value]="w.dto.id">{{ w.dto.id }} ({{ w.role }})</option>
             }
           </select>
         </div>
@@ -47,11 +47,19 @@ import { WorkspaceDef } from './shared/workspace-resolver';
           [untimed]="bounds().range === 'all'"
           [terminal]="drill.state().entity"
           [sourceLabel]="workspace().entityLabel"
+          [initialMetric]="param('m')"
+          [initialDim]="param('dim')"
+          [initialDim2]="param('dim2')"
+          [initialAgg]="param('agg')"
+          [initialFilters]="param('flt')"
+          (stateChange)="onStateChange($event)"
         />
 
         <section class="panel rows-panel">
           <div class="panel-head">
-            <h2>Matching records · <span class="mono">{{ wf.dto.id }}</span></h2>
+            <h2>
+              Matching records · <span class="mono">{{ wf.dto.id }}</span>
+            </h2>
             <input
               type="search"
               class="input small search"
@@ -66,7 +74,7 @@ import { WorkspaceDef } from './shared/workspace-resolver';
             [from]="fromSec()"
             [to]="toSec()"
             [untimed]="bounds().range === 'all'"
-            [terminal]="drill.state().entity"
+            [terminal]="terminal()"
             [sourceLabel]="workspace().entityLabel"
             [attrs]="rowAttrs()"
             [text]="drill.state().q ?? ''"
@@ -111,6 +119,7 @@ import { WorkspaceDef } from './shared/workspace-resolver';
 })
 export class WorkspaceWorkbench {
   protected readonly drill = inject(DrillContext);
+  private readonly router = inject(Router);
   readonly workspace = input.required<WorkspaceDef>();
 
   protected readonly pickedWf = signal<string | null>(null);
@@ -141,12 +150,42 @@ export class WorkspaceWorkbench {
     return iso ? Math.floor(Date.parse(iso) / 1000) : 0;
   });
 
+  /** A workbench parameter (`m`, `agg`, `dim`, `dim2`, `flt`) from the URL. */
+  protected param(name: string): string | undefined {
+    const value = this.drill.params()[name];
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  }
+
+  /** Keeps the workbench's metric, dimensions and filters in the URL, so Back and links restore the view. */
+  protected onStateChange(patch: Record<string, string | null>): void {
+    void this.router.navigate([], { queryParams: patch, queryParamsHandling: 'merge' });
+  }
+
+  /** The workbench's filters, decoded from the URL. */
+  private readonly workbenchFilters = computed(() => decodeQueryFilters(this.param('flt')));
+
+  /** A source filter in the workbench narrows the records too. */
+  protected readonly terminal = computed(() => {
+    const source = this.workbenchFilters().find(
+      (f) => f.field === '@source' && f.op === 'eq' && f.value,
+    );
+    return source?.value ?? this.drill.state().entity;
+  });
+
   protected readonly rowAttrs = computed(() => {
     const map: Record<string, string> = {};
     for (const f of this.drill.state().filters) {
       if (f.op === 'eq' && f.value !== undefined && !f.field.startsWith('@')) {
         map[f.field] = f.value;
       } else if (f.op === 'in' && f.values?.length === 1 && !f.field.startsWith('@')) {
+        map[f.field] = f.values[0]!;
+      }
+    }
+    for (const f of this.workbenchFilters()) {
+      if (f.field.startsWith('@')) continue;
+      if (f.op === 'eq' && f.value) {
+        map[f.field] = f.value;
+      } else if (f.op === 'in' && f.values?.length === 1) {
         map[f.field] = f.values[0]!;
       }
     }

@@ -9,6 +9,7 @@ So one build serves every deployment; only this file changes.
 {
   "apiUrl": "https://fbmcp-c.example:5443",
   "assistUrl": "https://fbmcp-assist.example:5100",
+  "authApiUrl": "https://fbmcp-a.example:5120",
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
 ```
@@ -17,6 +18,7 @@ So one build serves every deployment; only this file changes.
 |---|---|
 | `apiUrl` | fbmcp-c's base URL, without `/api/v1`. Empty means the same origin, which is the case when fbmcp-c serves the portal through `Portal:Path`. Trailing slashes are removed. |
 | `assistUrl` | fbmcp-assist's base URL, for AI mode. Empty means no AI mode. Trailing slashes are removed. daph sends it the same access token; the token's audience must include `fbmcp-assist`. See [ai-mode.md](ai-mode.md). |
+| `authApiUrl` | fbmcp-a's base URL: the user's roles and the users of the realm for the share dialog. Empty means no address, and the role-gated screens report a failed call. |
 | `auth.authority` | The Keycloak realm URL. |
 | `auth.clientId` | The public OIDC client. Defaults to `fbmcp-portal`. |
 | `brand` | Optional name, logo, accent color and fonts of the customer. See [branding.md](branding.md). |
@@ -31,12 +33,12 @@ If `config.json` cannot be loaded, the page shows "The portal could not start" w
 - Silent renew with refresh tokens.
 - The auth check runs when the app starts (`withAppInitializerAuthCheck`).
 - Every route has the `signedIn` guard (`core/auth.ts:11`). If the user is not signed in, it starts the Keycloak login.
-- The user's name in the top bar comes from `GET /api/v1/me`. Clicking it opens a small menu with the name and Sign out (`app.ts`).
+- The user's name in the top bar comes from fbmcp-a's `GET /v1/me`. Clicking it opens a small menu with the name and Sign out (`app.ts`).
 
 ## Where the token goes
 
-- The OIDC interceptor adds the token only to URLs under `secureRoutes`, which is `<apiUrl or origin>/api/`
-  (`app.config.ts:48`). No other host ever gets it.
+- The OIDC interceptor adds the token only to URLs under `secureRoutes`: `<apiUrl or origin>/api/` and
+  `<authApiUrl>/v1/` (`app.config.ts:48`). No other host ever gets it.
 - The event streams send it in the `Authorization` header from `fetch`, never in the URL (`core/sse.ts:80`).
 - daph itself writes nothing about the token to `localStorage` or logs. The only key it writes is `daph.theme`.
 

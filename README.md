@@ -3,7 +3,7 @@
 The portal of fbmcp. It charts what the agents found, follows runs live, and edits workflow configs and agents.
 It stays fast with millions of rows because charts only ever receive aggregates computed by the server.
 
-In the system: the browser front end of [fbmcp-c](../fbmcp-c)'s operator API (`/api/v1/`); it talks to nothing else.
+In the system: the browser front end of [fbmcp-c](../fbmcp-c)'s operator API (`/api/v1/`), and it asks [fbmcp-a](../fbmcp-a) for the signed-in user's roles and the realm's users.
 
 Angular 22 (zoneless, signals), uPlot for charts, CodeMirror for configs.
 
@@ -14,11 +14,12 @@ npm install
 npm start          # http://localhost:4200
 ```
 
-The portal needs a running fbmcp-c and Keycloak. Point `public/config.json` at them:
+The portal needs a running fbmcp-c, fbmcp-a and Keycloak. Point `public/config.json` at them:
 
 ```json
 {
   "apiUrl": "https://fbmcp-c.example:5443",
+  "authApiUrl": "https://fbmcp-a.example:5120",
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
 ```

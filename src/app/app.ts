@@ -16,7 +16,8 @@ import { filter } from 'rxjs';
 import { forgetChat } from './ai/ai-chat';
 import { AssistService } from './ai/assist';
 import { Api } from './api/generated/api';
-import { getMe } from './api/generated/functions';
+import { AuthApi } from './auth-api/auth-api';
+import { getMe } from './auth-api/generated/functions';
 import { signOut } from './core/auth';
 import { portalName } from './core/brand';
 import { PORTAL_CONFIG } from './core/config';
@@ -325,6 +326,7 @@ export class App {
   protected readonly aiAvailable = inject(AssistService).available;
   private readonly injector = inject(Injector);
   private readonly api = inject(Api);
+  private readonly auth = inject(AuthApi);
   private readonly data = inject(DataService);
   private readonly sandbox = inject(SandboxService);
   private readonly usage = inject(UsageTracker);
@@ -343,8 +345,8 @@ export class App {
     return m ? decodeURIComponent(m[1]!) : null;
   });
 
-  private readonly me = resource({ loader: () => this.api.invoke(getMe) });
-  protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().name : null));
+  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
+  protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().userName : null));
   protected readonly initials = computed(() =>
     (this.userName() ?? '')
       .split(/[.\s_-]+/)
