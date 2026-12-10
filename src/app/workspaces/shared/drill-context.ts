@@ -33,6 +33,80 @@ export interface DrillState {
   q?: string;
 }
 
+export const INITIAL_DRILL_STATE: DrillState = {
+  range: undefined,
+  from: undefined,
+  to: undefined,
+  workflows: [],
+  entity: undefined,
+  filters: [],
+  focus: undefined,
+  compare: false,
+  row: undefined,
+  q: undefined,
+};
+
+/** Returns a deep-cloned copy of a `DrillState`. */
+export function cloneDrillState(s: DrillState): DrillState {
+  return {
+    range: s.range,
+    from: s.from,
+    to: s.to,
+    workflows: [...s.workflows],
+    entity: s.entity,
+    filters: s.filters.map((f) => ({
+      ...f,
+      ...(f.values ? { values: [...f.values] } : {}),
+    })),
+    focus: s.focus,
+    compare: s.compare,
+    row: s.row,
+    q: s.q,
+  };
+}
+
+/** Structural equality check between two `DrillState` values. */
+export function drillStateEquals(a: DrillState, b: DrillState): boolean {
+  if (
+    a.range !== b.range ||
+    a.from !== b.from ||
+    a.to !== b.to ||
+    a.entity !== b.entity ||
+    a.focus !== b.focus ||
+    a.compare !== b.compare ||
+    a.row !== b.row ||
+    a.q !== b.q
+  ) {
+    return false;
+  }
+  if (a.workflows.length !== b.workflows.length) return false;
+  for (let i = 0; i < a.workflows.length; i++) {
+    if (a.workflows[i] !== b.workflows[i]) return false;
+  }
+  if (a.filters.length !== b.filters.length) return false;
+  for (let i = 0; i < a.filters.length; i++) {
+    const fa = a.filters[i]!;
+    const fb = b.filters[i]!;
+    if (
+      fa.field !== fb.field ||
+      fa.op !== fb.op ||
+      fa.value !== fb.value ||
+      fa.min !== fb.min ||
+      fa.max !== fb.max ||
+      fa.workflow !== fb.workflow
+    ) {
+      return false;
+    }
+    const va = fa.values ?? [];
+    const vb = fb.values ?? [];
+    if (va.length !== vb.length) return false;
+    for (let j = 0; j < va.length; j++) {
+      if (va[j] !== vb[j]) return false;
+    }
+  }
+  return true;
+}
+
 const VALID_RANGES = new Set<DrillRange>(['24h', '7d', '30d', '90d', '12m', 'all']);
 
 export const RANGE_SECONDS: Record<Exclude<DrillRange, 'all'>, number> = {
@@ -259,17 +333,7 @@ export class DrillContext {
 
   readonly state = computed(() => decodeDrillState(this.params()));
 
-  readonly hasActiveDrill = computed(() => {
-    const s = this.state();
-    return !!(
-      s.entity ||
-      s.workflows.length ||
-      s.filters.length ||
-      (s.from && s.to) ||
-      s.focus ||
-      s.q
-    );
-  });
+  readonly hasActiveDrill = computed(() => !drillStateEquals(this.state(), INITIAL_DRILL_STATE));
 
   constructor() {
     this.syncFromRouter();
@@ -288,13 +352,19 @@ export class DrillContext {
     return resolveTimeBounds(this.state(), defaultRange, this.clock.at() * 1000);
   }
 
+  /** Replaces the full URL drill state in one navigation. */
+  setState(state: DrillState, options?: { replaceUrl?: boolean }): void {
+    void this.router.navigate([], {
+      queryParams: encodeDrillState(state),
+      queryParamsHandling: 'merge',
+      replaceUrl: options?.replaceUrl ?? false,
+    });
+  }
+
   /** Updates one or more fields of the URL drill state. */
   patch(partial: Partial<DrillState>): void {
     const next: DrillState = { ...this.state(), ...partial };
-    void this.router.navigate([], {
-      queryParams: encodeDrillState(next),
-      queryParamsHandling: 'merge',
-    });
+    this.setState(next);
   }
 
   setRange(range: DrillRange): void {
@@ -378,16 +448,6 @@ export class DrillContext {
   }
 
   reset(): void {
-    this.patch({
-      from: undefined,
-      to: undefined,
-      workflows: [],
-      entity: undefined,
-      filters: [],
-      focus: undefined,
-      compare: false,
-      row: undefined,
-      q: undefined,
-    });
+    this.setState(INITIAL_DRILL_STATE);
   }
 }

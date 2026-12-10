@@ -37,11 +37,11 @@ export interface StartupIntegrityOptions {
 export type IntegrityResult = { ok: true } | { ok: false; code: string };
 
 const PROTECTED_ROUTES = [
-  'overview',
-  'explore',
+  'workspaces',
+  'w/:workspace',
+  'w/:workspace/workbench',
   'dashboards',
   'dashboards/:dashboardId',
-  'fleet',
   'settings',
 ] as const;
 

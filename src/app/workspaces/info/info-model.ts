@@ -6,12 +6,11 @@ import type { GridData } from '../../charts/grid-chart';
 import { personalFields } from '../../core/dataset';
 import { KpiCardItem } from '../shared/kpi-ribbon';
 import {
-  listSlot,
-  stringSlot,
-  workflowByRole,
-  WorkspaceDef,
-  WorkspaceWorkflow,
-} from '../shared/workspace-resolver';
+  ResolvedField,
+  resolveSemanticField,
+  resolveSemanticFieldList,
+} from '../shared/schema-introspect';
+import { workflowByRole, WorkspaceDef, WorkspaceWorkflow } from '../shared/workspace-resolver';
 
 export interface InfoRoles {
   directory?: WorkspaceWorkflow;
@@ -20,34 +19,117 @@ export interface InfoRoles {
   incidents?: WorkspaceWorkflow;
   subjectField: string;
   subjectLabel: string;
-  primaryMeasure: string;
+  primaryMeasure: ResolvedField | null;
+  riskMeasure: ResolvedField | null;
   passThreshold: number;
   piiCount: number;
-  hierarchy: string[];
-  surveyMeasures: string[];
+  /** Top-level org hierarchy dimensions (e.g. [school, classroom] or [campus, homeroom]). */
+  hierarchy: ResolvedField[];
+  /** Assessment breakdown dimensions (e.g. [subject, period] or [course, term]). */
+  assessmentDims: ResolvedField[];
+  /** Cross-workflow or single-workflow 2D cohort axes. */
+  cohortAxes: ResolvedField[];
+  /** Wellbeing / survey indicator measures (only those present in schema). */
+  surveyMeasures: ResolvedField[];
+  /** Incident breakdown dimensions (only those present in schema). */
+  incidentDims: ResolvedField[];
 }
 
+/**
+ * Resolves all Schools dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
+ * Works identically whether data was ingested as 1 combined workbook/CSV or 4 linked workbooks.
+ */
 export function resolveInfoRoles(ws: WorkspaceDef): InfoRoles {
   const directory = workflowByRole(ws, 'directory') ?? ws.workflows[0];
-  const assessments = workflowByRole(ws, 'assessments');
+  const assessments = workflowByRole(ws, 'assessments') ?? ws.workflows[0];
   const survey = workflowByRole(ws, 'survey');
   const incidents = workflowByRole(ws, 'incidents');
   const piiCount = personalFields(ws.workflows.map((w) => w.dataset)).size;
 
   const subjectField = ws.subjectField ?? directory?.dataset.key ?? 'student_id';
-  const subjectLabel = ws.entityLabel || 'Subject';
-  const primaryMeasure = stringSlot(assessments, 'primaryMeasure', 'grade') ?? 'grade';
+  const subjectLabel =
+    ws.workflows.find((w) => w.dataset.subject?.label)?.dataset.subject?.label ?? 'Student';
+
+  const primaryMeasure = resolveSemanticField(ws, {
+    slotKey: 'primaryMeasure',
+    preferredRole: 'assessments',
+    candidates: ['grade', 'score', 'gpa', 'mark', 'result'],
+    roleFilter: 'measure',
+    fallbackToAny: true,
+  });
+
+  const riskMeasure = resolveSemanticField(ws, {
+    slotKey: 'riskMeasure',
+    preferredRole: 'assessments',
+    candidates: ['absences', 'past_failures', 'missed_days', 'tardies'],
+    roleFilter: 'measure',
+    exclude: primaryMeasure ? [primaryMeasure.field] : [],
+  });
+
   const rawPass = assessments?.dataset.dashboard?.slots?.['passThreshold'];
   const passThreshold = typeof rawPass === 'number' && Number.isFinite(rawPass) ? rawPass : 10;
-  const hierarchy = listSlot(directory, 'hierarchy', ['school', 'classroom']);
-  const surveyMeasures = listSlot(survey, 'surveyMeasures', [
-    'health',
-    'family_relationship',
-    'free_time',
-    'going_out',
-    'workday_alcohol',
-    'weekend_alcohol',
-  ]);
+
+  const hierarchy = resolveSemanticFieldList(ws, {
+    slotKey: 'hierarchy',
+    preferredRole: 'directory',
+    candidates: ['school', 'campus', 'classroom', 'homeroom', 'grade_level', 'year_group'],
+    roleFilter: 'dimension',
+    exclude: [subjectField],
+    includeRemaining: false,
+    max: 4,
+  });
+
+  const assessmentDims = resolveSemanticFieldList(ws, {
+    slotKey: 'assessmentDimensions',
+    preferredRole: 'assessments',
+    candidates: ['subject', 'period', 'course', 'term', 'semester'],
+    roleFilter: 'dimension',
+    exclude: [subjectField, ...hierarchy.map((h) => h.field)],
+    includeRemaining: true,
+    max: 4,
+  });
+
+  const cohortAxes = resolveSemanticFieldList(ws, {
+    slotKey: 'cohortFactors',
+    preferredRole: 'assessments',
+    candidates: ['study_time', 'mother_education', 'father_education', 'extra_curricular', 'sex'],
+    roleFilter: 'dimension',
+    exclude: [subjectField],
+    includeRemaining: true,
+    max: 4,
+  });
+
+  const surveyMeasures = resolveSemanticFieldList(ws, {
+    slotKey: 'surveyMeasures',
+    preferredRole: 'survey',
+    candidates: [
+      'health',
+      'family_relationship',
+      'free_time',
+      'going_out',
+      'workday_alcohol',
+      'weekend_alcohol',
+    ],
+    roleFilter: 'measure',
+    exclude: [
+      ...(primaryMeasure ? [primaryMeasure.field] : []),
+      ...(riskMeasure ? [riskMeasure.field] : []),
+    ],
+    includeRemaining: !!survey,
+    max: 8,
+  });
+
+  const incidentDims = incidents
+    ? resolveSemanticFieldList(ws, {
+        slotKey: 'incidentDimensions',
+        preferredRole: 'incidents',
+        candidates: ['incident_group', 'severity', 'category', 'location'],
+        roleFilter: 'dimension',
+        exclude: [subjectField],
+        includeRemaining: true,
+        max: 4,
+      })
+    : [];
 
   return {
     directory,
@@ -57,22 +139,26 @@ export function resolveInfoRoles(ws: WorkspaceDef): InfoRoles {
     subjectField,
     subjectLabel,
     primaryMeasure,
+    riskMeasure,
     passThreshold,
     piiCount,
     hierarchy,
+    assessmentDims,
+    cohortAxes,
     surveyMeasures,
+    incidentDims,
   };
 }
 
 const INT = new Intl.NumberFormat();
 
-/** Builds the 5 Info Hub KPI cards from aggregate query responses. */
+/** Builds the Schools KPI cards dynamically from whatever roles/measures exist. */
 export function buildInfoKpis(opts: {
   roles: InfoRoles;
   entityCount: number | null;
   avgPrimary: number | null;
-  avgAbsences: number | null;
-  avgHealth: number | null;
+  avgRisk: number | null;
+  avgSurvey: number | null;
   incidentCount: number | null;
 }): KpiCardItem[] {
   const { roles } = opts;
@@ -83,15 +169,15 @@ export function buildInfoKpis(opts: {
       value: opts.entityCount !== null ? INT.format(opts.entityCount) : '—',
       sub: roles.piiCount
         ? `${roles.piiCount} PII fields masked for viewers`
-        : 'Directory roster',
+        : 'Active roster',
       tone: 'neutral',
       clickable: false,
     },
   ];
-  if (roles.assessments) {
+  if (roles.primaryMeasure) {
     items.push({
       id: 'primary',
-      label: `Avg ${roles.primaryMeasure}`,
+      label: `Avg ${roles.primaryMeasure.label}`,
       value: opts.avgPrimary !== null ? opts.avgPrimary.toFixed(2) : '—',
       sub: `Pass threshold ≥ ${roles.passThreshold}`,
       tone:
@@ -102,24 +188,24 @@ export function buildInfoKpis(opts: {
           : 'neutral',
       clickable: false,
     });
-    if (opts.avgAbsences !== null) {
-      items.push({
-        id: 'absences',
-        label: 'Avg absences',
-        value: opts.avgAbsences.toFixed(1),
-        sub: 'Per assessed record',
-        tone: opts.avgAbsences > 10 ? 'warn' : 'neutral',
-        clickable: false,
-      });
-    }
   }
-  if (roles.survey) {
+  if (roles.riskMeasure && opts.avgRisk !== null) {
+    items.push({
+      id: 'risk',
+      label: `Avg ${roles.riskMeasure.label}`,
+      value: opts.avgRisk.toFixed(1),
+      sub: 'Across records in slice',
+      tone: opts.avgRisk > 10 ? 'warn' : 'neutral',
+      clickable: false,
+    });
+  }
+  if (roles.surveyMeasures.length && opts.avgSurvey !== null) {
     items.push({
       id: 'wellbeing',
-      label: 'Avg health score',
-      value: opts.avgHealth !== null ? `${opts.avgHealth.toFixed(2)} / 5` : '—',
-      sub: 'Self-reported wellbeing',
-      tone: opts.avgHealth !== null && opts.avgHealth < 3 ? 'warn' : 'ok',
+      label: `Avg ${roles.surveyMeasures[0]!.label}`,
+      value: `${opts.avgSurvey.toFixed(2)}`,
+      sub: 'Survey indicator',
+      tone: opts.avgSurvey < 3 ? 'warn' : 'ok',
       clickable: false,
     });
   }

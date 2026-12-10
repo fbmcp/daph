@@ -62,6 +62,10 @@ const LINES = [
 export class DurationChart {
   readonly data = input.required<DurationData>();
   readonly height = input(220);
+  /** `lines`: percentile lines + min–max band; `bars`: vertical bars for one duration metric per bucket. */
+  readonly mode = input<'lines' | 'bars'>('lines');
+  /** Active metric when `mode` is `bars`. */
+  readonly metric = input<'avg' | 'p95' | 'max'>('p95');
   /** `p95`: only the p95 line (the default view); `all`: the min–max band and every line. */
   readonly lines = input<'p95' | 'all'>('all');
   /** Clicked bucket: [start, start + bucketSeconds). */
@@ -94,8 +98,11 @@ export class DurationChart {
       const d = this.data();
       if (!this.ready) return;
       untracked(() => {
-        if (this.plot && this.builtWidth === d.bucketSeconds) this.plot.setData(aligned(d));
-        else this.build();
+        if (this.plot && this.builtWidth === d.bucketSeconds) {
+          this.plot.setData(this.mode() === 'bars' ? alignedBar(d, this.metric()) : aligned(d));
+        } else {
+          this.build();
+        }
       });
     });
 
@@ -104,9 +111,11 @@ export class DurationChart {
       if (this.ready) untracked(() => this.plot?.setSize({ width: this.width(), height }));
     });
 
-    // Colors come from CSS tokens, so a theme change redraws the chart; so does showing more lines.
+    // Colors come from CSS tokens, so a theme change redraws the chart; so do mode/metric/lines changes.
     effect(() => {
       this.theme.revision();
+      this.mode();
+      this.metric();
       this.lines();
       if (this.ready) untracked(() => this.build());
     });
@@ -121,12 +130,16 @@ export class DurationChart {
   private build(): void {
     this.plot?.destroy();
     const d = this.data();
+    const isBars = this.mode() === 'bars';
+    const metric = this.metric();
     const all = this.lines() === 'all';
     this.builtWidth = d.bucketSeconds;
     const fg3 = token('--fg-3');
     const line = token('--line');
     const font = `11px ${token('--ub-mono') || 'monospace'}`;
     const band = withAlpha(token('--s1'), 0.16);
+    const barColor = token('--s1');
+    const barFill = withAlpha(barColor, 0.85);
     const axis: uPlot.Axis = {
       stroke: fg3,
       font,
@@ -162,9 +175,12 @@ export class DurationChart {
             return [min - half, max + half];
           },
         },
-        // Up to the highest p99 with room: a single slow instance would flatten every line otherwise.
-        // The band is clipped there; the tooltip still shows the maximum.
-        y: { range: () => [0, yTop(this.data(), all)] },
+        y: {
+          range: () => [
+            0,
+            isBars ? yTopBar(this.data(), this.metric()) : yTop(this.data(), all),
+          ],
+        },
       },
       axes: [
         d.bucketSeconds >= 86400
@@ -177,23 +193,34 @@ export class DurationChart {
           values: (_u, vals) => vals.map((v) => axisDuration(v)),
         },
       ],
-      // Series 1 and 2 are the band's edges: the slowest and the fastest instance.
-      series: [
-        {},
-        { ...edge('max'), show: all },
-        { ...edge('min'), show: all },
-        ...LINES.map((l) => ({
-          label: l.label,
-          stroke: token(l.token),
-          width: l.key === 'p50' ? 2 : 1.5,
-          dash: l.dash ? [...l.dash] : undefined,
-          paths: uPlot.paths.linear!(),
-          points: { show: d.x.length <= 2, size: 6 },
-          spanGaps: false,
-          show: all || l.key === 'p95',
-        })),
-      ],
-      bands: all ? [{ series: [1, 2], fill: band }] : [],
+      series: isBars
+        ? [
+            {},
+            {
+              label: metric,
+              stroke: barColor,
+              fill: barFill,
+              width: 1,
+              paths: uPlot.paths.bars!({ size: [0.68, 28], align: 0 }),
+              points: { show: false },
+            },
+          ]
+        : [
+            {},
+            { ...edge('max'), show: all },
+            { ...edge('min'), show: all },
+            ...LINES.map((l) => ({
+              label: l.label,
+              stroke: token(l.token),
+              width: l.key === 'p50' ? 2 : 1.5,
+              dash: l.dash ? [...l.dash] : undefined,
+              paths: uPlot.paths.linear!(),
+              points: { show: d.x.length <= 2, size: 6 },
+              spanGaps: false,
+              show: all || l.key === 'p95',
+            })),
+          ],
+      bands: !isBars && all ? [{ series: [1, 2], fill: band }] : [],
       hooks: {
         setCursor: [(u) => this.tooltip(u)],
         setSelect: [
@@ -224,7 +251,11 @@ export class DurationChart {
         ],
       },
     };
-    this.plot = new uPlot(opts, aligned(d), this.plotEl().nativeElement);
+    this.plot = new uPlot(
+      opts,
+      isBars ? alignedBar(d, metric) : aligned(d),
+      this.plotEl().nativeElement,
+    );
   }
 
   private tooltip(u: uPlot): void {
@@ -279,6 +310,16 @@ function yTop(d: DurationData, all = true): number {
   return top > 0 ? top * 1.25 : 1000;
 }
 
+function yTopBar(d: DurationData, metric: 'avg' | 'p95' | 'max'): number {
+  let top = 0;
+  const arr = d[metric];
+  for (let i = 0; i < d.x.length; i++) {
+    const v = arr[i];
+    if (!Number.isNaN(v) && v > top) top = v;
+  }
+  return top > 0 ? top * 1.15 : 1000;
+}
+
 /** uPlot's aligned data: x at the middle of each bucket; max, min, then the lines; NaN as a gap. */
 function aligned(d: DurationData): uPlot.AlignedData {
   const half = d.bucketSeconds / 2;
@@ -287,4 +328,11 @@ function aligned(d: DurationData): uPlot.AlignedData {
     Array.from(a, (v) => (Number.isNaN(v) ? null : v)),
   );
   return [x, ...ys] as unknown as uPlot.AlignedData;
+}
+
+function alignedBar(d: DurationData, metric: 'avg' | 'p95' | 'max'): uPlot.AlignedData {
+  const half = d.bucketSeconds / 2;
+  const x = Float64Array.from(d.x, (v) => v + half);
+  const y = Array.from(d[metric], (v) => (Number.isNaN(v) ? null : v));
+  return [x, y] as unknown as uPlot.AlignedData;
 }

@@ -3,10 +3,13 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  cloneDrillState,
   decodeDrillFilters,
   decodeDrillState,
+  drillStateEquals,
   encodeDrillFilters,
   encodeDrillState,
+  INITIAL_DRILL_STATE,
   resolveTimeBounds,
   toQueryFilters,
   toRowAttrsJson,
@@ -73,5 +76,21 @@ describe('drill-context pure helpers', () => {
     );
     expect(all.fromIso).toBeUndefined();
     expect(all.range).toBe('all');
+  });
+
+  it('compares and clones drill states structurally', () => {
+    const a = {
+      ...INITIAL_DRILL_STATE,
+      range: '7d' as const,
+      workflows: ['wf-a'],
+      filters: [{ field: 'area', op: 'in' as const, values: ['x', 'y'] }],
+    };
+    const b = cloneDrillState(a);
+    expect(drillStateEquals(a, b)).toBe(true);
+    expect(drillStateEquals(a, INITIAL_DRILL_STATE)).toBe(false);
+
+    b.filters[0]!.values!.push('z');
+    expect(drillStateEquals(a, b)).toBe(false);
+    expect(a.filters[0]!.values).toEqual(['x', 'y']);
   });
 });

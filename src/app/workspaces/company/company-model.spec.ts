@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
+import type { WorkflowDto } from '../../api/generated/models';
 import {
   buildCompanyKpis,
   buildUsaliWaterfall,
   extractPnlTotals,
+  resolveCompanyRoles,
 } from './company-model';
+import { resolveWorkspaces } from '../shared/workspace-resolver';
 
 describe('company-model', () => {
   it('computes weighted Occupancy, ADR, RevPAR, and USALI waterfall accurately', () => {
@@ -41,5 +44,42 @@ describe('company-model', () => {
     expect(wf[0]!.value).toBe(1_000_000);
     expect(wf[wf.length - 1]!.value).toBe(180_000);
     expect(wf[wf.length - 1]!.pctOfRevenue).toBeCloseTo(18.0, 2);
+  });
+
+  it('adapts cleanly to a single bookings-only feed without USALI P&L columns', () => {
+    const dto = {
+      id: 'resort-bookings',
+      dataset: {
+        group: 'Resort Group',
+        sourceLabel: 'Workbook',
+        dashboard: { preset: 'hotels', role: 'transactions', currency: 'USD' },
+        fields: {
+          hotel_name: { role: 'dimension', label: 'Hotel' },
+          channel: { role: 'dimension', label: 'Channel' },
+          room_type: { role: 'dimension', label: 'Room Type' },
+          total_amount: { role: 'measure', label: 'Booking Revenue' },
+          is_canceled: { role: 'measure', label: 'Cancelled' },
+        },
+      },
+    } as unknown as WorkflowDto;
+
+    const ws = resolveWorkspaces([dto])[0]!;
+
+    expect(ws.entityLabel).toBe('Property');
+    const roles = resolveCompanyRoles(ws);
+    expect(roles.hasUsaliPnl).toBe(false);
+    expect(roles.entityField?.field).toBe('hotel_name');
+    expect(roles.totalRevenue?.field).toBe('total_amount');
+    expect(roles.cancelFlag?.field).toBe('is_canceled');
+    expect(roles.segmentDims.map((d) => d.field)).toContain('channel');
+
+    const kpis = buildCompanyKpis(
+      extractPnlTotals({ total_revenue: 250_000 }),
+      'USD',
+      false,
+      1200,
+    );
+    expect(kpis.map((k) => k.id)).toEqual(['revenue', 'records']);
+    expect(kpis[0]!.value).toBe('$250.0k');
   });
 });

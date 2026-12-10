@@ -37,18 +37,52 @@ const COMPACT = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
+export interface MonitoringKpiWindow {
+  /** Short label shown in the KPI card subtitle (e.g. '24h', '7d', '30d', '90d', 'custom'). */
+  label: string;
+  /** Window duration in days (used to compare daily average against the 14-day baseline). */
+  days: number;
+  /** Use overview.last24h directly (true only for the unfiltered 24h preset). */
+  useLive24h: boolean;
+  /** Optional selected entity/terminal to scope baseline comparison. */
+  entity?: string;
+}
+
 /** Builds the top severity KPI ribbon for a Monitoring workspace. */
 export function buildMonitoringKpis(
   ws: WorkspaceDef,
   overviewWfs: readonly OverviewWorkflowDto[],
   activeWfs: readonly string[],
+  dailyTotals?: readonly SummaryTotalDto[],
+  window?: MonitoringKpiWindow,
 ): KpiCardItem[] {
   const byId = new Map(overviewWfs.map((o) => [o.workflow, o]));
+  const useLive24h = window ? window.useLive24h : true;
+  const winLabel = window?.label ?? '24h';
+  const entity = window?.entity;
+
+  // Pre-aggregate dailyTotals per workflow & day when reflecting the active window.
+  const allDaysSet = new Set<string>();
+  const totalsByWfDay = new Map<string, Map<string, number>>();
+  const totalByWf = new Map<string, number>();
+  if (!useLive24h && dailyTotals) {
+    for (const r of dailyTotals) {
+      if (!r.workflow || !r.day) continue;
+      const n = Number(r.matched ?? 0);
+      allDaysSet.add(r.day);
+      let m = totalsByWfDay.get(r.workflow);
+      if (!m) totalsByWfDay.set(r.workflow, (m = new Map()));
+      m.set(r.day, (m.get(r.day) ?? 0) + n);
+      totalByWf.set(r.workflow, (totalByWf.get(r.workflow) ?? 0) + n);
+    }
+  }
+  const sortedDays = [...allDaysSet].sort();
+  const effectiveDays = Math.max(1, window?.days ?? (sortedDays.length || 1));
 
   // Group workflows by semantic role (crashes, device-faults, errors, reboots, warnings).
   const roleBuckets = new Map<
     string,
-    { label: string; ids: string[]; last24h: number; usual: number; spark: number[] }
+    { label: string; ids: string[]; count: number; usual: number; spark: number[] }
   >();
   const roleLabel: Record<string, string> = {
     crashes: 'Crashes / UEH',
@@ -65,19 +99,39 @@ export function buildMonitoringKpis(
     const b = roleBuckets.get(key) ?? {
       label: roleLabel[key] ?? key,
       ids: [],
-      last24h: 0,
+      count: 0,
       usual: 0,
       spark: [],
     };
     b.ids.push(w.dto.id);
+
     if (ov) {
-      b.last24h += Number(ov.last24h ?? 0);
-      const days = ov.days ?? [];
-      if (days.length) {
-        const sumDays = days.reduce((acc, d) => acc + Number(d.matched ?? 0), 0);
-        b.usual += sumDays / Math.max(1, days.length);
+      if (entity) {
+        const tb = (ov.terminalBaseline ?? []).find((t) => t.terminal === entity);
+        if (tb) b.usual += Number(tb.count ?? 0);
+      } else {
+        const days = ov.days ?? [];
+        if (days.length) {
+          const sumDays = days.reduce((acc, d) => acc + Number(d.matched ?? 0), 0);
+          b.usual += sumDays / Math.max(1, days.length);
+        }
+      }
+    }
+
+    if (useLive24h) {
+      if (ov) {
+        b.count += Number(ov.last24h ?? 0);
+        const days = ov.days ?? [];
         days.forEach((d, idx) => {
           b.spark[idx] = (b.spark[idx] ?? 0) + Number(d.matched ?? 0);
+        });
+      }
+    } else {
+      b.count += totalByWf.get(w.dto.id) ?? 0;
+      const wfDays = totalsByWfDay.get(w.dto.id);
+      if (sortedDays.length) {
+        sortedDays.forEach((day, idx) => {
+          b.spark[idx] = (b.spark[idx] ?? 0) + (wfDays?.get(day) ?? 0);
         });
       }
     }
@@ -86,11 +140,12 @@ export function buildMonitoringKpis(
 
   const out: KpiCardItem[] = [];
   for (const [role, b] of roleBuckets.entries()) {
-    const cmp = compareToUsual(b.last24h, b.usual);
+    const perDay = useLive24h ? b.count : b.count / effectiveDays;
+    const cmp = compareToUsual(perDay, b.usual);
     const tone: KpiTone =
       cmp?.tone === 'up'
         ? 'danger'
-        : role === 'crashes' && b.last24h > 0
+        : role === 'crashes' && b.count > 0
           ? 'warn'
           : cmp?.tone === 'down'
             ? 'ok'
@@ -103,9 +158,9 @@ export function buildMonitoringKpis(
     out.push({
       id: `role:${role}`,
       label: b.label,
-      value: COMPACT.format(b.last24h),
-      delta: b.usual > 0 ? `${(b.last24h / b.usual).toFixed(1)}×` : undefined,
-      sub: `${b.ids.length} ${b.ids.length === 1 ? 'signal' : 'signals'} · 24h`,
+      value: COMPACT.format(b.count),
+      delta: b.usual > 0 ? `${(perDay / b.usual).toFixed(1)}×` : undefined,
+      sub: `${b.ids.length} ${b.ids.length === 1 ? 'signal' : 'signals'} · ${winLabel}`,
       tone,
       spark: b.spark.slice(-14),
       active: isActive,

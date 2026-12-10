@@ -1,7 +1,15 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { DrillContext, DrillDimFilter, DrillRange } from './drill-context';
 import { WorkspaceDef } from './workspace-resolver';
 
@@ -38,16 +46,49 @@ const RANGE_LABELS: Record<DrillRange, string> = {
               <button
                 type="button"
                 [class.on]="!isCustomZoom() && activeRange() === r"
-                (click)="drill.setRange(r)"
+                (click)="pickPreset(r)"
               >
                 {{ rangeLabel(r) }}
               </button>
             }
           </div>
-          @if (zoomLabel(); as zl) {
+          <div
+            class="date-range"
+            [class.active]="isCustomZoom()"
+            role="group"
+            aria-label="Date range (UTC)"
+          >
+            <input
+              type="date"
+              class="date-in mono"
+              aria-label="Start date (UTC)"
+              [value]="fromDateInput()"
+              (change)="onDateChange('from', $any($event.target).value)"
+            />
+            <span class="faint date-sep" aria-hidden="true">–</span>
+            <input
+              type="date"
+              class="date-in mono"
+              aria-label="End date (UTC)"
+              [value]="toDateInput()"
+              (change)="onDateChange('to', $any($event.target).value)"
+            />
+            @if (isCustomZoom()) {
+              <button
+                type="button"
+                class="date-clear"
+                title="Clear custom date range"
+                aria-label="Clear custom date range"
+                (click)="clearDates()"
+              >
+                ✕
+              </button>
+            }
+          </div>
+          @if (subDayZoomLabel(); as zl) {
             <span class="chip zoom mono">
               <span>{{ zl }}</span>
-              <button type="button" aria-label="Clear zoomed range" (click)="drill.clearZoom()">
+              <button type="button" aria-label="Clear zoomed range" (click)="clearDates()">
                 ✕
               </button>
             </span>
@@ -80,6 +121,85 @@ const RANGE_LABELS: Record<DrillRange, string> = {
           >
             {{ compareLabel() }}
           </button>
+        }
+
+        @if (showHistory() || showReset()) {
+          <div class="nav-actions">
+            @if (showHistory()) {
+              <div class="seg-group history-group" role="group" aria-label="Selection history">
+                <button
+                  type="button"
+                  [disabled]="!canBack()"
+                  title="Undo last selection (Back)"
+                  aria-label="Back to previous selection"
+                  (click)="onBack()"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="13"
+                    height="13"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3.5L5.5 8 10 12.5" />
+                  </svg>
+                  <span>Back</span>
+                </button>
+                <button
+                  type="button"
+                  [disabled]="!canForward()"
+                  title="Redo selection (Forward)"
+                  aria-label="Forward to next selection"
+                  (click)="onForward()"
+                >
+                  <span>Forward</span>
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="13"
+                    height="13"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 3.5L10.5 8 6 12.5" />
+                  </svg>
+                </button>
+              </div>
+            }
+            @if (showReset()) {
+              <button
+                type="button"
+                class="reset-action"
+                [disabled]="!canReset()"
+                title="Reset all filters and selections to initial state"
+                aria-label="Reset to initial state"
+                (click)="onReset()"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2L3 6.5" />
+                  <path d="M3 3v3.5h3.5" />
+                </svg>
+                <span>Reset</span>
+              </button>
+            }
+          </div>
         }
       </div>
 
@@ -129,7 +249,9 @@ const RANGE_LABELS: Record<DrillRange, string> = {
               </button>
             </span>
           }
-          <button type="button" class="reset-btn" (click)="drill.reset()">Reset all</button>
+          @if (!showReset()) {
+            <button type="button" class="reset-btn" (click)="onReset()">Reset all</button>
+          }
         </div>
       }
     </div>
@@ -180,6 +302,42 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       background: var(--accent);
       color: var(--accent-fg);
     }
+    .date-range {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+    }
+    .date-range.active {
+      border-color: var(--accent);
+    }
+    .date-in {
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      font-size: 11.5px;
+      padding: 2px 2px;
+      width: 118px;
+      outline: none;
+    }
+    .date-sep {
+      font-size: 11px;
+    }
+    .date-clear {
+      border: 0;
+      background: transparent;
+      color: var(--fg-2);
+      cursor: pointer;
+      padding: 0 3px;
+      font-size: 11px;
+      line-height: 1;
+    }
+    .date-clear:hover {
+      color: var(--fg);
+    }
     .entity-pick {
       display: inline-flex;
       align-items: center;
@@ -228,6 +386,50 @@ const RANGE_LABELS: Record<DrillRange, string> = {
     .chip button:hover {
       opacity: 1;
     }
+    .nav-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+    .history-group button {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .history-group button + button {
+      border-left: 1px solid var(--line);
+    }
+    .history-group button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .history-group button:hover:disabled {
+      color: var(--fg-2);
+      background: transparent;
+    }
+    .reset-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg-2);
+      cursor: pointer;
+      transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+    }
+    .reset-action:hover:not(:disabled) {
+      color: var(--fg);
+      background: var(--hover);
+    }
+    .reset-action:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
     .reset-btn {
       margin-left: auto;
       border: 0;
@@ -250,17 +452,52 @@ export class DrillBreadcrumbBar {
   readonly showTime = input(true);
   readonly showCompare = input(false);
   readonly compareLabel = input('Compare');
+  readonly showHistory = input(false);
+  readonly canBack = input(false);
+  readonly canForward = input(false);
+  readonly showReset = input(false);
+  readonly canReset = input(false);
+
+  readonly back = output<void>();
+  readonly forward = output<void>();
+  readonly resetAll = output<void>();
+
+  private readonly draft = signal<{ from: string; to: string } | null>(null);
 
   protected readonly ranges = computed(() => PRESET_RANGES[this.workspace().preset]);
   protected readonly activeRange = computed(
     () => this.drill.state().range ?? this.workspace().defaultRange,
   );
+  protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
   protected readonly isCustomZoom = computed(
     () => !!(this.drill.state().from && this.drill.state().to),
   );
-  protected readonly zoomLabel = computed(() => {
+
+  protected readonly fromDateInput = computed(() => {
+    const d = this.draft();
+    if (d) return d.from;
+    const fromIso = this.bounds().fromIso;
+    return fromIso ? fromIso.slice(0, 10) : '';
+  });
+
+  protected readonly toDateInput = computed(() => {
+    const d = this.draft();
+    if (d) return d.to;
+    const toIso = this.bounds().toIso;
+    if (!toIso) return '';
+    const ms = Date.parse(toIso);
+    if (!Number.isFinite(ms)) return '';
+    // Inclusive end date: subtract 1ms so midnight UTC upper bounds display the inclusive final day.
+    return new Date(ms - 1).toISOString().slice(0, 10);
+  });
+
+  /** Shown only when a custom zoom has sub-day precision (e.g. hourly chart drag). */
+  protected readonly subDayZoomLabel = computed(() => {
     const s = this.drill.state();
     if (!s.from || !s.to) return null;
+    const isWholeDay =
+      s.from.endsWith('T00:00:00.000Z') && s.to.endsWith('T00:00:00.000Z');
+    if (isWholeDay) return null;
     const fmt = (iso: string) =>
       new Date(iso).toLocaleString('en-GB', {
         day: 'numeric',
@@ -276,6 +513,65 @@ export class DrillBreadcrumbBar {
     const s = this.drill.state();
     return !!(s.entity || s.workflows.length || s.filters.length || s.focus);
   });
+
+  protected pickPreset(r: DrillRange): void {
+    this.draft.set(null);
+    this.drill.setRange(r);
+  }
+
+  protected clearDates(): void {
+    this.draft.set(null);
+    this.drill.clearZoom();
+  }
+
+  protected onBack(): void {
+    this.draft.set(null);
+    this.back.emit();
+  }
+
+  protected onForward(): void {
+    this.draft.set(null);
+    this.forward.emit();
+  }
+
+  protected onReset(): void {
+    this.draft.set(null);
+    if (this.showReset()) {
+      this.resetAll.emit();
+    } else {
+      this.drill.reset();
+    }
+  }
+
+  protected onDateChange(which: 'from' | 'to', value: string): void {
+    const curFrom = this.fromDateInput();
+    const curTo = this.toDateInput();
+    let from = which === 'from' ? value : curFrom;
+    let to = which === 'to' ? value : curTo;
+
+    if (!from && !to) {
+      this.clearDates();
+      return;
+    }
+    if (!from) from = to;
+    if (!to) to = from;
+    if (from > to) {
+      if (which === 'from') to = from;
+      else from = to;
+    }
+
+    const fromMs = Date.parse(`${from}T00:00:00.000Z`);
+    const toMs = Date.parse(`${to}T00:00:00.000Z`);
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+      this.draft.set({ from, to });
+      return;
+    }
+    this.draft.set(null);
+    this.drill.zoom(
+      new Date(fromMs).toISOString(),
+      new Date(toMs + 86_400_000).toISOString(),
+    );
+  }
 
   protected rangeLabel(r: DrillRange): string {
     return RANGE_LABELS[r];

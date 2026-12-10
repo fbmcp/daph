@@ -56,14 +56,14 @@ describe('info-model', () => {
     const roles = resolveInfoRoles(ws);
     expect(roles.piiCount).toBe(2);
     expect(roles.subjectField).toBe('student_id');
-    expect(roles.primaryMeasure).toBe('grade');
+    expect(roles.primaryMeasure?.field).toBe('grade');
 
     const kpis = buildInfoKpis({
       roles,
       entityCount: 682,
       avgPrimary: 11.4,
-      avgAbsences: 4.8,
-      avgHealth: null,
+      avgRisk: 4.8,
+      avgSurvey: null,
       incidentCount: null,
     });
     expect(kpis[0]!.value).toBe('682');

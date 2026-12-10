@@ -5,24 +5,43 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { Api } from '../../api/generated/api';
-import { listRules, queryAnalytics } from '../../api/generated/functions';
-import type { RuleTotalDto } from '../../api/generated/models';
+import { queryAnalytics } from '../../api/generated/functions';
+import type { RuleDto } from '../../api/generated/models';
+import { DurationChart } from '../../charts/duration-chart';
 import { TimeChart } from '../../charts/time-chart';
 import { DataService } from '../../core/data';
 import { DataClock } from '../../core/data-clock';
 import { FleetSpark } from '../../fleet/fleet-spark';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
+import {
+  dailyOutcomeChart,
+  durationData,
+  formatDuration,
+  histogramOutcomeChart,
+  ruleCards as buildRuleCards,
+} from '../../graphs/rules';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
-import { DrillContext, toQueryFilters } from '../shared/drill-context';
+import {
+  cloneDrillState,
+  DrillContext,
+  DrillState,
+  drillStateEquals,
+  INITIAL_DRILL_STATE,
+  toQueryFilters,
+} from '../shared/drill-context';
 import { FacetPanel, FacetRow } from '../shared/facet-panel';
 import { KpiRibbon } from '../shared/kpi-ribbon';
+import { resolveSemanticField } from '../shared/schema-introspect';
+import { SelectionHistory } from '../shared/selection-history';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import {
   adaptiveMonitoringFacets,
@@ -34,6 +53,54 @@ import {
 } from './monitoring-model';
 
 const NUM = new Intl.NumberFormat();
+
+interface MonitoringUiState {
+  scale: 'linear' | 'log';
+  fleetFilter: 'all' | FleetHealthState;
+  fleetQuery: string;
+  pickedFacet: string | null;
+  pickedRuleKey: string | null;
+  ruleChartMode: 'duration' | 'matches' | null;
+  durationMetric: 'avg' | 'p95' | 'max';
+}
+
+interface MonitoringSnapshot {
+  drill: DrillState;
+  ui: MonitoringUiState;
+}
+
+const INITIAL_MONITORING_UI_STATE: MonitoringUiState = {
+  scale: 'linear',
+  fleetFilter: 'all',
+  fleetQuery: '',
+  pickedFacet: null,
+  pickedRuleKey: null,
+  ruleChartMode: null,
+  durationMetric: 'p95',
+};
+
+function monitoringUiEquals(a: MonitoringUiState, b: MonitoringUiState): boolean {
+  return (
+    a.scale === b.scale &&
+    a.fleetFilter === b.fleetFilter &&
+    a.fleetQuery === b.fleetQuery &&
+    a.pickedFacet === b.pickedFacet &&
+    a.pickedRuleKey === b.pickedRuleKey &&
+    a.ruleChartMode === b.ruleChartMode &&
+    a.durationMetric === b.durationMetric
+  );
+}
+
+function monitoringSnapshotEquals(a: MonitoringSnapshot, b: MonitoringSnapshot): boolean {
+  return drillStateEquals(a.drill, b.drill) && monitoringUiEquals(a.ui, b.ui);
+}
+
+function cloneMonitoringSnapshot(s: MonitoringSnapshot): MonitoringSnapshot {
+  return {
+    drill: cloneDrillState(s.drill),
+    ui: { ...s.ui },
+  };
+}
 
 /**
  * Dedicated Monitoring NOC Console (`preset: "monitoring"`):
@@ -47,6 +114,7 @@ const NUM = new Intl.NumberFormat();
     DrillBreadcrumbBar,
     KpiRibbon,
     TimeChart,
+    DurationChart,
     FleetSpark,
     FacetPanel,
     RowsTable,
@@ -57,6 +125,14 @@ const NUM = new Intl.NumberFormat();
       [workspace]="workspace()"
       [entities]="terminalNames()"
       [showTime]="true"
+      [showHistory]="true"
+      [canBack]="history.canBack()"
+      [canForward]="history.canForward()"
+      [showReset]="true"
+      [canReset]="canReset()"
+      (back)="onHistoryBack()"
+      (forward)="onHistoryForward()"
+      (resetAll)="onReset()"
     />
 
     <!-- Verdict banner -->
@@ -74,7 +150,7 @@ const NUM = new Intl.NumberFormat();
             type="button"
             class="sig-pill mono"
             [class.on]="drill.state().workflows.includes(w.dto.id)"
-            (click)="drill.toggleWorkflow(w.dto.id)"
+            (click)="onToggleWorkflow(w.dto.id)"
           >
             {{ shortWf(w.dto.id) }}
           </button>
@@ -96,10 +172,10 @@ const NUM = new Intl.NumberFormat();
             </p>
           </div>
           <div class="seg-mini">
-            <button type="button" [class.on]="scale() === 'linear'" (click)="scale.set('linear')">
+            <button type="button" [class.on]="scale() === 'linear'" (click)="setScale('linear')">
               Linear
             </button>
-            <button type="button" [class.on]="scale() === 'log'" (click)="scale.set('log')">
+            <button type="button" [class.on]="scale() === 'log'" (click)="setScale('log')">
               Log
             </button>
           </div>
@@ -129,7 +205,7 @@ const NUM = new Intl.NumberFormat();
             class="input small fleet-search"
             [placeholder]="'Find ' + workspace().entityLabel + '…'"
             [value]="fleetQuery()"
-            (input)="fleetQuery.set($any($event.target).value)"
+            (input)="setFleetQuery($any($event.target).value)"
           />
         </header>
         <div class="state-pills">
@@ -137,7 +213,7 @@ const NUM = new Intl.NumberFormat();
             <button
               type="button"
               [class.on]="fleetFilter() === st"
-              (click)="fleetFilter.set(st)"
+              (click)="setFleetFilter(st)"
             >
               {{ st === 'all' ? 'All' : st }}
             </button>
@@ -175,15 +251,17 @@ const NUM = new Intl.NumberFormat();
       </section>
     </div>
 
-    <!-- Row 2: 3-column Root-Cause Multi-Dimensional Explorer -->
+    <!-- Row 2: 2-column Root-Cause Multi-Dimensional Explorer -->
     <div class="row-2">
-      <app-facet-panel
-        title="Subsystem (area)"
-        subtitle="Click to cross-filter fleet, timeline &amp; logs"
-        [rows]="subsystemRows()"
-        [loading]="subsystemQuery.isLoading()"
-        (pick)="drill.toggleDim('area', $event)"
-      />
+      @if (subsystemField(); as sf) {
+        <app-facet-panel
+          [title]="sf.label"
+          subtitle="Click to cross-filter fleet, timeline &amp; logs"
+          [rows]="subsystemRows()"
+          [loading]="subsystemQuery.isLoading()"
+          (pick)="drill.toggleDim(sf.field, $event)"
+        />
+      }
 
       <section class="panel tech-panel">
         <div class="tech-tabs" role="tablist" aria-label="Technical breakdown facets">
@@ -192,7 +270,7 @@ const NUM = new Intl.NumberFormat();
               type="button"
               role="tab"
               [class.on]="activeFacetField() === f.field"
-              (click)="pickedFacet.set(f.field)"
+              (click)="setPickedFacet(f.field)"
             >
               {{ f.label }}
             </button>
@@ -203,50 +281,123 @@ const NUM = new Intl.NumberFormat();
           subtitle="Adaptive technical dimension"
           [rows]="techRows()"
           [loading]="techQuery.isLoading()"
+          [emptyText]="'No populated ' + activeFacetLabel() + ' values in this window.'"
+          [footnote]="techFootnote()"
           (pick)="drill.toggleDim(activeFacetField(), $event)"
         />
       </section>
+    </div>
 
-      <section class="panel rules-panel">
+    <!-- Row 2.5: Rule Measurements & Sequence Trends over Time -->
+    @if (plottedRule(); as pr) {
+      <section class="panel rule-chart-panel">
         <header class="p-head">
           <div>
-            <h2>Business flows &amp; SLA</h2>
-            <p class="faint sub">Click a flow rule to inspect its instances below.</p>
+            <h2>
+              Rule trend · <span class="mono">{{ pr.rule }}</span>
+              <span class="kind-pill mono">{{ pr.kind }}</span>
+            </h2>
+            <p class="faint sub">
+              {{
+                pr.description ||
+                  (pr.kind === 'duration'
+                    ? 'Measured duration between start and end events over time.'
+                    : 'Matched sequence counts by outcome over time.')
+              }}
+              Click any bar or drag a range to filter the log stream below to those instances.
+            </p>
           </div>
-        </header>
-        @if (ruleCards().length) {
-          <ul class="rule-list">
-            @for (rc of ruleCards(); track rc.key) {
-              <li>
+          <div class="rule-chart-controls">
+            <div class="seg-mini" role="group" aria-label="Rule chart metric">
+              <button
+                type="button"
+                [class.on]="activeRuleChartMode() === 'duration'"
+                (click)="setRuleChartMode('duration')"
+              >
+                Duration
+              </button>
+              <button
+                type="button"
+                [class.on]="activeRuleChartMode() === 'matches'"
+                (click)="setRuleChartMode('matches')"
+              >
+                Matches
+              </button>
+            </div>
+            @if (activeRuleChartMode() === 'duration') {
+              <div class="seg-mini" role="group" aria-label="Duration bar metric">
                 <button
                   type="button"
-                  class="rule-btn"
-                  [class.active]="activeRuleFocus() === rc.key"
-                  (click)="toggleRule(rc.workflow, rc.rule)"
+                  [class.on]="durationMetric() === 'avg'"
+                  (click)="setDurationMetric('avg')"
                 >
-                  <div class="r-top">
-                    <span class="mono r-name">{{ rc.rule }}</span>
-                    <span class="mono r-fail" [class.bad]="rc.failRate >= 5">
-                      {{ rc.failRate.toFixed(1) }}% fail
-                    </span>
-                  </div>
-                  <div class="r-bar">
-                    <span class="ok-seg" [style.width.%]="100 - rc.failRate"></span>
-                    <span class="bad-seg" [style.width.%]="rc.failRate"></span>
-                  </div>
-                  <div class="r-meta faint mono">
-                    <span>{{ fmt(rc.total) }} runs</span>
-                    <span>{{ shortWf(rc.workflow) }}</span>
-                  </div>
+                  Avg
                 </button>
-              </li>
+                <button
+                  type="button"
+                  [class.on]="durationMetric() === 'p95'"
+                  (click)="setDurationMetric('p95')"
+                >
+                  p95
+                </button>
+                <button
+                  type="button"
+                  [class.on]="durationMetric() === 'max'"
+                  (click)="setDurationMetric('max')"
+                >
+                  Max
+                </button>
+              </div>
             }
-          </ul>
+          </div>
+        </header>
+
+        <div class="rule-tabs" role="tablist" aria-label="Configured rules">
+          @for (rc of ruleCards(); track rc.key) {
+            <button
+              type="button"
+              role="tab"
+              class="mono"
+              [class.on]="pr.key === rc.key"
+              (click)="selectPlottedRule(rc.workflow, rc.rule)"
+            >
+              {{ rc.rule }}
+              <span class="tab-cnt">{{ fmt(rc.total) }}</span>
+            </button>
+          }
+        </div>
+
+        @if (activeRuleChartMode() === 'duration') {
+          @if (ruleDurationChart(); as rd) {
+            <app-duration-chart
+              [data]="rd"
+              mode="bars"
+              [metric]="durationMetric()"
+              [height]="220"
+              (bucketClick)="onRuleBucketClick($event)"
+              (rangeSelect)="onRuleRangeSelect($event)"
+            />
+          } @else if (ruleDurationRes.isLoading()) {
+            <div class="skeleton" style="height: 220px"></div>
+          } @else {
+            <p class="muted empty">No timed instances for {{ pr.rule }} in this window.</p>
+          }
         } @else {
-          <p class="muted empty">No business flow rules reported in this window.</p>
+          @if (ruleOutcomeChart(); as ro) {
+            <app-time-chart
+              [data]="ro"
+              [height]="220"
+              (bucketClick)="onRuleBucketClick($event)"
+              (rangeSelect)="onRuleRangeSelect($event)"
+            />
+          } @else if (ruleOutcomeRes.isLoading()) {
+            <div class="skeleton" style="height: 220px"></div>
+          } @else {
+            <p class="muted empty">No matched flows for {{ pr.rule }} in this window.</p>
+          }
         }
       </section>
-    </div>
+    }
 
     <!-- Row 3: Live Drill-Down Log Stream & Slide-Over Inspector -->
     <section class="panel log-panel">
@@ -363,7 +514,7 @@ const NUM = new Intl.NumberFormat();
     }
     .row-2 {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
       margin-bottom: 14px;
     }
@@ -547,6 +698,13 @@ const NUM = new Intl.NumberFormat();
       border-color: var(--accent);
       box-shadow: 0 0 0 1px var(--accent);
     }
+    .rule-btn.inactive {
+      opacity: 0.65;
+    }
+    .no-flows-note {
+      font-size: 11.5px;
+      margin: 0 0 10px;
+    }
     .r-top,
     .r-meta {
       display: flex;
@@ -560,6 +718,14 @@ const NUM = new Intl.NumberFormat();
       color: var(--danger);
       font-weight: 600;
     }
+    .r-fail.warn {
+      color: var(--warn);
+      font-weight: 600;
+    }
+    .r-fail.ok {
+      color: var(--ok);
+      font-weight: 600;
+    }
     .r-bar {
       display: flex;
       height: 5px;
@@ -570,8 +736,60 @@ const NUM = new Intl.NumberFormat();
     .ok-seg {
       background: var(--ok);
     }
+    .warn-seg {
+      background: var(--warn);
+    }
     .bad-seg {
       background: var(--danger);
+    }
+    .other-seg {
+      background: var(--fg-3);
+    }
+    .rule-chart-panel {
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .kind-pill {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--fg-2);
+      vertical-align: middle;
+    }
+    .rule-chart-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rule-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+    .rule-tabs button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+      padding: 3px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .rule-tabs button.on {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .rule-tabs .tab-cnt {
+      opacity: 0.7;
+      font-size: 10.5px;
     }
     .log-panel {
       overflow: hidden;
@@ -601,10 +819,158 @@ export class MonitoringDashboard {
     'quiet',
     'healthy',
   ];
-  protected readonly scale = signal<'linear' | 'log'>('linear');
-  protected readonly fleetFilter = signal<'all' | FleetHealthState>('all');
-  protected readonly fleetQuery = signal('');
-  protected readonly pickedFacet = signal<string | null>(null);
+  protected readonly scale = signal<'linear' | 'log'>(INITIAL_MONITORING_UI_STATE.scale);
+  protected readonly fleetFilter = signal<'all' | FleetHealthState>(
+    INITIAL_MONITORING_UI_STATE.fleetFilter,
+  );
+  protected readonly fleetQuery = signal(INITIAL_MONITORING_UI_STATE.fleetQuery);
+  protected readonly pickedFacet = signal<string | null>(INITIAL_MONITORING_UI_STATE.pickedFacet);
+  protected readonly pickedRuleKey = signal<string | null>(
+    INITIAL_MONITORING_UI_STATE.pickedRuleKey,
+  );
+  protected readonly ruleChartMode = signal<'duration' | 'matches' | null>(
+    INITIAL_MONITORING_UI_STATE.ruleChartMode,
+  );
+  protected readonly durationMetric = signal<'avg' | 'p95' | 'max'>(
+    INITIAL_MONITORING_UI_STATE.durationMetric,
+  );
+
+  private lastWorkspaceSlug: string | null = null;
+  protected readonly history = new SelectionHistory<MonitoringSnapshot>(
+    { drill: INITIAL_DRILL_STATE, ui: INITIAL_MONITORING_UI_STATE },
+    monitoringSnapshotEquals,
+    cloneMonitoringSnapshot,
+  );
+
+  protected readonly canReset = computed(
+    () =>
+      !drillStateEquals(this.drill.state(), INITIAL_DRILL_STATE) ||
+      !monitoringUiEquals(this.currentUi(), INITIAL_MONITORING_UI_STATE),
+  );
+
+  constructor() {
+    effect(() => {
+      const drill = this.drill.state();
+      const slug = this.workspace().slug;
+      untracked(() => {
+        if (this.lastWorkspaceSlug !== slug) {
+          this.lastWorkspaceSlug = slug;
+          this.applyUi(INITIAL_MONITORING_UI_STATE);
+          this.history.reinitialize({
+            drill: cloneDrillState(drill),
+            ui: { ...INITIAL_MONITORING_UI_STATE },
+          });
+          return;
+        }
+        const cur = this.history.current();
+        const observed: MonitoringSnapshot = {
+          drill: cloneDrillState(drill),
+          ui: this.currentUi(),
+        };
+        const onlyQChanged =
+          drill.q !== cur.drill.q &&
+          drillStateEquals({ ...drill, q: cur.drill.q }, cur.drill) &&
+          monitoringUiEquals(observed.ui, cur.ui);
+        this.history.syncExternal(observed, onlyQChanged ? 'q' : undefined);
+      });
+    });
+  }
+
+  private currentUi(): MonitoringUiState {
+    return {
+      scale: this.scale(),
+      fleetFilter: this.fleetFilter(),
+      fleetQuery: this.fleetQuery(),
+      pickedFacet: this.pickedFacet(),
+      pickedRuleKey: this.pickedRuleKey(),
+      ruleChartMode: this.ruleChartMode(),
+      durationMetric: this.durationMetric(),
+    };
+  }
+
+  private applyUi(ui: MonitoringUiState): void {
+    this.scale.set(ui.scale);
+    this.fleetFilter.set(ui.fleetFilter);
+    this.fleetQuery.set(ui.fleetQuery);
+    this.pickedFacet.set(ui.pickedFacet);
+    this.pickedRuleKey.set(ui.pickedRuleKey);
+    this.ruleChartMode.set(ui.ruleChartMode);
+    this.durationMetric.set(ui.durationMetric);
+  }
+
+  private recordUiStep(coalesceKey?: string): void {
+    this.history.push(
+      { drill: cloneDrillState(this.drill.state()), ui: this.currentUi() },
+      coalesceKey,
+    );
+  }
+
+  protected setScale(value: 'linear' | 'log'): void {
+    if (this.scale() === value) return;
+    this.scale.set(value);
+    this.recordUiStep();
+  }
+
+  protected setFleetFilter(value: 'all' | FleetHealthState): void {
+    if (this.fleetFilter() === value) return;
+    this.fleetFilter.set(value);
+    this.recordUiStep();
+  }
+
+  protected setFleetQuery(value: string): void {
+    if (this.fleetQuery() === value) return;
+    this.fleetQuery.set(value);
+    this.recordUiStep('fleetQuery');
+  }
+
+  protected setPickedFacet(field: string): void {
+    if (this.pickedFacet() === field) return;
+    this.pickedFacet.set(field);
+    this.recordUiStep();
+  }
+
+  protected setRuleChartMode(mode: 'duration' | 'matches'): void {
+    if (this.ruleChartMode() === mode) return;
+    this.ruleChartMode.set(mode);
+    this.recordUiStep();
+  }
+
+  protected setDurationMetric(metric: 'avg' | 'p95' | 'max'): void {
+    if (this.durationMetric() === metric) return;
+    this.durationMetric.set(metric);
+    this.recordUiStep();
+  }
+
+  protected onHistoryBack(): void {
+    const snap = this.history.back();
+    if (!snap) return;
+    this.applyUi(snap.ui);
+    if (!drillStateEquals(snap.drill, this.drill.state())) {
+      this.drill.setState(snap.drill, { replaceUrl: true });
+    }
+  }
+
+  protected onHistoryForward(): void {
+    const snap = this.history.forward();
+    if (!snap) return;
+    this.applyUi(snap.ui);
+    if (!drillStateEquals(snap.drill, this.drill.state())) {
+      this.drill.setState(snap.drill, { replaceUrl: true });
+    }
+  }
+
+  protected onReset(): void {
+    if (!this.canReset()) return;
+    const initial: MonitoringSnapshot = {
+      drill: cloneDrillState(INITIAL_DRILL_STATE),
+      ui: { ...INITIAL_MONITORING_UI_STATE },
+    };
+    this.history.push(initial);
+    this.applyUi(initial.ui);
+    if (!drillStateEquals(initial.drill, this.drill.state())) {
+      this.drill.setState(initial.drill);
+    }
+  }
 
   protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
   protected readonly fromSec = computed(() =>
@@ -665,9 +1031,31 @@ export class MonitoringDashboard {
     return (this.overview.value()?.workflows ?? []).filter((w) => ids.has(w.workflow));
   });
 
-  protected readonly kpis = computed(() =>
-    buildMonitoringKpis(this.workspace(), this.wsOverview(), this.drill.state().workflows),
-  );
+  protected readonly kpis = computed(() => {
+    const b = this.bounds();
+    const entity = this.drill.state().entity;
+    const useLive24h = !b.custom && b.range === '24h' && !entity;
+    const days = Math.max(1, Math.round(b.seconds / 86_400));
+    let label: string = b.range;
+    if (b.custom && b.fromIso && b.toIso) {
+      const fmtDay = (ms: number) =>
+        new Date(ms).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          timeZone: 'UTC',
+        });
+      const a = Date.parse(b.fromIso);
+      const c = Date.parse(b.toIso) - 1;
+      label = Number.isFinite(a) && Number.isFinite(c) ? `${fmtDay(a)} – ${fmtDay(c)}` : 'custom';
+    }
+    return buildMonitoringKpis(
+      this.workspace(),
+      this.wsOverview(),
+      this.drill.state().workflows,
+      this.dailyTotals.value() ?? [],
+      { label, days, useLive24h, entity },
+    );
+  });
 
   protected readonly fleetCards = computed(() =>
     buildFleetCards(
@@ -695,28 +1083,42 @@ export class MonitoringDashboard {
     buildMonitoringTimeline(this.dailyTotals.value() ?? [], this.activeWfIds()),
   );
 
-  // 3. Subsystem (area) & Adaptive Technical Facets via POST /api/v1/query
+  // 3. Primary Subsystem & Adaptive Technical Facets via POST /api/v1/query
   private readonly primaryFacetWorkflow = computed(() => this.activeWfIds()[0] ?? '');
 
-  protected readonly subsystemQuery = resource({
-    params: () => ({
-      v: this.data.version(),
-      wf: this.primaryFacetWorkflow(),
-      wfs: this.activeWfIds(),
-      from: this.bounds().fromIso,
-      to: this.bounds().toIso,
-      entity: this.drill.state().entity,
-      filters: this.drill.state().filters.filter((f) => f.field !== 'area'),
+  protected readonly subsystemField = computed(() =>
+    resolveSemanticField(this.workspace(), {
+      slotKey: 'subsystem',
+      candidates: ['area', 'subsystem', 'service', 'category'],
+      roleFilter: 'dimension',
+      fallbackToAny: true,
     }),
+  );
+
+  protected readonly subsystemQuery = resource({
+    params: () => {
+      const sf = this.subsystemField();
+      const wfs = this.activeWfIds();
+      return {
+        v: this.data.version(),
+        wf: wfs[0] ?? sf?.workflow.dto.id ?? '',
+        field: sf?.field ?? '',
+        wfs,
+        from: this.bounds().fromIso,
+        to: this.bounds().toIso,
+        entity: this.drill.state().entity,
+        filters: this.drill.state().filters.filter((f) => f.field !== sf?.field),
+      };
+    },
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.wf || !params.field) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
           workflow: params.wf,
           ...(params.wfs.length > 1 ? { workflows: params.wfs } : {}),
           time: { from: params.from ?? null, to: params.to ?? null },
           filters: toQueryFilters(params.filters, params.entity, '@source'),
-          groupBy: [{ field: 'area' }],
+          groupBy: [{ field: params.field }],
           metrics: [{ agg: 'count', alias: 'n' }],
           sortBy: 'n',
           desc: true,
@@ -728,20 +1130,23 @@ export class MonitoringDashboard {
 
   protected readonly subsystemRows = computed<FacetRow[]>(() => {
     const res = this.subsystemQuery.value();
-    if (!res) return [];
+    const sf = this.subsystemField();
+    if (!res || !sf) return [];
     const activeVals = new Set(
-      this.drill.state().filters.filter((f) => f.field === 'area').map((f) => f.value ?? ''),
+      this.drill.state().filters.filter((f) => f.field === sf.field).map((f) => f.value ?? ''),
     );
-    return res.rows.map((r) => {
-      const key = r.keys[0] ?? '(none)';
-      const val = Number(r.values['n'] ?? r.count ?? 0);
-      return {
-        key,
-        value: val,
-        formatted: NUM.format(val),
-        active: activeVals.has(key),
-      };
-    });
+    return res.rows
+      .filter((r) => typeof r.keys[0] === 'string' && r.keys[0].trim().length > 0)
+      .map((r) => {
+        const key = r.keys[0]!;
+        const val = Number(r.values['n'] ?? r.count ?? 0);
+        return {
+          key,
+          value: val,
+          formatted: NUM.format(val),
+          active: activeVals.has(key),
+        };
+      });
   });
 
   protected readonly techFacets = computed(() =>
@@ -752,6 +1157,22 @@ export class MonitoringDashboard {
     const p = this.pickedFacet();
     const list = this.techFacets();
     if (p && list.some((x) => x.field === p)) return p;
+    if (this.activeWfIds().length > 1 && list.length > 1) {
+      // Prefer a dimension shared across the most active workflows over a sparse single-workflow field.
+      const activeWfs = this.workspace().workflows.filter((w) =>
+        this.activeWfIds().includes(w.dto.id),
+      );
+      let best = list[0]!;
+      let bestCoverage = -1;
+      for (const f of list) {
+        const cov = activeWfs.filter((w) => !!w.dataset.fields[f.field]).length;
+        if (cov > bestCoverage) {
+          bestCoverage = cov;
+          best = f;
+        }
+      }
+      return best.field;
+    }
     return list[0]?.field ?? 'fault_class';
   });
 
@@ -761,17 +1182,30 @@ export class MonitoringDashboard {
       this.activeFacetField(),
   );
 
+  /** Only query workflows that actually define the selected technical facet field. */
+  private readonly techQueryWorkflows = computed(() => {
+    const field = this.activeFacetField();
+    const active = this.activeWfIds();
+    const matching = this.workspace()
+      .workflows.filter((w) => active.includes(w.dto.id) && !!w.dataset.fields[field])
+      .map((w) => w.dto.id);
+    return matching.length ? matching : active;
+  });
+
   protected readonly techQuery = resource({
-    params: () => ({
-      v: this.data.version(),
-      wf: this.primaryFacetWorkflow(),
-      wfs: this.activeWfIds(),
-      field: this.activeFacetField(),
-      from: this.bounds().fromIso,
-      to: this.bounds().toIso,
-      entity: this.drill.state().entity,
-      filters: this.drill.state().filters.filter((f) => f.field !== this.activeFacetField()),
-    }),
+    params: () => {
+      const wfs = this.techQueryWorkflows();
+      return {
+        v: this.data.version(),
+        wf: wfs[0] ?? this.primaryFacetWorkflow(),
+        wfs,
+        field: this.activeFacetField(),
+        from: this.bounds().fromIso,
+        to: this.bounds().toIso,
+        entity: this.drill.state().entity,
+        filters: this.drill.state().filters.filter((f) => f.field !== this.activeFacetField()),
+      };
+    },
     loader: async ({ params }) => {
       if (!params.wf || !params.field) return null;
       return this.api.invoke(queryAnalytics, {
@@ -797,19 +1231,35 @@ export class MonitoringDashboard {
     const activeVals = new Set(
       this.drill.state().filters.filter((f) => f.field === field).map((f) => f.value ?? ''),
     );
-    return res.rows.map((r) => {
-      const key = r.keys[0] ?? '(none)';
-      const val = Number(r.values['n'] ?? r.count ?? 0);
-      return {
-        key,
-        value: val,
-        formatted: NUM.format(val),
-        active: activeVals.has(key),
-      };
-    });
+    return res.rows
+      .filter((r) => typeof r.keys[0] === 'string' && r.keys[0].trim().length > 0)
+      .map((r) => {
+        const key = r.keys[0]!;
+        const val = Number(r.values['n'] ?? r.count ?? 0);
+        return {
+          key,
+          value: val,
+          formatted: NUM.format(val),
+          active: activeVals.has(key),
+        };
+      });
   });
 
-  // 4. Business Flows & SLA rules
+  protected readonly techFootnote = computed(() => {
+    const res = this.techQuery.value();
+    if (!res) return undefined;
+    let missing = 0;
+    for (const r of res.rows) {
+      if (typeof r.keys[0] !== 'string' || !r.keys[0].trim()) {
+        missing += Number(r.values['n'] ?? r.count ?? 0);
+      }
+    }
+    return missing > 0
+      ? `${NUM.format(missing)} events without ${this.activeFacetLabel().toLowerCase()} (not shown)`
+      : undefined;
+  });
+
+  // 4. Business Flows & SLA rules (uses the same server-grouped totals as Explore > Flows)
   protected readonly rulesRes = resource({
     params: () => ({
       v: this.data.version(),
@@ -819,51 +1269,203 @@ export class MonitoringDashboard {
       entity: this.drill.state().entity,
     }),
     loader: async ({ params }) => {
-      const out: { workflow: string; rule: string; totals: RuleTotalDto[] }[] = [];
-      for (const wf of params.wfs.slice(0, 8)) {
-        try {
-          const rules = await this.api.invoke(listRules, { workflow: wf });
-          for (const r of rules) {
-            const totals = await this.data.ruleTotals({
-              Workflow: wf,
-              Rule: r.name,
-              From: params.from,
-              To: params.to,
-              Terminal: params.entity,
-              By: 'outcome',
-            });
-            out.push({ workflow: wf, rule: r.name, totals });
-          }
-        } catch {
-          // Workflow without rules
-        }
+      if (!params.wfs.length) return [];
+      const only = params.wfs.length === 1 ? params.wfs[0] : undefined;
+      const picked = new Set(params.wfs);
+      try {
+        const list = (await this.data.rules(only)).filter((r) => picked.has(r.workflow));
+        if (!list.length) return [];
+        const base = {
+          Workflow: only,
+          Terminal: params.entity,
+          From: params.from,
+          To: params.to,
+        };
+        const [perRule, perOutcome] = await Promise.all([
+          this.data.ruleTotals({ ...base, By: 'workflow' }),
+          this.data.ruleTotals({ ...base, By: 'workflow,outcome' }),
+        ]);
+        const byWf = new Map<string, RuleDto[]>();
+        for (const r of list) byWf.set(r.workflow, [...(byWf.get(r.workflow) ?? []), r]);
+        return [...byWf].flatMap(([wf, rules]) =>
+          buildRuleCards(
+            rules,
+            perRule.filter((x) => x.workflow === wf),
+            perOutcome.filter((x) => x.workflow === wf),
+          ),
+        );
+      } catch {
+        return [];
       }
-      return out;
     },
   });
 
   protected readonly ruleCards = computed(() => {
     const items = this.rulesRes.value() ?? [];
     return items
-      .map((item) => {
-        let total = 0;
-        let failed = 0;
-        for (const t of item.totals) {
-          const c = Number(t.count ?? 0);
-          total += c;
-          const o = (t.outcome ?? '').toLowerCase();
-          if (o === 'failed' || o === 'timeout' || o === 'timed_out') failed += c;
-        }
+      .map((c) => {
+        const total = c.count;
+        const completed = c.outcomes.find((o) => o.outcome === 'completed')?.count ?? 0;
+        const failed = c.outcomes.find((o) => o.outcome === 'failed')?.count ?? 0;
+        const timeout = c.outcomes.find((o) => o.outcome === 'timeout')?.count ?? 0;
+        const abandoned = c.outcomes.find((o) => o.outcome === 'abandoned')?.count ?? 0;
+        const pct = (n: number) => (total > 0 ? (n / total) * 100 : 0);
+        const failRate = total > 0 ? ((failed + timeout) / total) * 100 : 0;
         return {
-          key: `rule:${item.workflow}:${item.rule}`,
-          workflow: item.workflow,
-          rule: item.rule,
+          key: `rule:${c.rule.workflow}:${c.rule.name}`,
+          workflow: c.rule.workflow,
+          rule: c.rule.name,
+          kind: c.rule.kind === 'duration' ? ('duration' as const) : ('sequence' as const),
+          description: c.rule.description ?? null,
           total,
-          failRate: total > 0 ? (failed / total) * 100 : 0,
+          failedCount: failed,
+          timeoutCount: timeout,
+          failRate,
+          completedPct: pct(completed),
+          failedPct: pct(failed),
+          timeoutPct: pct(timeout),
+          abandonedPct: pct(abandoned),
+          p95: c.durations ? formatDuration(c.durations.p95) : null,
         };
       })
-      .sort((a, b) => b.failRate - a.failRate || b.total - a.total);
+      .sort(
+        (a, b) =>
+          (b.total > 0 ? 1 : 0) - (a.total > 0 ? 1 : 0) ||
+          b.failRate - a.failRate ||
+          b.total - a.total ||
+          a.rule.localeCompare(b.rule),
+      );
   });
+
+  protected readonly hasActiveRules = computed(() => this.ruleCards().some((rc) => rc.total > 0));
+
+  /** Currently plotted rule in the Rule Trend panel: follows focused rule, manual tab pick, or first active rule. */
+  protected readonly plottedRule = computed(() => {
+    const cards = this.ruleCards();
+    if (!cards.length) return null;
+    const foc = this.activeRuleFocus();
+    if (foc) {
+      const m = cards.find((c) => c.key === foc);
+      if (m) return m;
+    }
+    const picked = this.pickedRuleKey();
+    if (picked) {
+      const m = cards.find((c) => c.key === picked);
+      if (m) return m;
+    }
+    return cards[0] ?? null;
+  });
+
+  protected readonly activeRuleChartMode = computed<'duration' | 'matches'>(() => {
+    const override = this.ruleChartMode();
+    if (override) return override;
+    return this.plottedRule()?.kind === 'duration' ? 'duration' : 'matches';
+  });
+
+  protected readonly ruleDurationRes = resource({
+    params: () => {
+      const pr = this.plottedRule();
+      if (!pr || this.activeRuleChartMode() !== 'duration') return undefined;
+      return {
+        v: this.data.version(),
+        wf: pr.workflow,
+        rule: pr.rule,
+        from: this.bounds().fromIso,
+        to: this.bounds().toIso,
+        entity: this.drill.state().entity,
+      };
+    },
+    loader: async ({ params }) => {
+      if (!params) return null;
+      const series = await this.data.ruleDurations({
+        Workflow: params.wf,
+        Rule: params.rule,
+        Terminal: params.entity,
+        From: params.from,
+        To: params.to,
+        Buckets: 120,
+      });
+      const d = durationData(series);
+      return d.count.some((c) => c > 0) ? d : null;
+    },
+  });
+
+  protected readonly ruleDurationChart = computed(() => this.ruleDurationRes.value() ?? null);
+
+  protected readonly ruleOutcomeRes = resource({
+    params: () => {
+      const pr = this.plottedRule();
+      if (!pr || this.activeRuleChartMode() !== 'matches') return undefined;
+      return {
+        v: this.data.version(),
+        wf: pr.workflow,
+        rule: pr.rule,
+        from: this.bounds().fromIso,
+        to: this.bounds().toIso,
+        fromSec: this.fromSec(),
+        toSec: this.toSec(),
+        seconds: this.bounds().seconds,
+        entity: this.drill.state().entity,
+      };
+    },
+    loader: async ({ params }) => {
+      if (!params) return null;
+      const base = {
+        Workflow: params.wf,
+        Rule: params.rule,
+        Terminal: params.entity,
+        From: params.from,
+        To: params.to,
+      };
+      if (params.seconds >= 3 * 86_400 && params.fromSec > 0 && params.toSec > params.fromSec) {
+        const totals = await this.data.ruleTotals({ ...base, By: 'day,outcome' });
+        const chart = dailyOutcomeChart(totals, { from: params.fromSec, to: params.toSec });
+        return chart.series.length ? chart : null;
+      }
+      const h = await this.data.ruleHistogram({ ...base, By: 'outcome', Buckets: 120 });
+      const chart = histogramOutcomeChart(h);
+      return chart.series.length ? chart : null;
+    },
+  });
+
+  protected readonly ruleOutcomeChart = computed(() => this.ruleOutcomeRes.value() ?? null);
+
+  protected selectPlottedRule(wf: string, rule: string): void {
+    const key = `rule:${wf}:${rule}`;
+    const nextFocus = this.drill.state().focus === key ? undefined : key;
+    const nextDrill: DrillState = { ...cloneDrillState(this.drill.state()), focus: nextFocus };
+    const nextUi: MonitoringUiState = {
+      ...this.currentUi(),
+      pickedRuleKey: key,
+      ruleChartMode: null,
+    };
+    this.history.push({ drill: nextDrill, ui: nextUi });
+    this.pickedRuleKey.set(key);
+    this.ruleChartMode.set(null);
+    this.drill.setFocus(nextFocus);
+  }
+
+  protected onRuleBucketClick(ev: { from: number; to: number }): void {
+    const pr = this.plottedRule();
+    this.drill.patch({
+      from: new Date(ev.from * 1000).toISOString(),
+      to: new Date(ev.to * 1000).toISOString(),
+      focus: pr?.key,
+      filters: [],
+      row: undefined,
+    });
+  }
+
+  protected onRuleRangeSelect(ev: { from: number; to: number }): void {
+    const pr = this.plottedRule();
+    this.drill.patch({
+      from: new Date(ev.from * 1000).toISOString(),
+      to: new Date(ev.to * 1000).toISOString(),
+      focus: pr?.key,
+      filters: [],
+      row: undefined,
+    });
+  }
 
   protected readonly activeRuleFocus = computed(() => {
     const f = this.drill.state().focus;
@@ -887,6 +1489,7 @@ export class MonitoringDashboard {
   });
 
   protected readonly rowAttrs = computed(() => {
+    if (this.activeRuleName()) return undefined;
     const map: Record<string, string> = {};
     for (const f of this.drill.state().filters) {
       if (f.op === 'eq' && f.value !== undefined && !f.field.startsWith('@')) {
@@ -905,8 +1508,20 @@ export class MonitoringDashboard {
   }
 
   protected toggleRule(wf: string, rule: string): void {
-    const key = `rule:${wf}:${rule}`;
-    this.drill.setFocus(this.drill.state().focus === key ? undefined : key);
+    this.selectPlottedRule(wf, rule);
+  }
+
+  protected onToggleWorkflow(workflowId: string): void {
+    const cur = this.drill.state().workflows;
+    const next = cur.includes(workflowId)
+      ? cur.filter((id) => id !== workflowId)
+      : [...cur, workflowId];
+    this.drill.patch({
+      workflows: next,
+      filters: [],
+      focus: undefined,
+      row: undefined,
+    });
   }
 
   protected onKpiPick(kpiId: string): void {
@@ -915,14 +1530,29 @@ export class MonitoringDashboard {
     const ids = this.workspace().workflows.filter((w) => w.role === role).map((w) => w.dto.id);
     const cur = this.drill.state().workflows;
     const same = cur.length === ids.length && ids.every((id) => cur.includes(id));
-    this.drill.setWorkflows(same ? [] : ids);
+    this.drill.patch({
+      workflows: same ? [] : ids,
+      filters: [],
+      focus: undefined,
+      row: undefined,
+    });
   }
 
   protected onBucketClick(ev: { from: number; to: number }): void {
-    this.drill.zoom(new Date(ev.from * 1000).toISOString(), new Date(ev.to * 1000).toISOString());
+    this.drill.patch({
+      from: new Date(ev.from * 1000).toISOString(),
+      to: new Date(ev.to * 1000).toISOString(),
+      focus: undefined,
+      row: undefined,
+    });
   }
 
   protected onRangeSelect(ev: { from: number; to: number }): void {
-    this.drill.zoom(new Date(ev.from * 1000).toISOString(), new Date(ev.to * 1000).toISOString());
+    this.drill.patch({
+      from: new Date(ev.from * 1000).toISOString(),
+      to: new Date(ev.to * 1000).toISOString(),
+      focus: undefined,
+      row: undefined,
+    });
   }
 }

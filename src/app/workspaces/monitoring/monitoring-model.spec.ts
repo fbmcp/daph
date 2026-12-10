@@ -116,4 +116,38 @@ describe('monitoring-model', () => {
     expect(chart?.x.length).toBe(2);
     expect(Array.from(chart?.series[0]?.counts ?? [])).toEqual([100, 500]);
   });
+
+  it('computes KPI totals from dailyTotals for multi-day or custom windows even when last24h is 0', () => {
+    const zeroLast24hOverview: OverviewWorkflowDto[] = [
+      {
+        workflow: 'always-on-ueh-exceptions',
+        last24h: 0,
+        days: [{ day: '2025-05-12', matched: 2 }],
+        terminals24h: [],
+        terminalBaseline: [],
+      } as unknown as OverviewWorkflowDto,
+      overview[1]!,
+    ];
+    const dailyTotals: SummaryTotalDto[] = [
+      {
+        workflow: 'always-on-ueh-exceptions',
+        day: '2025-05-12',
+        matched: 2,
+      } as unknown as SummaryTotalDto,
+      {
+        workflow: 'always-on-errors',
+        day: '2025-05-12',
+        matched: 2045,
+      } as unknown as SummaryTotalDto,
+    ];
+    const kpis = buildMonitoringKpis(ws, zeroLast24hOverview, [], dailyTotals, {
+      label: '30d',
+      days: 30,
+      useLive24h: false,
+    });
+    const crashes = kpis.find((k) => k.id === 'role:crashes')!;
+    expect(crashes.value).toBe('2');
+    expect(crashes.tone).toBe('warn');
+    expect(crashes.sub).toContain('30d');
+  });
 });

@@ -5,6 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { QueryWorkbench } from '../graphs/query-workbench';
 import { RowDrawer } from '../graphs/row-drawer';
 import { RowsTable } from '../graphs/rows-table';
+import { DrillBreadcrumbBar } from './shared/drill-breadcrumb-bar';
 import { DrillContext } from './shared/drill-context';
 import { WorkspaceDef } from './shared/workspace-resolver';
 
@@ -15,8 +16,9 @@ import { WorkspaceDef } from './shared/workspace-resolver';
 @Component({
   selector: 'app-workspace-workbench',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QueryWorkbench, RowsTable, RowDrawer],
+  imports: [DrillBreadcrumbBar, QueryWorkbench, RowsTable, RowDrawer],
   template: `
+    <app-drill-breadcrumb-bar [workspace]="workspace()" [showTime]="true" />
     <div class="wb-wrap">
       @if (workspace().workflows.length > 1) {
         <div class="wf-bar">

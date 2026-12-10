@@ -266,9 +266,13 @@ export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceD
       meta.defaultRange;
     const currency = sorted.find((x) => x.dataset.dashboard?.currency)?.dataset.dashboard?.currency;
     const subjectField = sorted.find((x) => x.dataset.subject?.field)?.dataset.subject?.field;
+    const feedContainerLabel = /^(workbook|spreadsheet|file|csv|sheet|archive|upload|source)$/i;
+    const domainSourceLabel = sorted
+      .map((x) => x.dataset.sourceLabel)
+      .find((lbl) => !!lbl && !feedContainerLabel.test(lbl.trim()));
     const entityLabel =
       sorted.find((x) => x.dataset.subject?.label)?.dataset.subject?.label ??
-      sorted.find((x) => x.dataset.sourceLabel)?.dataset.sourceLabel ??
+      domainSourceLabel ??
       meta.defaultEntityLabel;
 
     let slug = slugifyWorkspace(bucket.title);

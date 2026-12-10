@@ -27,10 +27,10 @@ import { buildCohortGrid, buildInfoKpis, resolveInfoRoles } from './info-model';
 const NUM = new Intl.NumberFormat();
 
 /**
- * Dedicated Info Dashboard (`preset: "info"`):
- * Built for linked entity rosters, assessments, surveys & incidents (e.g. School 2025/26).
- * Features PII posture badges, cross-workflow 2D cohort heatmaps, statistical factor impact,
- * at-risk priority watchlist, searchable directory, and a 360° Entity Dossier.
+ * Dedicated Schools Dashboard (`preset: "schools"`):
+ * Fully schema-agnostic & feed-layout-independent: works identically whether school data
+ * arrives as 1 flat workbook/CSV or 4 linked workbooks. Never exposes workbook layout in graphics;
+ * preserves full file/row provenance in the 360° Dossier and Row Drawer for auditing.
  */
 @Component({
   selector: 'app-info-dashboard',
@@ -47,13 +47,13 @@ const NUM = new Intl.NumberFormat();
   template: `
     <app-drill-breadcrumb-bar
       [workspace]="workspace()"
-      [entities]="schoolNames()"
-      [showTime]="false"
+      [entities]="topHierarchyValues()"
+      [showTime]="true"
     />
 
     @if (roles().piiCount > 0) {
       <div class="privacy-strip" role="note">
-        <span class="lock">🔒</span>
+        <span>🔒</span>
         <span>
           <strong>Privacy active:</strong> {{ roles().piiCount }} personal fields are masked
           server-side for non-admin viewers and excluded from charts.
@@ -63,40 +63,46 @@ const NUM = new Intl.NumberFormat();
 
     <app-kpi-ribbon [items]="kpis()" />
 
-    <!-- Row 1: Academic/Performance Matrix (~55%) + Safety & Wellbeing (~45%) -->
-    <div class="row-1">
+    <!-- Row 1: Performance & Cohort + Optional Safety/Wellbeing -->
+    <div class="row-1" [class.single]="!hasSafetyOrSurvey()">
       <section class="panel perf-panel">
         <header class="p-head">
           <div>
             <h2>Performance &amp; cohort distribution</h2>
             <p class="faint sub">
-              Cross-filter by subject, period, or compare two cohort factors simultaneously.
+              Cross-filter by any available dimension or compare two cohort factors.
             </p>
           </div>
           <div class="seg-mini">
             <button type="button" [class.on]="perfTab() === 'breakdown'" (click)="perfTab.set('breakdown')">
               Breakdown
             </button>
-            <button type="button" [class.on]="perfTab() === 'heatmap'" (click)="perfTab.set('heatmap')">
-              2D Cohort Grid
-            </button>
+            @if (roles().cohortAxes.length >= 2) {
+              <button type="button" [class.on]="perfTab() === 'heatmap'" (click)="perfTab.set('heatmap')">
+                2D Cohort Grid
+              </button>
+            }
           </div>
         </header>
 
         @if (perfTab() === 'breakdown') {
           <div class="two-sub">
-            <app-facet-panel
-              title="By Subject"
-              [rows]="subjectRows()"
-              [loading]="subjectAgg.isLoading()"
-              (pick)="drill.toggleDim('subject', $event, roles().assessments?.dto.id)"
-            />
-            <app-facet-panel
-              title="By Period"
-              [rows]="periodRows()"
-              [loading]="periodAgg.isLoading()"
-              (pick)="drill.toggleDim('period', $event, roles().assessments?.dto.id)"
-            />
+            @if (dim1(); as d1) {
+              <app-facet-panel
+                [title]="'By ' + d1.label"
+                [rows]="dim1Rows()"
+                [loading]="dim1Agg.isLoading()"
+                (pick)="drill.toggleDim(d1.field, $event, d1.workflow.dto.id)"
+              />
+            }
+            @if (dim2(); as d2) {
+              <app-facet-panel
+                [title]="'By ' + d2.label"
+                [rows]="dim2Rows()"
+                [loading]="dim2Agg.isLoading()"
+                (pick)="drill.toggleDim(d2.field, $event, d2.workflow.dto.id)"
+              />
+            }
           </div>
         } @else {
           @if (cohortGrid(); as grid) {
@@ -109,91 +115,103 @@ const NUM = new Intl.NumberFormat();
         }
       </section>
 
-      <section class="panel sw-panel">
-        <header class="p-head">
-          <div>
-            <h2>Safety, incidents &amp; wellbeing</h2>
-            <p class="faint sub">Click any incident group or severity to filter the cohort.</p>
-          </div>
-          <div class="seg-mini">
-            <button type="button" [class.on]="swTab() === 'incidents'" (click)="swTab.set('incidents')">
-              Incidents
-            </button>
-            <button type="button" [class.on]="swTab() === 'wellbeing'" (click)="swTab.set('wellbeing')">
-              Wellbeing
-            </button>
-          </div>
-        </header>
+      @if (hasSafetyOrSurvey()) {
+        <section class="panel sw-panel">
+          <header class="p-head">
+            <div>
+              <h2>Safety, incidents &amp; wellbeing</h2>
+              <p class="faint sub">Click any category to filter the cohort.</p>
+            </div>
+            <div class="seg-mini">
+              @if (roles().incidentDims.length) {
+                <button type="button" [class.on]="activeSwTab() === 'incidents'" (click)="swTab.set('incidents')">
+                  Incidents
+                </button>
+              }
+              @if (roles().surveyMeasures.length) {
+                <button type="button" [class.on]="activeSwTab() === 'wellbeing'" (click)="swTab.set('wellbeing')">
+                  Wellbeing
+                </button>
+              }
+            </div>
+          </header>
 
-        @if (swTab() === 'incidents') {
-          <div class="two-sub">
-            <app-facet-panel
-              title="Incident Group"
-              [rows]="incGroupRows()"
-              [loading]="incGroupAgg.isLoading()"
-              (pick)="drill.toggleDim('incident_group', $event, roles().incidents?.dto.id)"
-            />
-            <app-facet-panel
-              title="Severity"
-              [rows]="incSevRows()"
-              [loading]="incSevAgg.isLoading()"
-              (pick)="drill.toggleDim('severity', $event, roles().incidents?.dto.id)"
-            />
-          </div>
-        } @else {
-          @if (wellbeingBars().length) {
+          @if (activeSwTab() === 'incidents') {
+            <div class="two-sub">
+              @if (incDim1(); as id1) {
+                <app-facet-panel
+                  [title]="id1.label"
+                  [rows]="inc1Rows()"
+                  [loading]="inc1Agg.isLoading()"
+                  (pick)="drill.toggleDim(id1.field, $event, id1.workflow.dto.id)"
+                />
+              }
+              @if (incDim2(); as id2) {
+                <app-facet-panel
+                  [title]="id2.label"
+                  [rows]="inc2Rows()"
+                  [loading]="inc2Agg.isLoading()"
+                  (pick)="drill.toggleDim(id2.field, $event, id2.workflow.dto.id)"
+                />
+              }
+            </div>
+          } @else {
             <div class="wb-bars">
               @for (b of wellbeingBars(); track b.label) {
                 <div class="wb-row">
                   <span class="wb-lbl">{{ b.label }}</span>
                   <div class="wb-track">
-                    <div class="wb-fill" [style.width.%]="(b.value / 5) * 100"></div>
+                    <div class="wb-fill" [style.width.%]="Math.min(100, (b.value / 5) * 100)"></div>
                   </div>
-                  <span class="mono wb-val">{{ b.value.toFixed(2) }} / 5</span>
+                  <span class="mono wb-val">{{ b.value.toFixed(2) }}</span>
                 </div>
               }
             </div>
-          } @else {
-            <p class="muted empty">No wellbeing survey data configured in this workspace.</p>
           }
-        }
-      </section>
+        </section>
+      }
     </div>
 
-    <!-- Row 2: Factor Impact Explorer (~50%) + Priority Watchlist (~50%) -->
-    <div class="row-2">
-      <section class="panel factor-panel">
-        <header class="p-head">
-          <div>
-            <h2>Cross-dataset factor impact</h2>
-            <p class="faint sub">
-              Statistically meaningful relationships across linked {{ roles().subjectLabel.toLowerCase() }} workflows.
-            </p>
-          </div>
-        </header>
-        @if (workspace().workflows.length >= 2) {
+    <!-- Row 2: Factor Impact Explorer + Priority Watchlist -->
+    <div class="row-2" [class.single]="workspace().workflows.length < 2">
+      @if (workspace().workflows.length >= 2) {
+        <section class="panel factor-panel">
+          <header class="p-head">
+            <div>
+              <h2>Factor impact analysis</h2>
+              <p class="faint sub">
+                Statistically meaningful relationships across {{ roles().subjectLabel.toLowerCase() }} indicators.
+              </p>
+            </div>
+          </header>
           <app-compare-panel [field]="roles().subjectField" [workflows]="allDtos()" />
-        } @else {
-          <p class="muted empty">Link two or more workflows on {{ roles().subjectField }} to compare factors.</p>
-        }
-      </section>
+        </section>
+      }
 
       <section class="panel watch-panel">
         <header class="p-head">
           <div>
             <h2>Priority &amp; at-risk watchlist</h2>
-            <p class="faint sub">Click any {{ roles().subjectLabel.toLowerCase() }} to open their 360° dossier.</p>
+            <p class="faint sub">
+              Click any {{ roles().subjectLabel.toLowerCase() }} to open their 360° dossier.
+            </p>
           </div>
           <div class="seg-mini">
-            <button type="button" [class.on]="watchMode() === 'lowGrade'" (click)="watchMode.set('lowGrade')">
-              Lowest {{ roles().primaryMeasure }}
-            </button>
-            <button type="button" [class.on]="watchMode() === 'absences'" (click)="watchMode.set('absences')">
-              Most absences
-            </button>
-            <button type="button" [class.on]="watchMode() === 'incidents'" (click)="watchMode.set('incidents')">
-              Most incidents
-            </button>
+            @if (roles().primaryMeasure; as pm) {
+              <button type="button" [class.on]="watchMode() === 'primary'" (click)="watchMode.set('primary')">
+                Lowest {{ pm.label }}
+              </button>
+            }
+            @if (roles().riskMeasure; as rm) {
+              <button type="button" [class.on]="watchMode() === 'risk'" (click)="watchMode.set('risk')">
+                Highest {{ rm.label }}
+              </button>
+            }
+            @if (roles().incidents) {
+              <button type="button" [class.on]="watchMode() === 'incidents'" (click)="watchMode.set('incidents')">
+                Most Incidents
+              </button>
+            }
           </div>
         </header>
 
@@ -226,12 +244,14 @@ const NUM = new Intl.NumberFormat();
       </section>
     </div>
 
-    <!-- Row 3: Searchable Entity Directory (Hierarchy + Finder) -->
+    <!-- Row 3: Searchable Entity Directory -->
     <section class="panel dir-panel">
       <div class="panel-head">
         <div>
           <h2>{{ roles().subjectLabel }} directory</h2>
-          <p class="faint sub">Click a classroom to filter or click any {{ roles().subjectLabel.toLowerCase() }} ID for their 360° profile.</p>
+          <p class="faint sub">
+            Click any {{ roles().subjectLabel.toLowerCase() }} ID for their 360° profile and raw audit records.
+          </p>
         </div>
         <input
           type="search"
@@ -241,19 +261,23 @@ const NUM = new Intl.NumberFormat();
           (input)="dirQuery.set($any($event.target).value)"
         />
       </div>
-      <div class="dir-split">
-        <app-facet-panel
-          title="Classrooms"
-          [rows]="classroomRows()"
-          [loading]="classroomAgg.isLoading()"
-          (pick)="drill.toggleDim('classroom', $event, roles().directory?.dto.id)"
-        />
+      <div class="dir-split" [class.no-side]="!subHierarchyDim()">
+        @if (subHierarchyDim(); as sh) {
+          <app-facet-panel
+            [title]="sh.label + 's'"
+            [rows]="subHierarchyRows()"
+            [loading]="subHierarchyAgg.isLoading()"
+            (pick)="drill.toggleDim(sh.field, $event, sh.workflow.dto.id)"
+          />
+        }
         <div class="dir-table-wrap">
           <table class="table">
             <thead>
               <tr>
                 <th>{{ roles().subjectLabel }} ID</th>
-                <th>Avg {{ roles().primaryMeasure }}</th>
+                @if (roles().primaryMeasure; as pm) {
+                  <th>Avg {{ pm.label }}</th>
+                }
                 <th>Records</th>
                 <th>Profile</th>
               </tr>
@@ -262,7 +286,9 @@ const NUM = new Intl.NumberFormat();
               @for (s of filteredDirectory(); track s.id) {
                 <tr class="clickable" (click)="openDossier.set(s.id)">
                   <td class="mono">{{ s.id }}</td>
-                  <td class="mono">{{ s.avgGrade !== null ? s.avgGrade.toFixed(1) : '—' }}</td>
+                  @if (roles().primaryMeasure) {
+                    <td class="mono">{{ s.avgPrimary !== null ? s.avgPrimary.toFixed(1) : '—' }}</td>
+                  }
                   <td class="mono faint">{{ s.count }}</td>
                   <td><span class="open-pill">Open 360° ›</span></td>
                 </tr>
@@ -290,7 +316,7 @@ const NUM = new Intl.NumberFormat();
     @if (drill.state().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="workspace().entityLabel"
+        [sourceLabel]="roles().subjectLabel"
         (closed)="drill.closeRow()"
         (openRow)="drill.openRow($event)"
       />
@@ -314,6 +340,10 @@ const NUM = new Intl.NumberFormat();
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       gap: 14px;
       margin-bottom: 14px;
+    }
+    .row-1.single,
+    .row-2.single {
+      grid-template-columns: 1fr;
     }
     .row-2 {
       display: grid;
@@ -366,7 +396,7 @@ const NUM = new Intl.NumberFormat();
     }
     .two-sub {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 10px;
     }
     .wb-bars {
@@ -377,7 +407,7 @@ const NUM = new Intl.NumberFormat();
     }
     .wb-row {
       display: grid;
-      grid-template-columns: 150px 1fr 68px;
+      grid-template-columns: 150px 1fr 56px;
       align-items: center;
       gap: 10px;
       font-size: 12.5px;
@@ -413,6 +443,9 @@ const NUM = new Intl.NumberFormat();
       gap: 14px;
       padding: 14px;
     }
+    .dir-split.no-side {
+      grid-template-columns: 1fr;
+    }
     .dir-table-wrap {
       max-height: 360px;
       overflow-y: auto;
@@ -431,60 +464,83 @@ export class InfoDashboard {
   private readonly api = inject(Api);
   private readonly data = inject(DataService);
   protected readonly drill = inject(DrillContext);
+  protected readonly Math = Math;
 
   readonly workspace = input.required<WorkspaceDef>();
 
   protected readonly perfTab = signal<'breakdown' | 'heatmap'>('breakdown');
   protected readonly swTab = signal<'incidents' | 'wellbeing'>('incidents');
-  protected readonly watchMode = signal<'lowGrade' | 'absences' | 'incidents'>('lowGrade');
+  protected readonly watchMode = signal<'primary' | 'risk' | 'incidents'>('primary');
   protected readonly dirQuery = signal('');
   protected readonly openDossier = signal<string | null>(null);
 
   protected readonly roles = computed(() => resolveInfoRoles(this.workspace()));
   protected readonly allDtos = computed(() => this.workspace().workflows.map((w) => w.dto));
+  protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
+  private readonly timeParam = computed(() => {
+    const b = this.bounds();
+    return b.fromIso || b.toIso ? { from: b.fromIso ?? null, to: b.toIso ?? null } : undefined;
+  });
 
-  private readonly schoolFilter = computed(() => {
+  protected readonly topHierarchyDim = computed(() => this.roles().hierarchy[0] ?? null);
+  protected readonly subHierarchyDim = computed(() => this.roles().hierarchy[1] ?? null);
+  protected readonly dim1 = computed(() => this.roles().assessmentDims[0] ?? null);
+  protected readonly dim2 = computed(() => this.roles().assessmentDims[1] ?? null);
+  protected readonly incDim1 = computed(() => this.roles().incidentDims[0] ?? null);
+  protected readonly incDim2 = computed(() => this.roles().incidentDims[1] ?? null);
+
+  protected readonly hasSafetyOrSurvey = computed(
+    () => this.roles().incidentDims.length > 0 || this.roles().surveyMeasures.length > 0,
+  );
+  protected readonly activeSwTab = computed(() => {
+    const t = this.swTab();
+    if (t === 'incidents' && !this.roles().incidentDims.length) return 'wellbeing';
+    if (t === 'wellbeing' && !this.roles().surveyMeasures.length) return 'incidents';
+    return t;
+  });
+
+  private readonly activeFilters = computed(() => {
     const ent = this.drill.state().entity;
-    const dirWf = this.roles().directory?.dto.id;
+    const top = this.topHierarchyDim();
     const base = toQueryFilters(this.drill.state().filters);
-    if (ent && dirWf) {
-      base.unshift({ field: 'school', op: 'eq', value: ent, workflow: dirWf });
+    if (ent && top) {
+      base.unshift({ field: top.field, op: 'eq', value: ent, workflow: top.workflow.dto.id });
     }
     return base;
   });
 
-  // Schools list for entity selector
-  protected readonly schoolsAgg = resource({
-    params: () => ({ v: this.data.version(), wf: this.roles().directory?.dto.id }),
+  protected readonly topHierarchyAgg = resource({
+    params: () => ({ v: this.data.version(), dim: this.topHierarchyDim() }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
-          groupBy: [{ field: 'school' }],
+          workflow: params.dim.workflow.dto.id,
+          groupBy: [{ field: params.dim.field }],
           metrics: [{ agg: 'count', alias: 'n' }],
-          pageSize: 50,
+          pageSize: 60,
         },
       });
     },
   });
 
-  protected readonly schoolNames = computed(
-    () => (this.schoolsAgg.value()?.rows ?? []).map((r) => r.keys[0] ?? '').filter(Boolean),
+  protected readonly topHierarchyValues = computed(
+    () => (this.topHierarchyAgg.value()?.rows ?? []).map((r) => r.keys[0] ?? '').filter(Boolean),
   );
 
-  // KPI summary queries
   protected readonly dirSummary = resource({
     params: () => ({
       v: this.data.version(),
       wf: this.roles().directory?.dto.id,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
       if (!params.wf) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
           workflow: params.wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
           metrics: [{ agg: 'count', alias: 'n' }],
         },
@@ -495,20 +551,28 @@ export class InfoDashboard {
   protected readonly assessSummary = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().assessments?.dto.id,
       pm: this.roles().primaryMeasure,
-      filters: this.schoolFilter(),
+      rm: this.roles().riskMeasure,
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      const wf = params.pm?.workflow.dto.id ?? params.rm?.workflow.dto.id;
+      if (!wf) return null;
+      const metrics: { agg: string; field: string; alias: string }[] = [];
+      if (params.pm && params.pm.workflow.dto.id === wf) {
+        metrics.push({ agg: 'avg', field: params.pm.field, alias: 'avg_pm' });
+      }
+      if (params.rm && params.rm.workflow.dto.id === wf) {
+        metrics.push({ agg: 'avg', field: params.rm.field, alias: 'avg_rm' });
+      }
+      if (!metrics.length) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          metrics: [
-            { agg: 'avg', field: params.pm, alias: 'avg_pm' },
-            { agg: 'avg', field: 'absences', alias: 'avg_abs' },
-          ],
+          metrics,
         },
       });
     },
@@ -517,17 +581,21 @@ export class InfoDashboard {
   protected readonly surveySummary = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().survey?.dto.id,
       measures: this.roles().surveyMeasures,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf || !params.measures.length) return null;
+      const first = params.measures[0];
+      if (!first) return null;
+      const wf = first.workflow.dto.id;
+      const sameWf = params.measures.filter((m) => m.workflow.dto.id === wf).slice(0, 8);
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          metrics: params.measures.slice(0, 8).map((m) => ({ agg: 'avg', field: m, alias: m })),
+          metrics: sameWf.map((m) => ({ agg: 'avg', field: m.field, alias: m.field })),
         },
       });
     },
@@ -537,13 +605,15 @@ export class InfoDashboard {
     params: () => ({
       v: this.data.version(),
       wf: this.roles().incidents?.dto.id,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
       if (!params.wf) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
           workflow: params.wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
           metrics: [{ agg: 'count', alias: 'n' }],
         },
@@ -551,64 +621,77 @@ export class InfoDashboard {
     },
   });
 
-  protected readonly kpis = computed(() =>
-    buildInfoKpis({
+  protected readonly kpis = computed(() => {
+    const firstSurvey = this.roles().surveyMeasures[0];
+    const surveyVal =
+      firstSurvey && this.surveySummary.value()?.overall?.[firstSurvey.field] !== undefined
+        ? Number(this.surveySummary.value()!.overall[firstSurvey.field])
+        : null;
+    return buildInfoKpis({
       roles: this.roles(),
       entityCount: this.dirSummary.value() ? Number(this.dirSummary.value()!.totalRows) : null,
       avgPrimary:
         this.assessSummary.value()?.overall?.['avg_pm'] !== undefined
           ? Number(this.assessSummary.value()!.overall['avg_pm'])
           : null,
-      avgAbsences:
-        this.assessSummary.value()?.overall?.['avg_abs'] !== undefined
-          ? Number(this.assessSummary.value()!.overall['avg_abs'])
+      avgRisk:
+        this.assessSummary.value()?.overall?.['avg_rm'] !== undefined
+          ? Number(this.assessSummary.value()!.overall['avg_rm'])
           : null,
-      avgHealth:
-        this.surveySummary.value()?.overall?.['health'] !== undefined
-          ? Number(this.surveySummary.value()!.overall['health'])
-          : null,
+      avgSurvey: surveyVal,
       incidentCount: this.incSummary.value() ? Number(this.incSummary.value()!.totalRows) : null,
-    }),
-  );
+    });
+  });
 
-  // Breakdowns
-  protected readonly subjectAgg = resource({
+  protected readonly dim1Agg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().assessments?.dto.id,
+      dim: this.dim1(),
       pm: this.roles().primaryMeasure,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
+      const wf = params.pm?.workflow.dto.id ?? params.dim.workflow.dto.id;
+      const cross = params.dim.workflow.dto.id !== wf ? params.dim.workflow.dto.id : undefined;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: 'subject' }],
-          metrics: [{ agg: 'avg', field: params.pm, alias: 'avg' }],
-          sortBy: 'avg',
+          groupBy: [{ field: params.dim.field, ...(cross ? { workflow: cross } : {}) }],
+          metrics: params.pm
+            ? [{ agg: 'avg', field: params.pm.field, alias: 'v' }]
+            : [{ agg: 'count', alias: 'v' }],
+          sortBy: 'v',
           desc: true,
         },
       });
     },
   });
 
-  protected readonly periodAgg = resource({
+  protected readonly dim2Agg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().assessments?.dto.id,
+      dim: this.dim2(),
       pm: this.roles().primaryMeasure,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
+      const wf = params.pm?.workflow.dto.id ?? params.dim.workflow.dto.id;
+      const cross = params.dim.workflow.dto.id !== wf ? params.dim.workflow.dto.id : undefined;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: 'period' }],
-          metrics: [{ agg: 'avg', field: params.pm, alias: 'avg' }],
+          groupBy: [{ field: params.dim.field, ...(cross ? { workflow: cross } : {}) }],
+          metrics: params.pm
+            ? [{ agg: 'avg', field: params.pm.field, alias: 'v' }]
+            : [{ agg: 'count', alias: 'v' }],
           sortBy: 'group0',
           desc: false,
         },
@@ -619,24 +702,28 @@ export class InfoDashboard {
   protected readonly cohortAgg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().assessments?.dto.id,
-      dirWf: this.roles().directory?.dto.id,
+      axes: this.roles().cohortAxes,
       pm: this.roles().primaryMeasure,
-      filters: this.schoolFilter(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      const a1 = params.axes[0];
+      const a2 = params.axes[1];
+      if (!a1 || !a2) return null;
+      const wf = params.pm?.workflow.dto.id ?? a1.workflow.dto.id;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
           groupBy: [
-            { field: 'study_time' },
-            params.dirWf
-              ? { field: 'mother_education', workflow: params.dirWf }
-              : { field: 'subject' },
+            { field: a1.field, ...(a1.workflow.dto.id !== wf ? { workflow: a1.workflow.dto.id } : {}) },
+            { field: a2.field, ...(a2.workflow.dto.id !== wf ? { workflow: a2.workflow.dto.id } : {}) },
           ],
-          metrics: [{ agg: 'avg', field: params.pm, alias: 'avg' }],
+          metrics: params.pm
+            ? [{ agg: 'avg', field: params.pm.field, alias: 'v' }]
+            : [{ agg: 'count', alias: 'v' }],
           pageSize: 100,
         },
       });
@@ -644,31 +731,34 @@ export class InfoDashboard {
   });
 
   protected readonly cohortGrid = computed(() => {
-    const assess = this.roles().assessments;
-    const dir = this.roles().directory;
+    const a1 = this.roles().cohortAxes[0];
+    const a2 = this.roles().cohortAxes[1];
+    if (!a1 || !a2) return null;
     return buildCohortGrid(
       this.cohortAgg.value(),
-      'avg',
-      'Study time',
-      dir ? 'Mother education' : 'Subject',
-      assess?.dataset.order['study_time'] ?? [],
-      dir?.dataset.order['mother_education'] ?? [],
+      'v',
+      a1.label,
+      a2.label,
+      a1.workflow.dataset.order[a1.field] ?? [],
+      a2.workflow.dataset.order[a2.field] ?? [],
     );
   });
 
-  protected readonly incGroupAgg = resource({
+  protected readonly inc1Agg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().incidents?.dto.id,
-      filters: this.schoolFilter(),
+      dim: this.incDim1(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: params.dim.workflow.dto.id,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: 'incident_group' }],
+          groupBy: [{ field: params.dim.field }],
           metrics: [{ agg: 'count', alias: 'n' }],
           sortBy: 'n',
           desc: true,
@@ -677,19 +767,21 @@ export class InfoDashboard {
     },
   });
 
-  protected readonly incSevAgg = resource({
+  protected readonly inc2Agg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().incidents?.dto.id,
-      filters: this.schoolFilter(),
+      dim: this.incDim2(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: params.dim.workflow.dto.id,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: 'severity' }],
+          groupBy: [{ field: params.dim.field }],
           metrics: [{ agg: 'count', alias: 'n' }],
           sortBy: 'n',
           desc: true,
@@ -698,19 +790,21 @@ export class InfoDashboard {
     },
   });
 
-  protected readonly classroomAgg = resource({
+  protected readonly subHierarchyAgg = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().directory?.dto.id,
-      filters: this.schoolFilter(),
+      dim: this.subHierarchyDim(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      if (!params.dim) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: params.dim.workflow.dto.id,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: 'classroom' }],
+          groupBy: [{ field: params.dim.field }],
           metrics: [{ agg: 'count', alias: 'n' }],
           sortBy: 'group0',
           desc: false,
@@ -720,24 +814,23 @@ export class InfoDashboard {
     },
   });
 
-  // Watchlist & Directory
   protected readonly watchlistQuery = resource({
     params: () => ({
       v: this.data.version(),
       mode: this.watchMode(),
-      assessWf: this.roles().assessments?.dto.id,
-      incWf: this.roles().incidents?.dto.id,
-      sub: this.roles().subjectField,
-      pm: this.roles().primaryMeasure,
-      filters: this.schoolFilter(),
+      r: this.roles(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (params.mode === 'incidents' && params.incWf) {
+      const { r, mode } = params;
+      if (mode === 'incidents' && r.incidents) {
         return this.api.invoke(queryAnalytics, {
           body: {
-            workflow: params.incWf,
+            workflow: r.incidents.dto.id,
+            ...(params.time ? { time: params.time } : {}),
             filters: params.filters,
-            groupBy: [{ field: params.sub }],
+            groupBy: [{ field: r.subjectField }],
             metrics: [{ agg: 'count', alias: 'm' }],
             sortBy: 'm',
             desc: true,
@@ -745,16 +838,30 @@ export class InfoDashboard {
           },
         });
       }
-      if (!params.assessWf) return null;
-      const isAbs = params.mode === 'absences';
+      if (mode === 'risk' && r.riskMeasure) {
+        return this.api.invoke(queryAnalytics, {
+          body: {
+            workflow: r.riskMeasure.workflow.dto.id,
+            ...(params.time ? { time: params.time } : {}),
+            filters: params.filters,
+            groupBy: [{ field: r.subjectField }],
+            metrics: [{ agg: 'max', field: r.riskMeasure.field, alias: 'm' }],
+            sortBy: 'm',
+            desc: true,
+            pageSize: 12,
+          },
+        });
+      }
+      if (!r.primaryMeasure) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.assessWf,
+          workflow: r.primaryMeasure.workflow.dto.id,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: params.sub }],
-          metrics: [{ agg: isAbs ? 'max' : 'avg', field: isAbs ? 'absences' : params.pm, alias: 'm' }],
+          groupBy: [{ field: r.subjectField }],
+          metrics: [{ agg: 'avg', field: r.primaryMeasure.field, alias: 'm' }],
           sortBy: 'm',
-          desc: isAbs,
+          desc: false,
           pageSize: 12,
         },
       });
@@ -764,21 +871,22 @@ export class InfoDashboard {
   protected readonly directoryQuery = resource({
     params: () => ({
       v: this.data.version(),
-      wf: this.roles().assessments?.dto.id ?? this.roles().directory?.dto.id,
-      pm: this.roles().primaryMeasure,
-      hasPm: !!this.roles().assessments,
-      sub: this.roles().subjectField,
-      filters: this.schoolFilter(),
+      r: this.roles(),
+      time: this.timeParam(),
+      filters: this.activeFilters(),
     }),
     loader: async ({ params }) => {
-      if (!params.wf) return null;
+      const { r } = params;
+      const wf = r.primaryMeasure?.workflow.dto.id ?? r.directory?.dto.id;
+      if (!wf) return null;
       return this.api.invoke(queryAnalytics, {
         body: {
-          workflow: params.wf,
+          workflow: wf,
+          ...(params.time ? { time: params.time } : {}),
           filters: params.filters,
-          groupBy: [{ field: params.sub }],
-          metrics: params.hasPm
-            ? [{ agg: 'avg', field: params.pm, alias: 'avg' }]
+          groupBy: [{ field: r.subjectField }],
+          metrics: r.primaryMeasure
+            ? [{ agg: 'avg', field: r.primaryMeasure.field, alias: 'avg' }]
             : [{ agg: 'count', alias: 'n' }],
           sortBy: 'group0',
           desc: false,
@@ -791,69 +899,63 @@ export class InfoDashboard {
   private toFacet(
     rows: readonly { keys: readonly (string | null)[]; values: Record<string, unknown>; count: number | string }[] | undefined,
     metricKey: string,
-    field: string,
+    field: string | undefined,
     fixed = false,
   ): FacetRow[] {
+    if (!field) return [];
     const active = new Set(
       this.drill.state().filters.filter((f) => f.field === field).map((f) => f.value ?? ''),
     );
-    return (rows ?? []).map((r) => {
-      const key = r.keys[0] ?? '(none)';
-      const v = Number(r.values[metricKey] ?? r.count ?? 0);
-      return {
-        key,
-        value: v,
-        formatted: fixed ? v.toFixed(2) : NUM.format(v),
-        active: active.has(key),
-        badgeTone:
-          field === 'severity' && key === 'High'
-            ? 'danger'
-            : field === 'severity' && key === 'Medium'
-              ? 'warn'
-              : 'neutral',
-      };
-    });
+    return (rows ?? [])
+      .filter((r) => typeof r.keys[0] === 'string' && r.keys[0].trim().length > 0)
+      .map((r) => {
+        const key = r.keys[0]!;
+        const v = Number(r.values[metricKey] ?? r.count ?? 0);
+        return {
+          key,
+          value: v,
+          formatted: fixed ? v.toFixed(2) : NUM.format(v),
+          active: active.has(key),
+          badgeTone:
+            field.toLowerCase().includes('sev') && key === 'High'
+              ? 'danger'
+              : field.toLowerCase().includes('sev') && key === 'Medium'
+                ? 'warn'
+                : 'neutral',
+        };
+      });
   }
 
-  protected readonly subjectRows = computed(() =>
-    this.toFacet(this.subjectAgg.value()?.rows, 'avg', 'subject', true),
+  protected readonly dim1Rows = computed(() =>
+    this.toFacet(this.dim1Agg.value()?.rows, 'v', this.dim1()?.field, !!this.roles().primaryMeasure),
   );
-  protected readonly periodRows = computed(() =>
-    this.toFacet(this.periodAgg.value()?.rows, 'avg', 'period', true),
+  protected readonly dim2Rows = computed(() =>
+    this.toFacet(this.dim2Agg.value()?.rows, 'v', this.dim2()?.field, !!this.roles().primaryMeasure),
   );
-  protected readonly incGroupRows = computed(() =>
-    this.toFacet(this.incGroupAgg.value()?.rows, 'n', 'incident_group'),
+  protected readonly inc1Rows = computed(() =>
+    this.toFacet(this.inc1Agg.value()?.rows, 'n', this.incDim1()?.field),
   );
-  protected readonly incSevRows = computed(() =>
-    this.toFacet(this.incSevAgg.value()?.rows, 'n', 'severity'),
+  protected readonly inc2Rows = computed(() =>
+    this.toFacet(this.inc2Agg.value()?.rows, 'n', this.incDim2()?.field),
   );
-  protected readonly classroomRows = computed(() =>
-    this.toFacet(this.classroomAgg.value()?.rows, 'n', 'classroom'),
+  protected readonly subHierarchyRows = computed(() =>
+    this.toFacet(this.subHierarchyAgg.value()?.rows, 'n', this.subHierarchyDim()?.field),
   );
 
   protected readonly wellbeingBars = computed(() => {
     const ov = this.surveySummary.value()?.overall;
     if (!ov) return [];
-    const labels: Record<string, string> = {
-      health: 'Health status',
-      family_relationship: 'Family relationship',
-      free_time: 'Free time',
-      going_out: 'Going out',
-      workday_alcohol: 'Workday alcohol',
-      weekend_alcohol: 'Weekend alcohol',
-    };
     return this.roles()
-      .surveyMeasures.filter((m) => ov[m] !== null && ov[m] !== undefined)
-      .map((m) => ({ label: labels[m] ?? m, value: Number(ov[m]) }));
+      .surveyMeasures.filter((m) => ov[m.field] !== null && ov[m.field] !== undefined)
+      .map((m) => ({ label: m.label, value: Number(ov[m.field]) }));
   });
 
-  protected readonly watchMetricLabel = computed(() =>
-    this.watchMode() === 'incidents'
-      ? 'Incidents'
-      : this.watchMode() === 'absences'
-        ? 'Absences'
-        : `Avg ${this.roles().primaryMeasure}`,
-  );
+  protected readonly watchMetricLabel = computed(() => {
+    const r = this.roles();
+    if (this.watchMode() === 'incidents') return 'Incidents';
+    if (this.watchMode() === 'risk' && r.riskMeasure) return r.riskMeasure.label;
+    return r.primaryMeasure ? `Avg ${r.primaryMeasure.label}` : 'Count';
+  });
 
   protected readonly watchlistRows = computed(() => {
     const mode = this.watchMode();
@@ -864,10 +966,10 @@ export class InfoDashboard {
         const val = Number(r.values['m'] ?? r.count ?? 0);
         return {
           id: r.keys[0]!,
-          metricText: mode === 'lowGrade' ? val.toFixed(1) : NUM.format(Math.round(val)),
+          metricText: mode === 'primary' ? val.toFixed(1) : NUM.format(Math.round(val)),
           flagged:
-            (mode === 'lowGrade' && val < pass) ||
-            (mode === 'absences' && val >= 15) ||
+            (mode === 'primary' && val < pass) ||
+            (mode === 'risk' && val >= 15) ||
             (mode === 'incidents' && val >= 3),
           count: Number(r.count ?? 0),
         };
@@ -881,7 +983,7 @@ export class InfoDashboard {
       .slice(0, 60)
       .map((r) => ({
         id: r.keys[0]!,
-        avgGrade:
+        avgPrimary:
           r.values['avg'] !== undefined && r.values['avg'] !== null
             ? Number(r.values['avg'])
             : null,

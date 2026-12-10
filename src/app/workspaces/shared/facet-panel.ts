@@ -84,6 +84,9 @@ export interface FacetRow {
       } @else {
         <p class="muted empty">{{ emptyText() }}</p>
       }
+      @if (!loading() && footnote()) {
+        <p class="faint footnote">{{ footnote() }}</p>
+      }
     </section>
   `,
   styles: `
@@ -214,6 +217,10 @@ export interface FacetRow {
       font-size: 12.5px;
       margin: 12px 0 4px;
     }
+    .footnote {
+      font-size: 11px;
+      margin: 8px 0 0;
+    }
     .pad {
       padding: 4px 0;
     }
@@ -226,6 +233,7 @@ export class FacetPanel {
   readonly loading = input(false);
   readonly limit = input(8);
   readonly emptyText = input('No values in current slice.');
+  readonly footnote = input<string | undefined>(undefined);
   readonly pick = output<string>();
 
   protected readonly query = signal('');
