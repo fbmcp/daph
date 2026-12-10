@@ -192,14 +192,6 @@ export function durationChart(d: DurationData): ChartData {
   };
 }
 
-/** The change from `before` to `now`, as text: "+24%" or "-3.3%"; null when there was nothing before. */
-export function percentChange(now: number, before: number): string | null {
-  if (before === 0) return null;
-  const p = ((now - before) / before) * 100;
-  const digits = Math.abs(p) < 10 ? 1 : 0;
-  return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(digits)}%`;
-}
-
 /** A signed whole number with a real minus sign: "+150", "−164", "0". */
 export function signed(v: number): string {
   return v > 0 ? `+${v.toLocaleString()}` : v < 0 ? `−${Math.abs(v).toLocaleString()}` : '0';
@@ -288,7 +280,18 @@ export function chartsFor(kind: TileKind): Chart[] {
     case 'measureSpread':
       return ['histogram', 'table'];
     case 'query':
-      return ['number', 'bar', 'line', 'area', 'pie', 'donut', 'spread', 'histogram', 'heatmap', 'table'];
+      return [
+        'number',
+        'bar',
+        'line',
+        'area',
+        'pie',
+        'donut',
+        'spread',
+        'histogram',
+        'heatmap',
+        'table',
+      ];
     case 'attention':
     case 'runs':
     case 'agents':
@@ -306,7 +309,8 @@ export function chartsOfSpec(spec: TileSpec): Chart[] {
     if (spec.top) return ['bar', 'table'];
     if ((spec.groupBy?.length ?? 0) >= 2 || spec.dimension2) return ['heatmap', 'table'];
     if (spec.groupBy?.[0] === '@time') return ['line', 'bar', 'area', 'heatmap', 'table'];
-    if (spec.groupBy?.length === 1 || spec.dimension) return ['bar', 'pie', 'donut', 'histogram', 'table'];
+    if (spec.groupBy?.length === 1 || spec.dimension)
+      return ['bar', 'pie', 'donut', 'histogram', 'table'];
     return ['number', 'table'];
   }
   if (spec.kind !== 'measures') return fits;

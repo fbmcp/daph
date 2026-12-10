@@ -90,13 +90,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
             <div class="attrs">
               <span class="muted label">Categories</span>
               @for (name of categoryNames(); track name) {
-                <a
-                  class="attr mono"
-                  [routerLink]="['/explore']"
-                  [queryParams]="{ wf: workflowId(), cat: name, tab: 'categories' }"
-                  [title]="'Rank and chart the ' + name + ' values in Explore'"
-                  >{{ name }}</a
-                >
+                <span class="attr mono" [title]="name">{{ name }}</span>
               }
             </div>
           }

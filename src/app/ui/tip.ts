@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { Directive, ElementRef, inject, input, OnDestroy } from '@angular/core';
+import { Directive, input, OnDestroy } from '@angular/core';
 
 /** The one tooltip all the plain (non-uPlot) charts share, made on first use. */
 let tipEl: HTMLDivElement | null = null;
@@ -44,7 +44,6 @@ export function tipHtml(text: string): string {
 })
 export class Tip implements OnDestroy {
   readonly appTip = input<string>('');
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected show(e: PointerEvent): void {
     const text = this.appTip();

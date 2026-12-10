@@ -22,9 +22,9 @@ the same request string, so Back, Forward and re-opening a level hit the cache.
 ## Invalidation
 
 New data makes cached aggregates stale. `DataService.invalidate()` clears the cache and bumps a `version` signal
-(`data.ts:53`). Every graphs resource includes `version` in its params, so all of them reload. The Explore page calls it
-when a live view refreshes: after a work item finishes, and every 30 s while the tab is visible
-(`graphs-page.ts:894`). See [../features/live-updates.md](../features/live-updates.md).
+(`data.ts:86`). Every workspace resource includes `version` in its params, so all of them reload. The upload dialog and
+the ingestion wizard call it when data arrives, and a saved view or config does too (`ui/upload-dialog.ts`,
+`workspaces/workspace-shell.ts`, `core/workflow-views.ts`). See [../features/live-updates.md](../features/live-updates.md).
 
 ## On the server side
 

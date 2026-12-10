@@ -29,8 +29,7 @@ It shows the latest revision's config.
   (`workflow-editor.ts`, `save()`). So a save only lands on top of the revision you opened. If someone saved in between,
   fbmcp-c answers 412 and the editor tells you to reload and apply your edits again.
 - The text must be a JSON object; parse errors show before saving.
-- When the config counts categories (`categories.entries`), a **Categories** strip above the editor lists their names. Each links to
-  Explore with that category picked (`/explore?wf=…&cat=<name>`).
+- When the config counts categories (`categories.entries`), a **Categories** strip above the editor lists their names. Each is a shortcut to that category's rows.
 - A successful save becomes a new revision. Agents pick it up on their next config sync.
 - **Test in sandbox** (operators) opens the [sandbox](sandbox.md) with this config, edits included. Saving there makes
   the next revision of this workflow, with the same `If-Match` check.

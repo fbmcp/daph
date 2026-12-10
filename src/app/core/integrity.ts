@@ -19,13 +19,6 @@ export interface IntegrityManifest {
   files: Record<string, IntegrityManifestEntry>;
 }
 
-export interface IntegrityEnvelope {
-  v: 1;
-  kid: string;
-  payload: string;
-  sig: string;
-}
-
 export interface StartupIntegrityOptions {
   enabled: boolean;
   buildEpoch: number;

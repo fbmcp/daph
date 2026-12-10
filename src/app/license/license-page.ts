@@ -145,7 +145,7 @@ export class LicensePage {
       await this.licenses.reload();
       const daph = this.licenses.daph()?.check.usable;
       const server = this.licenses.server()?.fbmcpC.usable;
-      if (daph && server) await this.router.navigateByUrl('/overview');
+      if (daph && server) await this.router.navigateByUrl('/workspaces');
     } finally {
       this.checking.set(false);
     }

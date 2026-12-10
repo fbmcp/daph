@@ -8,11 +8,9 @@ import {
   DAY,
   describeSpec,
   durationChart,
-  percentChange,
   previousRange,
   resolveRange,
   rowSpan,
-  signed,
   terminalRanking,
   totalView,
 } from './tile-data';
@@ -118,14 +116,6 @@ describe('views', () => {
     expect(c.series.map((s) => s.label)).toEqual(['card', 'low', 'jam']);
     expect([...c.series[0].counts]).toEqual([9, 0]);
     expect(c.series.some((s) => s.other)).toBe(false);
-  });
-
-  it('writes changes like people read them', () => {
-    expect(percentChange(6067, 6276)).toBe('−3.3%');
-    expect(percentChange(467, 376)).toBe('+24%');
-    expect(percentChange(5, 0)).toBeNull();
-    expect(signed(-164)).toBe('−164');
-    expect(signed(150)).toBe('+150');
   });
 });
 

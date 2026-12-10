@@ -2,36 +2,36 @@
 
 A workflow's dataset can say who its rows are about: `dataset.subject`, for example
 `{ "field": "subject_id", "label": "Subject" }` (fbmcp-w `docs/features/datasets.md`). Workflows whose subject field
-is the same are linked: scores, incidents, survey answers and subject records all link by
-`subject_id`.
+is the same are linked: scores, incidents, survey answers and subject records all link by `subject_id`
+(`linkedBy` in `core/dataset.ts`).
 
-## The subject page
+## Where linked subjects appear
 
-`/subject?field=subject_id&id=SUB-0412` (`subjects/subject-page.ts`) shows one subject in every linked workflow
-(`linkedBy` in `core/dataset.ts`): for each, the rows whose field holds that value (a rows table with an `Attrs`
-filter, every row, with or without a time). A row opens in Explore. With no id, the page lists the subjects (from the measures answer grouped by the subject field, with a row count and
-the main measure's average) and a search box narrows the list; a click opens one. Personal fields stay masked for users who are not admins, as everywhere (fbmcp-c `docs/features/datasets.md`).
+Linked workflows appear together in the **Schools** dashboard (`workspaces/schools/`):
 
-Ways in:
+- **Subject directory.** The subjects with their rows in each linked workflow, searchable, with personal fields
+  masked for users who are not admins (fbmcp-c `docs/features/datasets.md`).
+- **Compare.** The panel below the directory ([subjects.md](#comparing) here) joins the linked workflows by subject
+  and answers one question across them.
+- **Watchlist and factor analysis.** The preset compares cohorts and rankings of subjects, using the subject field as
+  the join key.
 
-- **A row's details** (the row drawer in Explore): the subject field has an "Open subject ›" link
-  (`subjectOf` in `graphs/row-drawer.ts`).
-- **Explore**: with one workflow picked that has a subject, the bar above its rows has "Find a subject".
+There is no separate `/subject` page. A subject is opened from the workspace dashboard, never from a standalone route.
 
 ## Ranking subjects
 
 fbmcp-w adds up the subject field like a dimension, even when its role is `id` (fbmcp-w `docs/features/measures.md`).
-So the Measures and Breakdown panels offer it first in "By" ("Subject (subject_id)", `dimensionOptions` in
-`graphs/measures.ts`), for example subjects by their average score, and a view may use it as its `dimension`.
-A personal subject field is never offered.
+The Workbench's "Group by" and the dashboards' measure tiles therefore offer it ("Subject (subject_id)",
+`dimensionOptions` in `graphs/measures.ts`), for example subjects by their average score. A personal subject field is
+never offered.
 
 ## Comparing
 
-With no subject picked, `/subject` opens with a Compare panel (`graphs/compare-panel.ts`) when two or more workflows are
-linked. It asks one question across them: pick what to group the subjects by on the left (a measure's average, a row
-count, or a dimension such as `sex` or `enrollment_month`) and what number to look at on the right. fbmcp-c joins the
-workflows by the subject field (`POST /api/v1/measures/join`, fbmcp-c `docs/features/measures.md`); the maths is in
-`graphs/compare.ts` (tested in `compare.spec.ts`).
+The Compare panel (`graphs/compare-panel.ts`) is embedded in the Schools dashboard. It asks one question across the
+linked workflows: pick what to group the subjects by on the left (a measure's average, a row count, or a dimension such
+as `sex` or `enrollment_month`) and what number to look at on the right. fbmcp-c joins the workflows by the subject
+field (`POST /api/v1/measures/join`, fbmcp-c `docs/features/measures.md`); the maths is in `graphs/compare.ts`
+(tested in `compare.spec.ts`).
 
 - **Only related:** after the grouping is picked, the panel compares it with every number on offer in one go and the
   "look at" list keeps only the ones with a clear relationship (strongest first, with a strength word). The
@@ -50,4 +50,4 @@ workflows by the subject field (`POST /api/v1/measures/join`, fbmcp-c `docs/feat
 - **A category** (sex, enrollment month): one row per value, using `dataset.order` when set and date order for months.
 - **Left out:** the panel says how many subjects had no value on a side. A subject with no incident rows counts as 0
   incidents; a subject missing from a snapshot does not count at all.
-- **Click a row** to expand its subjects (the first 30), each linking to its subject page.
+- **Click a row** to expand its subjects (the first 30).

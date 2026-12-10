@@ -6,9 +6,9 @@ The app has no Zone.js. Every component uses `ChangeDetectionStrategy.OnPush`, a
 and `resource`. Angular re-renders a component only when a signal it reads changes. A timer, a stream message or a
 mouse move does not re-check the whole tree.
 
-The graphs page is a graph of signals: URL inputs → `range` → resource params → chart data
-(`graphs-page.ts:536`–`841`). A resource reloads only when its params change, and the page's data resources
-(`totals`, `histogram`, `ranking`) return `undefined` params when their level is not on screen, so they stay idle.
+The workspace dashboards are a graph of signals: URL drill state → range → resource params → chart data
+(`workspaces/monitoring/monitoring-dashboard.ts`). A resource reloads only when its params change, and the dashboard's
+data resources return `undefined` params when their level is not on screen, so they stay idle.
 
 ## Charts draw on their own canvas
 
@@ -30,8 +30,8 @@ A theme change rebuilds the chart, because canvas colors come from CSS variables
 
 ## No flashing between views
 
-`chart` is a `linkedSignal` that keeps the previous chart while the next one loads (`graphs-page.ts:801`). Toggling a
-workflow or stepping a level never drops to a skeleton or unmounts the legend.
+A resource keeps its previous value while the next one loads, so toggling a workflow or stepping a level never drops to
+a skeleton or unmounts the legend.
 
 ## Data in typed arrays
 
@@ -41,8 +41,7 @@ directly. Merging per-workflow histograms and building daily buckets also fill `
 
 ## Small things that add up
 
-- The row search waits 250 ms after typing before it searches (`graphs-page.ts:1023`).
-- A slow row page that returns after a newer one is ignored, using a generation counter (`rows-table.ts:649`).
+- A slow row page that returns after a newer one is ignored, using a generation counter (`rows-table.ts`).
 - Charts resize through a `ResizeObserver` with `setSize`, not a rebuild (`time-chart.ts:95`).
 - The decorative animations (`ui/live-scope.ts`, `ui/brand-logo.ts`) respect
   `prefers-reduced-motion`. The live oscilloscope draws a flat line at rest and animates only when a work event arrives.

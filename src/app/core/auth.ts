@@ -21,14 +21,16 @@ export const signedIn: CanActivateFn = () => {
   );
 };
 
-/** Only admins (Keycloak client role `admin`) open the page; everyone else goes to the Overview. */
+/** Only admins (Keycloak client role `admin`) open the page; everyone else goes to the workspaces. */
 export const adminOnly: CanActivateFn = async () => {
   const api = inject(Api);
   const router = inject(Router);
   try {
-    return (await api.invoke(getMe)).roles.includes('admin') || router.createUrlTree(['/overview']);
+    return (
+      (await api.invoke(getMe)).roles.includes('admin') || router.createUrlTree(['/workspaces'])
+    );
   } catch {
-    return router.createUrlTree(['/overview']);
+    return router.createUrlTree(['/workspaces']);
   }
 };
 

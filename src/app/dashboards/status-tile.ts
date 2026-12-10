@@ -53,11 +53,19 @@ import { specWorkflows } from './spec';
           <ul class="list">
             @for (i of v; track $index) {
               <li>
-                <a [routerLink]="i.path" [queryParams]="i.query">
-                  <i class="dot" [attr.data-tone]="i.tone"></i>
-                  <span class="text">{{ i.text }}</span>
-                  <span class="faint side">{{ i.side }}</span>
-                </a>
+                @if (i.path) {
+                  <a class="row" [routerLink]="i.path" [queryParams]="i.query">
+                    <i class="dot" [attr.data-tone]="i.tone"></i>
+                    <span class="text">{{ i.text }}</span>
+                    <span class="faint side">{{ i.side }}</span>
+                  </a>
+                } @else {
+                  <div class="row">
+                    <i class="dot" [attr.data-tone]="i.tone"></i>
+                    <span class="text">{{ i.text }}</span>
+                    <span class="faint side">{{ i.side }}</span>
+                  </div>
+                }
               </li>
             }
           </ul>
@@ -88,7 +96,7 @@ import { specWorkflows } from './spec';
       padding: 0;
       list-style: none;
     }
-    a {
+    .row {
       display: grid;
       grid-template-columns: 10px minmax(0, 1fr) auto;
       align-items: baseline;
@@ -99,10 +107,10 @@ import { specWorkflows } from './spec';
       font-size: 13px;
       text-decoration: none;
     }
-    li:last-child a {
+    li:last-child .row {
       border-bottom: 0;
     }
-    a:hover .text {
+    a.row:hover .text {
       text-decoration: underline;
     }
     .text {
@@ -229,8 +237,8 @@ export class StatusTile {
         text: i.text,
         side: i.why,
         tone: i.kind === 'slow' ? 'warn' : 'bad',
-        path: i.link.path,
-        query: i.link.query,
+        path: i.link?.path,
+        query: i.link?.query,
       }));
     },
   });
@@ -240,6 +248,6 @@ interface Line {
   text: string;
   side: string;
   tone: string;
-  path: string[];
+  path?: string[];
   query?: Record<string, string>;
 }

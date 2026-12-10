@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { FieldMeta, FieldPolarity } from '../core/dataset';
+import { FieldMeta } from '../core/dataset';
 
 /** Axis numbers: 950, 1.5k, 1.2M. */
 export function compact(v: number): string {
@@ -74,15 +74,6 @@ export function fieldLabel(name: string, fieldMeta?: Record<string, FieldMeta>):
   if (name === '@source') return 'Source';
   if (name === '@time') return 'Time';
   return name;
-}
-
-/** Interprets whether a delta is favorable (`ok`), unfavorable (`bad`), or `neutral` given `FieldPolarity`. */
-export function polarityTone(delta: number, polarity?: FieldPolarity): 'ok' | 'bad' | 'neutral' {
-  if (!Number.isFinite(delta) || delta === 0 || !polarity || polarity === 'neutral') {
-    return 'neutral';
-  }
-  if (polarity === 'higherBetter') return delta > 0 ? 'ok' : 'bad';
-  return delta < 0 ? 'ok' : 'bad';
 }
 
 /** A bucket or range in UTC, as short as it can be: a date for whole days, times within one day. */

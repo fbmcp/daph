@@ -32,14 +32,7 @@ import { ShareDialog } from './share-dialog';
 import { DashboardDto } from '../api/generated/models';
 import { describeSpec, GRID_COLUMNS, GRID_GAP, ROW_PX } from './tile-data';
 import { TileFormDialog } from './tile-form';
-import {
-  applyFilters,
-  DashboardFilters,
-  filtersFromSaved,
-  hasFilters,
-  savedFilters,
-  specToExplore,
-} from './spec';
+import { applyFilters, DashboardFilters, filtersFromSaved, hasFilters, savedFilters } from './spec';
 import { parseWorkflows } from '../graphs/view';
 import { FilterBar } from './filter-bar';
 import { addView, asView, WorkflowViews } from '../core/workflow-views';
@@ -370,7 +363,6 @@ const PREFS = 'daph.ai.layout';
         <div class="ex-bar">
           <span class="faint">{{ expandedIndex() + 1 }} of {{ tiles().length }}</span>
           <span class="spacer"></span>
-          <button class="btn ghost small" (click)="openInExplore(t)">Open in Explore</button>
           @if (ai()) {
             <button class="btn ghost small" (click)="askAbout(t); expanded.set(null)">
               Ask about this tile
@@ -1154,11 +1146,6 @@ export class DashboardPage {
         replaceUrl: true,
       });
   }
-  protected openInExplore(t: DashboardTile): void {
-    const to = specToExplore(t.spec, this.clock.at());
-    void this.router.navigate(to.path, { queryParams: to.query });
-  }
-
   protected async remove(): Promise<void> {
     const d = this.store.current();
     if (!d || !confirm(`Delete “${d.title}”? Its tiles go with it.`)) return;

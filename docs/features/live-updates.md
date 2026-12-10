@@ -4,10 +4,10 @@ fbmcp-c pushes changes as Server-Sent Events. daph reads them in `src/app/core/l
 
 ## Two streams
 
-| Stream | Opened by | Event | Used for |
-|---|---|---|---|
-| `GET /api/v1/stream/work` | The app shell, once (`app.ts:278`) | `work`: a changed work item | Runs list, run detail state, Explore refresh, the Live badge |
-| `GET /api/v1/stream/runs/{runId}` | The run page, while the run is going | `run-event`: one run event; the stream ends after `run.result` | Run detail event list |
+| Stream                            | Opened by                            | Event                                                          | Used for                                    |
+| --------------------------------- | ------------------------------------ | -------------------------------------------------------------- | ------------------------------------------- |
+| `GET /api/v1/stream/work`         | The app shell, once (`app.ts:363`)   | `work`: a changed work item                                    | Runs list, run detail state, the Live badge |
+| `GET /api/v1/stream/runs/{runId}` | The run page, while the run is going | `run-event`: one run event; the stream ends after `run.result` | Run detail event list                       |
 
 `LiveService` exposes three signals: `state` (`off`, `connecting`, `live`, `retrying`), `work` (the latest change),
 and `finished` (bumped when a work item finishes).
@@ -25,17 +25,14 @@ ending split across two chunks, multi-line `data`, and `:` comments as keep-aliv
 plus up to 0.5 s of random jitter. A successful message resets the wait. On reconnect it sends the last event id it saw,
 so nothing is lost. 401, 403 and 404 stop the stream, because retrying would not help.
 
-## How Explore uses it
+## How the Runs pages use it
 
-The Explore page is live when its range reaches the present (within 2 minutes) and `live=off` is not in the URL
-(`graphs-page.ts:581`). While live it re-reads its view:
+The Runs list and a run's detail read `LiveService.work`, `finished` and `state`. A new work item updates the list; a
+finished item updates its row and the detail's events without a reload. The header's Live badge shows the stream's
+state.
 
-- when a work item finishes (`LiveService.finished` changes), and
-- every 30 s while the tab is visible, because data from agent cycles arrives without a work item
-  (`graphs-page.ts:888`).
-
-Re-reading clears `DataService`'s cache and bumps its `version`, so every chart resource reloads. A preset range slides
-to the new "now"; a fixed range is read again as it is.
+Workspace dashboards do not subscribe to this stream. Their resources use `DataService.version`, which changes when
+data is invalidated (an upload, a config save, a saved view), and they reload on navigation.
 
 ## Example
 
@@ -46,4 +43,4 @@ data: {"workId":"01JE…","workflowId":"monitoring-errors","status":"finished","
 
 ```
 
-This sets `work`, bumps `finished`, and a live Explore page reloads its aggregates.
+This sets `work` and bumps `finished`; the Runs list and an open run detail update from the signals.

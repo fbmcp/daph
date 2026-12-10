@@ -1,4 +1,4 @@
-import { noEvents, datasetOf, personalFields, plural, snapshotLine, sourceLabel } from './dataset';
+import { datasetOf, personalFields, plural, sourceLabel } from './dataset';
 
 describe('dataset', () => {
   const kyc = datasetOf({
@@ -39,7 +39,14 @@ describe('dataset', () => {
         shape: 'measurements',
         group: 'Markets',
         fields: {
-          price: { role: 'measure', label: 'Close price', unit: 'USD', format: 'currency', defaultAgg: 'avg', polarity: 'higherBetter' },
+          price: {
+            role: 'measure',
+            label: 'Close price',
+            unit: 'USD',
+            format: 'currency',
+            defaultAgg: 'avg',
+            polarity: 'higherBetter',
+          },
           symbol: 'dimension',
         },
       },
@@ -71,13 +78,6 @@ describe('dataset', () => {
     expect(d.views).toEqual([{ kind: 'measures', title: 'Rows' }]);
   });
 
-  it('drops events over time only when no picked workflow holds events', () => {
-    expect(noEvents([kyc])).toBe(true);
-    expect(noEvents([kyc, datasetOf({ dataset: { shape: 'measurements' } })])).toBe(true);
-    expect(noEvents([kyc, empty])).toBe(false);
-    expect(noEvents([])).toBe(false);
-  });
-
   it('uses the shared source label, else Source', () => {
     expect(sourceLabel([kyc])).toBe('Site');
     expect(sourceLabel([kyc, empty])).toBe('Source');
@@ -86,15 +86,6 @@ describe('dataset', () => {
 
   it('collects personal fields', () => {
     expect([...personalFields([kyc, empty])].sort()).toEqual(['email', 'name']);
-  });
-
-  it('says when a snapshot workflow was last replaced', () => {
-    const dataset = { shape: 'records', mode: 'snapshot' };
-    expect(
-      snapshotLine({ dataset, snapshot: { runId: 'r', at: '2026-12-09T14:05:00Z', rows: 686 } }),
-    ).toBe('Snapshot of 9 Dec 2026 14:05 UTC, 686 rows');
-    expect(snapshotLine({ dataset, snapshot: null })).toBe('No snapshot committed yet');
-    expect(snapshotLine({ dataset: null, snapshot: null })).toBeNull();
   });
 
   it('makes a label plural', () => {

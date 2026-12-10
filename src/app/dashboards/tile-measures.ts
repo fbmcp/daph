@@ -13,7 +13,6 @@ import type {
 import type { CohortData, CohortRow } from '../charts/cohort-chart';
 import type { GridData } from '../charts/grid-chart';
 import { dateParam } from '../graphs/view';
-import { SOURCE_DIMENSION } from '../graphs/measures';
 import type { Range, RankRow } from './tile-data';
 
 /** Measure tiles read every row, with or without a time, unless they have a range (docs/features/dashboards.md). */
@@ -52,12 +51,6 @@ export function measureWhat(spec: Pick<TileSpec, 'measure' | 'agg'>): string {
     default:
       return `Average ${m}`;
   }
-}
-
-/** The dimension's name in a table head. */
-export function dimensionName(spec: Pick<TileSpec, 'dimension'>, sourceLabel = 'Source'): string {
-  if (!spec.dimension) return 'Rows';
-  return spec.dimension === SOURCE_DIMENSION ? sourceLabel : spec.dimension;
 }
 
 /** fbmcp-c's sort for an agg. Percentiles have none: the largest groups are read and ranked here. */

@@ -63,7 +63,14 @@ export interface Dataset {
 
 const SHAPES: readonly DatasetShape[] = ['events', 'records', 'measurements'];
 const ROLES: readonly FieldRole[] = ['id', 'dimension', 'measure', 'time', 'text', 'personal'];
-const FORMATS: readonly FieldFormat[] = ['plain', 'currency', 'percent', 'integer', 'compact', 'durationMs'];
+const FORMATS: readonly FieldFormat[] = [
+  'plain',
+  'currency',
+  'percent',
+  'integer',
+  'compact',
+  'durationMs',
+];
 const AGGS: readonly FieldAgg[] = ['avg', 'sum', 'min', 'max', 'p50', 'p90', 'p95', 'count'];
 const POLARITIES: readonly FieldPolarity[] = ['higherBetter', 'lowerBetter', 'neutral'];
 const PRESETS: readonly DashboardPreset[] = [
@@ -100,16 +107,14 @@ function parseDashboard(raw: unknown): DatasetDashboard | undefined {
   };
   if (typeof o['role'] === 'string' && o['role'].trim()) out.role = o['role'].trim();
   if (typeof o['title'] === 'string' && o['title'].trim()) out.title = o['title'].trim();
-  if (typeof o['currency'] === 'string' && o['currency'].trim()) out.currency = o['currency'].trim();
+  if (typeof o['currency'] === 'string' && o['currency'].trim())
+    out.currency = o['currency'].trim();
   if (
     typeof o['defaultRange'] === 'string' &&
     RANGES.includes(o['defaultRange'] as NonNullable<DatasetDashboard['defaultRange']>)
   )
     out.defaultRange = o['defaultRange'] as NonNullable<DatasetDashboard['defaultRange']>;
-  if (
-    typeof o['severity'] === 'string' &&
-    SEVERITIES.includes(o['severity'] as DashboardSeverity)
-  )
+  if (typeof o['severity'] === 'string' && SEVERITIES.includes(o['severity'] as DashboardSeverity))
     out.severity = o['severity'] as DashboardSeverity;
   return out;
 }
@@ -132,9 +137,10 @@ function parseFields(raw: unknown): {
     }
     if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
       const obj = entry as Record<string, unknown>;
-      const role = typeof obj['role'] === 'string' && ROLES.includes(obj['role'] as FieldRole)
-        ? (obj['role'] as FieldRole)
-        : undefined;
+      const role =
+        typeof obj['role'] === 'string' && ROLES.includes(obj['role'] as FieldRole)
+          ? (obj['role'] as FieldRole)
+          : undefined;
       if (!role) continue;
       fields[name] = role;
       const meta: FieldMeta = { role };
@@ -144,7 +150,10 @@ function parseFields(raw: unknown): {
         meta.format = obj['format'] as FieldFormat;
       if (typeof obj['defaultAgg'] === 'string' && AGGS.includes(obj['defaultAgg'] as FieldAgg))
         meta.defaultAgg = obj['defaultAgg'] as FieldAgg;
-      if (typeof obj['polarity'] === 'string' && POLARITIES.includes(obj['polarity'] as FieldPolarity))
+      if (
+        typeof obj['polarity'] === 'string' &&
+        POLARITIES.includes(obj['polarity'] as FieldPolarity)
+      )
         meta.polarity = obj['polarity'] as FieldPolarity;
       fieldMeta[name] = meta;
     }
@@ -200,46 +209,11 @@ export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset 
 }
 
 /**
- * The line under Explore's title for a snapshot workflow: when its data was replaced last and how many rows it has.
- * Null for append workflows.
- */
-export function snapshotLine(
-  w: Pick<WorkflowDto, 'dataset' | 'snapshot'> | undefined,
-): string | null {
-  if (!w || datasetOf(w).mode !== 'snapshot') return null;
-  const s = w.snapshot;
-  if (!s) return 'No snapshot committed yet';
-  const at = new Date(s.at);
-  const day = at.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-  const time = at.toISOString().slice(11, 16);
-  const rows = Number(s.rows);
-  return `Snapshot of ${day} ${time} UTC, ${rows.toLocaleString('en-US')} ${rows === 1 ? 'row' : 'rows'}`;
-}
-
-/**
  * True when the rows are things that happen over time and are added up run after run: only then does "the last 24
  * hours against the usual day" mean anything. Records, measurements and snapshots are read as they are.
  */
 export function isTimed(d: Dataset): boolean {
   return d.shape === 'events' && d.mode === 'append';
-}
-
-/** What one row and many rows are called: the dataset's labels, else event and events. */
-export function rowWords(datasets: readonly Dataset[]): { one: string; many: string } {
-  const set = new Set(datasets.map((d) => (d.labels ? `${d.labels.one}\n${d.labels.many}` : '')));
-  if (set.size !== 1) return { one: 'row', many: 'rows' };
-  const [one, many] = ([...set][0] || 'event\nevents').split('\n');
-  return { one, many };
-}
-
-/** True when no picked workflow holds events (records, measurements): rows per day mean nothing for them. */
-export function noEvents(datasets: readonly Dataset[]): boolean {
-  return datasets.length > 0 && datasets.every((d) => d.shape !== 'events');
 }
 
 /** What to call a source: the label all picked workflows share, else "Source". */

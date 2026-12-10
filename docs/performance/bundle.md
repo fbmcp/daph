@@ -5,7 +5,7 @@ loads the rest when needed.
 
 ## Tactics
 
-- **Every route is lazy** (`app.routes.ts`). The Explore page, the runs pages and each settings page are separate chunks.
+- **Every route is lazy** (`app.routes.ts`). The workspace shell, the dashboard page, the runs pages and each settings page are separate chunks.
 - **The heavy parts are lazy.** CodeMirror is only in the workflow editor chunk.
 - **Small libraries.** uPlot draws the charts; CodeMirror 6 edits configs instead of a multi-megabyte editor.
 - **Self-hosted fonts.** Outfit and JetBrains Mono come from `@fontsource-variable` packages, imported in
@@ -16,17 +16,12 @@ loads the rest when needed.
 
 ## Measured sizes
 
-`npm run build` prints these. Numbers from a production build on 2026-12-02 (estimated transfer size, compressed):
-
-| Chunk | Raw | Transferred |
-|---|---|---|
-| Initial (main + styles) | 448 kB | 109 kB |
-| graphs-page (includes uPlot) | 131 kB | 41 kB |
-| workflow-editor (includes CodeMirror) | 431 kB | 120 kB |
-| runs-page, run-detail, settings pages | 1.5–12 kB each | 0.6–4 kB each |
+`npm run build` prints the current chunk sizes. They change with every feature, so treat the output of the build in
+front of you as the truth rather than a number copied here. As a rule of thumb, the initial bundle stays well below
+the transferred target, uPlot lives in the workspace chunk and CodeMirror only in the workflow editor chunk.
 
 The target is an initial bundle under 150 kB transferred. The build does not enforce that number: `angular.json` sets
-budgets on raw size (warning at 500 kB, error at 1 MB) and 4 kB / 8 kB per component style.
+budgets on raw size (warning at 500 kB, error at 1 MB) and 4 kB / 10 kB per component style.
 
 ## Benchmarks
 

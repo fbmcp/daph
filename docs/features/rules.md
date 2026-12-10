@@ -9,7 +9,8 @@ workflow's records:
 
 fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it a **flow**, the word people use.
 fbmcp-w finds the instances while it reads a run. fbmcp-c stores their counts per outcome and their duration
-statistics (fbmcp-c `docs/features/rules.md`). daph shows them in the **Flows** view of the Explore page ([graphs.md](graphs.md)).
+statistics (fbmcp-c `docs/features/rules.md`). daph shows them in the **Flows** section of the Monitoring dashboard
+([workspaces.md](workspaces.md)).
 
 Code: `src/app/graphs/rules-panel.ts` (the view), `src/app/graphs/rules.ts` (the pure parts, tested in `rules.spec.ts`),
 `src/app/charts/duration-chart.ts` (the duration chart).
@@ -36,7 +37,7 @@ It has the same shape as Events: the breadcrumb, one sentence, one chart, one li
   (the same length of time just before the range), then one list of the rules. Each row has its flows, the share of
   failed or timed out flows, and the p95 duration, each with "× before". The rules that got worse come first, the
   furthest first, then by flows.
-  - "× before" uses the Overview's thresholds (`compareFailures`, `compareP95` in `graphs/rules.ts`): the share of
+  - "× before" uses the attention thresholds (`compareFailures`, `compareP95` in `graphs/rules.ts`): the share of
     failed or timed out flows is red at 2× or more with 20 such flows or more; the p95 is red at 1.5× or more with
     20 timed flows or more. Each is green when it fell as far, and grey otherwise.
   - Click a rule to open it. With only one rule, it is open at once.
@@ -59,34 +60,30 @@ The terminal filter narrows everything in the view. The workflow filter picks wh
 
 ## Where the numbers come from
 
-| What                               | Request                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------- |
-| The rules                          | `GET /api/v1/rules`, once; with `workflow=…` when one workflow is shown       |
-| The rules' numbers                 | `GET /api/v1/rules/totals?By=workflow`, and again with `By=workflow,outcome`  |
-| The same, for "× before"           | The same two requests over the period before                                  |
-| Outcomes over time, 3 days or more | `GET /api/v1/rules/totals?Rule=…&By=day,outcome`                              |
-| Outcomes over time, under 3 days   | `GET /api/v1/rules/histogram?Rule=…&By=outcome&Buckets=160`                   |
-| Duration over time                 | `GET /api/v1/rules/durations?Rule=…&Buckets=160`                              |
-| Rankings                           | `GET /api/v1/rules/totals?Rule=…&By=terminal`, and `By=terminal,outcome`      |
-| The instances                      | `GET /api/v1/rows?Rule=…&Attrs={"outcome":"…"}`                               |
+| What                               | Request                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| The rules                          | `GET /api/v1/rules`, once; with `workflow=…` when one workflow is shown      |
+| The rules' numbers                 | `GET /api/v1/rules/totals?By=workflow`, and again with `By=workflow,outcome` |
+| The same, for "× before"           | The same two requests over the period before                                 |
+| Outcomes over time, 3 days or more | `GET /api/v1/rules/totals?Rule=…&By=day,outcome`                             |
+| Outcomes over time, under 3 days   | `GET /api/v1/rules/histogram?Rule=…&By=outcome&Buckets=160`                  |
+| Duration over time                 | `GET /api/v1/rules/durations?Rule=…&Buckets=160`                             |
+| Rankings                           | `GET /api/v1/rules/totals?Rule=…&By=terminal`, and `By=terminal,outcome`     |
+| The instances                      | `GET /api/v1/rows?Rule=…&Attrs={"outcome":"…"}`                              |
 
 Totals are always asked per workflow, because two workflows can have rules of the same name. The rule charts have
 buckets of at least a minute, because fbmcp-c keeps the rule statistics per minute.
 
 ## The URL
 
-| Parameter | Meaning                                                                                                                                                          |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rule`    | The open rule, `<workflow>:<name>`. The last colon splits them, because rule names have no colon (`rules.ts:49`). The list under the charts shows its flows. |
-| `outcome` | One outcome of the rule's flows. It filters the list only, not the charts.                                                                                |
-| `measure` | `duration` for the duration chart; the outcomes chart is the default and is left out.                                                                      |
-| `tab`     | `rows`: the rule's flows are open.                                                                                                                           |
+| Parameter | Meaning                                                                        |
+| --------- | ------------------------------------------------------------------------------ |
+| `focus`   | The open rule, `<workflow>:<name>`. The list under the charts shows its flows. |
 
-Example: `/explore?view=flows&rule=monitoring-errors:payment&outcome=failed&tab=rows` lists the failed flows of that rule. Old
-links (`view=transactions`, `/graphs?tab=rows&rule=…`, `tab=rules`) still open this view.
+Pick a rule in the Flows section to set `focus`; the outcome filter and the duration/outcomes chart switch stay in
+the section for the session. A picked rule shows in the breadcrumb, and clicking the workflow's crumb drops it.
 
-A picked rule and outcome show in the breadcrumb. Clicking the workflow's crumb drops `rule`, `outcome` and what is
-below them.
+Example: `/w/monitoring?focus=monitoring-errors:payment` opens that rule's flows.
 
 ## Rule tiles in AI mode
 

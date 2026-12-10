@@ -130,7 +130,7 @@ flowchart TB
     ccore --> cdata["Fbmcp.Api.Data<br/>EF Core + raw SQL"]
   end
   subgraph D["daph"]
-    dpages["pages: overview, graphs, dashboards,<br/>fleet, runs, sandbox, settings"] --> dcore["core: DataService, LiveService"]
+    dpages["pages: workspaces, dashboards,<br/>runs, sandbox, settings"] --> dcore["core: DataService, LiveService"]
     dcore --> dgen["api/generated client"]
   end
   subgraph AI["fbmcp-ai"]
@@ -217,9 +217,9 @@ flowchart LR
 
 A workflow's `dataset` section says what its rows are: `events`, `records` (no time axis) or `measurements`, with a role per field. fbmcp-w checks it, fbmcp-c returns it with the workflow and masks `personal` fields for users who are not admins, daph lists records instead of charting them, and fbmcp-query passes it to the model. With `mode: snapshot`, fbmcp-w ends each run with a commit or an abort to `/ingest/snapshots`, and a committed run replaces the workflow's earlier runs in fbmcp-c. See fbmcp-w and fbmcp-c `docs/features/datasets.md`.
 
-fbmcp-w also adds up a dataset's `measure` fields per UTC day and per value of each `dimension` field (count, sum, min, max and a value sketch) and posts them to `/ingest/measures`, before a snapshot commit. fbmcp-c stores them in `run_measures` and serves them, every value paged, at `GET /api/v1/measures`. daph shows them in the Measures and Breakdown panels, and fbmcp-query in `measure_stats`. See fbmcp-w and fbmcp-c `docs/features/measures.md`.
+fbmcp-w also adds up a dataset's `measure` fields per UTC day and per value of each `dimension` field (count, sum, min, max and a value sketch) and posts them to `/ingest/measures`, before a snapshot commit. fbmcp-c stores them in `run_measures` and serves them, every value paged, at `GET /api/v1/measures`. daph shows them in the Workbench and the dashboards, and fbmcp-query in `measure_stats`. See fbmcp-w and fbmcp-c `docs/features/measures.md`.
 
-A workflow's config can hold views (`dataset.views`): tile specs, in the dashboards' format, of the charts its owners chose. fbmcp-c checks them when the config is stored. daph shows them in Explore and lets operators save, rename, move and remove them, each change a new config revision; dashboards and the assistant's proposed tiles can be saved as views too. The tile kinds `measures` and `measureSpread` draw dataset measures on views and dashboards. See fbmcp-c `docs/features/configs.md` and daph `docs/features/graphs.md`.
+A workflow's config can hold views (`dataset.views`): tile specs, in the dashboards' format, of the charts its owners chose. fbmcp-c checks them when the config is stored. daph can save an assistant tile as a view, each change a new config revision; dashboards also keep their own tiles. See fbmcp-c `docs/features/configs.md` and daph `docs/features/ai-mode.md`.
 
 ### Sign-in and token exchange
 
@@ -363,17 +363,15 @@ the API share one origin. If daph is hosted elsewhere, fbmcp-c's `Cors:Origins` 
 daph is the only graphical user interface. It never talks to agents, libraries or the database. Everything it shows or
 changes goes through fbmcp-c, except the AI mode chat and the AI model settings, which go to fbmcp-assist.
 
-| daph screen    | What it calls                                                                                                                                                                                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview       | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rules/totals`, `GET /agents`, `GET /work`, `GET /dashboards`                                                                                                                                                         |
-| Explore        | `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET/PUT` workflow groups                                          |
-| Dashboards     | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the reads of Explore for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode                                  |
-| Filter bar     | `GET/PUT /saved-filters`, `GET /measures` (the values of a field), and `POST /measures/join` with `where` for conditions across linked workflows |
-| Fleet          | `GET /summaries/totals`                                                                                                                                                                                                                                                    |
-| Runs           | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}`                                                                                                                                    |
-| Sandbox        | `GET /sandbox`, the sandbox run                                                                                                                                                                                                                                            |
-| Settings       | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model |
-| Usage (admins) | `GET /usage`                                                                                                                                                                                                                                                               |
-| Whole app      | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker)                                                                                                                                                                                                                 |
+| daph screen    | What it calls                                                                                                                                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspaces     | `GET /workflows`, `GET /summaries/totals`, `GET /rows/histogram`, `GET /rows`, `GET /rows/{id}`, `GET /categories…`, `GET /rules`, `GET /rules/totals`, `GET /rules/histogram`, `GET /rules/durations`, `GET /overview`, `GET /agents`, `GET /work`, `GET /measures`, `POST /measures/join` |
+| Workbench      | `POST /query`, `GET /rows`, `GET /rows/{id}`, `GET /workflows`, `GET /rows/attrs`                                                                                                                                                                                                           |
+| Dashboards     | `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`, dashboard shares, `POST /tiles/check`, and the workspaces' reads for the tiles' data (plus `GET /rows/attrs` for "Add tile"); fbmcp-assist `/v1/info` and `/v1/chat` in AI mode                                                  |
+| Runs           | `GET/POST /work`, `GET /work/{id}`, `POST /work/{id}/cancel`, `POST /work/{id}/retry`, `GET /runs/{id}/events`, `GET /stream/runs/{id}`                                                                                                                                                     |
+| Sandbox        | `GET /sandbox`, the sandbox run                                                                                                                                                                                                                                                             |
+| Settings       | `GET /workflows…`, `PUT /workflows/{id}/config`, `PUT /workflows/{id}/thresholds`, `GET /workflows/{id}/diff`, `GET /agents`, agent credentials, `POST /agents/{id}/enable` and `/disable`, licenses, activity, audit chains; fbmcp-assist `/v1/settings` for the AI model                  |
+| Usage (admins) | `GET /usage`                                                                                                                                                                                                                                                                                |
+| Whole app      | `GET /me`, `GET /stream/work`, `POST /usage` (the tracker)                                                                                                                                                                                                                                  |
 
 See [architecture.md](architecture.md) for daph's inside, and [data-flow.md](data-flow.md) for one request end to end.

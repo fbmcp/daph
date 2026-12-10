@@ -58,11 +58,6 @@ const numberFormat = new Intl.NumberFormat();
           @if (w.status === 'abandoned' || w.status === 'cancelled') {
             <button class="btn primary" [disabled]="busy()" (click)="retry()">Run again</button>
           }
-          @if (w.status === 'finished') {
-            <a class="btn" [routerLink]="['/explore']" [queryParams]="{ wf: w.workflowId }"
-              >See events</a
-            >
-          }
         </div>
       </div>
 

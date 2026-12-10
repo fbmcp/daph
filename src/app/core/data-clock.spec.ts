@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SummaryTotalDto } from '../api/generated/models';
 import { resolveRange as tileRange } from '../dashboards/tile-data';
 import { resolveRange } from '../graphs/view';
-import { dataNow, last24hName, LIVE_SLACK, newestEvent } from './data-clock';
+import { dataNow, LIVE_SLACK, newestEvent } from './data-clock';
 
 const s = (iso: string) => Date.parse(iso) / 1000;
 const row = (p: Partial<SummaryTotalDto>): SummaryTotalDto => ({
@@ -77,10 +77,5 @@ describe('ranges counted back from 2025 data', () => {
     const r = tileRange({ range: 'last_7d' }, at);
     expect(r.from).toBe(s('2025-12-25T00:00:00Z'));
     expect(r.to).toBe(at);
-  });
-
-  it('names the window by its end day', () => {
-    expect(last24hName(NOW, NOW)).toBe('the last 24 hours');
-    expect(last24hName(at, NOW)).toMatch(/^the 24 hours up to .*2025$/);
   });
 });

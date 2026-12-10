@@ -10,7 +10,6 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import type { WorkflowDto } from '../api/generated/models';
 import { formatShare } from '../charts/format';
 import { Cohort } from '../filters/cohort';
@@ -50,7 +49,7 @@ interface Option {
 @Component({
   selector: 'app-compare-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Tip],
+  imports: [Tip],
   template: `
     <section class="panel wrap">
       <div class="panel-head">
@@ -293,12 +292,7 @@ interface Option {
                             }
                           </div>
                           @for (s of g.subjects.slice(0, most); track s) {
-                            <a
-                              class="mono chip"
-                              routerLink="/subject"
-                              [queryParams]="{ field: field(), id: s }"
-                              >{{ s }}</a
-                            >
+                            <span class="mono chip">{{ s }}</span>
                           }
                           @if (g.subjects.length > most) {
                             <span class="faint">and {{ g.subjects.length - most }} more</span>

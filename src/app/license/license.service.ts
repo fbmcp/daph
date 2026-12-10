@@ -6,7 +6,6 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Api } from '../api/generated/api';
 import { getDaphLicenseToken, listLicenses, putLicense } from '../api/generated/functions';
 import { LicensesDto, ProductLicenseDto } from '../api/generated/models';
-import { PORTAL_CONFIG } from '../core/config';
 import { getLicensePublicKeys } from './keys';
 import { LicenseCheck, verifyLicense } from './verifier';
 

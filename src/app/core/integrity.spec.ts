@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { sha512 } from '../license/ed25519';
 import { base64UrlDecode } from '../license/verifier';
 import {
-  IntegrityEnvelope,
   runCryptoSelfTest,
   verifyManifestEnvelope,
   verifyStartupIntegrityWithConfig,
@@ -24,7 +23,7 @@ function toHex(bytes: Uint8Array): string {
 async function makeSignedManifest(
   filesData: Record<string, Uint8Array>,
   buildEpochUnix = 1770000000,
-): Promise<{ envelope: IntegrityEnvelope; keys: Record<string, string> }> {
+) {
   const pair = (await globalThis.crypto.subtle.generateKey('Ed25519', true, [
     'sign',
     'verify',

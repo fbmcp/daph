@@ -1,8 +1,8 @@
 # daph architecture
 
 daph is an Angular 22 single-page app. It is zoneless, every component is standalone and `OnPush`, and state is
-held in signals. Its screens are Overview, Explore, Dashboards, Fleet and Settings (with Runs, Sandbox and Usage under
-Settings). It talks to fbmcp-c's operator API, and to fbmcp-assist when AI mode is set up.
+held in signals. Its screens are Workspaces (domain dashboards and the Workbench), Dashboards and Settings (with Runs,
+Sandbox and Usage under Settings). It talks to fbmcp-c's operator API, and to fbmcp-assist when AI mode is set up.
 For the whole system see [system.md](system.md).
 
 ## Context
@@ -37,24 +37,24 @@ flowchart LR
 src/main.ts               reads config.json, then starts the app
 src/app/
   app.config.ts           providers: router, HttpClient (fetch), license and OIDC interceptors, API base URL
-  app.routes.ts           lazy routes: / (redirects to /overview), /overview, /explore, /subject, /dashboards[/:id], /fleet,
-                          /settings/... (workflows, agents, activity, audit, licenses, ai-model, runs, sandbox, usage,
-                          appearance), /license; old links (/graphs, /runs, /sandbox, /usage, /ai) redirect
+  app.routes.ts           lazy routes: / (redirects to /workspaces), /workspaces, /w/:workspace[/workbench],
+                          /dashboards[/:id], /settings/... (workflows, groups, agents, activity, audit, licenses,
+                          ai-model, runs, sandbox, usage, appearance), /license
   app.ts                  the shell: top bar, license banner, theme button, account menu; starts LiveService
   core/                   services shared by every screen
   charts/                 uPlot charts, SVG pie and histogram shapes, and their pure helpers
-  overview/               the landing page: status, problem map, top problems, datasets table
-  drill/                  pure drill-down model: breakdown options (lens), scan budget, scope picks
-  graphs/                 the drill-down page (Explore)
-  dashboards/             dashboards, tiles, sharing, folders, pinning from Explore
+  workspaces/             the hub, the workspace shell, the preset dashboards and the shared drill controls
+  overview/               the attention signals and the numbers behind them
+  drill/                  pure breakdown model: lens options and the scan budget
+  graphs/                 the Workbench analyzer, records table, drawer, rules, measures and Compare
+  dashboards/             dashboards, tiles, sharing, folders, pinning from the Workbench
   ai/                     the AI mode chat and the fbmcp-assist client
-  fleet/                  the fleet health map: a pure model, then the page
   runs/                   work items and their live runs
   sandbox/                try a workflow config on a sample file, through fbmcp-c's sandbox
-  settings/               workflows, agents, activity, audit trail, licenses, AI model, appearance
+  settings/               workflows, groups, agents, activity, audit trail, licenses, AI model, appearance
   usage/                  the admin Usage page: time per user, page and action
   license/                the portal's license check, the license page, guard and banner
-  filters/                the top filter bar: the filter in the URL, the bar, and the cohort for the subject join
+  filters/                the condition model and the cohort for the subject join
   ui/                     small shared components and directives (workflow picker, sparkline, brand logo)
   api/generated/          the client generated from api/operator.openapi.json (never edited by hand)
 ```
@@ -71,14 +71,12 @@ flowchart TB
   end
 
   subgraph pages["Pages (lazy)"]
-    overview["overview/"]
-    explore["graphs/ (Explore)"]
+    workspaces["workspaces/<br/>hub, shell, presets, Workbench"]
     dash["dashboards/"]
-    fleet["fleet/"]
-    runs["runs/"]
-    sandbox["sandbox/"]
+    runs["settings/runs"]
+    sandbox["settings/sandbox"]
     settings["settings/"]
-    usagep["usage/"]
+    usagep["settings/usage"]
     licp["license/ pages"]
   end
 
@@ -108,23 +106,15 @@ flowchart TB
   shell --> lic
   shell --> tracker
 
-  overview --> data
-  explore --> data
-  fleet --> data
+  workspaces --> data
+  workspaces --> clock
+  workspaces --> groups
+  workspaces -- "pin.ts, spec.ts" --> dash
+  workspaces --> live
   dash --> data
-  dash --> ai
-  explore -- "pin.ts, spec.ts" --> dash
-  overview --> clock
-  explore --> clock
   dash --> clock
-  fleet --> clock
-  explore --> groups
-  dash --> groups
-  data --> totals
-
+  dash --> ai
   runs --> live
-  explore -- "refresh on finished work" --> live
-  live --> sse
 
   pages --> charts
   pages --> ui
@@ -146,7 +136,7 @@ flowchart TB
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config.ts`                                     | Loads `config.json` at startup (`apiUrl`, `assistUrl`, `auth`, `brand`). One build serves every deployment.                                                                                              |
 | `auth.ts`                                       | The `signedIn` and `adminOnly` route guards: send the user to Keycloak when not signed in.                                                                                                               |
-| `data.ts`                                       | `DataService`: reads for the graphs (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                       |
+| `data.ts`                                       | `DataService`: reads for the workspaces (summaries, rows, categories, rules), with an LRU cache of aggregates and a `version` signal that views watch.                                                   |
 | `totals.ts`                                     | Summary totals of several workflows, asked one workflow at a time and added up per group.                                                                                                                |
 | `live.ts`                                       | `LiveService`: the one work stream for the app, plus per-run event streams. Reconnects with backoff.                                                                                                     |
 | `sse.ts`                                        | A `text/event-stream` parser and a `fetch`-based reader that can send the `Authorization` header.                                                                                                        |
@@ -157,7 +147,6 @@ flowchart TB
 | `data-clock.ts`                                 | `DataClock`: the time the data pages count back from. The real time while data comes in; the end of the newest ingested data when that is over an hour old. The data routes resolve it before they open. |
 | `dataset.ts`                                    | Reads a workflow's `dataset` section: shape, mode, field roles, source label and views.                                                                                                                  |
 | `workflow-views.ts`                             | `WorkflowViews`: saves a workflow's views (`dataset.views`) as a new config revision with `If-Match`, reading again and retrying once on 412. The pure edits (add, rename, move, remove) are tested.     |
-| `saved-filter-store.ts`                         | `SavedFilterStore`: the user's saved filters for the top bar, read once and saved whole to fbmcp-c with `If-Match`, like the workflow groups.                                                            |
 | `workflow-groups.ts`, `workflow-group-store.ts` | `WorkflowGroupStore`: the user's named workflow groups, read once and saved whole to fbmcp-c with `If-Match`. The pure helpers (matching, ticking, checks) are tested. The workflow picker shows them.   |
 
 ### charts/
@@ -172,47 +161,61 @@ flowchart TB
 | `palette.ts`                   | Series colors from CSS tokens `--s1` … `--s8` (the Bootstrap palette) and `--s-other`.                                                         |
 | `format.ts`                    | Axis numbers (`1.5k`) and UTC range labels.                                                                                                    |
 
+### workspaces/
+
+The Workspaces hub and the preset dashboards. See [features/workspaces.md](features/workspaces.md).
+
+| File                                    | Responsibility                                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `workspace-hub.ts`                      | `/workspaces`: one card per workspace, with the presets and the setup link.                                           |
+| `workspace-shell.ts`                    | `/w/{slug}` and `/w/{slug}/workbench`: the header, the preset pill, Dashboard/Workbench tabs and the upload dialog.   |
+| `workspace-workbench.ts`                | The Workbench: the workflow selector, `QueryWorkbench`, the matching records and the drawer.                          |
+| `shared/workspace-resolver.ts`          | Resolves workflows into workspaces and presets; the preset labels and defaults. Pure and tested.                      |
+| `shared/drill-context.ts`               | The dashboard scope in the URL: range, workflows, entity, facet filters, focus and search; history and reset. Tested. |
+| `shared/drill-breadcrumb-bar.ts`        | The breadcrumb, back/forward and reset controls.                                                                      |
+| `shared/kpi-ribbon.ts`                  | The clickable KPI chips.                                                                                              |
+| `shared/facet-panel.ts`                 | The value and rule facets; a click adds a filter chip.                                                                |
+| `shared/group-filter.ts`                | The saved workflow groups.                                                                                            |
+| `shared/schema-introspect.ts`           | Reads a dataset's fields for the presets.                                                                             |
+| `shared/selection-history.ts`           | Back and forward through drill states.                                                                                |
+| `monitoring/`                           | The Monitoring dashboard: verdict, KPI ribbon, timeline, fleet, facets, flows and records.                            |
+| `schools/`                              | The Subjects dashboard: performance, incidents, factor impact, watchlist, directory and Compare.                      |
+| `hotels/`, `financial/`, `real-estate/` | The other presets.                                                                                                    |
+
 ### overview/
 
-The landing page. See [features/overview.md](features/overview.md).
+The attention signals and the numbers behind them. See [features/attention.md](features/attention.md).
 
-| File                  | Responsibility                                                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `overview-page.ts`    | System status, the problem map, top problems, the datasets table, dashboard shortcuts. Loads the last 24 hours and the 14 days before.           |
-| `problem-map.ts`      | The problem map component: a strip of cells per workflow (sources or rules). Its pure model is `problem-map-model.ts`. Tested.                   |
-| `overview-numbers.ts` | `OverviewNumbers`: reads the last 24 hours and the usual day per workflow. Used by the page and the attention tile.                              |
-| `attention.ts`        | Pure: the signals (events, terminals, flows, runs, agents), their thresholds and wording. Tested.                                                |
-| `datasets.ts`         | Pure: the Datasets tiles (records, measurements, snapshots): headline numbers, and the since-last-export and against-the-others signals. Tested. |
+| File                  | Responsibility                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `attention.ts`        | Pure: the signals (events, terminals, flows, runs, agents), their thresholds and wording. Tested.                 |
+| `overview-numbers.ts` | `OverviewNumbers`: reads the last 24 hours and the usual day per workflow, for the attention tile and dashboards. |
 
 ### drill/
 
-Pure code behind Explore's "Break down by" (no UI, all tested in `drill.spec.ts`): `lens.ts` builds the breakdown options (source, category, dataset fields) from the shown workflows, `scan-budget.ts` chooses the cheapest endpoint for a scope and refuses a raw scan over a wide one, and `scope.ts` encodes drilled values for the URL.
+Pure code behind the dashboard breakdowns (tested in `drill.spec.ts`): `lens.ts` names the breakdown kinds (source,
+category, rule, outcome, dimension), and `scan-budget.ts` chooses the cheapest endpoint for a scope and refuses a raw
+scan over a wide one.
 
 ### graphs/
 
-The drill-down (Explore). See [features/graphs.md](features/graphs.md).
+The Workbench analyzer and the pieces the dashboards share. See [features/workspaces.md](features/workspaces.md).
 
-| File                  | Responsibility                                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `graphs-page.ts`      | The drill-down. Reads its whole state from the URL query, loads aggregates, wires charts, legend, filter bar and tabs.                                                               |
-| `view.ts`             | Pure view logic: range resolution, which source to use, building chart data, workflow toggling, row summaries, paging.                                                               |
-| `events-chart.ts`     | The data behind the Events chart: per workflow and day (summaries) or per bucket (histogram), the heatmap rows with their day-before comparison, and the usual band of one workflow. |
-| `heatmap.ts`          | Pure heatmap cells: each bucket against its usual or the same time the day before.                                                                                                   |
-| `workflow-heatmap.ts` | Explore with all workflows: one thin row per workflow, one cell per bucket; a click opens that workflow or time.                                                                     |
-| `terminals-panel.ts`  | The Sources list of the Events view: search, "Show all", change badges. It draws what the page hands it.                                                                             |
-| `terminal-ranking.ts` | Ranks the sources: their events in the range and the period before, from summaries (long ranges) or one histogram bucket (short ones), unusual first.                                |
-| `category-panel.ts`   | The Categories tab.                                                                                                                                                                  |
-| `rules-panel.ts`      | The Flows view: rule cards, outcomes and durations over time, terminal rankings ([features/rules.md](features/rules.md)).                                                            |
-| `rules.ts`            | Pure rule logic: the `rule` URL parameter, rule cards, outcome and duration chart data, rankings, rule row summaries and timelines.                                                  |
-| `rows-table.ts`       | The rows of the current view, page by page, as the page's filters say; a rule's instances when a rule is picked.                                                                     |
-| `row-drawer.ts`       | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline; the related lines of all workflows around it.                         |
-| `correlate.ts`        | Pure and tested: the related lines around a row, source-days two workflows were unusual on together, rank correlation and lag.                                                       |
-| `together-panel.ts`   | "How they relate" under the chart when two workflows are picked.                                                                                                                     |
-| `measures-panel.ts`   | The Measures and Breakdown panels of a dataset, with Pin and Save to workflow.                                                                                                       |
-| `compare-panel.ts`    | The Compare panel on `/subject`: one question across linked workflows, joined by subject in fbmcp-c.                                                                                 |
-| `compare.ts`          | Pure: the columns a workflow offers, bands, groups and Pearson's r of the joined rows. Tested.                                                                                       |
-| `views-row.ts`        | The picked workflow's views as tiles: pin, rename, move and remove.                                                                                                                  |
-| `save-view.ts`        | The "Save to workflow" button: keeps a chart as a view of its workflow.                                                                                                              |
+| File                  | Responsibility                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `query-workbench.ts`  | The analyzer: metric, aggregation, one or two dimensions, filters, chart/table switch, Pin and insights.                                                     |
+| `query-model.ts`      | Pure: the query request, URL filters, grid and time-chart shaping, insights and the scan budget. Tested.                                                     |
+| `view.ts`             | Pure view logic: range resolution, chart data from summaries and histograms, row summaries and paging.                                                       |
+| `heatmap.ts`          | Pure heatmap cells: each bucket against its usual or the same time the day before.                                                                           |
+| `workflow-heatmap.ts` | One thin row per workflow, one cell per bucket; a click opens that workflow or time.                                                                         |
+| `rules.ts`            | Pure rule logic: cards, outcome and duration chart data, rule row summaries and timelines.                                                                   |
+| `rows-table.ts`       | The rows of the current view, page by page, as the view's filters say; a rule's instances when a rule is picked.                                             |
+| `row-drawer.ts`       | One row in full, with links to filter by its terminal or chart one of its numbers; a rule row's step timeline; the related lines of all workflows around it. |
+| `correlate.ts`        | Pure and tested: the related lines around a row.                                                                                                             |
+| `measures.ts`         | Pure: the dimensions and measures a dataset offers, value labels and distribution bars.                                                                      |
+| `compare-panel.ts`    | The Compare panel of the Subjects dashboard: one question across linked workflows, joined by subject in fbmcp-c.                                             |
+| `compare.ts`          | Pure: the columns a workflow offers, bands, groups and Pearson's r of the joined rows. Tested.                                                               |
+| `save-view.ts`        | The "Save to workflow" button: keeps a chart as a view of its workflow.                                                                                      |
 
 ### dashboards/
 
@@ -223,15 +226,15 @@ Dashboards. See [features/dashboards.md](features/dashboards.md).
 | `dashboard-page.ts`                                | The `/dashboards` page: the tile grid, the Add tile and New dashboard dialogs, and the chat when an assistant is configured. |
 | `dashboard-store.ts`                               | `DashboardStore`: the user's dashboards and the shared ones in fbmcp-c, saved with `If-Match`. Sharing and copies.           |
 | `folders.ts`                                       | Pure: dashboard folder names and the grouping of the dashboard list by folder.                                               |
-| `tile.ts`                                          | One tile, drawn from its spec's data. Used on the dashboard, in previews, in answers and in Explore's views.                 |
+| `tile.ts`                                          | One tile, drawn from its spec's data. Used on the dashboard, in previews, in answers and in the Workbench's pinned views.    |
 | `tile-measures.ts`                                 | Pure: the `measures` and `measureSpread` tiles' value, ranking, labels and UTC days. Tested.                                 |
 | `tile-form.ts`                                     | The "Add tile" form, with a live preview.                                                                                    |
 | `status-tile.ts`                                   | The status tiles: what needs attention, the newest runs, the agents, a note.                                                 |
-| `pin.ts`                                           | Explore's Pin button.                                                                                                        |
+| `pin.ts`                                           | The Workbench's Pin button.                                                                                                  |
 | `template-chooser.ts`                              | "New dashboard": the templates to start from.                                                                                |
 | `share-dialog.ts`                                  | "Share…": named people with view or edit access, and "everyone can view". Owner only.                                        |
 | `filter-bar.ts`                                    | The dashboard's filter bar: one time, workflow and terminal for the tiles.                                                   |
-| `spec.ts`                                          | Pure and tested: a tile spec to an Explore link, Explore's view to pin options, the templates, the form to a spec.           |
+| `spec.ts`                                          | Pure and tested: the pin options, the templates, the form to a spec.                                                         |
 | `tile-loader.ts`, `tile-data.ts`, `tile-charts.ts` | Read a tile spec's data from fbmcp-c and shape it. `tile-data.ts` and `tile-charts.ts` are pure and tested.                  |
 
 ### ai/
@@ -246,32 +249,19 @@ The assistant. See [features/ai-mode.md](features/ai-mode.md).
 
 ### filters/
 
-The top filter bar (time, workflows, source, conditions) for Overview, Explore, the fleet and subjects. The filter is the URL, so pages read it and never call each other. See [features/filters.md](features/filters.md).
+The condition model and the subject join. See [features/filters.md](features/filters.md).
 
-| File                    | Responsibility                                                                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `global-filter.ts`      | The pure model: URL encode and decode, the fields of the workflows in view, how far a condition reaches, the join request, saved form. |
-| `filter-state.ts`       | `FilterState`: the filter read from the URL on the four pages, `set()`, and `carry()` for links between them (never to Dashboards).   |
-| `cohort.ts`             | `Cohort.narrow()`: puts the time and the conditions into a subject join (`from`, `to`, `where`).                                      |
-| `global-filter-bar.ts`  | The bar in the app shell: time, workflows, source, condition chips, and saved filters.                                                |
-
-### subjects/
-
-One subject (a subject) across every workflow linked by `dataset.subject`. See [features/subjects.md](features/subjects.md).
-
-| File              | Responsibility                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| `subject-page.ts` | The `/subject` page: the subject's rows in each linked workflow, a finder, and the Compare panel. |
+| File               | Responsibility                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `global-filter.ts` | The pure model: the fields of the workflows in view, matching values and ranges, the join request. Tested. |
+| `cohort.ts`        | `Cohort.narrow()`: puts the time and the conditions into a subject join (`from`, `to`, `where`).           |
 
 ### fleet/
 
-The fleet health map. See [features/fleet.md](features/fleet.md).
-
-| File             | Responsibility                                                                                                                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `fleet-model.ts` | Pure and tested: every terminal as one cell, colored by how far its last 24 hours are from its usual day (the Overview's terminal rule). |
-| `fleet-page.ts`  | The `/fleet` page.                                                                                                                       |
-| `fleet-spark.ts` | A terminal's recent days as small bars, the last 24 hours last.                                                                          |
+| File             | Responsibility                                                  |
+| ---------------- | --------------------------------------------------------------- |
+| `fleet-model.ts` | The `FleetState` type used by the monitoring fleet cards.       |
+| `fleet-spark.ts` | A terminal's recent days as small bars, the last 24 hours last. |
 
 ### runs/
 
@@ -361,7 +351,7 @@ sequenceDiagram
   W-->>M: apiUrl, assistUrl, auth, brand
   M->>M: install authInterceptor (token only for apiUrl/api/)
   M->>K: check session (withAppInitializerAuthCheck)
-  B->>G: open /overview
+  B->>G: open /workspaces
   G->>K: signedIn: not signed in? redirect (code flow + PKCE)
   K-->>B: back with code, tokens kept, silent refresh
   G->>L: licensed?
@@ -376,37 +366,33 @@ sequenceDiagram
   Note over C,B: Any later 402 from fbmcp-c is turned into /license by licenseInterceptor
 ```
 
-### Reading data in Explore (the URL is the state)
+### Reading data in the Workbench (the URL is the state)
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as User
   participant R as Router
-  participant P as GraphsPage
-  participant V as view.ts (pure)
-  participant D as DataService
+  participant P as QueryWorkbench
+  participant Q as query-model.ts (pure)
   participant A as Api (generated)
   participant C as fbmcp-c
 
-  U->>R: click a bar, a terminal or a tab
+  U->>R: pick a metric, an aggregation, dimensions or a filter
   R->>P: new query parameters bound to inputs
-  P->>V: resolve range, source (summaries or histogram), filters
-  V-->>P: the reads to make
-  P->>D: totals / histogram / categories / rules
-  alt in the LRU cache
-    D-->>P: cached aggregate
-  else
-    D->>A: getSummaryTotals, getRowHistogram, ...
-    A->>C: GET /api/v1/summaries/totals, /rows/histogram, ...
-    C-->>A: aggregates (never raw rows for charts)
-    A-->>D: DTOs
-    D-->>P: aggregate, cache it
-  end
-  P->>P: charts redraw from signals
-  U->>P: open rows table or a row
+  P->>Q: build the query request and the scan budget
+  Q-->>P: the request to make
+  P->>A: queryAnalytics
+  A->>C: GET /api/v1/query
+  C-->>A: aggregates (never raw rows for charts)
+  A-->>P: DTOs
+  P->>P: chart or table redraws from signals
+  U->>P: open the matching records or a row
   P->>A: searchRows / getRow (one page at a time)
 ```
+
+The Monitoring dashboard follows the same shape, but its range, workflows, entity, facet, rule and outcome live in
+the drill state (`workspaces/shared/drill-context.ts`) and it reads through `DataService`, so repeats hit its cache.
 
 ### Live updates
 
@@ -426,7 +412,7 @@ sequenceDiagram
     C-->>E: work events
     E-->>L: parsed events
     L-->>P: signals work, finished
-    P->>P: RunsPage lists, Explore refreshes on finished work
+    P->>P: RunsPage lists, dashboards and the Workbench refresh on finished work
   end
   Note over L,C: On a drop: reconnect with backoff
   P->>L: RunDetail follows one run
@@ -450,10 +436,10 @@ sequenceDiagram
   DS->>C: GET /dashboards, /dashboards/{id}
   loop each tile
     DP->>T: spec
-    T->>C: the same reads as Explore (through DataService)
+    T->>C: the same reads as the workbench (through DataService)
     T-->>DP: shaped data (tile-data.ts)
   end
-  U->>DP: pin from Explore or Add tile
+  U->>DP: pin from the Workbench or Add tile
   DP->>C: POST /tiles/check
   DP->>DS: save
   DS->>C: PUT /dashboards/{id} with If-Match
@@ -469,13 +455,13 @@ sequenceDiagram
 ## Rules the code follows
 
 - **The URL is the state.** The data pages bind their query parameters to inputs (`withComponentInputBinding`,
-  `src/app/app.config.ts:71`). Every click navigates to a new URL; the page recomputes from it. Back steps up a level
-  and any view is a shareable link.
-- **Reads go through `DataService`** for the graphs, overview, fleet and tiles, so they share one cache. Runs,
-  Sandbox, Settings and Usage call the generated client (`Api.invoke`) directly; their data is small and must be fresh.
+  `src/app/app.config.ts:71`). Every pick navigates to a new URL; the page recomputes from it. Back returns to the
+  previous scope and any view is a shareable link.
+- **Reads go through `DataService`** for the workspaces and tiles, so they share one cache. The Workbench's analyzer,
+  Runs, Sandbox, Settings and Usage call the generated client (`Api.invoke`) directly.
 - **Live updates go through `LiveService`**, started once by the shell. Pages read its signals.
 - **Dashboards and the assistant are their own folders.** `dashboards/` and `ai/` share only `DataService` and the
-  generated client with the other pages, and Explore uses only `pin.ts` and `spec.ts`.
+  generated client with the other pages, and the Workbench uses only `pin.ts` and `spec.ts` from `dashboards/`.
 - Charts get aggregates only, never rows. See [performance/aggregates-only.md](performance/aggregates-only.md).
 - All times on screen are UTC, like fbmcp-c's summary days and buckets.
 - Colors in components come from the tokens in `src/styles.css`, so light and dark both work. Color is for data;

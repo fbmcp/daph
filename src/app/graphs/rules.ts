@@ -35,31 +35,6 @@ export function isOutcome(s: string | null | undefined): s is Outcome {
   return OUTCOMES.includes(s as Outcome);
 }
 
-/** A rule of one workflow, as the `rule` URL parameter names it. */
-export interface RulePick {
-  workflow: string;
-  name: string;
-}
-
-const RULE_NAME = /^[a-z][a-z0-9_-]{0,63}$/;
-
-/**
- * Parses `rule`: `<workflow>:<name>`. Rule names have no colon, so the last colon splits them; the workflow is
- * named because two workflows may have rules of the same name.
- */
-export function parseRule(rule: string | undefined): RulePick | undefined {
-  if (!rule) return undefined;
-  const i = rule.lastIndexOf(':');
-  if (i <= 0) return undefined;
-  const workflow = rule.slice(0, i);
-  const name = rule.slice(i + 1);
-  return RULE_NAME.test(name) ? { workflow, name } : undefined;
-}
-
-export function ruleParam(r: RulePick): string {
-  return `${r.workflow}:${r.name}`;
-}
-
 /** Durations in whole milliseconds, readable: "850 ms", "1.25 s", "2 min 5 s", "1 h 3 min". */
 export function formatDuration(ms: number | string | null | undefined): string {
   if (ms === null || ms === undefined || ms === '') return '—';
@@ -195,46 +170,6 @@ export function durationData(d: RuleDurationSeriesDto): DurationData {
     out.p99[i] = num(p.p99);
   }
   return out;
-}
-
-/** A terminal's rule numbers, for the rankings. */
-export interface TerminalRank {
-  terminal: string;
-  count: number;
-  failed: number;
-  p95: number | null;
-}
-
-/**
- * Per terminal: instances, failed instances and p95, from totals by terminal (durations over all outcomes)
- * and by terminal and outcome. Sorted by p95, slowest first; `byFailed` sorts by failed instances instead.
- */
-export function terminalRanks(
-  perTerminal: readonly RuleTotalDto[],
-  perTerminalOutcome: readonly RuleTotalDto[],
-  byFailed: boolean,
-): TerminalRank[] {
-  const failed = new Map<string, number>();
-  for (const t of perTerminalOutcome) {
-    if (t.terminal !== null && t.outcome === 'failed') {
-      failed.set(t.terminal, (failed.get(t.terminal) ?? 0) + Number(t.count));
-    }
-  }
-  const list = perTerminal
-    .filter((t) => t.terminal !== null && Number(t.count) > 0)
-    .map((t) => ({
-      terminal: t.terminal!,
-      count: Number(t.count),
-      failed: failed.get(t.terminal!) ?? 0,
-      p95: t.durations.p95 === null ? null : Number(t.durations.p95),
-    }));
-  return byFailed
-    ? list
-        .filter((r) => r.failed > 0)
-        .sort((a, b) => b.failed - a.failed || a.terminal.localeCompare(b.terminal))
-    : list
-        .filter((r) => r.p95 !== null)
-        .sort((a, b) => b.p95! - a.p95! || a.terminal.localeCompare(b.terminal));
 }
 
 /** The rule row columns fbmcp-w writes besides the steps and captures. */

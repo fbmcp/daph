@@ -16,7 +16,7 @@ The check runs in the browser with `src/app/license/verifier.ts`: the same order
 
 ## What the user sees
 
-- **Data pages** (`/overview`, `/explore`, `/dashboards`, `/fleet`, `/settings`) need a usable daph license (`licensed` guard, `src/app/license/license-guard.ts:11`). Without it they open `/license`.
+- **Data pages** (`/workspaces`, `/w/…`, `/dashboards`, `/settings`) need a usable daph license (`licensed` guard, `src/app/license/license-guard.ts:11`). Without it they open `/license`.
 - **402 from fbmcp-c** (its own license or daph's) also opens `/license`, with fbmcp-c's reason (`src/app/license/license-guard.ts:21`). The live work stream stops instead of retrying.
 - **`/license`** shows daph's and fbmcp-c's state and reason, a **Check again** button, and the upload form for admins.
 - **The banner**, one line under the top bar, shows while daph or fbmcp-c is expiring soon or in its grace period, and when an agent reports a license that is not valid. It can be hidden for the browser session.

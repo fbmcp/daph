@@ -11,8 +11,6 @@ import {
   encodeDrillState,
   INITIAL_DRILL_STATE,
   resolveTimeBounds,
-  toQueryFilters,
-  toRowAttrsJson,
 } from './drill-context';
 
 describe('drill-context pure helpers', () => {
@@ -44,27 +42,9 @@ describe('drill-context pure helpers', () => {
     expect(back).toEqual({ ...state, from: undefined, to: undefined });
   });
 
-  it('converts drill state to QueryFilterDto[] and Row Attrs JSON', () => {
-    const filters = [
-      { field: 'area', op: 'eq' as const, value: 'Cash handling' },
-      { field: 'score', op: 'range' as const, max: 10 },
-    ];
-    const qf = toQueryFilters(filters, '0891', '@source');
-    expect(qf).toEqual([
-      { field: '@source', op: 'eq', value: '0891' },
-      { field: 'area', op: 'eq', value: 'Cash handling' },
-      { field: 'score', op: 'range', min: null, max: 10 },
-    ]);
-    expect(toRowAttrsJson(filters)).toBe(JSON.stringify({ area: 'Cash handling' }));
-  });
-
   it('resolves time bounds from preset or custom zoom', () => {
     const nowMs = Date.UTC(2026, 4, 15, 12, 0, 0);
-    const preset = resolveTimeBounds(
-      { workflows: [], filters: [], compare: false },
-      '7d',
-      nowMs,
-    );
+    const preset = resolveTimeBounds({ workflows: [], filters: [], compare: false }, '7d', nowMs);
     expect(preset.custom).toBe(false);
     expect(preset.seconds).toBe(7 * 86_400);
     expect(preset.toIso).toBe('2026-05-15T12:00:00.000Z');

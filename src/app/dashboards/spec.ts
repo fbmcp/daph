@@ -1,11 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// The bridge between dashboards and Explore, both ways (docs/features/dashboards.md):
-// a tile opens Explore at the same scope, and a view in Explore becomes a tile ("Pin").
+// The bridge from a view to a dashboard tile (docs/features/dashboards.md): a pinned view becomes a tile.
 
 import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
-import { iso, isStatus, resolveRange } from './tile-data';
+import { iso, isStatus } from './tile-data';
 import { measureWhat } from './tile-measures';
 
 /** The most workflows a tile or the filter bar may name (fbmcp-c's `TileSpecs.MaxWorkflows`). */
@@ -52,222 +51,10 @@ export function workflowsText(list: readonly string[]): string {
   return list.length <= 3 ? list.join(', ') : `${list.length} workflows`;
 }
 
-/** A route and its query parameters, for routerLink or router.navigate. */
-export interface ExploreLink {
-  path: string[];
-  query: Record<string, string>;
-}
-
-/** Explore's presets for a tile's range; other ranges become a fixed from/to. 30d is Explore's default. */
-const PRESET_OF: Record<string, string | null> = {
-  last_24h: '24h',
-  last_7d: '7d',
-  last_30d: null,
-  last_90d: '90d',
-};
-const RANGE_OF: Record<string, string> = {
-  '24h': 'last_24h',
-  '7d': 'last_7d',
-  '30d': 'last_30d',
-  '90d': 'last_90d',
-};
-
-/** Explore at a tile's workflow, terminal, range, and the view or tab that shows its kind of numbers. */
-export function specToExplore(spec: TileSpec, now = Math.floor(Date.now() / 1000)): ExploreLink {
-  // Status tiles open the page they summarize: the Overview, Runs or Settings > Agents.
-  if (spec.kind === 'attention') return { path: ['/overview'], query: {} };
-  if (spec.kind === 'runs') return { path: ['/settings/runs'], query: {} };
-  if (spec.kind === 'agents') return { path: ['/settings/agents'], query: {} };
-  const q: Record<string, string> = {};
-  const wfs = specWorkflows(spec);
-  if (wfs.length) q['wf'] = wfs.join(',');
-  if (spec.terminal) q['t'] = spec.terminal;
-  const isMeasure =
-    spec.kind === 'measures' || spec.kind === 'measureSpread' || spec.kind === 'query';
-  const preset = spec.range ? PRESET_OF[spec.range.trim().toLowerCase()] : undefined;
-  if (preset !== undefined) {
-    if (preset) q['range'] = preset;
-  } else if (spec.range || (spec.from && spec.to) || !isMeasure) {
-    const r = resolveRange(spec, now);
-    q['from'] = iso(r.from);
-    q['to'] = iso(r.to);
-  }
-  switch (spec.kind) {
-    case 'query':
-      q['view'] = 'analyze';
-      if (spec.measure) q['m'] = spec.measure;
-      if (spec.agg)
-        q['agg'] = spec.agg === 'n' ? 'count' : spec.agg === 'median' ? 'p50' : spec.agg;
-      if (spec.groupBy?.[0]) q['dim'] = spec.groupBy[0];
-      else if (spec.dimension)
-        q['dim'] = spec.dimensionWorkflow
-          ? `${spec.dimensionWorkflow}:${spec.dimension}`
-          : spec.dimension;
-      if (spec.groupBy?.[1]) q['dim2'] = spec.groupBy[1];
-      else if (spec.dimension2)
-        q['dim2'] = spec.dimension2Workflow
-          ? `${spec.dimension2Workflow}:${spec.dimension2}`
-          : spec.dimension2;
-      if (spec.filters?.length) q['flt'] = JSON.stringify(spec.filters);
-      break;
-    case 'measures':
-    case 'measureSpread':
-      if (spec.measure) q['m'] = spec.measure;
-      if (spec.dimension) q['dim'] = spec.dimension;
-      if (spec.kind === 'measureSpread' && spec.value) q['val'] = spec.value;
-      break;
-    case 'ruleOutcomes':
-    case 'ruleDurations':
-      q['view'] = 'flows';
-      if (spec.rule && spec.workflow) q['rule'] = `${spec.workflow}:${spec.rule}`;
-      break;
-    case 'categories':
-    case 'categoryTrend':
-      q['tab'] = 'categories';
-      if (spec.category) q['cat'] = spec.category;
-      break;
-    case 'attribute':
-    case 'timeline':
-      // The text a tile searches for only narrows the records in Explore.
-      if (spec.text) {
-        q['tab'] = 'rows';
-        q['q'] = spec.text;
-      } else if (spec.kind === 'attribute') {
-        q['tab'] = 'rows';
-      }
-      break;
-  }
-  return { path: ['/explore'], query: q };
-}
-
-/** What Explore shows, as far as a tile can hold it. */
-export interface ExploreState {
-  /** The picked workflows; empty means all. */
-  workflows: readonly string[];
-  terminal?: string;
-  /** The preset (`24h`, `7d`, `30d`, `90d`) when not zoomed. */
-  preset: string;
-  /** A fixed range, epoch seconds, when zoomed. */
-  from?: number;
-  to?: number;
-  view: 'events' | 'flows';
-  /** The category picked in the Categories tab. */
-  category?: string;
-  /** The rule open in Flows. */
-  rule?: { workflow: string; name: string };
-}
-
-/** One thing Explore can pin, with the tile it becomes. */
+/** One thing the Workbench can pin, with the tile it becomes. */
 export interface PinOption {
   label: string;
   spec: TileSpec;
-}
-
-/**
- * The tiles the current Explore view can become: of all workflows, one, or the picked set
- * (docs/features/dashboards.md). A category belongs to one workflow, so with a set picked a category pins one tile per
- * workflow of the set.
- */
-export function pinOptions(s: ExploreState): PinOption[] {
-  // More workflows than a tile can name: the tile shows all of them.
-  const wfs = s.workflows.length > MAX_WORKFLOWS ? [] : [...s.workflows];
-  const one = wfs.length === 1 ? wfs[0] : undefined;
-  const scope = workflowsText(wfs);
-  const where = s.terminal ? ` on ${s.terminal}` : '';
-  const place: Omit<TileSpec, 'kind' | 'title'> = {
-    ...(s.terminal ? { terminal: s.terminal } : {}),
-    ...rangeOf(s),
-  };
-  const base: Omit<TileSpec, 'kind' | 'title'> = { ...workflowFields(wfs), ...place };
-  const spec = (kind: TileKind, title: string, extra: Partial<TileSpec> = {}): TileSpec => ({
-    kind,
-    title,
-    ...base,
-    ...extra,
-  });
-  if (s.view === 'flows') {
-    if (!s.rule) return [];
-    const ruleBase = { ...place, workflow: s.rule.workflow, rule: s.rule.name };
-    return [
-      {
-        label: 'Flow outcomes over time',
-        spec: { kind: 'ruleOutcomes', title: `${s.rule.name} outcomes${where}`, ...ruleBase },
-      },
-      {
-        label: 'Flow duration over time',
-        spec: { kind: 'ruleDurations', title: `${s.rule.name} duration${where}`, ...ruleBase },
-      },
-    ];
-  }
-  const options: PinOption[] = [
-    {
-      label: 'Events, with the change on the period before',
-      spec: spec('total', named('Events', wfs) + where, { compare: 'previousPeriod' }),
-    },
-    {
-      label: 'Events over time',
-      spec: spec(
-        'timeline',
-        named('Events over time', wfs) + where,
-        one ? {} : { by: 'workflow', limit: 8 },
-      ),
-    },
-  ];
-  if (!s.workflows.length) {
-    // What Explore shows with all workflows: the heatmap, first.
-    options.unshift({
-      label: 'Every workflow against its usual',
-      spec: spec('workflows', `All workflows${where}`, { limit: 10 }),
-    });
-  }
-  if (!s.terminal) {
-    options.push({
-      label: 'Top sources',
-      spec: spec('terminals', `Top sources · ${scope}`, {
-        limit: 10,
-        compare: 'previousPeriod',
-      }),
-    });
-  }
-  if (s.category) {
-    const category = s.category;
-    // All workflows or one: one tile. A set: one tile per workflow, since a category belongs to one workflow.
-    const each: (string | undefined)[] = wfs.length > 1 ? wfs : [one];
-    for (const wf of each) {
-      const own: Omit<TileSpec, 'kind' | 'title'> = { ...place, ...(wf ? { workflow: wf } : {}) };
-      const who = wf ?? scope;
-      const prefix = wfs.length > 1 ? `${wf}: ` : '';
-      options.push(
-        {
-          label: `${prefix}${category} values, ranked`,
-          spec: {
-            kind: 'categories',
-            title: `Top ${category} · ${who}`,
-            ...own,
-            category,
-            limit: 10,
-          },
-        },
-        {
-          label: `${prefix}${category} values per day`,
-          spec: {
-            kind: 'categoryTrend',
-            title: `${category} per day · ${who}`,
-            ...own,
-            category,
-            limit: 8,
-          },
-        },
-      );
-    }
-  }
-  return options;
-}
-
-/** A tile's range for Explore's: a preset becomes `last_…`, a zoomed range stays fixed. */
-function rangeOf(s: ExploreState): Pick<TileSpec, 'range' | 'from' | 'to'> {
-  if (s.from !== undefined && s.to !== undefined) return { from: iso(s.from), to: iso(s.to) };
-  return { range: RANGE_OF[s.preset] ?? 'last_30d' };
 }
 
 /** "api-errors events over time", "Events over time · all workflows", or "Events over time · a, b". */
@@ -540,22 +327,6 @@ const SPLIT_NAMES: Record<Exclude<TileSplit, null>, string> = {
   file: 'file',
 };
 
-/** What "Open" on a tile's menu says: status tiles open their own page, the rest Explore. */
-export function openLabel(kind: TileKind): string | null {
-  switch (kind) {
-    case 'attention':
-      return 'Open the Overview';
-    case 'runs':
-      return 'Open Runs';
-    case 'agents':
-      return 'Open Agents';
-    case 'note':
-      return null;
-    default:
-      return 'Open in Explore';
-  }
-}
-
 /** The ranges "Add tile" offers. */
 export const TILE_RANGES: { range: string; label: string }[] = [
   { range: 'last_24h', label: 'Last 24 hours' },
@@ -720,7 +491,6 @@ export function formReady(f: TileForm): boolean {
 export function formSpec(f: TileForm): TileSpec {
   if (isStatus(f.kind)) return statusSpec(f);
   const wfs = formWorkflows(f);
-  const wf = wfs.length === 1 ? wfs[0] : undefined;
   const scope = workflowsText(wfs);
   const where = f.terminal ? ` on ${f.terminal}` : '';
   const spec: TileSpec = { kind: f.kind, title: '', range: f.range };

@@ -15,7 +15,6 @@ import {
 import { RowDto } from '../api/generated/models';
 import { DataService } from '../core/data';
 import { datasetOf } from '../core/dataset';
-import { RouterLink } from '@angular/router';
 import {
   AROUND_PAGE,
   aroundWindows,
@@ -40,7 +39,6 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
-  imports: [RouterLink],
   template: `
     <div class="backdrop" (click)="closed.emit()"></div>
     <aside class="drawer" role="dialog" aria-modal="true" aria-label="Row">
@@ -162,17 +160,6 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
             <dt class="mono">{{ a.name }}</dt>
             <dd class="mono wrap">
               {{ a.value }}
-              @if (subjectOf(r.workflow); as s) {
-                @if (s.field === a.name && a.value) {
-                  <a
-                    class="subject-link"
-                    routerLink="/subject"
-                    [queryParams]="{ field: s.field, id: a.value }"
-                    [title]="'This ' + s.label.toLowerCase() + ' in every linked workflow'"
-                    >Open {{ s.label.toLowerCase() }} ›</a
-                  >
-                }
-              }
               @if (r.masked.includes(a.name)) {
                 <span class="tag" title="A personal field: only admins see its value"
                   >personal</span
@@ -550,11 +537,6 @@ export class RowDrawer {
     const one = w ? datasetOf(w).labels?.one : undefined;
     const name = one ?? 'record';
     return name.charAt(0).toUpperCase() + name.slice(1);
-  }
-  /** The subject of a workflow's rows (`dataset.subject`), to link its field to the subject page. */
-  protected subjectOf(workflow: string | null | undefined) {
-    const w = (this.workflows.value() ?? []).find((x) => x.id === workflow);
-    return w ? datasetOf(w).subject : undefined;
   }
   protected readonly row = resource({
     params: () => ({ id: this.rowId(), given: this.given() }),

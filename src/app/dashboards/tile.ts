@@ -56,10 +56,9 @@ import { TileLoader } from './tile-loader';
 import { distributionBars, measureText } from '../graphs/measures';
 import { MeasureDistributionDto } from '../api/generated/models';
 import { isMeasureKind, rankBarPct, rankMax, spreadAxis, spreadPos } from './tile-measures';
-import { openLabel, specToExplore, specWorkflows, workflowsText } from './spec';
+import { specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
 import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
-import { Router } from '@angular/router';
 import { Tip } from '../ui/tip';
 
 /** One AI tile: reads its spec's data from fbmcp-c and draws it. Used on the dashboard and in answers. */
@@ -137,11 +136,6 @@ import { Tip } from '../ui/tip';
             <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="expand.emit()">
               Expand
             </button>
-            @if (openText(); as o) {
-              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="openInExplore()">
-                {{ o }}
-              </button>
-            }
             @if (askable()) {
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="ask.emit()">
                 Ask about this tile
@@ -351,13 +345,10 @@ import { Tip } from '../ui/tip';
                   [changes]="v.changes"
                   [dayBefore]="v.dayBefore"
                   [searchable]="false"
-                  (pick)="openWorkflow($event)"
-                  (cell)="openWorkflow($event.workflow, $event.range)"
                 />
                 @if (v.more) {
                   <p class="faint small more-rows">
-                    {{ v.more }} more {{ v.more === 1 ? 'workflow' : 'workflows' }}, less unusual ·
-                    <button class="text-btn" (click)="openInExplore()">Open in Explore</button>
+                    {{ v.more }} more {{ v.more === 1 ? 'workflow' : 'workflows' }}, less unusual
                   </p>
                 }
               }
@@ -939,17 +930,8 @@ export class TileCard {
   /** Another user's shared dashboard: the tile can be looked at and opened, not changed. */
   readonly locked = input(false);
   protected readonly status = computed(() => isStatus(this.tile().spec.kind));
-  protected readonly openText = computed(() => openLabel(this.tile().spec.kind));
   /** What the tile keeps of its own against the dashboard's filter bar; a lock says so. */
   readonly kept = input<readonly string[]>([]);
-
-  private readonly router = inject(Router);
-
-  /** Explore at the tile's scope: the drill-down starts where the tile is. */
-  protected openInExplore(): void {
-    const link = specToExplore(this.tile().spec, this.clock.at());
-    void this.router.navigate(link.path, { queryParams: link.query });
-  }
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly GRID_COLUMNS = GRID_COLUMNS;
@@ -1153,18 +1135,6 @@ export class TileCard {
   /** A source against the period before, as "2.7×" like everywhere else; the exact change is in the tooltip. */
   protected rankCmp(value: number, delta: number): Comparison | null {
     return compareToUsual(value, value - delta);
-  }
-
-  /** A workflows tile's row or cell: Explore at that workflow, over the tile's time or that cell's. */
-  protected openWorkflow(workflow: string, range?: { from: number; to: number }): void {
-    const link = specToExplore(this.tile().spec, this.clock.at());
-    const q: Record<string, string> = { ...link.query, wf: workflow };
-    if (range) {
-      delete q['range'];
-      q['from'] = new Date(range.from * 1000).toISOString();
-      q['to'] = new Date(range.to * 1000).toISOString();
-    }
-    void this.router.navigate(link.path, { queryParams: q });
   }
 
   protected readonly spark = computed(() => {

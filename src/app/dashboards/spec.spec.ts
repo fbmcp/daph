@@ -13,7 +13,6 @@ import {
   specToForm,
   splitChoices,
   customRange,
-  ExploreState,
   filtersFromSaved,
   formPicked,
   pickedFields,
@@ -28,227 +27,11 @@ import {
   formReady,
   formSpec,
   newTileId,
-  openLabel,
-  pinOptions,
-  specToExplore,
   templates,
   TileForm,
 } from './spec';
 
 const NOW = Date.parse('2026-12-05T12:00:00Z') / 1000;
-
-describe('specToExplore', () => {
-  it('opens Explore at the tile’s workflow, terminal and preset', () => {
-    const spec: TileSpec = {
-      kind: 'total',
-      title: 'x',
-      workflow: 'monitoring-errors',
-      terminal: 'T-007',
-      range: 'last_7d',
-    };
-    expect(specToExplore(spec, NOW)).toEqual({
-      path: ['/explore'],
-      query: { wf: 'monitoring-errors', t: 'T-007', range: '7d' },
-    });
-  });
-
-  it('leaves out 30 days, Explore’s default', () => {
-    expect(specToExplore({ kind: 'timeline', title: 'x', range: 'last_30d' }, NOW).query).toEqual(
-      {},
-    );
-  });
-
-  it('turns other ranges into a fixed from and to', () => {
-    expect(specToExplore({ kind: 'total', title: 'x', range: 'yesterday' }, NOW).query).toEqual({
-      from: '2026-12-04T00:00:00.000Z',
-      to: '2026-12-05T00:00:00.000Z',
-    });
-    const fixed = { from: '2026-11-01T00:00:00Z', to: '2026-11-03T00:00:00Z' };
-    expect(specToExplore({ kind: 'total', title: 'x', ...fixed }, NOW).query).toEqual({
-      from: '2026-11-01T00:00:00.000Z',
-      to: '2026-11-03T00:00:00.000Z',
-    });
-  });
-
-  it('opens the view or tab that shows the tile’s numbers', () => {
-    const rule = specToExplore(
-      {
-        kind: 'ruleDurations',
-        title: 'x',
-        workflow: 'monitoring-errors',
-        rule: 'payment',
-        range: 'last_24h',
-      },
-      NOW,
-    );
-    expect(rule.query).toEqual({
-      wf: 'monitoring-errors',
-      range: '24h',
-      view: 'flows',
-      rule: 'monitoring-errors:payment',
-    });
-    const cat = specToExplore(
-      {
-        kind: 'categoryTrend',
-        title: 'x',
-        workflow: 'monitoring-errors',
-        category: 'fault',
-        range: 'last_90d',
-      },
-      NOW,
-    );
-    expect(cat.query).toEqual({ wf: 'monitoring-errors', range: '90d', tab: 'categories', cat: 'fault' });
-    const text = specToExplore(
-      { kind: 'timeline', title: 'x', text: 'jam', range: 'last_7d' },
-      NOW,
-    );
-    expect(text.query).toEqual({ range: '7d', tab: 'rows', q: 'jam' });
-    const meas = specToExplore(
-      {
-        kind: 'measures',
-        title: 'x',
-        workflow: 'sales',
-        measure: 'price',
-        dimension: 'county',
-      },
-      NOW,
-    );
-    expect(meas.query).toEqual({ wf: 'sales', m: 'price', dim: 'county' });
-    const spread = specToExplore(
-      {
-        kind: 'measureSpread',
-        title: 'x',
-        workflow: 'sales',
-        measure: 'price',
-        dimension: 'county',
-        value: 'Kent',
-        range: 'last_7d',
-      },
-      NOW,
-    );
-    expect(spread.query).toEqual({
-      wf: 'sales',
-      range: '7d',
-      m: 'price',
-      dim: 'county',
-      val: 'Kent',
-    });
-  });
-});
-
-describe('pinOptions', () => {
-  const state = (over: Partial<ExploreState> = {}): ExploreState => ({
-    workflows: ['monitoring-errors'],
-    preset: '7d',
-    view: 'events',
-    ...over,
-  });
-
-  it('offers the events number, the chart and the top sources', () => {
-    const o = pinOptions(state());
-    expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
-    expect(o[0].spec).toEqual({
-      kind: 'total',
-      title: 'monitoring-errors events',
-      workflow: 'monitoring-errors',
-      range: 'last_7d',
-      compare: 'previousPeriod',
-    });
-  });
-
-  it('round-trips: a pinned tile opens the same view', () => {
-    for (const o of pinOptions(state({ terminal: 'T-007', preset: '24h' }))) {
-      expect(specToExplore(o.spec, NOW).query).toMatchObject({
-        wf: 'monitoring-errors',
-        t: 'T-007',
-        range: '24h',
-      });
-    }
-  });
-
-  it('pins all workflows, split by workflow, when none are picked', () => {
-    const timeline = pinOptions(state({ workflows: [] })).find(
-      (o) => o.spec.kind === 'timeline',
-    )!.spec;
-    expect(timeline.workflow).toBeUndefined();
-    expect(timeline.by).toBe('workflow');
-    expect(timeline.title).toBe('Events over time · all workflows');
-  });
-
-  it('pins a set of workflows, split by workflow, and names it', () => {
-    const o = pinOptions(state({ workflows: ['monitoring-errors', 'network-timeouts'] }));
-    expect(o.map((x) => x.spec.kind)).toEqual(['total', 'timeline', 'terminals']);
-    expect(o[0].spec).toMatchObject({
-      title: 'Events · monitoring-errors, network-timeouts',
-      workflows: ['monitoring-errors', 'network-timeouts'],
-    });
-    expect(o[0].spec.workflow).toBeUndefined();
-    expect(o[1].spec).toMatchObject({ by: 'workflow', limit: 8 });
-    expect(specToExplore(o[1].spec, NOW).query['wf']).toBe('monitoring-errors,network-timeouts');
-  });
-
-  it('pins one category tile per workflow of a set', () => {
-    const o = pinOptions(state({ workflows: ['a', 'b'], category: 'fault' }));
-    const cats = o.filter((x) => x.spec.kind === 'categories' || x.spec.kind === 'categoryTrend');
-    expect(cats.map((x) => [x.spec.kind, x.spec.workflow, x.spec.workflows])).toEqual([
-      ['categories', 'a', undefined],
-      ['categoryTrend', 'a', undefined],
-      ['categories', 'b', undefined],
-      ['categoryTrend', 'b', undefined],
-    ]);
-    expect(cats[0].label).toBe('a: fault values, ranked');
-    expect(cats[0].spec.title).toBe('Top fault · a');
-  });
-
-  it('pins all workflows when more are picked than a tile can name', () => {
-    const many = Array.from({ length: 21 }, (_, i) => `w${i}`);
-    const total = pinOptions(state({ workflows: many }))[0].spec;
-    expect(total.workflow).toBeUndefined();
-    expect(total.workflows).toBeUndefined();
-  });
-
-  it('pins the heatmap first with all workflows, and not with one', () => {
-    const all = pinOptions(state({ workflows: [], terminal: 'T-007' }));
-    expect(all[0].spec).toEqual({
-      kind: 'workflows',
-      title: 'All workflows on T-007',
-      terminal: 'T-007',
-      range: 'last_7d',
-      limit: 10,
-    });
-    expect(specToExplore(all[0].spec, NOW).query).toEqual({ t: 'T-007', range: '7d' });
-    expect(pinOptions(state()).some((o) => o.spec.kind === 'workflows')).toBe(false);
-  });
-
-  it('keeps a zoomed range fixed', () => {
-    const from = Date.parse('2026-12-01T00:00:00Z') / 1000;
-    const spec = pinOptions(state({ from, to: from + 3600 }))[0].spec;
-    expect(spec.range).toBeUndefined();
-    expect(spec.from).toBe('2026-12-01T00:00:00.000Z');
-    expect(spec.to).toBe('2026-12-01T01:00:00.000Z');
-  });
-
-  it('adds the picked category, and drops top sources under a terminal filter', () => {
-    const kinds = pinOptions(state({ category: 'fault', terminal: 'T-007' })).map(
-      (o) => o.spec.kind,
-    );
-    expect(kinds).toEqual(['total', 'timeline', 'categories', 'categoryTrend']);
-  });
-
-  it('pins the open rule in Flows, and nothing without one', () => {
-    expect(pinOptions(state({ view: 'flows' }))).toEqual([]);
-    const o = pinOptions(
-      state({
-        view: 'flows',
-        workflows: [],
-        rule: { workflow: 'monitoring-errors', name: 'payment' },
-      }),
-    );
-    expect(o.map((x) => x.spec.kind)).toEqual(['ruleOutcomes', 'ruleDurations']);
-    expect(o[0].spec).toMatchObject({ workflow: 'monitoring-errors', rule: 'payment' });
-    expect(specToExplore(o[0].spec, NOW).query['rule']).toBe('monitoring-errors:payment');
-  });
-});
 
 describe('templates', () => {
   const rule = (workflow: string, name: string): RuleDto => ({
@@ -263,7 +46,10 @@ describe('templates', () => {
   });
 
   it('offers blank, operations, all workflows, and one per workflow', () => {
-    const t = templates(['monitoring-errors', 'printer-faults'], [rule('monitoring-errors', 'payment')]);
+    const t = templates(
+      ['monitoring-errors', 'printer-faults'],
+      [rule('monitoring-errors', 'payment')],
+    );
     expect(t.map((x) => x.id)).toEqual([
       'blank',
       'operations',
@@ -431,12 +217,16 @@ describe('formSpec', () => {
       title: 'payment duration',
     });
     expect(
-      formSpec(form({ kind: 'attribute', workflow: 'monitoring-errors', attr: 'latency', agg: 'max' })),
+      formSpec(
+        form({ kind: 'attribute', workflow: 'monitoring-errors', attr: 'latency', agg: 'max' }),
+      ),
     ).toMatchObject({ attr: 'latency', agg: 'max', title: 'max latency · monitoring-errors' });
   });
 
   it('builds status tiles without range, terminal or chart', () => {
-    expect(formSpec(form({ kind: 'attention', workflow: 'monitoring-errors', terminal: 'T-1' }))).toEqual({
+    expect(
+      formSpec(form({ kind: 'attention', workflow: 'monitoring-errors', terminal: 'T-1' })),
+    ).toEqual({
       kind: 'attention',
       title: 'Needs attention · monitoring-errors',
       workflow: 'monitoring-errors',
@@ -487,7 +277,9 @@ describe('timeline splits and limits', () => {
   });
 
   it('splits by source, with the picked limit and a title that says so', () => {
-    expect(formSpec(form({ workflow: 'monitoring-errors', by: 'terminal', limit: 5 }))).toMatchObject({
+    expect(
+      formSpec(form({ workflow: 'monitoring-errors', by: 'terminal', limit: 5 })),
+    ).toMatchObject({
       by: 'terminal',
       limit: 5,
       title: 'Events per source · monitoring-errors',
@@ -611,7 +403,11 @@ describe('applyFilters', () => {
 
   it('sets the range, workflow and terminal of a tile that has none of its own', () => {
     expect(
-      applyFilters(total, { range: 'last_24h', workflows: ['monitoring-errors'], terminal: 'T-013' }),
+      applyFilters(total, {
+        range: 'last_24h',
+        workflows: ['monitoring-errors'],
+        terminal: 'T-013',
+      }),
     ).toEqual({
       spec: { ...total, range: 'last_24h', workflow: 'monitoring-errors', terminal: 'T-013' },
       kept: [],
@@ -656,7 +452,9 @@ describe('applyFilters', () => {
 
   it('keeps a workflows tile on every workflow under a workflow filter', () => {
     const spec: TileSpec = { kind: 'workflows', title: 'w', range: 'last_7d' };
-    expect(applyFilters(spec, { workflows: ['monitoring-errors'], range: 'last_24h' }).spec).toEqual({
+    expect(
+      applyFilters(spec, { workflows: ['monitoring-errors'], range: 'last_24h' }).spec,
+    ).toEqual({
       ...spec,
       range: 'last_24h',
     });
@@ -674,22 +472,14 @@ describe('status tiles', () => {
   it('follow only the workflow filter, and agents and notes not even that', () => {
     const f = { range: 'last_24h', workflows: ['monitoring-errors'], terminal: 'T-013' };
     const att: TileSpec = { kind: 'attention', title: 'x' };
-    expect(applyFilters(att, f)).toEqual({ spec: { ...att, workflow: 'monitoring-errors' }, kept: [] });
+    expect(applyFilters(att, f)).toEqual({
+      spec: { ...att, workflow: 'monitoring-errors' },
+      kept: [],
+    });
     const agents: TileSpec = { kind: 'agents', title: 'x' };
     expect(applyFilters(agents, f)).toEqual({ spec: agents, kept: [] });
     const note: TileSpec = { kind: 'note', title: 'x', note: 'hi' };
     expect(applyFilters(note, f)).toEqual({ spec: note, kept: [] });
-  });
-
-  it('open their own page, and a note opens nothing', () => {
-    expect(openLabel('attention')).toBe('Open the Overview');
-    expect(openLabel('runs')).toBe('Open Runs');
-    expect(openLabel('agents')).toBe('Open Agents');
-    expect(openLabel('note')).toBeNull();
-    expect(openLabel('total')).toBe('Open in Explore');
-    expect(specToExplore({ kind: 'runs', title: 'x' }, NOW).path).toEqual(['/settings/runs']);
-    expect(specToExplore({ kind: 'agents', title: 'x' }, NOW).path).toEqual(['/settings/agents']);
-    expect(specToExplore({ kind: 'attention', title: 'x' }, NOW).path).toEqual(['/overview']);
   });
 });
 
@@ -928,30 +718,5 @@ describe('the tile form’s workflow picker', () => {
     const all = formSpec({ ...f, ...pickedFields([]) });
     expect(all.workflow).toBeUndefined();
     expect(all.workflows).toBeUndefined();
-  });
-
-  it('opens query tiles in Explore Analyze mode with filters and groups', () => {
-    expect(
-      specToExplore({
-        kind: 'query',
-        title: 'Rev by Region',
-        workflow: 'sales',
-        measure: 'revenue',
-        agg: 'sum',
-        groupBy: ['region', 'channel'],
-        filters: [{ field: 'status', op: 'eq', value: 'paid' }],
-      }),
-    ).toEqual({
-      path: ['/explore'],
-      query: {
-        wf: 'sales',
-        view: 'analyze',
-        m: 'revenue',
-        agg: 'sum',
-        dim: 'region',
-        dim2: 'channel',
-        flt: '[{"field":"status","op":"eq","value":"paid"}]',
-      },
-    });
   });
 });

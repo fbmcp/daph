@@ -42,18 +42,6 @@ export function dataNow(newest: number | null | undefined, now: number): number 
   return Math.floor(newest) + 1;
 }
 
-/** "the last 24 hours", or, when the pages count back from older data, "the 24 hours up to 31 Dec 2025". */
-export function last24hName(at: number, now: number): string {
-  if (at >= now) return 'the last 24 hours';
-  const day = new Date((at - 1) * 1000).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-  return `the 24 hours up to ${day}`;
-}
-
 /**
  * Where the newest ingested data is. Every page that shows "the last 24 hours", "the last 30 days" or compares with
  * the usual day counts back from `at()`, so an archive of 2025 logs opens on 2025, not on empty days.

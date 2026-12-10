@@ -28,8 +28,6 @@ export interface GlobalFilter {
 /** The query parameters the bar owns. `range`, `from`, `to`, `wf` and `t` are Explore's own. */
 export const FILTER_KEYS = ['range', 'from', 'to', 'wf', 't', 'where'] as const;
 
-export const EMPTY_FILTER: GlobalFilter = { workflows: [], where: [] };
-
 const FIELD = /^[A-Za-z0-9_.-]{1,128}$/;
 const RANGE = 'r:';
 
@@ -91,14 +89,25 @@ export function filterFromParams(p: Params): GlobalFilter {
     range: one(p['range']),
     from: one(p['from']),
     to: one(p['to']),
-    workflows: wf ? [...new Set(wf.split(',').map((x) => x.trim()).filter(Boolean))] : [],
+    workflows: wf
+      ? [
+          ...new Set(
+            wf
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean),
+          ),
+        ]
+      : [],
     terminal: one(p['t']),
     where: decodeWhere(one(p['where'])),
   };
 }
 
 /** Every key the bar owns, null where the filter has none: for a `merge` navigation that sets or clears them all. */
-export function filterToParams(f: GlobalFilter): Record<(typeof FILTER_KEYS)[number], string | null> {
+export function filterToParams(
+  f: GlobalFilter,
+): Record<(typeof FILTER_KEYS)[number], string | null> {
   const custom = !!f.from && !!f.to;
   return {
     range: custom ? null : (f.range ?? null),
@@ -155,22 +164,12 @@ export function fieldsOf(workflows: readonly WorkflowDto[]): FieldInfo[] {
   return [...byField.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** The workflows in view: the picked ones, else all. */
-export function inView(workflows: readonly WorkflowDto[], f: GlobalFilter): WorkflowDto[] {
-  return f.workflows.length ? workflows.filter((w) => f.workflows.includes(w.id)) : [...workflows];
-}
-
-/** How many of the workflows in view have the condition's field, for "applies to 2 of 5 datasets". */
-export function reach(c: Condition, view: readonly WorkflowDto[]): { has: string[]; of: number } {
-  const has = view.filter((w) => c.field in datasetOf(w).fields).map((w) => w.id);
-  return { has, of: view.length };
-}
-
 /** Whether a number or text matches a condition (a missing value never does). */
 export function matches(c: Condition, value: string | number | null | undefined): boolean {
   if (value === null || value === undefined || value === '') return false;
   const text = String(value);
-  if (c.values?.length && !c.values.some((v) => v.toLowerCase() === text.toLowerCase())) return false;
+  if (c.values?.length && !c.values.some((v) => v.toLowerCase() === text.toLowerCase()))
+    return false;
   if (c.min !== undefined || c.max !== undefined) {
     const n = Number(value);
     if (!Number.isFinite(n)) return false;
@@ -178,22 +177,6 @@ export function matches(c: Condition, value: string | number | null | undefined)
     if (c.max !== undefined && n > c.max) return false;
   }
   return true;
-}
-
-/** `Attrs` for the row endpoints, which match one exact value: the conditions that have exactly one value. */
-export function exactAttrs(where: readonly Condition[], workflow?: WorkflowDto): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const c of where) {
-    if (c.values?.length !== 1 || c.min !== undefined || c.max !== undefined) continue;
-    if (workflow && !(c.field in datasetOf(workflow).fields)) continue;
-    out[c.field] = c.values[0];
-  }
-  return out;
-}
-
-/** The conditions row endpoints cannot take (several values or a range): only the join can narrow by them. */
-export function cohortOnly(where: readonly Condition[]): Condition[] {
-  return where.filter((c) => c.values?.length !== 1 || c.min !== undefined || c.max !== undefined);
 }
 
 /** What the join needs to narrow subjects by the conditions. */
@@ -234,78 +217,15 @@ export function cohortQuery(
   return q;
 }
 
-/** A condition in words: `site is A or B`, `age 10 to 12`, `score 12 or more`. */
-export function conditionText(c: Condition, label = c.field): string {
-  const parts: string[] = [];
-  if (c.values?.length) parts.push(`${label} is ${c.values.join(' or ')}`);
-  const lo = c.min;
-  const hi = c.max;
-  if (lo !== undefined && hi !== undefined) parts.push(`${label} ${lo} to ${hi}`);
-  else if (lo !== undefined) parts.push(`${label} ${lo} or more`);
-  else if (hi !== undefined) parts.push(`${label} ${hi} or less`);
-  return parts.join(', ');
-}
-
-// ---------- Saved filters ----------
-
-import type { SavedFilter } from '../api/generated/models';
-
-/** A filter as fbmcp-c stores it. */
-export function toSaved(name: string, f: GlobalFilter): SavedFilter {
-  const custom = !!f.from && !!f.to;
-  return {
-    name,
-    range: custom ? null : (f.range ?? null),
-    from: custom ? f.from! : null,
-    to: custom ? f.to! : null,
-    workflows: f.workflows,
-    terminal: f.terminal ?? null,
-    where: f.where.map((c) => ({
-      field: c.field,
-      values: c.values ?? null,
-      min: c.min ?? null,
-      max: c.max ?? null,
-    })),
-  };
-}
-
-export function fromSaved(s: SavedFilter): GlobalFilter {
-  const num = (v: number | string | null): number | undefined => {
-    const n = v === null || v === '' ? NaN : Number(v);
-    return Number.isFinite(n) ? n : undefined;
-  };
-  return {
-    range: s.range ?? undefined,
-    from: s.from ?? undefined,
-    to: s.to ?? undefined,
-    workflows: s.workflows ?? [],
-    terminal: s.terminal ?? undefined,
-    where: (s.where ?? []).map((c) => {
-      const out: Condition = { field: c.field };
-      if (c.values?.length) out.values = c.values;
-      const min = num(c.min);
-      const max = num(c.max);
-      if (min !== undefined) out.min = min;
-      if (max !== undefined) out.max = max;
-      return out;
-    }),
-  };
-}
-
-/** The same filter, ignoring the order of workflows and conditions: whether a saved filter is the one on screen. */
-export function sameFilter(a: GlobalFilter, b: GlobalFilter): boolean {
-  const key = (f: GlobalFilter) =>
-    JSON.stringify(
-      Object.entries(filterToParams({ ...f, workflows: [...f.workflows].sort(), where: [...f.where].sort((x, y) => x.field.localeCompare(y.field)) })),
-    );
-  return key(a) === key(b);
-}
-
 /** What conditions did to a join, in a sentence: "Narrowed by site (subject-scores). Not in these datasets: age." */
 export function cohortSentence(q: CohortQuery | undefined): string {
   if (!q || (!q.used.length && !q.skipped.length)) return '';
   const parts: string[] = [];
-  if (q.used.length) parts.push(`Narrowed by ${q.used.map((u) => `${u.field} (from ${u.workflow})`).join(', ')}.`);
-  if (q.skipped.length) parts.push(`No linked dataset has ${q.skipped.join(', ')}, so ${q.skipped.length === 1 ? 'it is' : 'they are'} not applied here.`);
+  if (q.used.length)
+    parts.push(`Narrowed by ${q.used.map((u) => `${u.field} (from ${u.workflow})`).join(', ')}.`);
+  if (q.skipped.length)
+    parts.push(
+      `No linked dataset has ${q.skipped.join(', ')}, so ${q.skipped.length === 1 ? 'it is' : 'they are'} not applied here.`,
+    );
   return parts.join(' ');
 }

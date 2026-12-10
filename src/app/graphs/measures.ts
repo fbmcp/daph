@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { MeasurePointDto } from '../api/generated/models';
-import type { Dataset, FieldMeta } from '../core/dataset';
-import { EXPORT_MEAN } from '../overview/datasets';
+import { Dataset } from '../core/dataset';
 
 /** fbmcp-c's dimension of each row's source (its terminal). */
 export const SOURCE_DIMENSION = '@source';
@@ -40,16 +39,6 @@ function fieldsOf(d: Dataset, role: 'dimension' | 'measure'): string[] {
     .filter(([, r]) => r === role)
     .map(([f]) => f)
     .sort((a, b) => a.localeCompare(b));
-}
-
-/** True when the dataset has a dimension field: an events workflow shows a Breakdown only then. */
-export function hasDimensions(d: Dataset): boolean {
-  return Object.values(d.fields).some((r) => r === 'dimension');
-}
-
-/** True when the dataset has anything to add up or break down. */
-export function hasMeasures(d: Dataset): boolean {
-  return Object.values(d.fields).some((r) => r === 'measure' || r === 'dimension');
 }
 
 const compact = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
@@ -91,34 +80,4 @@ export function distributionBars(points: readonly MeasurePointDto[], maxBars = 2
   }
   const top = Math.max(...bars.map((b) => b.count), 1);
   return bars.map((b) => ({ ...b, height: b.count / top }));
-}
-
-export interface VsAll {
-  label: string;
-  tone: 'up' | 'down' | 'flat';
-  title: string;
-}
-
-/**
- * A value's average against the average of every row: "−12%" when it is 10% or more away (`EXPORT_MEAN`, the same
- * line the Overview draws). Which way is bad comes from the measure's polarity; with none, both ways are plain.
- */
-export function vsAllComparison(
-  mean: number | string | null | undefined,
-  all: number | string | null | undefined,
-  polarity: FieldMeta['polarity'] = 'neutral',
-): VsAll | null {
-  if (mean === null || mean === undefined || all === null || all === undefined) return null;
-  const m = Number(mean);
-  const a = Number(all);
-  if (!Number.isFinite(m) || !Number.isFinite(a) || a === 0) return null;
-  const diff = (m - a) / Math.abs(a);
-  if (Math.abs(diff) < EXPORT_MEAN) return null;
-  const worse =
-    polarity === 'higherBetter' ? diff < 0 : polarity === 'lowerBetter' ? diff > 0 : null;
-  return {
-    label: `${diff > 0 ? '+' : '−'}${Math.round(Math.abs(diff) * 100)}%`,
-    tone: worse === null ? 'flat' : worse ? 'up' : 'down',
-    title: `Average ${measureText(m)} against ${measureText(a)} over every row`,
-  };
 }

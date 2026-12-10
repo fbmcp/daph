@@ -18,8 +18,8 @@ describe('subjects', () => {
       wf('staff', { subject: { field: 'staff_id', label: 'Teacher' } }),
     ];
     expect(linkedBy(list, 'subject_id').map((w) => [w.id, w.many])).toEqual([
-      ['subject-scores', 'rows'],
       ['subject-incidents', 'incidents'],
+      ['subject-scores', 'rows'],
     ]);
     expect(linkedBy(list, '')).toEqual([]);
   });

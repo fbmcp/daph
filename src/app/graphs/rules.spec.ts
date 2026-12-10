@@ -10,14 +10,11 @@ import {
   durationData,
   formatDuration,
   isOutcome,
-  parseRule,
   ruleCards,
-  ruleParam,
   ruleRows,
   ruleTimeline,
   stepNames,
   summarizeRuleRow,
-  terminalRanks,
 } from './rules';
 import { DAY } from './view';
 
@@ -81,21 +78,6 @@ function row(attrs: Record<string, string>): RowDto {
     attrs,
   };
 }
-
-describe('parseRule', () => {
-  it('splits at the last colon, as workflow ids may hold one', () => {
-    expect(parseRule('monitoring:payment')).toEqual({ workflow: 'monitoring', name: 'payment' });
-    expect(parseRule('team:monitoring:card-read')).toEqual({ workflow: 'team:monitoring', name: 'card-read' });
-    expect(ruleParam({ workflow: 'monitoring', name: 'payment' })).toBe('monitoring:payment');
-  });
-
-  it('refuses a missing workflow or an invalid name', () => {
-    expect(parseRule(undefined)).toBeUndefined();
-    expect(parseRule('payment')).toBeUndefined();
-    expect(parseRule(':payment')).toBeUndefined();
-    expect(parseRule('monitoring:Pay ment')).toBeUndefined();
-  });
-});
 
 describe('isOutcome', () => {
   it('knows the four outcomes', () => {
@@ -170,33 +152,6 @@ describe('durationData', () => {
     expect(d.p50[0]).toBe(18);
     expect(Number.isNaN(d.p50[1])).toBe(true);
     expect(d.count[1]).toBe(0);
-  });
-});
-
-describe('terminalRanks', () => {
-  const perTerminal = [
-    total({ terminal: 'T-1', count: 10, durations: { ...none, count: 10, p95: 900 } }),
-    total({ terminal: 'T-2', count: 5, durations: { ...none, count: 5, p95: 3000 } }),
-    total({ terminal: 'T-3', count: 2 }),
-  ];
-  const perOutcome = [
-    total({ terminal: 'T-1', outcome: 'failed', count: 4 }),
-    total({ terminal: 'T-3', outcome: 'failed', count: 1 }),
-  ];
-
-  it('ranks the slowest by p95, leaving out terminals with no timed instance', () => {
-    expect(terminalRanks(perTerminal, perOutcome, false).map((r) => r.terminal)).toEqual([
-      'T-2',
-      'T-1',
-    ]);
-  });
-
-  it('ranks by failed instances, leaving out terminals with none', () => {
-    const list = terminalRanks(perTerminal, perOutcome, true);
-    expect(list.map((r) => [r.terminal, r.failed])).toEqual([
-      ['T-1', 4],
-      ['T-3', 1],
-    ]);
   });
 });
 

@@ -270,22 +270,6 @@ export function toQueryFilters(
   return out;
 }
 
-/** Converts exact-equality `DrillDimFilter` items to a `GET /api/v1/rows` `Attrs` JSON string. */
-export function toRowAttrsJson(
-  filters: readonly DrillDimFilter[],
-  extra?: Record<string, string>,
-): string | undefined {
-  const map: Record<string, string> = { ...(extra ?? {}) };
-  for (const f of filters) {
-    if (f.op === 'eq' && f.value !== undefined && !f.field.startsWith('@')) {
-      map[f.field] = f.value;
-    } else if (f.op === 'in' && f.values?.length === 1 && !f.field.startsWith('@')) {
-      map[f.field] = f.values[0]!;
-    }
-  }
-  return Object.keys(map).length ? JSON.stringify(map) : undefined;
-}
-
 /** Resolves effective UTC `[fromIso, toIso]` for a drill state anchored to `nowMs`. */
 export function resolveTimeBounds(
   state: DrillState,
@@ -412,9 +396,7 @@ export class DrillContext {
   }
 
   setRangeFilter(field: string, min?: number, max?: number, workflow?: string): void {
-    const cur = this.state().filters.filter(
-      (f) => !(f.field === field && f.workflow === workflow),
-    );
+    const cur = this.state().filters.filter((f) => !(f.field === field && f.workflow === workflow));
     const next: DrillDimFilter[] =
       min !== undefined || max !== undefined
         ? [...cur, { field, op: 'range', min, max, workflow }]

@@ -35,20 +35,6 @@ export function asView(spec: TileSpec, workflow: string): TileSpec | string {
   return view;
 }
 
-/** The view as a tile of its workflow, reading `range` (Explore's) when given; else every row (measures) or 7 days. */
-export function viewTile(
-  view: TileSpec,
-  workflow: string,
-  range: { from: number; to: number } | null,
-): TileSpec {
-  const spec: TileSpec = { ...view, workflow };
-  if (range) {
-    spec.from = new Date(range.from * 1000).toISOString();
-    spec.to = new Date(range.to * 1000).toISOString();
-  }
-  return spec;
-}
-
 /** A change to a workflow's views; a string refuses it with a reason. */
 export type ViewsEdit = (views: TileSpec[]) => TileSpec[] | string;
 
@@ -58,29 +44,6 @@ export const addView =
     views.length >= MAX_VIEWS
       ? `This workflow already has ${MAX_VIEWS} views; remove one first.`
       : [...views, view];
-
-export const removeView =
-  (index: number): ViewsEdit =>
-  (views) =>
-    views.filter((_, i) => i !== index);
-
-export const renameView =
-  (index: number, title: string): ViewsEdit =>
-  (views) => {
-    const t = title.trim();
-    if (!t || t.length > 80) return 'A title is 1-80 characters.';
-    return views.map((v, i) => (i === index ? { ...v, title: t } : v));
-  };
-
-export const moveView =
-  (index: number, by: -1 | 1): ViewsEdit =>
-  (views) => {
-    const to = index + by;
-    if (to < 0 || to >= views.length) return views;
-    const next = [...views];
-    [next[index], next[to]] = [next[to], next[index]];
-    return next;
-  };
 
 /** The config with its views changed, or why not. Pure, so the rules are tested without fbmcp-c. */
 export function editViews(stored: JsonObject, edit: ViewsEdit): JsonObject | string {

@@ -4,7 +4,7 @@ AI mode is the assistant: people ask questions in plain words, for example "whic
 last week?". The answer comes with tiles (small charts), and people keep the tiles they like on their dashboards.
 
 The chat sits beside the dashboard grid on `/dashboards`. Dashboards themselves work without it: see
-[dashboards.md](dashboards.md). The chat's files are in `src/app/ai/`; Explore, Runs and Settings do not depend on
+[dashboards.md](dashboards.md). The chat's files are in `src/app/ai/`; Workspaces, Runs and Settings do not depend on
 them.
 
 ## On or off
@@ -13,7 +13,7 @@ AI mode is **off by default**. It is on only when `assistUrl` is set in `config.
 set up: a local server's address and model, or an API key (`GET /v1/info` says `enabled`). daph asks once per page
 load (`AssistService.check()`, called from `app.ts`); `AssistService.available` is the answer, as a signal.
 
-While it is off, there is no Ask, no chat and no "Ask about this tile". Dashboards, Explore and the rest work as
+While it is off, there is no Ask, no chat and no "Ask about this tile". Dashboards, Workspaces and the rest work as
 always.
 
 Admins switch it off for everyone in **Settings > AI model** ("Switch AI mode off", after a confirmation). fbmcp-assist
@@ -29,7 +29,7 @@ and key again ("Save and switch AI mode on").
   below the dashboard.
 - The old `/ai` and `/ai/<id>` addresses redirect to `/dashboards` and `/dashboards/<id>`, with `ask=1` when an
   assistant is configured (`app.routes.ts`).
-- The conversation is kept for the tab: going to Explore and back, or reloading the page, keeps it (the last 20
+- The conversation is kept for the tab: going to Workspaces and back, or reloading the page, keeps it (the last 20
   answered questions and the conversation id, in `sessionStorage`). "New chat", closing the tab and signing out
   forget it. Nothing is stored on the server.
 
@@ -48,7 +48,7 @@ daph ──POST /v1/chat (SSE)──▶ fbmcp-assist ──MCP──▶ fbmcp-qu
 3. The model proposes tiles. A tile is a **spec**: what to ask fbmcp-c, never the numbers. fbmcp-c checks every spec
    before daph sees it.
 4. daph reads each tile's data from fbmcp-c itself, with the user's token, through the same `DataService` cache as
-   Explore. So a tile always shows real, current numbers, and the user only sees data they may read.
+   the workspaces. So a tile always shows real, current numbers, and the user only sees data they may read.
 5. "Add to my dashboard" saves the tile in the open dashboard ([dashboards.md](dashboards.md)).
 
 The events and the request are described in fbmcp-assist's `docs/api.md`. The tile rules belong to fbmcp-c
@@ -119,8 +119,8 @@ The page, the tiles and the dashboard store are in `src/app/dashboards/` ([dashb
 
 ## Settings
 
-| `config.json` | Meaning                                                                                                                                                                                        |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json` | Meaning                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `assistUrl`   | fbmcp-assist's address, for example `http://localhost:5100`. Empty: no AI mode. With it, AI mode is on only while fbmcp-assist has a model and no admin switched it off. |
 
 In fbmcp-docker, `ASSIST_URL` sets it.

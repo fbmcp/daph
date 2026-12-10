@@ -33,7 +33,10 @@ Nothing is rebuilt: the portal reads the `brand` section of `config.json` each t
        "accent": "#16a34a",
        "accentDark": "#4ade80",
        "font": { "family": "Inter", "src": "brand/Inter.woff2" },
-       "monoFont": { "family": "IBM Plex Mono", "css": "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&display=swap" }
+       "monoFont": {
+         "family": "IBM Plex Mono",
+         "css": "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&display=swap"
+       }
      }
    }
    ```
@@ -48,16 +51,16 @@ A complete sample is in [`docs/examples/config.acne-corp.json`](../examples/conf
 
 ## Keys
 
-| Key | Meaning |
-|---|---|
-| `name` | The portal's name. It replaces "daph" everywhere the portal shows it: the top bar (next to the chip mark, or next to `logo`), the browser tab ("Explore · Acme Ops"), the home link's screen-reader label, the license pages, the license banner and the AI model settings. When the logo already shows the name, leave `name` out: the top bar then shows only the logo, and the rest keeps "daph". |
-| `logo` | An image (SVG or PNG) that replaces the daph chip mark in the top bar. It is shown 28px high and at most 200px wide. With `name` set, the name is written next to it. |
-| `logoDark` | The logo for the dark theme. Without it, `logo` is used in both themes. |
-| `favicon` | The browser tab icon. |
-| `accent` | The interface highlight color, black by default. It colors primary buttons, the picked option of every toggle, the user's avatar, the user's AI chat messages and run progress bars. Any CSS color works: `#16a34a`, `rgb(22 163 74)`, `green`. The text on it turns white or black by itself, whichever reads better. |
-| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes. A lighter shade usually reads better on the dark background. |
-| `font` | Replaces Outfit, the font of the interface (labels, buttons, headings). |
-| `monoFont` | Replaces JetBrains Mono, the font of data (values, names, ids, times, chart axes). A monospaced font keeps numbers aligned in tables. |
+| Key          | Meaning                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The portal's name. It replaces "daph" everywhere the portal shows it: the top bar (next to the chip mark, or next to `logo`), the browser tab ("Workspaces · Acme Ops"), the home link's screen-reader label, the license pages, the license banner and the AI model settings. When the logo already shows the name, leave `name` out: the top bar then shows only the logo, and the rest keeps "daph". |
+| `logo`       | An image (SVG or PNG) that replaces the daph chip mark in the top bar. It is shown 28px high and at most 200px wide. With `name` set, the name is written next to it.                                                                                                                                                                                                                                   |
+| `logoDark`   | The logo for the dark theme. Without it, `logo` is used in both themes.                                                                                                                                                                                                                                                                                                                                 |
+| `favicon`    | The browser tab icon.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `accent`     | The interface highlight color, black by default. It colors primary buttons, the picked option of every toggle, the user's avatar, the user's AI chat messages and run progress bars. Any CSS color works: `#16a34a`, `rgb(22 163 74)`, `green`. The text on it turns white or black by itself, whichever reads better.                                                                                  |
+| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes. A lighter shade usually reads better on the dark background.                                                                                                                                                                                                                                                                 |
+| `font`       | Replaces Outfit, the font of the interface (labels, buttons, headings).                                                                                                                                                                                                                                                                                                                                 |
+| `monoFont`   | Replaces JetBrains Mono, the font of data (values, names, ids, times, chart axes). A monospaced font keeps numbers aligned in tables.                                                                                                                                                                                                                                                                   |
 
 A font is `{ "family": "...", "src": "..." }` or `{ "family": "...", "css": "..." }`:
 

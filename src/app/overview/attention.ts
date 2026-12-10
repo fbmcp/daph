@@ -140,7 +140,8 @@ export interface AttentionItem {
   why: string;
   /** How far from usual; the list is sorted by it, worst first. */
   score: number;
-  link: Link;
+  /** Where to act on it, when there is a live page for it. */
+  link?: Link;
   /** Daily values for a small chart, the last one being the last 24 hours. */
   spark?: number[];
 }
@@ -152,11 +153,6 @@ const times = (ratio: number) => `${ratio.toFixed(ratio < 10 ? 1 : 0)}×`;
 /** The usual day: the average of the baseline days; 0 without any. */
 export function usualDay(days: readonly number[]): number {
   return days.length ? days.reduce((a, b) => a + b, 0) / days.length : 0;
-}
-
-/** Explore at one workflow's last 24 hours. */
-function explore(workflow: string, extra: Record<string, string> = {}): Link {
-  return { path: ['/explore'], query: { wf: workflow, range: '24h', ...extra } };
 }
 
 /**
@@ -191,7 +187,6 @@ export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
         ? `${times(ratio)} the usual events, mostly ${named}`
         : `${times(ratio)} the usual events`,
       score: ratio,
-      link: explore(w.id, named ? { t: named } : {}),
       spark: [...w.days, w.last24h],
     });
   }
@@ -213,7 +208,6 @@ export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
           ? `${tm.terminal}: ${times(ratio)} its usual events`
           : `${tm.terminal}: events, where there usually are none`,
       score: ratio,
-      link: explore(w.id, { t: tm.terminal }),
     });
   }
   return out;
@@ -225,8 +219,6 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
   const t = r.thresholds ?? DEFAULT_THRESHOLDS;
   const now = r.last24h;
   const base = r.baseline;
-  const link = (extra: Record<string, string> = {}): Link =>
-    explore(r.workflow, { view: 'flows', rule: `${r.workflow}:${r.name}`, ...extra });
   if (now.count > 0 && now.failures >= t.failMin) {
     const share = now.failures / now.count;
     const usual = base.count > 0 ? base.failures / base.count : 0;
@@ -243,8 +235,6 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
         why: usual > 0 ? `usually ${pct(usual)}` : 'usually none',
         short: `${r.name}: ${pct(share)} ${how} (usually ${usual > 0 ? pct(usual) : 'none'})`,
         score: usual > 0 ? share / usual : t.failRatio * 2,
-        // The list shows one outcome: the bigger of the two.
-        link: link({ outcome: now.failed * 2 >= now.failures ? 'failed' : 'timeout' }),
       });
     }
   }
@@ -257,7 +247,6 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
         why: `usually up to ${formatDuration(base.p95)}`,
         short: `${r.name} is slow: 95% took up to ${formatDuration(now.p95)} (usually ${formatDuration(base.p95)})`,
         score: ratio,
-        link: link(),
       });
     }
   }
@@ -365,59 +354,6 @@ export function compareToUsual(
         ? 'down'
         : 'none';
   return { label: times(ratio), tone, title: `${change} · usually ${fmt(usual)}` };
-}
-
-/** One line of the Overview's list: a workflow, how it compares with its usual day, and why it is listed. */
-export interface WorkflowRow {
-  id: string;
-  description: string | null;
-  last24h: number;
-  usual: number;
-  compare: Comparison | null;
-  /** The usual days and the last 24 hours, for a small chart. */
-  spark: number[];
-  /** What is unusual about it (events, terminals, rules), worst first. Empty when it looks as usual. */
-  reasons: AttentionItem[];
-  /** The worst reason's score; 0 when it looks as usual. */
-  score: number;
-}
-
-/**
- * The Overview's list: one row per workflow, the most unusual first, then the rest by name. The data signals of a
- * workflow become its reasons; runs and agents are not here, they belong to the status strip.
- */
-/**
- * Day-by-day sums of several daily lists, lined up at their last value (the last 24 hours), so a workflow with fewer
- * days still adds to the right days. For the Overview's trend of every workflow's events.
- */
-export function sumByDay(lists: readonly (readonly number[])[]): number[] {
-  const n = Math.max(0, ...lists.map((l) => l.length));
-  const out = new Array<number>(n).fill(0);
-  for (const l of lists) l.forEach((v, i) => (out[n - l.length + i] += v));
-  return out;
-}
-
-export function workflowRows(
-  workflows: readonly (WorkflowNumbers & { description?: string | null; rules: RuleNumbers[] })[],
-): WorkflowRow[] {
-  return workflows
-    .map((w): WorkflowRow => {
-      const reasons = [...eventSignals(w), ...w.rules.flatMap((r) => ruleSignals(r))].sort(
-        (a, b) => b.score - a.score || a.short.localeCompare(b.short),
-      );
-      const usual = usualDay(w.days);
-      return {
-        id: w.id,
-        description: w.description ?? null,
-        last24h: w.last24h,
-        usual,
-        compare: compareToUsual(w.last24h, usual, w.thresholds),
-        spark: [...w.days, w.last24h],
-        reasons,
-        score: reasons[0]?.score ?? 0,
-      };
-    })
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
 /** Everything that needs attention, worst first, at most MAX_ITEMS. */
