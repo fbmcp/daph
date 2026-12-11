@@ -13,6 +13,9 @@ import {
   fillSection,
   inPool,
   onPeriod,
+  customPeriod,
+  periodDates,
+  periodDays,
   reportScope,
   rewriteAsk,
   sectionBlocks,
@@ -23,6 +26,8 @@ import { compareWords, snapshotOf, snapshotTable, MAX_POINTS } from './report-sn
 const spec = (title = 'Errors') =>
   ({ kind: 'total', title, workflow: 'atm', range: 'last_7d' }) as never;
 const range = { from: 0, to: 86_400, days: 1, label: 'Today' };
+/** 5 Dec 2025 14:00 UTC: where the newest ingested data ends in these tests. */
+const DEC5_2025 = Date.parse('2025-12-05T14:00:00Z') / 1000;
 
 const report = (over: Partial<ReportDocument> = {}): ReportDocument => ({
   id: 'r1',
@@ -175,9 +180,13 @@ describe('export model', () => {
         { id: 'p', type: 'pageBreak' },
       ],
     });
-    const doc = exportDoc(r, () => ({ dataUrl: 'data:image/png;base64,AA==', height: 100 }));
+    const doc = exportDoc(
+      r,
+      () => ({ dataUrl: 'data:image/png;base64,AA==', height: 100 }),
+      DEC5_2025,
+    );
     expect(doc.status).toBe('Final, 10 December 2026');
-    expect(doc.period).toBe('The last 7 days');
+    expect(doc.period).toBe('29 Nov 2025 – 5 Dec 2025');
     expect(doc.items.map((i) => i.kind)).toEqual([
       'heading',
       'paragraph',
@@ -200,10 +209,14 @@ describe('export model', () => {
   });
 
   it('names periods and files', () => {
+    // The end is the start of the day after: the last day shown is the one before it.
     expect(
-      periodWords({ range: null, from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' }),
-    ).toBe('2026-01-01 to 2026-02-01');
-    expect(periodWords({ range: null, from: null, to: null })).toBe('All data');
+      periodWords(
+        { range: null, from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' },
+        DEC5_2025,
+      ),
+    ).toBe('1 Jan 2026 – 31 Jan 2026');
+    expect(periodWords({ range: null, from: null, to: null }, DEC5_2025)).toBe('All data');
     expect(fileName('Αναφορά: Q4 / 2026', 'pdf')).toBe('Αναφορα-Q4-2026.pdf');
     expect(fileName('???', 'docx')).toBe('report.docx');
   });
@@ -231,12 +244,34 @@ describe('export model', () => {
 });
 
 describe('report drafting', () => {
-  it('tells the assistant the vertical and the period', () => {
-    expect(reportScope(report())).toEqual({ preset: 'monitoring', range: 'last_7d' });
-    expect(reportScope(report({ preset: null, from: 'a', to: 'b' }))).toEqual({
-      from: 'a',
-      to: 'b',
+  it('tells the assistant the vertical and the exact days, up to the newest data', () => {
+    expect(reportScope(report(), DEC5_2025)).toEqual({
+      preset: 'monitoring',
+      from: '2025-11-29T00:00:00.000Z',
+      to: '2025-12-05T14:00:00.000Z',
     });
+    const fixed = { preset: null, from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' };
+    expect(reportScope(report(fixed), DEC5_2025)).toEqual({
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-02-01T00:00:00.000Z',
+    });
+  });
+
+  it('shows the days a period covers and takes custom dates', () => {
+    const now = Date.parse('2026-12-12T00:00:00Z') / 1000;
+    expect(periodDates(report({ range: 'last_30d' }), DEC5_2025, now)).toBe(
+      '6 Nov 2025 – 5 Dec 2025',
+    );
+    expect(periodDays(report(), DEC5_2025)).toEqual({ from: '2025-11-29', to: '2025-12-05' });
+    expect(customPeriod('2026-03-01', '2026-03-31')).toEqual({
+      range: null,
+      from: '2026-03-01T00:00:00.000Z',
+      to: '2026-04-01T00:00:00.000Z',
+    });
+    expect(periodDates(customPeriod('2026-03-01', '2026-03-31')!, DEC5_2025, now)).toBe(
+      '1 Mar – 31 Mar',
+    );
+    expect(customPeriod('2026-03-31', '2026-03-01')).toBeNull();
   });
 
   it('puts a chart on the report period', () => {
@@ -259,6 +294,12 @@ describe('report drafting', () => {
     expect(blocks.map((b) => b.type)).toEqual(['heading', 'text', 'chart']);
     expect(blocks[1]).toMatchObject({ ai: true, sources: ['read'] });
     expect(blocks[2].spec?.title).toBe('Two');
+  });
+
+  it('places the charts the section showed when it named none, at most two', () => {
+    const tiles = ['One', 'Two', 'Three'].map((t, i) => ({ id: `t${i}`, spec: spec(t), width: 6 }));
+    const blocks = sectionBlocks('Faults', 'Text', [], tiles as never, [], report());
+    expect(blocks.map((b) => b.spec?.title ?? b.type)).toEqual(['heading', 'text', 'One', 'Two']);
   });
 
   it('finds empty sections and fills them in place', () => {

@@ -5,6 +5,7 @@ import { computed, DestroyRef, inject, Injectable, resource } from '@angular/cor
 import { Router } from '@angular/router';
 import type { AssistEvent, ChatExtras, ReportOutline } from '../ai/assist';
 import { Bloc } from '../core/bloc/bloc';
+import { DataClock } from '../core/data-clock';
 import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
 import type { DashboardTile } from '../data/dashboard-types';
@@ -15,9 +16,11 @@ import { chartHeight, chartImage } from './chart-image';
 import { exportDoc, fileName } from './export-model';
 import { blockId, contentOf, heading, pageBreak, paragraph } from './report-blocks';
 import {
+  customPeriod,
   fillSection,
   inPool,
   onPeriod,
+  reportRange,
   reportScope,
   rewriteAsk,
   RewriteHow,
@@ -31,7 +34,7 @@ export type DraftState =
   | { phase: 'idle' }
   | { phase: 'outlining' }
   | { phase: 'outline'; outline: ReportOutline }
-  | { phase: 'writing'; total: number; done: number; failed: string[] };
+  | { phase: 'writing'; total: number; done: number; failed: string[]; current: string };
 
 export interface EditorState {
   id: string;
@@ -57,6 +60,8 @@ export type EditorEvent =
   | { type: 'loadFailed'; message: string }
   | { type: 'titleEdited'; title: string }
   | { type: 'periodPicked'; range: string }
+  /** Custom dates: the first and last day (UTC `YYYY-MM-DD`), both included. */
+  | { type: 'datesPicked'; from: string; to: string }
   | { type: 'visibilityPicked'; visibility: 'private' | 'everyone' }
   | { type: 'blockAdded'; kind: ReportBlockType; after: string | null }
   | { type: 'blockEdited'; id: string; patch: Partial<ReportBlock> }
@@ -76,6 +81,7 @@ export type EditorEvent =
   | { type: 'writingStarted'; total: number }
   | { type: 'sectionWritten'; placeholder: string; blocks: ReportBlock[] }
   | { type: 'sectionFailed'; heading: string }
+  | { type: 'sectionStarted'; heading: string }
   | { type: 'draftFailed'; message: string }
   | { type: 'draftStopped' }
   | { type: 'rewriteRequested'; id: string; how: RewriteHow; language?: string }
@@ -83,7 +89,13 @@ export type EditorEvent =
   | { type: 'finaliseRequested' }
   | { type: 'reopened' }
   | { type: 'numbersRequested' }
-  | { type: 'numbersRead'; snapshots: Map<string, ReportBlock['snapshot']>; final: boolean }
+  | {
+      type: 'numbersRead';
+      snapshots: Map<string, ReportBlock['snapshot']>;
+      final: boolean;
+      /** The end of the newest data the numbers were read up to (DataClock). */
+      at: number;
+    }
   | { type: 'readFailed'; message: string }
   | { type: 'exportRequested'; format: 'pdf' | 'docx' }
   | { type: 'exported'; message: string | null };
@@ -130,6 +142,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   private readonly repo = inject(ReportDocumentsRepository);
   private readonly assist = inject(AssistRepository);
   private readonly tiles = inject(TileLoader);
+  private readonly clock = inject(DataClock);
   private readonly router = inject(Router);
 
   readonly info = resource({ loader: () => this.assist.info().catch(() => null) });
@@ -139,6 +152,10 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   readonly final = computed(() => this.state().report?.status === 'final');
   readonly sections = computed(() => sectionsOf(blocks(this.state())));
   readonly emptySections = computed(() => this.sections().filter((s) => s.empty));
+  /** The end of the newest ingested data: where a relative period ("7 days") counts back from. */
+  readonly dataEnd = computed(() => this.clock.at());
+  /** True when the newest data is older than now, so "7 days" are not the last 7 days of the calendar. */
+  readonly dataOlder = computed(() => this.clock.anchored());
   readonly busy = computed(() => {
     const s = this.state();
     return (
@@ -185,14 +202,16 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
         return { ...state, loadError: event.message };
       case 'titleEdited':
         return edit(state, { title: event.title.slice(0, 120) });
-      case 'periodPicked': {
-        const r = state.report;
-        if (!r) return state;
-        const period = { range: event.range, from: null, to: null };
-        return edit(state, {
-          ...period,
-          blocks: r.blocks.map((b) => (b.spec ? { ...b, spec: onPeriod(b.spec, period) } : b)),
-        });
+      case 'periodPicked':
+        return withPeriod(state, { range: event.range, from: null, to: null });
+      case 'datesPicked': {
+        const period = customPeriod(event.from, event.to);
+        return period
+          ? { ...withPeriod(state, period), notice: null }
+          : {
+              ...state,
+              notice: 'Pick two days, the first one first, at most 366 days apart.',
+            };
       }
       case 'visibilityPicked':
         return edit(state, { visibility: event.visibility });
@@ -279,7 +298,14 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       case 'emptySectionsDrafted':
         return state;
       case 'writingStarted':
-        return { ...state, draft: { phase: 'writing', total: event.total, done: 0, failed: [] } };
+        return {
+          ...state,
+          draft: { phase: 'writing', total: event.total, done: 0, failed: [], current: '' },
+        };
+      case 'sectionStarted':
+        return state.draft.phase === 'writing'
+          ? { ...state, draft: { ...state.draft, current: event.heading } }
+          : state;
       case 'sectionWritten': {
         const next = edit(state, {
           blocks: fillSection(blocks(state), event.placeholder, event.blocks),
@@ -325,10 +351,20 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
           if (!event.final && b.type === 'text' && b.ai) return { ...b, stale: true };
           return b;
         });
-        return {
+        const next = {
           ...edit(state, { blocks: updated, status: event.final ? 'final' : 'draft' }),
-          reading: false,
         };
+        // A final report states the exact days its frozen numbers cover, so "7 days" becomes those days.
+        if (event.final && !(r.from && r.to)) {
+          const days = reportRange(r, event.at);
+          const fixed = {
+            range: null,
+            from: new Date(days.from * 1000).toISOString(),
+            to: new Date(days.to * 1000).toISOString(),
+          };
+          return { ...withPeriod(next, fixed), reading: false };
+        }
+        return { ...next, reading: false };
       }
       case 'readFailed':
         return { ...state, reading: false, notice: event.message };
@@ -450,7 +486,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     try {
       const got = await this.ask(
         question,
-        { mode: 'outline', scope: reportScope(r) },
+        { mode: 'outline', scope: reportScope(r, this.clock.at()) },
         this.abort.signal,
       );
       if (got.outline?.sections.length) this.add({ type: 'outlined', outline: got.outline });
@@ -470,25 +506,28 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     }
   }
 
-  /** Writes every empty section, a few at a time (as many as the model profile allows), in report order. */
+  /**
+   * Writes every empty section one at a time, in report order. Each section lands in the report as soon as it is
+   * written, so it is saved on its own and Stop keeps the ones already done.
+   */
   private async writeSections(): Promise<void> {
     const r = this.state().report;
     if (!r) return;
     const todo = this.sections().filter((s) => s.empty);
     if (!todo.length) return;
     const all = this.sections().map((s) => s.heading);
-    const lanes = this.info.value()?.sectionsAtOnce ?? 1;
     this.abort = new AbortController();
     const signal = this.abort.signal;
     this.add({ type: 'writingStarted', total: todo.length });
-    await inPool(todo, lanes, async (s) => {
-      if (signal.aborted) return;
+    for (const s of todo) {
+      if (signal.aborted) break;
+      this.add({ type: 'sectionStarted', heading: s.heading });
       try {
         const got = await this.ask(
           s.ask || `Write the section "${s.heading}".`,
           {
             mode: 'section',
-            scope: reportScope(r),
+            scope: reportScope(r, this.clock.at()),
             section: {
               reportTitle: r.title,
               heading: s.heading,
@@ -500,7 +539,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
         );
         if (!got.section) {
           this.add({ type: 'sectionFailed', heading: s.heading });
-          return;
+          continue;
         }
         const period = this.state().report ?? r;
         this.add({
@@ -518,7 +557,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       } catch {
         if (!signal.aborted) this.add({ type: 'sectionFailed', heading: s.heading });
       }
-    });
+    }
     const d = this.state().draft;
     if (d.phase !== 'writing') return;
     if (d.failed.length) {
@@ -563,9 +602,10 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
 
   /** Reads every chart's numbers: to freeze them (finalise) or to bring a report up to date. */
   private async readNumbers(final: boolean): Promise<void> {
+    const at = this.clock.at();
     try {
-      const snapshots = await this.snapshots(blocks(this.state()), true);
-      this.add({ type: 'numbersRead', snapshots, final });
+      const snapshots = await this.snapshots(blocks(this.state()), true, at);
+      this.add({ type: 'numbersRead', snapshots, final, at });
     } catch {
       this.add({
         type: 'readFailed',
@@ -578,12 +618,13 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   private async snapshots(
     list: ReportBlock[],
     fresh: boolean,
+    at = this.clock.at(),
   ): Promise<Map<string, ReportBlock['snapshot']>> {
     const out = new Map<string, ReportBlock['snapshot']>();
     const charts = list.filter((b) => b.type === 'chart' && b.spec);
     await inPool(charts, 4, async (b) => {
       if (!fresh && b.snapshot) out.set(b.id, b.snapshot);
-      else out.set(b.id, snapshotOf(await this.tiles.load(b.spec!)));
+      else out.set(b.id, snapshotOf(await this.tiles.load(b.spec!, at)));
     });
     return out;
   }
@@ -592,17 +633,22 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   private async export(format: 'pdf' | 'docx'): Promise<void> {
     const r = this.state().report;
     if (!r) return;
+    const at = this.clock.at();
     try {
-      const snaps = await this.snapshots(r.blocks, r.status !== 'final');
+      const snaps = await this.snapshots(r.blocks, r.status !== 'final', at);
       const withNumbers = {
         ...r,
         blocks: r.blocks.map((b) => (snaps.has(b.id) ? { ...b, snapshot: snaps.get(b.id) } : b)),
       };
-      const doc = exportDoc(withNumbers, (s, width) => {
-        const height = chartHeight(s, width);
-        const dataUrl = chartImage(s, { width, height });
-        return dataUrl ? { dataUrl, height } : null;
-      });
+      const doc = exportDoc(
+        withNumbers,
+        (s, width) => {
+          const height = chartHeight(s, width);
+          const dataUrl = chartImage(s, { width, height });
+          return dataUrl ? { dataUrl, height } : null;
+        },
+        at,
+      );
       const blob =
         format === 'pdf'
           ? await import('./export-pdf').then((m) => m.pdfBlob(doc))
@@ -624,6 +670,19 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     await this.repo.delete(r.id);
     await this.router.navigate(['/reports']);
   }
+}
+
+/** The report on another period, with every chart moved to it so the whole report reads the same days. */
+function withPeriod(
+  state: EditorState,
+  period: Pick<ReportDocument, 'range' | 'from' | 'to'>,
+): EditorState {
+  const r = state.report;
+  if (!r) return state;
+  return edit(state, {
+    ...period,
+    blocks: r.blocks.map((b) => (b.spec ? { ...b, spec: onPeriod(b.spec, period) } : b)),
+  });
 }
 
 /** Saves a file through a temporary link. */

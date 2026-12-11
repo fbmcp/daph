@@ -4,9 +4,15 @@
 import type { ScopeContext } from '../ai/assist';
 import type { DashboardTile, TileSpec } from '../data/dashboard-types';
 import type { ReportBlock, ReportDocument } from '../data/models/reports';
+import { customDays, customRange } from '../dashboards/spec';
+import { DAY, iso, resolveRange, type Range } from '../dashboards/tile-data';
 import { chart, heading, paragraph } from './report-blocks';
 
-/** The periods a report can cover. Each is a tile range, so every chart of the report reads the same days. */
+/**
+ * The periods a report can cover, counted back from the newest ingested data (DataClock), not from today: an archive
+ * of last year's logs reports on last year. Each is a tile range, so every chart of the report reads the same days.
+ * A report can instead cover custom dates (its `from` and `to`).
+ */
 export const REPORT_RANGES: { id: string; label: string }[] = [
   { id: 'last_24h', label: '24 hours' },
   { id: 'last_7d', label: '7 days' },
@@ -15,19 +21,66 @@ export const REPORT_RANGES: { id: string; label: string }[] = [
   { id: 'last_365d', label: '12 months' },
 ];
 
-/** What the assistant is told about a report: its vertical and its period. */
-export function reportScope(
-  r: Pick<ReportDocument, 'preset' | 'range' | 'from' | 'to'>,
-): ScopeContext {
+type Period = Pick<ReportDocument, 'range' | 'from' | 'to'>;
+
+/** The days a report covers, with its relative period counted back from `at` (the newest data's end, DataClock). */
+export function reportRange(r: Period, at: number): Range {
+  if (r.from && r.to) return resolveRange({ range: null, from: r.from, to: r.to }, at);
+  return resolveRange({ range: r.range ?? 'last_7d', from: null, to: null }, at);
+}
+
+/**
+ * What the assistant is told about a report: its vertical and the exact days it covers. A relative period is sent as
+ * those days, because the assistant counts "last 7 days" back from today, and the newest data may be older.
+ */
+export function reportScope(r: Pick<ReportDocument, 'preset'> & Period, at: number): ScopeContext {
   const s: ScopeContext = {};
   if (r.preset) s.preset = r.preset;
-  if (r.from && r.to) {
-    s.from = r.from;
-    s.to = r.to;
-  } else if (r.range) {
-    s.range = r.range;
-  }
+  const days = reportRange(r, at);
+  s.from = iso(days.from);
+  s.to = iso(days.to);
   return s;
+}
+
+/** A short date: "5 Dec", with the year when it is not this year (or when `year` is asked for). */
+function shortDay(s: number, now: number, year = false): string {
+  const d = new Date(s * 1000);
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(year || d.getUTCFullYear() !== new Date(now * 1000).getUTCFullYear()
+      ? { year: 'numeric' }
+      : {}),
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * The days a report covers in words, both ends included: "29 Nov – 5 Dec 2025", or "5 Dec 2025" for one day. A
+ * 24-hour period that does not start at midnight keeps its hours: "4 Dec 14:00 – 5 Dec 14:00".
+ */
+export function periodDates(r: Period, at: number, now = at, year = false): string {
+  const days = reportRange(r, at);
+  const last = Math.max(days.from, days.to - 1);
+  if (days.from % DAY !== 0 && days.days === null) {
+    const time = (s: number) => new Date(s * 1000).toISOString().slice(11, 16);
+    return `${shortDay(days.from, now, year)} ${time(days.from)} – ${shortDay(days.to, now, year)} ${time(days.to)} UTC`;
+  }
+  const a = shortDay(days.from, now, year);
+  const b = shortDay(last, now, year);
+  return a === b ? a : `${a} – ${b}`;
+}
+
+/** Custom dates (UTC days, both included) as a report's fixed period, or null when they are not a valid range. */
+export function customPeriod(from: string, to: string): Period | null {
+  const fixed = customRange(from, to);
+  return fixed ? { range: null, from: fixed.from, to: fixed.to } : null;
+}
+
+/** The first and last day of a report's period, for date inputs; a relative period gives the days it covers at `at`. */
+export function periodDays(r: Period, at: number): { from: string; to: string } {
+  const days = reportRange(r, at);
+  return customDays(iso(days.from), iso(days.to));
 }
 
 /** A chart's spec on the report's period, so a chart the assistant proposed for other days matches the report. */
@@ -39,9 +92,13 @@ export function onPeriod(
   return { ...spec, range: r.range ?? spec.range ?? 'last_7d', from: null, to: null };
 }
 
+/** The most charts placed in a section when the assistant did not name them. */
+export const MAX_SECTION_CHARTS = 2;
+
 /**
  * One written section as blocks: its heading, the text (marked as the assistant's, with what it read), then the
- * charts it chose. `chosen` names the tiles write_section kept; when it kept none, none are added.
+ * charts. `chosen` names the tiles write_section kept. When it named none (small models often forget the ids), the
+ * charts it showed while writing are placed instead, at most two, so the section still carries its data.
  */
 export function sectionBlocks(
   title: string,
@@ -53,10 +110,10 @@ export function sectionBlocks(
 ): ReportBlock[] {
   const blocks: ReportBlock[] = [heading(title, 1)];
   if (text.trim()) blocks.push(paragraph(text.trim(), true, sources));
-  for (const id of chosen) {
-    const t = tiles.find((x) => x.id === id);
-    if (t) blocks.push(chart(onPeriod(t.spec, r)));
-  }
+  const placed = chosen.length
+    ? chosen.flatMap((id) => tiles.filter((t) => t.id === id))
+    : tiles.slice(0, MAX_SECTION_CHARTS);
+  for (const t of placed) blocks.push(chart(onPeriod(t.spec, r)));
   return blocks;
 }
 

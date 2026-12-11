@@ -24,8 +24,6 @@ export interface AssistInfo {
   host?: string;
   /** The model profile in use: small, medium or large. Missing from older versions (medium). */
   profile?: ModelProfile;
-  /** How many report sections daph may draft at the same time. Missing from older versions (1). */
-  sectionsAtOnce?: number;
   /** Each user's daily token limit; 0 for none. */
   dailyTokens?: number;
 }

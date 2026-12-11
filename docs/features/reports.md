@@ -23,8 +23,11 @@ files in the browser, so no data goes to another server to make them.
 - **Text** takes `**bold**`, and lines starting with `- ` become a list.
 - **Chart** opens the same form as dashboard tiles. A draft's charts show the latest numbers.
 - **Table**: one row per line, cells separated by `|`; the first line is the header.
-- **Period**: 24 hours, 7, 30 or 90 days, or 12 months. It applies to every chart in the report, and the assistant
-  writes for it.
+- **Period**: 24 hours, 7, 30 or 90 days, or 12 months, counted back from the **newest ingested data**, not from
+  today. An archive of last year's logs reports on last year, not on empty days. **Custom dates** picks the first and
+  last day (UTC, at most 366 days). The line under the title says which days the report covers, for example "Covers
+  29 Nov – 5 Dec 2025 (UTC) · the 7 days up to the newest data (5 Dec 2025)". Custom dates after the newest data are
+  flagged. The period applies to every chart in the report, and the assistant is given its exact days.
 - **Everyone can read it** shares the report read-only with every signed-in user. Only the owner changes it.
 - daph saves about a second after the last change. When someone changed the report somewhere else in the meantime,
   daph stops saving and asks to reload, so neither version is lost unseen.
@@ -33,10 +36,16 @@ files in the browser, so no data goes to another server to make them.
 
 With AI mode on, the editor drafts in two steps:
 
-1. **Draft an outline**: optionally say what the report should cover. The assistant reads the data and proposes a title
-   and up to 7 sections. Change, remove or add sections, or discard the outline.
-2. **Write the sections**: the assistant writes each section, a few at a time (as many as the model size allows), with
-   charts it chose. Each section lands in its place, so the report keeps the outline's order. **Stop** stops it.
+1. **Draft the sections**: optionally say what the report should cover. The assistant reads the data and proposes a
+   title and up to 7 sections. Change, remove or add sections, or discard them.
+2. **Write the sections**: the assistant writes the sections one by one, in report order. The editor shows which one
+   it is writing ("Writing section 2 of 5: Channels…"). A section goes into the report as soon as it is written, and
+   is saved about a second later, while the next one is being written. **Stop** stops it and keeps the sections
+   already written.
+
+Each section carries its data: its text and 1-2 charts of the numbers the text talks about. When the assistant writes
+a section without showing a chart, it is asked once to add one. When it shows charts but does not say which to keep,
+the editor places the first two it showed.
 
 **Write the empty sections** fills the empty sections of a template, or ones that failed.
 
@@ -46,18 +55,20 @@ gets no data tools for it.
 
 ## Final reports
 
-**Finalise** reads every chart's numbers once and keeps them in the report. A final report shows and exports those
+**Finalise** reads every chart's numbers once and keeps them in the report. A period such as "7 days" becomes the exact
+days it covered then, so the report always says which days its numbers are for. A final report shows and exports those
 numbers, so it reads the same next month. It can no longer be edited.
 
 - **Update the numbers** reads every chart again. Text the assistant wrote is then marked "Check it still matches
-  them", and the report becomes a draft again.
+  them", and the report becomes a draft again. The numbers are for the same days; pick a period again to cover
+  newer data.
 - **Edit again** turns it back into a draft with the same numbers.
 
 ## Export
 
 **PDF** and **Word** download the report:
 
-- A title page (title, period, draft or final date, author), then the content.
+- A title page (title, the days it covers, draft or final date, author), then the content.
 - Each page after the first has the title at the top, and the product name and page number at the bottom.
 - Charts are pictures drawn from the numbers in daph's light theme, sharp enough to print. A chart with a table shape
   (a grid of two factors, a spread) becomes a table.

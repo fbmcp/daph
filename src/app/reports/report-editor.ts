@@ -19,7 +19,8 @@ import type { ReportBlock, ReportBlockType, ReportKpi } from '../data/models/rep
 import { chartHeight, chartImage } from './chart-image';
 import { cell } from './export-model';
 import { chart } from './report-blocks';
-import { onPeriod, REPORT_RANGES, RewriteHow } from './report-draft';
+import { iso } from '../dashboards/tile-data';
+import { onPeriod, periodDates, periodDays, REPORT_RANGES, RewriteHow } from './report-draft';
 import { ReportEditorBloc } from './report-editor.bloc';
 import { snapshotTable } from './report-snapshot';
 
@@ -133,6 +134,18 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
         </div>
       }
 
+      <p class="faint period">
+        Covers <strong>{{ dates() }}</strong> (UTC)
+        @if (!custom() && !final()) {
+          · the {{ rangeName() }} up to the newest data{{
+            dataOlder() ? ' (' + newestDay() + ')' : ''
+          }}
+        }
+        @if (outside(); as o) {
+          · <span class="warn">No data in these days: the newest is from {{ o }}.</span>
+        }
+      </p>
+
       @if (editable() && !final()) {
         <div class="toolbar">
           <div class="seg small" role="radiogroup" aria-label="Period">
@@ -147,7 +160,35 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
                 {{ p.label }}
               </button>
             }
+            <button
+              type="button"
+              role="radio"
+              [class.on]="custom()"
+              [attr.aria-checked]="custom()"
+              (click)="pickDates(days().from, days().to)"
+            >
+              Custom dates
+            </button>
           </div>
+          @if (custom()) {
+            <span class="dates">
+              <input
+                class="input mono"
+                type="date"
+                aria-label="First day (UTC)"
+                [value]="days().from"
+                (change)="pickDates($any($event.target).value, days().to)"
+              />
+              <span class="faint">–</span>
+              <input
+                class="input mono"
+                type="date"
+                aria-label="Last day (UTC)"
+                [value]="days().to"
+                (change)="pickDates(days().from, $any($event.target).value)"
+              />
+            </span>
+          }
           <label class="faint vis">
             <input
               type="checkbox"
@@ -180,7 +221,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
                     class="btn primary"
                     (click)="bloc.add({ type: 'draftRequested', brief: brief.value })"
                   >
-                    ✦ Draft an outline
+                    ✦ Draft the sections
                   </button>
                   @if (emptySections().length) {
                     <button class="btn" (click)="bloc.add({ type: 'emptySectionsDrafted' })">
@@ -204,7 +245,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
                 @if (outline(); as o) {
                   <p class="muted">
                     The proposed sections. Change, remove or add any, then let the assistant write
-                    them.
+                    them one by one, each with its charts.
                   </p>
                   <ol class="outline">
                     @for (s of o.sections; track $index) {
@@ -250,7 +291,10 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
               @case ('writing') {
                 @if (writing(); as w) {
                   <div class="draft-row">
-                    <span class="muted">Writing sections: {{ w.done }} of {{ w.total }} done…</span>
+                    <span class="muted"
+                      >Writing section {{ w.done + 1 > w.total ? w.total : w.done + 1 }} of
+                      {{ w.total }}{{ w.current ? ': ' + w.current : '' }}…</span
+                    >
                     <progress [value]="w.done" [max]="w.total"></progress>
                     <button class="btn ghost small" (click)="bloc.add({ type: 'draftStopped' })">
                       Stop
@@ -269,7 +313,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
             This report is empty.
             @if (editable()) {
               Add a heading, text or a chart below{{
-                ai() ? ', or let the assistant draft an outline' : ''
+                ai() ? ', or let the assistant draft the sections' : ''
               }}.
             }
           </p>
@@ -632,6 +676,20 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
       gap: 8px;
       margin-bottom: 12px;
     }
+    .period {
+      margin: 0 0 8px;
+    }
+    .warn {
+      color: var(--warn, inherit);
+    }
+    .dates {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .dates .input {
+      width: auto;
+    }
     .toolbar {
       display: flex;
       gap: 16px;
@@ -899,6 +957,35 @@ export class ReportEditor implements OnChanges {
   protected readonly canEdit = computed(() => this.editable() && !this.final());
   protected readonly ai = inject(AssistService).available;
   protected readonly ranges = REPORT_RANGES;
+  protected readonly dataOlder = this.bloc.dataOlder;
+  /** True when the report covers custom dates rather than a period up to the newest data. */
+  protected readonly custom = computed(() => !!(this.report()?.from && this.report()?.to));
+  /** The first and last day the report covers, for the date inputs. */
+  protected readonly days = computed(() => {
+    const r = this.report();
+    return r ? periodDays(r, this.bloc.dataEnd()) : { from: '', to: '' };
+  });
+  protected readonly dates = computed(() => {
+    const r = this.report();
+    return r ? periodDates(r, this.bloc.dataEnd(), Math.floor(Date.now() / 1000)) : '';
+  });
+  protected readonly rangeName = computed(
+    () => REPORT_RANGES.find((x) => x.id === this.report()?.range)?.label ?? '',
+  );
+  /** The day of the newest ingested data, in words. */
+  protected readonly newestDay = computed(() =>
+    periodDates(
+      { range: null, from: iso(this.bloc.dataEnd() - 1), to: iso(this.bloc.dataEnd()) },
+      this.bloc.dataEnd(),
+      Math.floor(Date.now() / 1000),
+    ),
+  );
+  /** Custom dates that start after the newest data: the newest data's day, else null. */
+  protected readonly outside = computed(() => {
+    const r = this.report();
+    if (!r?.from || !r.to || this.final()) return null;
+    return Date.parse(r.from) / 1000 >= this.bloc.dataEnd() ? this.newestDay() : null;
+  });
   protected readonly add = ADD;
   protected readonly rewrites: { how: RewriteHow; label: string }[] = [
     { how: 'clearer', label: '✦ Clearer' },
@@ -922,6 +1009,10 @@ export class ReportEditor implements OnChanges {
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', id: this.id() });
+  }
+
+  protected pickDates(from: string, to: string): void {
+    this.bloc.add({ type: 'datesPicked', from, to });
   }
 
   protected patch(id: string, patch: Partial<ReportBlock>): void {

@@ -3,6 +3,7 @@
 
 import type { ChartSnapshot, ReportDocument, ReportKpi } from '../data/models/reports';
 import { compact } from './chart-image';
+import { periodDates } from './report-draft';
 import { snapshotTable } from './report-snapshot';
 
 // One document model for both exports: the PDF and the DOCX writer each turn it into their own format, so the two
@@ -105,17 +106,13 @@ export function textItems(text: string): ExportItem[] {
 /** A value for a table cell. */
 export const cell = (v: number | null): string => (v === null ? '–' : compact(v));
 
-/** The words for a report's period. */
-export function periodWords(r: Pick<ReportDocument, 'range' | 'from' | 'to'>): string {
-  if (r.from && r.to) return `${r.from.slice(0, 10)} to ${r.to.slice(0, 10)}`;
-  const words: Record<string, string> = {
-    last_24h: 'The last 24 hours',
-    last_7d: 'The last 7 days',
-    last_30d: 'The last 30 days',
-    last_90d: 'The last 90 days',
-    last_365d: 'The last 12 months',
-  };
-  return (r.range && words[r.range]) || 'All data';
+/**
+ * The words for a report's period: the days it covers, both ends included ("29 Nov 2025 – 5 Dec 2025"). A relative
+ * period ("7 days") is counted back from `at`, the end of the newest ingested data when the file is made.
+ */
+export function periodWords(r: Pick<ReportDocument, 'range' | 'from' | 'to'>, at: number): string {
+  if (!(r.from && r.to) && !r.range) return 'All data';
+  return periodDates(r, at, at, true);
 }
 
 const longDate = (iso: string) =>
@@ -131,7 +128,12 @@ export type DrawChart = (
  * The report as an export document. Charts need a snapshot (the editor reads one for every chart before
  * exporting): a picture when the shape has one, plus nothing else; a 'table' shape becomes a table.
  */
-export function exportDoc(r: ReportDocument, draw: DrawChart, brand = 'daph'): ExportDoc {
+export function exportDoc(
+  r: ReportDocument,
+  draw: DrawChart,
+  at = Math.floor(Date.now() / 1000),
+  brand = 'daph',
+): ExportDoc {
   const items: ExportItem[] = [];
   for (const b of r.blocks) {
     switch (b.type) {
@@ -193,7 +195,7 @@ export function exportDoc(r: ReportDocument, draw: DrawChart, brand = 'daph'): E
   }
   return {
     title: r.title,
-    period: periodWords(r),
+    period: periodWords(r, at),
     status: r.status === 'final' && r.finalizedAt ? `Final, ${longDate(r.finalizedAt)}` : 'Draft',
     author: r.ownerName,
     brand,
