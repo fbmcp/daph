@@ -19,3 +19,19 @@ export function problemText(e: unknown): string {
       .join('; ');
   return body?.detail ?? body?.title ?? 'invalid';
 }
+
+/**
+ * A message for the user about a failed call: the text for its status from `byStatus`, else the refused fields, else
+ * `fallback`. Errors that are not HTTP errors (a fetch that failed) give their own message.
+ */
+export function problemMessage(
+  e: unknown,
+  fallback: string,
+  byStatus: Record<number, string> = {},
+): string {
+  const status = httpStatus(e);
+  if (byStatus[status]) return byStatus[status];
+  if (status === 400) return problemText(e);
+  if (status === 0 && e instanceof Error && e.message) return e.message;
+  return status ? `${fallback} (HTTP ${status})` : fallback;
+}

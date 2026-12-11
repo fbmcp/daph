@@ -63,6 +63,7 @@ const NO_WORKSPACE: WorkspaceDef = {
   inferred: true,
   defaultRange: 'all',
   entityLabel: '',
+  sourceLabel: '',
   workflows: [],
 };
 
@@ -95,12 +96,15 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
   readonly geoField = computed(() => this.state().geoField ?? primaryGeo(this.roles()));
   readonly compField = computed(() => this.state().compField ?? this.roles().propertyTypeField);
   readonly geoLabel = computed(
-    () => this.geoTabs().find((t) => t.field === this.state().geoField)?.label ?? this.geoField(),
+    () => this.geoTabs().find((t) => t.field === this.geoField())?.label ?? this.geoField(),
+  );
+  /** What the entity picker lists: the top geographic level. */
+  readonly topGeoLabel = computed(
+    () => this.geoTabs().find((t) => t.field === primaryGeo(this.roles()))?.label ?? 'Region',
   );
   readonly compTabs = computed(() => compTabs(this.roles()));
   readonly compLabel = computed(
-    () =>
-      this.compTabs().find((t) => t.field === this.state().compField)?.label ?? this.compField(),
+    () => this.compTabs().find((t) => t.field === this.compField())?.label ?? this.compField(),
   );
 
   private readonly countyRead = queryRead(() => countiesQuery(this.roles(), this.config()));

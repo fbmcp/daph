@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChartData } from '../../charts/time-chart';
-import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
+import type { AnalyticsQuery, AnalyticsResult, QueryFilter, QueryMetric } from '../../data/query';
 import { FacetRow } from '../../ui/widgets/facet-panel';
 import { WaterfallItem } from '../../charts/waterfall-chart';
 import { KpiCardItem } from '../../ui/widgets/kpi-ribbon';
@@ -13,7 +13,12 @@ import {
   resolveSemanticField,
   resolveSemanticFieldList,
 } from '../shared/schema-introspect';
-import { workflowByRole, WorkspaceDef, WorkspaceWorkflow } from '../shared/workspace-resolver';
+import {
+  stringSlot,
+  workflowByRole,
+  WorkspaceDef,
+  WorkspaceWorkflow,
+} from '../shared/workspace-resolver';
 
 /** The Entities dashboard's tunable values. */
 export interface HotelsConfig {
@@ -549,10 +554,19 @@ export function trendQuery(
   };
 }
 
-/** Whether a segment breakdown shows revenue, or counts because its workflow has none. */
-function hasRevenue(roles: HotelsRoles, dim: ResolvedField): boolean {
-  return roles.totalRevenue?.workflow.dto.id === dim.workflow.dto.id;
+/**
+ * The revenue measure of the workflow a segment dimension lives in: the dashboard's own revenue field when it is
+ * that workflow's, else the workflow's `totalRevenue` slot or its `total_revenue` measure. Without one the
+ * breakdown counts rows.
+ */
+export function segmentRevenueField(roles: HotelsRoles, dim: ResolvedField): string | undefined {
+  if (roles.totalRevenue?.workflow.dto.id === dim.workflow.dto.id) return roles.totalRevenue.field;
+  const slot = stringSlot(dim.workflow, 'totalRevenue', 'total_revenue');
+  return hasSafeField(dim.workflow, slot, 'measure') ? slot : undefined;
 }
+
+const revenueMetric = (field: string | undefined): QueryMetric =>
+  field ? { agg: 'sum', field, alias: 'rev' } : { agg: 'count', alias: 'rev' };
 
 export function mixQuery(
   roles: HotelsRoles,
@@ -566,9 +580,7 @@ export function mixQuery(
     ...time(scope),
     filters: [...entityFilters(roles, scope), ...scope.filters],
     groupBy: [{ field: dim.field }],
-    metrics: hasRevenue(roles, dim)
-      ? [{ agg: 'sum', field: roles.totalRevenue!.field, alias: 'rev' }]
-      : [{ agg: 'count', alias: 'rev' }],
+    metrics: [revenueMetric(segmentRevenueField(roles, dim))],
     sortBy: 'rev',
     desc: true,
     pageSize: config.segmentLimit,
@@ -638,7 +650,7 @@ export function mixRows(
   filters: readonly QueryFilter[],
 ): FacetRow[] {
   if (!dim) return [];
-  const money = hasRevenue(roles, dim);
+  const money = !!segmentRevenueField(roles, dim);
   const active = pickedValues(filters, dim.field);
   return (res?.rows ?? []).map((r) => {
     const key = r.keys[0] ?? '(other)';

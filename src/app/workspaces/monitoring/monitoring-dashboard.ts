@@ -3,6 +3,7 @@
 
 import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { TimeChart } from '../../charts/time-chart';
+import { AssistService } from '../../ai/assist';
 import { plural } from '../../core/dataset';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
@@ -86,6 +87,16 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [headline]="bloc.verdict().headline"
         [sub]="bloc.verdict().sub"
       />
+      @if (ai()) {
+        <button
+          type="button"
+          class="btn ghost small explain-verdict"
+          title="Ask the assistant what is behind this"
+          (click)="bloc.add({ type: 'explainPressed' })"
+        >
+          ✦ Explain this
+        </button>
+      }
       <app-kpi-ribbon [items]="bloc.kpis()" (pick)="bloc.add({ type: 'kpiPicked', id: $event })" />
     </section>
 
@@ -381,6 +392,8 @@ export class MonitoringDashboard implements OnChanges {
   };
 
   readonly workspace = input.required<WorkspaceDef>();
+  /** Whether the assistant can be asked: then the verdict has "Explain this". */
+  protected readonly ai = inject(AssistService).available;
   readonly config = input<Partial<MonitoringConfig>>({});
 
   ngOnChanges(): void {

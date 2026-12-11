@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { AssistService } from '../ai/assist';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { compact } from '../charts/format';
@@ -104,6 +105,16 @@ import { WorkspaceHubBloc } from './workspace-hub.bloc';
                     <span class="arrow" aria-hidden="true">→</span>
                   }
                 </a>
+                @if (ai()) {
+                  <button
+                    type="button"
+                    class="btn ghost small explain"
+                    title="Ask the assistant what is behind this"
+                    (click)="bloc.add({ type: 'explained', item })"
+                  >
+                    ✦ Explain
+                  </button>
+                }
               </li>
             }
           </ul>
@@ -256,6 +267,18 @@ import { WorkspaceHubBloc } from './workspace-hub.bloc';
     }
     .look li + li {
       border-top: 1px solid var(--line);
+    }
+    .look li {
+      display: flex;
+      align-items: center;
+    }
+    .look li .look-row {
+      flex: 1;
+      min-width: 0;
+    }
+    .explain {
+      flex: none;
+      margin-right: 10px;
     }
     .look-row {
       display: flex;
@@ -444,6 +467,8 @@ export class WorkspaceHub {
   protected readonly workflows = this.bloc.workflows;
   protected readonly workspaces = this.bloc.workspaces;
   protected readonly compact = compact;
+  /** Whether the assistant can be asked: then each finding has "Explain". */
+  protected readonly ai = inject(AssistService).available;
 
   protected meta(ws: WorkspaceDef) {
     return PRESET_META[ws.preset];

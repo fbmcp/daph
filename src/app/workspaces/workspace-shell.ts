@@ -14,6 +14,7 @@ import { RealEstateDashboard } from './real-estate/real-estate-dashboard';
 import { PRESET_META } from './shared/workspace-resolver';
 import { WorkspaceShellBloc } from './workspace-shell.bloc';
 import { WorkspaceWorkbench } from './workspace-workbench';
+import { AiChat } from '../ai/ai-chat';
 
 /**
  * Host page for `/w/:workspace` and `/w/:workspace/workbench`.
@@ -33,6 +34,7 @@ import { WorkspaceWorkbench } from './workspace-workbench';
     FinancialDashboard,
     RealEstateDashboard,
     WorkspaceWorkbench,
+    AiChat,
   ],
   template: `
     @if (workflows.error()) {
@@ -77,6 +79,17 @@ import { WorkspaceWorkbench } from './workspace-workbench';
             @if (canUpload()) {
               <button type="button" class="btn" (click)="uploadDlg.open()">Upload data</button>
             }
+            @if (ai()) {
+              <button
+                type="button"
+                class="btn"
+                [class.primary]="!chatOpen()"
+                [attr.aria-pressed]="chatOpen()"
+                (click)="toggleChat()"
+              >
+                ✦ Ask
+              </button>
+            }
           </div>
         </header>
 
@@ -88,30 +101,37 @@ import { WorkspaceWorkbench } from './workspace-workbench';
         />
       }
 
-      @if (mode() === 'workbench') {
-        <app-workspace-workbench [workspace]="ws" />
-      } @else {
-        <!-- Tracked by slug: another workspace gets a new dashboard, so its BLoC starts over. -->
-        @for (current of [ws]; track current.slug) {
-          @switch (ws.preset) {
-            @case ('monitoring') {
-              <app-monitoring-dashboard [workspace]="ws" />
-            }
-            @case ('schools') {
-              <app-schools-dashboard [workspace]="ws" />
-            }
-            @case ('hotels') {
-              <app-hotels-dashboard [workspace]="ws" />
-            }
-            @case ('financial') {
-              <app-financial-dashboard [workspace]="ws" />
-            }
-            @case ('real-estate') {
-              <app-real-estate-dashboard [workspace]="ws" />
+      <div class="ws-body" [class.with-chat]="chatOpen() && !kiosk.active()">
+        <div class="ws-main">
+          @if (mode() === 'workbench') {
+            <app-workspace-workbench [workspace]="ws" />
+          } @else {
+            <!-- Tracked by slug: another workspace gets a new dashboard, so its BLoC starts over. -->
+            @for (current of [ws]; track current.slug) {
+              @switch (ws.preset) {
+                @case ('monitoring') {
+                  <app-monitoring-dashboard [workspace]="ws" />
+                }
+                @case ('schools') {
+                  <app-schools-dashboard [workspace]="ws" />
+                }
+                @case ('hotels') {
+                  <app-hotels-dashboard [workspace]="ws" />
+                }
+                @case ('financial') {
+                  <app-financial-dashboard [workspace]="ws" />
+                }
+                @case ('real-estate') {
+                  <app-real-estate-dashboard [workspace]="ws" />
+                }
+              }
             }
           }
+        </div>
+        @if (chatOpen() && !kiosk.active()) {
+          <app-ai-chat [scope]="scope()" [keepable]="false" (collapse)="toggleChat()" />
         }
-      }
+      </div>
     } @else {
       <section class="panel missing">
         <h2>Workspace not found</h2>
@@ -125,6 +145,34 @@ import { WorkspaceWorkbench } from './workspace-workbench';
   styles: `
     :host {
       display: block;
+    }
+    .ws-body.with-chat {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+      gap: var(--sp-5);
+      align-items: start;
+    }
+    .ws-main {
+      min-width: 0;
+    }
+    .ws-body app-ai-chat {
+      position: sticky;
+      top: calc(var(--topbar-h) + 16px);
+      height: calc(100vh - var(--topbar-h) - 40px);
+    }
+    @media (max-width: 1100px) {
+      .ws-body.with-chat {
+        display: block;
+      }
+      .ws-body app-ai-chat {
+        position: fixed;
+        z-index: 60;
+        top: auto;
+        right: 12px;
+        bottom: 12px;
+        width: min(420px, calc(100vw - 24px));
+        height: min(72vh, 680px);
+      }
     }
     .ws-head {
       display: flex;
@@ -216,6 +264,13 @@ export class WorkspaceShell implements OnChanges {
   protected readonly active = this.bloc.active;
   protected readonly wsDtos = this.bloc.wsDtos;
   protected readonly canUpload = this.bloc.canUpload;
+  protected readonly ai = this.bloc.ai;
+  protected readonly chatOpen = this.bloc.chatOpen;
+  protected readonly scope = this.bloc.scope;
+
+  protected toggleChat(): void {
+    this.bloc.add({ type: 'chatToggled', open: !this.chatOpen() });
+  }
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', slug: this.workspace() });

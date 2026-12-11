@@ -46,7 +46,8 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
   - [docs/features/attention.md](docs/features/attention.md): the signals behind the verdict, KPIs and fleet states.
   - [docs/features/filters.md](docs/features/filters.md): filters and scope.
   - [docs/features/dashboards.md](docs/features/dashboards.md): custom dashboards and tiles.
-  - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant.
+  - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant, its notes per vertical, model size and ratings.
+  - [docs/features/reports.md](docs/features/reports.md): reports drafted by hand or by the assistant, exported as PDF or DOCX.
   - [docs/features/subjects.md](docs/features/subjects.md): workflows linked by a subject field.
   - [docs/features/runs.md](docs/features/runs.md): starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor, groups, agents, appearance.

@@ -13,6 +13,7 @@ import { AssistService } from '../ai/assist';
 import { Api } from '../api/generated/api';
 import * as api from '../api/generated/functions';
 import { AuthApi } from '../auth-api/auth-api';
+import { AuthState } from '../core/auth';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { LiveService } from '../core/live';
 
@@ -22,6 +23,9 @@ vi.hoisted(() => {
 });
 
 type Answer = (params: never) => unknown;
+
+/** What the pages sent to fbmcp-assist. */
+const assistSent: { fn: string; body: unknown }[] = [];
 
 const workflow = (id: string, group?: string) => ({
   id,
@@ -67,6 +71,7 @@ async function open<T>(
       provideRouter([{ path: '**', component: Blank }]),
       { provide: Api, useValue: { invoke, rootUrl: '' } },
       { provide: AuthApi, useValue: { invoke: async () => ({ roles: ['admin'] }) } },
+      { provide: AuthState, useValue: { signedIn: signal(true) } },
       { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
       {
         provide: LiveService,
@@ -82,7 +87,47 @@ async function open<T>(
         useValue: {
           configured: true,
           info: async () => ({ enabled: true }),
-          settings: async () => ({ enabled: false, provider: 'openai', model: '', cloud: false }),
+          settings: async () => ({
+            enabled: false,
+            provider: 'openai',
+            model: '',
+            cloud: false,
+            profile: '',
+          }),
+          checkModel: async (body: unknown) => {
+            assistSent.push({ fn: 'checkModel', body });
+            return {
+              ok: false,
+              seconds: 4,
+              steps: [{ id: 'tools', label: 'Calls a tool', ok: true, detail: 'count_matches' }],
+              summary: 'It called the tool but misread the number.',
+              suggestedProfile: 'small',
+            };
+          },
+          saveSettings: async (body: unknown) => {
+            assistSent.push({ fn: 'saveSettings', body });
+            return {
+              enabled: true,
+              provider: 'openai',
+              model: 'm',
+              cloud: false,
+              profile: 'small',
+            };
+          },
+          verticals: async () => [
+            {
+              preset: 'hotels',
+              title: 'Hotels',
+              module: 'Occupancy is booked nights over rooms.',
+              starters: ['How full were we?'],
+            },
+            {
+              preset: 'general',
+              title: 'General',
+              module: 'Any data.',
+              starters: ['What changed?'],
+            },
+          ],
         },
       },
     ],
@@ -270,6 +315,67 @@ describe('settings, runs and license pages', () => {
     ai.button('Cloud API').click();
     await settle(ai.fixture);
     expect(ai.el.querySelector<HTMLInputElement>('input.mono')!.value).toContain('opencode.ai');
+  });
+
+  it('picks a model size, checks the model and uses the size it suggests', async () => {
+    assistSent.length = 0;
+    const { AiModelSettings } = await import('./ai-model');
+    const ai = await open(AiModelSettings, []);
+    ai.button('Check the model').click();
+    await settle(ai.fixture);
+    expect(ai.el.textContent).toContain('misread the number');
+    expect((assistSent[0].body as { profile: string }).profile).toBe('');
+    ai.button('Use small').click();
+    await settle(ai.fixture);
+    const on = ai.el.querySelector('[role=radiogroup][aria-label="Model size"] .on')!;
+    expect(on.textContent!.trim()).toBe('Small');
+    expect(ai.el.textContent).toContain('one tool at a time');
+  });
+
+  it('edits a vertical’s notes and starter questions, sending the version it read', async () => {
+    const { AiPromptsSettings } = await import('./ai-prompts');
+    const prompt = (preset: string, eTag = '"p0"') => ({
+      preset,
+      instructions: '',
+      starters: null,
+      version: 0,
+      updatedBy: null,
+      updatedAt: null,
+      eTag,
+    });
+    const page = await open(AiPromptsSettings, [
+      [
+        api.listAssistantPrompts,
+        () =>
+          ['monitoring', 'schools', 'hotels', 'financial', 'real-estate', 'general'].map((p) =>
+            prompt(p),
+          ),
+      ],
+      [
+        api.storeAssistantPrompt,
+        (p: { preset: string; body: { instructions: string; starters: string[] | null } }) => ({
+          ...prompt(p.preset, '"p1"'),
+          ...p.body,
+          version: 1,
+        }),
+      ],
+      [api.listAssistantFeedback, () => ({ total: 0, up: 0, down: 0, items: [] })],
+    ]);
+    page.button('Hotels').click();
+    await settle(page.fixture);
+    expect(page.el.querySelector('pre')!.textContent).toContain('booked nights');
+    type(page.el.querySelector<HTMLTextAreaElement>('textarea')!, 'We have 120 rooms.');
+    await settle(page.fixture);
+    page.button('Save').click();
+    await settle(page.fixture);
+    const sent = page.sent(api.storeAssistantPrompt)[0] as {
+      preset: string;
+      'If-Match': string;
+      body: { instructions: string };
+    };
+    expect(sent.preset).toBe('hotels');
+    expect(sent['If-Match']).toBe('"p0"');
+    expect(sent.body.instructions).toBe('We have 120 rooms.');
   });
 
   it('sends one request id for a run, however often Start is pressed', async () => {

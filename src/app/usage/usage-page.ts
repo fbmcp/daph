@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { relativeTime } from '../settings/format';
 import { SegPill } from '../ui/seg-pill';
+import { AiUsage } from './ai-usage';
 import { actionLabel, duration, pageLabel, placeLabel } from './labels';
 import { RANGES, UsagePageBloc } from './usage-page.bloc';
 import { fillDays } from './usage-days';
@@ -21,7 +22,7 @@ import { fillDays } from './usage-days';
   selector: 'app-usage-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [UsagePageBloc],
-  imports: [RouterLink, SegPill],
+  imports: [RouterLink, SegPill, AiUsage],
   template: `
     <div class="head">
       <div>
@@ -251,6 +252,7 @@ import { fillDays } from './usage-days';
     } @else {
       <div class="skeleton" style="height: 320px"></div>
     }
+    <app-ai-usage />
   `,
   styles: `
     :host {

@@ -22,6 +22,91 @@ export interface AssistInfo {
   maxToolRounds: number;
   /** Where questions go, for example "opencode.ai". Missing from older fbmcp-assist versions. */
   host?: string;
+  /** The model profile in use: small, medium or large. Missing from older versions (medium). */
+  profile?: ModelProfile;
+  /** How many report sections daph may draft at the same time. Missing from older versions (1). */
+  sectionsAtOnce?: number;
+  /** Each user's daily token limit; 0 for none. */
+  dailyTokens?: number;
+}
+
+/** How much the model is given at once: small local models get short rules, few tools and one call at a time. */
+export type ModelProfile = 'small' | 'medium' | 'large';
+
+/** A dashboard vertical as fbmcp-assist ships it: its prompt module (read-only) and starter questions. */
+export interface Vertical {
+  preset: string;
+  title: string;
+  module: string;
+  starters: string[];
+}
+
+/** One step of a model check (Settings > AI model). */
+export interface ModelCheckStep {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+  seconds: number;
+}
+
+/** A model check: what the model managed, and the profile it suggests ('' when it cannot read data with tools). */
+export interface ModelCheck {
+  steps: ModelCheckStep[];
+  suggestedProfile: ModelProfile | '';
+  summary: string;
+}
+
+/** One user's use of one model on one UTC day. */
+export interface AiUsageRow {
+  day: string;
+  userId: string;
+  userName: string;
+  model: string;
+  questions: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/**
+ * Where the user is, sent with a question: the workspace's vertical and name, its workflows and what the page shows.
+ * The vertical picks the prompt module and the installation's notes.
+ */
+export interface ScopeContext {
+  preset?: string;
+  workspace?: string;
+  workflows?: string[];
+  range?: string;
+  from?: string;
+  to?: string;
+  /** The page's filters in words, for example "school = A; grade 5–10". */
+  filters?: string;
+  entity?: string;
+}
+
+/** What /v1/chat is asked for: an answer (chat), a report outline, one report section, or a rewritten paragraph. */
+export type ChatMode = 'chat' | 'outline' | 'section' | 'rewrite';
+
+/** The report section to write (mode "section"). */
+export interface SectionRequest {
+  reportTitle?: string;
+  heading: string;
+  ask?: string;
+  /** The other headings of the report, so the section does not repeat them. */
+  others?: string[];
+}
+
+/** A proposed report outline. */
+export interface ReportOutline {
+  title: string;
+  sections: { heading: string; ask: string }[];
+}
+
+/** What a question carries besides the conversation. */
+export interface ChatExtras {
+  scope?: ScopeContext | null;
+  mode?: ChatMode;
+  section?: SectionRequest;
 }
 
 /** The model settings an admin changes (fbmcp-assist's GET/PUT /v1/settings). The key itself never comes back. */
@@ -37,6 +122,10 @@ export interface ModelSettings {
   apiKeyHint: string | null;
   /** False while the service still uses its own configuration. */
   saved: boolean;
+  /** The profile an admin chose; '' chooses from where the model runs. Missing from older versions. */
+  profile?: ModelProfile | '';
+  /** The profile in use. */
+  resolvedProfile?: ModelProfile;
 }
 
 /** A change of the model settings. `apiKey`: omitted keeps the saved key, '' removes it. */
@@ -46,6 +135,8 @@ export interface ModelSettingsChange {
   model: string;
   cloud: boolean;
   apiKey?: string;
+  /** Omitted keeps the saved profile; '' chooses automatically. */
+  profile?: ModelProfile | '';
 }
 
 /** A refused change: a message per field (baseUrl, model, apiKey, provider). */
@@ -75,8 +166,10 @@ export type AssistEvent =
   | { type: 'step'; text: string }
   | { type: 'text'; delta: string }
   | { type: 'tile'; tile: DashboardTile }
+  | { type: 'outline'; outline: ReportOutline }
+  | { type: 'section'; text: string; tiles: string[]; sources: string[] }
   | { type: 'error'; message: string }
-  | { type: 'done' };
+  | { type: 'done'; inputTokens?: number; outputTokens?: number };
 
 /**
  * daph's client of fbmcp-assist. Without `assistUrl` there is no AI mode. With it, AI mode is on only while
@@ -130,7 +223,16 @@ export class AssistService {
     dashboard: DashboardContext | null,
     conversationId: string,
     signal: AbortSignal,
+    extras: ChatExtras = {},
   ): AsyncGenerator<AssistEvent> {
+    const body = {
+      messages,
+      dashboard,
+      conversationId,
+      ...(extras.scope ? { scope: extras.scope } : {}),
+      ...(extras.mode && extras.mode !== 'chat' ? { mode: extras.mode } : {}),
+      ...(extras.section ? { section: extras.section } : {}),
+    };
     const res = await fetch(`${this.config.assistUrl}/v1/chat`, {
       method: 'POST',
       headers: {
@@ -138,7 +240,7 @@ export class AssistService {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${await this.token()}`,
       },
-      body: JSON.stringify({ messages, dashboard, conversationId }),
+      body: JSON.stringify(body),
       signal,
       cache: 'no-store',
     });
@@ -205,6 +307,27 @@ export class AssistService {
     return (await res.json()) as { ok: boolean; message: string };
   }
 
+  /** Tries the model of a change on a stand-in tool and suggests a profile. Nothing is saved. */
+  async checkModel(change: ModelSettingsChange): Promise<ModelCheck> {
+    const res = await this.send('POST', '/v1/settings/check', change);
+    if (!res.ok) throw await settingsError(res);
+    return (await res.json()) as ModelCheck;
+  }
+
+  /** The shipped prompt module and starter questions of each vertical. */
+  async verticals(): Promise<Vertical[]> {
+    const res = await this.send('GET', '/v1/verticals');
+    if (!res.ok) throw new Error(await problem(res));
+    return (await res.json()) as Vertical[];
+  }
+
+  /** Questions and tokens per user, model and day (admins). */
+  async usage(days = 30): Promise<AiUsageRow[]> {
+    const res = await this.send('GET', `/v1/usage?days=${days}`);
+    if (!res.ok) throw new Error(await problem(res));
+    return (await res.json()) as AiUsageRow[];
+  }
+
   /** The models the server of a change offers that can call tools. Empty when it does not say. */
   async listModels(change: ModelSettingsChange): Promise<string[]> {
     const res = await this.send('POST', '/v1/settings/models', change);
@@ -247,10 +370,38 @@ export function toEvent(event: string, data: string): AssistEvent | null {
       return { type: 'text', delta: String(d['delta'] ?? '') };
     case 'tile':
       return { type: 'tile', tile: d as unknown as DashboardTile };
+    case 'outline': {
+      const sections = Array.isArray(d['sections'])
+        ? (d['sections'] as Record<string, unknown>[])
+        : [];
+      return {
+        type: 'outline',
+        outline: {
+          title: String(d['title'] ?? ''),
+          sections: sections.map((x) => ({
+            heading: String(x['heading'] ?? ''),
+            ask: String(x['ask'] ?? ''),
+          })),
+        },
+      };
+    }
+    case 'section':
+      return {
+        type: 'section',
+        text: String(d['text'] ?? ''),
+        tiles: Array.isArray(d['tiles']) ? (d['tiles'] as unknown[]).map(String) : [],
+        sources: Array.isArray(d['sources']) ? (d['sources'] as unknown[]).map(String) : [],
+      };
     case 'error':
       return { type: 'error', message: String(d['message'] ?? 'The answer failed.') };
-    case 'done':
-      return { type: 'done' };
+    case 'done': {
+      const usage = (d['usage'] ?? {}) as Record<string, unknown>;
+      return {
+        type: 'done',
+        inputTokens: Number(usage['inputTokens'] ?? 0),
+        outputTokens: Number(usage['outputTokens'] ?? 0),
+      };
+    }
     default:
       return null;
   }
@@ -279,6 +430,15 @@ async function settingsError(res: Response): Promise<SettingsError> {
 /** A short reason for a refused request: the validation problem's first error, or the status. */
 async function problem(res: Response): Promise<string> {
   if (res.status === 401 || res.status === 403) return 'The assistant did not accept your sign-in.';
+  if (res.status === 429) {
+    try {
+      const p = (await res.json()) as { detail?: string };
+      if (p.detail) return p.detail;
+    } catch {
+      // Not JSON: fall through.
+    }
+    return 'Too many questions at once. Wait a minute and ask again.';
+  }
   try {
     const p = (await res.json()) as { title?: string; errors?: Record<string, string[]> };
     const first = Object.values(p.errors ?? {})[0]?.[0];

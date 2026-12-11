@@ -50,7 +50,7 @@ import { WorkspaceWorkbenchBloc } from './workspace-workbench.bloc';
           [toIso]="bounds().toIso"
           [untimed]="bounds().range === 'all'"
           [terminal]="drill.state().entity"
-          [sourceLabel]="workspace().entityLabel"
+          [sourceLabel]="workspace().sourceLabel"
           [initialMetric]="param('m')"
           [initialDim]="param('dim')"
           [initialDim2]="param('dim2')"
@@ -79,7 +79,7 @@ import { WorkspaceWorkbenchBloc } from './workspace-workbench.bloc';
             [to]="toSec()"
             [untimed]="bounds().range === 'all'"
             [terminal]="terminal()"
-            [sourceLabel]="workspace().entityLabel"
+            [sourceLabel]="workspace().sourceLabel"
             [attrs]="rowAttrs()"
             [text]="drill.state().q ?? ''"
             [selected]="drill.state().row"
@@ -90,7 +90,7 @@ import { WorkspaceWorkbenchBloc } from './workspace-workbench.bloc';
         @if (drill.state().row; as rid) {
           <app-row-drawer
             [rowId]="rid"
-            [sourceLabel]="workspace().entityLabel"
+            [sourceLabel]="workspace().sourceLabel"
             (closed)="drill.closeRow()"
             (openRow)="drill.openRow($event)"
             (showTerminal)="drill.setEntity($event)"

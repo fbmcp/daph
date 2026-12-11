@@ -3,12 +3,17 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { SessionRepository } from '../data/session.repository';
+import { AuthState } from './auth';
 
 /** The signed-in user's name and roles. fbmcp-a and fbmcp-c check every call; this only hides what would be refused. */
 @Injectable({ providedIn: 'root' })
 export class Me {
   private readonly session = inject(SessionRepository);
-  private readonly me = resource({ loader: () => this.session.me() });
+  private readonly auth = inject(AuthState);
+  private readonly me = resource({
+    params: () => this.auth.signedIn() || undefined,
+    loader: () => this.session.me(),
+  });
   private readonly roles = computed(() => (this.me.hasValue() ? this.me.value().roles : []));
   readonly userName = computed(() => (this.me.hasValue() ? this.me.value().userName : null));
 

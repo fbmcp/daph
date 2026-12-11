@@ -2,14 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { ModelSettings, ModelSettingsChange, SettingsError } from '../ai/assist';
+import {
+  ModelCheck,
+  ModelProfile,
+  ModelSettings,
+  ModelSettingsChange,
+  SettingsError,
+} from '../ai/assist';
 import { AssistRepository } from '../data/assist.repository';
 import { Bloc } from '../core/bloc/bloc';
 import { Me } from '../core/me';
 
 /** Where the model runs. Each is one provider, with or without "questions leave this installation". */
 export type Place = 'local' | 'cloud' | 'claude';
-export type AiAction = 'save' | 'test' | 'models' | 'off';
+export type AiAction = 'save' | 'test' | 'models' | 'off' | 'check';
 
 /** Addresses to fill in with one click. */
 export const PRESETS: Record<Place, { label: string; url: string }[]> = {
@@ -36,6 +42,8 @@ export interface AiModelState {
   apiKey: string;
   removeKey: boolean;
   model: string;
+  /** '' chooses from where the model runs. */
+  profile: ModelProfile | '';
   dirty: boolean;
   models: string[];
   modelsNote: string | null;
@@ -43,9 +51,11 @@ export interface AiModelState {
   error: string | null;
   fields: Record<string, string>;
   result: { ok: boolean; message: string } | null;
+  /** The last model check, until the form changes. */
+  check: ModelCheck | null;
 }
 
-type Edit = Partial<Pick<AiModelState, 'baseUrl' | 'apiKey' | 'removeKey' | 'model'>>;
+type Edit = Partial<Pick<AiModelState, 'baseUrl' | 'apiKey' | 'removeKey' | 'model' | 'profile'>>;
 
 export type AiModelEvent =
   | { type: 'opened' }
@@ -57,6 +67,7 @@ export type AiModelEvent =
   | { type: 'shown'; settings: ModelSettings; message: string }
   | { type: 'tested'; result: { ok: boolean; message: string } }
   | { type: 'listed'; models: string[] }
+  | { type: 'checked'; check: ModelCheck }
   | { type: 'failed'; error: string | null; fields: Record<string, string> }
   | { type: 'ended' };
 
@@ -68,13 +79,14 @@ function show(state: AiModelState, s: ModelSettings): AiModelState {
     place: s.provider === 'anthropic' ? 'claude' : s.cloud ? 'cloud' : 'local',
     baseUrl: s.baseUrl ?? '',
     model: s.model,
+    profile: s.profile ?? '',
     apiKey: '',
     removeKey: false,
     dirty: false,
   };
 }
 
-const untouched = { dirty: true, result: null, error: null, fields: {} };
+const untouched = { dirty: true, result: null, error: null, fields: {}, check: null };
 
 @Injectable()
 export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
@@ -103,6 +115,7 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
       apiKey: '',
       removeKey: false,
       model: '',
+      profile: '',
       dirty: false,
       models: [],
       modelsNote: null,
@@ -110,6 +123,7 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
       error: null,
       fields: {},
       result: null,
+      check: null,
     });
   }
 
@@ -136,7 +150,16 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
       case 'edited':
         return { ...state, ...event.edit, ...untouched };
       case 'started':
-        return { ...state, busy: event.action, error: null, fields: {}, result: null };
+        return {
+          ...state,
+          busy: event.action,
+          error: null,
+          fields: {},
+          result: null,
+          check: event.action === 'check' ? null : state.check,
+        };
+      case 'checked':
+        return { ...state, check: event.check };
       case 'shown':
         return { ...show(state, event.settings), result: { ok: true, message: event.message } };
       case 'tested':
@@ -171,13 +194,14 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
   }
 
   private change(): ModelSettingsChange {
-    const { place, baseUrl, model, removeKey, apiKey } = this.state();
+    const { place, baseUrl, model, removeKey, apiKey, profile } = this.state();
     const key = apiKey.trim();
     return {
       provider: place === 'claude' ? 'anthropic' : 'openai',
       baseUrl: place === 'claude' ? '' : baseUrl.trim(),
       model: model.trim(),
       cloud: place !== 'local',
+      profile,
       ...(removeKey ? { apiKey: '' } : key ? { apiKey: key } : {}),
     };
   }
@@ -191,6 +215,8 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
         const settings = await this.assist.disable();
         const message = 'AI mode is off. The saved API key is deleted.';
         this.add({ type: 'shown', settings, message });
+      } else if (action === 'check') {
+        this.add({ type: 'checked', check: await this.assist.checkModel(this.change()) });
       } else if (action === 'test') {
         this.add({ type: 'tested', result: await this.assist.testSettings(this.change()) });
       } else {

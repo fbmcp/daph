@@ -34,3 +34,6 @@ an action is a name and, for some, an id. fbmcp-c checks each value against a fi
 - **Where the time went**: time per page and section, with the number of users.
 - **What they did**: actions with the thing they were done to.
 - For one user: recent sessions with their pages and actions.
+- **Assistant** (when daph has an assistant): questions and model tokens per user over 7, 30 or 90 days, today's
+  tokens, and each user's daily limit when one is set. fbmcp-assist counts them; it keeps no questions or answers
+  ([ai-mode.md](ai-mode.md)).

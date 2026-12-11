@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { AssistService } from '../../ai/assist';
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -61,6 +62,7 @@ describe('MonitoringDashboard', () => {
       providers: [
         provideRouter([]),
         { provide: DrillContext, useValue: drill },
+        { provide: AssistService, useValue: { available: signal(false) } },
         { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
         {
           provide: WorkflowGroupStore,

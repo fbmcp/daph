@@ -1,8 +1,8 @@
 # Settings
 
 Settings holds the pages under `/settings`, listed in its side menu: Workflows, Groups, Agents, Licenses,
-[Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI model, and
-Appearance.
+[Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI model and
+AI prompts ([ai-mode.md](ai-mode.md)), and Appearance.
 
 ## Workflows
 

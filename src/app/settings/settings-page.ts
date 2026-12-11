@@ -30,6 +30,7 @@ import { SandboxService } from '../sandbox/sandbox-service';
         }
         @if (aiMode) {
           <a routerLink="ai-model" routerLinkActive="active">AI model</a>
+          <a routerLink="ai-prompts" routerLinkActive="active">AI prompts</a>
         }
         <a routerLink="appearance" routerLinkActive="active">Appearance</a>
       </nav>

@@ -1,11 +1,15 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, effect, inject, Injectable, resource } from '@angular/core';
+import { computed, effect, inject, Injectable, resource, signal } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { UsageTracker } from '../core/usage';
 import { AssistRepository } from '../data/assist.repository';
-import { AssistEvent, ChatMessage, DashboardContext } from './assist';
+import { AssistantRepository } from '../data/assistant.repository';
+import { ReportDocumentsRepository } from '../data/report-documents.repository';
+import { blocksFromAnswer, contentOf, emptyReport } from '../reports/report-blocks';
+import { AssistEvent, ChatMessage, DashboardContext, ScopeContext } from './assist';
+import { readSaved, toggled, writeSaved } from './saved-questions';
 import { parseChat, remembered, serializeChat, Turn, withoutNotes } from './chat-memory';
 import { readChat, writeChat } from './chat-storage';
 
@@ -19,6 +23,10 @@ export interface ChatState {
   conversationId: string;
   /** Counts the questions sent, so a late word of an earlier answer is dropped. */
   run: number;
+  /** Where the visible chat is: a workspace's vertical and what its page shows. Sent with each question. */
+  scope: ScopeContext | null;
+  /** Questions the user pinned. */
+  saved: string[];
 }
 
 export type ChatEvent =
@@ -28,7 +36,18 @@ export type ChatEvent =
   | { type: 'stopped' }
   | { type: 'cleared'; conversationId: string }
   | { type: 'answered'; run: number; event: AssistEvent }
-  | { type: 'ended'; run: number; failure: string | null };
+  | { type: 'ended'; run: number; failure: string | null }
+  | { type: 'scoped'; scope: ScopeContext | null }
+  | { type: 'rated'; index: number; rating: 'up' | 'down'; comment?: string }
+  | { type: 'pinned'; question: string }
+  | { type: 'reportMenuOpened' }
+  | { type: 'addedToReport'; index: number; reportId: string | null }
+  | {
+      type: 'reported';
+      index: number;
+      report: { id: string; title: string } | null;
+      error?: string;
+    };
 
 const newTurn = (question: string): Turn => ({
   question,
@@ -38,6 +57,12 @@ const newTurn = (question: string): Turn => ({
   error: null,
   done: false,
 });
+
+/** The state with turn `index` changed. */
+const editAt = (state: ChatState, index: number, edit: (t: Turn) => Turn): ChatState =>
+  state.turns[index]
+    ? { ...state, turns: state.turns.map((t, i) => (i === index ? edit(t) : t)) }
+    : state;
 
 /** The state with the last turn changed. */
 const editLast = (state: ChatState, edit: (t: Turn) => Turn): ChatState => ({
@@ -53,6 +78,8 @@ function initial(): ChatState {
     busy: false,
     conversationId: saved?.id ?? crypto.randomUUID(),
     run: 0,
+    scope: null,
+    saved: readSaved(),
   };
 }
 
@@ -64,8 +91,33 @@ function initial(): ChatState {
 export class ChatBloc extends Bloc<ChatEvent, ChatState> {
   private readonly assist = inject(AssistRepository);
   private readonly usage = inject(UsageTracker);
+  private readonly assistant = inject(AssistantRepository);
+  private readonly reportsRepo = inject(ReportDocumentsRepository);
 
   readonly info = resource({ loader: () => this.assist.info() });
+  /** The shipped verticals and the installation's own starter questions; both may be missing on older services. */
+  readonly verticals = resource({ loader: () => this.assist.verticals().catch(() => []) });
+  readonly prompts = resource({ loader: () => this.assistant.prompts().catch(() => []) });
+  /** The user's reports, read when the "Add to report" menu first opens. */
+  private readonly reportMenu = signal(false);
+  readonly reports = resource({
+    params: () => (this.reportMenu() ? {} : undefined),
+    loader: () => this.reportsRepo.list(),
+  });
+  readonly scope = computed(() => this.state().scope);
+  readonly saved = computed(() => this.state().saved);
+  /** The starter questions of the chat's vertical: the installation's own, else the shipped ones. */
+  readonly starters = computed(() => {
+    const preset = this.scope()?.preset ?? 'general';
+    const own = this.prompts.hasValue()
+      ? this.prompts.value().find((p) => p.preset === preset)?.starters
+      : null;
+    if (own?.length) return own;
+    const shipped = this.verticals.hasValue()
+      ? this.verticals.value().find((v) => v.preset === preset)?.starters
+      : null;
+    return shipped ?? [];
+  });
   readonly turns = computed(() => this.state().turns);
   readonly busy = computed(() => this.state().busy);
   private readonly conversationId = computed(() => this.state().conversationId);
@@ -110,11 +162,33 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       case 'cleared':
         return {
+          ...state,
           turns: [],
           busy: false,
           conversationId: event.conversationId,
-          run: state.run,
         };
+      case 'scoped': {
+        if (sameScope(state.scope, event.scope)) return state;
+        // Another workspace (or none) is other data: its questions start a new conversation, so a follow-up never
+        // carries the last workspace's answers. A change of page or filter in the same workspace keeps it.
+        const moved = (state.scope?.workspace ?? null) !== (event.scope?.workspace ?? null);
+        return moved && state.turns.length && !state.busy
+          ? { ...state, scope: event.scope, turns: [], conversationId: crypto.randomUUID() }
+          : { ...state, scope: event.scope };
+      }
+      case 'rated':
+        return editAt(state, event.index, (t) => ({ ...t, rating: event.rating }));
+      case 'pinned':
+        return { ...state, saved: toggled(state.saved, event.question) };
+      case 'reportMenuOpened':
+      case 'addedToReport':
+        return state;
+      case 'reported':
+        return editAt(state, event.index, (t) => ({
+          ...t,
+          report: event.report,
+          error: event.error ?? t.error,
+        }));
       case 'answered': {
         if (event.run !== state.run || !state.busy) return state;
         const e = event.event;
@@ -153,6 +227,77 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
       case 'cleared':
         this.abort?.abort();
         break;
+      case 'rated':
+        void this.rate(state, event.index, event.rating, event.comment);
+        break;
+      case 'pinned':
+        writeSaved(this.state().saved);
+        break;
+      case 'reportMenuOpened':
+        this.reportMenu.set(true);
+        break;
+      case 'addedToReport':
+        void this.addToReport(state, event.index, event.reportId);
+        break;
+    }
+  }
+
+  /** Sends the rating to fbmcp-c, with the question and the answer's text, so admins can improve the prompt. */
+  private async rate(
+    state: ChatState,
+    index: number,
+    rating: 'up' | 'down',
+    comment?: string,
+  ): Promise<void> {
+    const t = state.turns[index];
+    if (!t) return;
+    try {
+      await this.assistant.rate({
+        rating,
+        preset: state.scope?.preset ?? null,
+        model: this.info.hasValue() ? this.info.value().model : null,
+        question: t.question,
+        answer: withoutNotes(t.text).slice(0, 4000),
+        comment: comment?.trim() || null,
+      });
+    } catch {
+      // A rating that does not arrive is not worth an error in the chat.
+    }
+  }
+
+  /** Adds an answer to a report (a new one when `reportId` is null): its question, finding and charts. */
+  private async addToReport(
+    state: ChatState,
+    index: number,
+    reportId: string | null,
+  ): Promise<void> {
+    const t = state.turns[index];
+    if (!t) return;
+    const blocks = blocksFromAnswer(t.question, t.text, t.steps, t.tiles);
+    try {
+      const saved = reportId
+        ? await this.reportsRepo
+            .get(reportId)
+            .then((r) =>
+              this.reportsRepo.update(
+                r.id,
+                { ...contentOf(r), blocks: [...r.blocks, ...blocks] },
+                r.eTag,
+              ),
+            )
+        : await this.reportsRepo.create({
+            ...emptyReport(t.question, state.scope?.preset ?? null),
+            blocks,
+          });
+      this.add({ type: 'reported', index, report: { id: saved.id, title: saved.title } });
+      this.reports.reload();
+    } catch {
+      this.add({
+        type: 'reported',
+        index,
+        report: null,
+        error: 'The answer could not be added to the report.',
+      });
     }
   }
 
@@ -169,6 +314,7 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
         dashboard,
         state.conversationId,
         abort.signal,
+        { scope: state.scope },
       )) {
         this.add({ type: 'answered', run, event });
       }
@@ -197,4 +343,9 @@ function messagesOf(turns: readonly Turn[]): ChatMessage[] {
   const messages = history.slice(-40);
   if (messages[0]?.role === 'assistant') messages.shift();
   return messages;
+}
+
+/** Two scopes ask the same thing. */
+function sameScope(a: ScopeContext | null, b: ScopeContext | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }

@@ -56,6 +56,19 @@ export const routes: Routes = [
     loadComponent: dashboardPage,
   },
   {
+    path: 'reports',
+    canActivate: [signedIn, licensed],
+    title: 'Reports · daph',
+    loadComponent: () => import('./reports/reports-page').then((m) => m.ReportsPage),
+  },
+  {
+    path: 'reports/:id',
+    canActivate: [signedIn, licensed],
+    resolve: { dataClock: dataClockReady },
+    title: 'Report · daph',
+    loadComponent: () => import('./reports/report-editor').then((m) => m.ReportEditor),
+  },
+  {
     path: 'settings',
     canActivate: [signedIn, licensed],
     loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
@@ -113,6 +126,12 @@ export const routes: Routes = [
         canActivate: [assistant],
         title: 'AI model · daph',
         loadComponent: () => import('./settings/ai-model').then((m) => m.AiModelSettings),
+      },
+      {
+        path: 'ai-prompts',
+        canActivate: [assistant],
+        title: 'AI prompts · daph',
+        loadComponent: () => import('./settings/ai-prompts').then((m) => m.AiPromptsSettings),
       },
       {
         path: 'runs',

@@ -15,7 +15,8 @@ import {
 import type { DashboardTile } from '../data/dashboard-types';
 import { TileCard } from '../dashboards/tile';
 import { SaveView } from '../graphs/save-view';
-import { DashboardContext } from './assist';
+import { RouterLink } from '@angular/router';
+import { DashboardContext, ScopeContext } from './assist';
 import { followUps, Turn, withoutNotes } from './chat-memory';
 import { ChatBloc } from './chat.bloc';
 
@@ -29,7 +30,7 @@ export interface KeepEvent {
 @Component({
   selector: 'app-ai-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TileCard, SaveView],
+  imports: [TileCard, SaveView, RouterLink],
   template: `
     <div class="panel-head">
       <span class="avatar" aria-hidden="true">
@@ -86,7 +87,9 @@ export interface KeepEvent {
           </span>
           <p class="hello">Ask about your data.</p>
           <p class="muted">
-            @if (dashboard()?.tiles?.length) {
+            @if (scope()?.workspace; as ws) {
+              I can see what this page of “{{ ws }}” shows. Ask about it, or ask something new.
+            } @else if (dashboard()?.tiles?.length) {
               I can see the {{ dashboard()!.tiles.length }} tiles on “{{ dashboard()!.title }}”. Ask
               about them, or ask something new and keep the answer.
             } @else {
@@ -94,10 +97,28 @@ export interface KeepEvent {
             }
           </p>
           <div class="suggestions">
-            @for (s of suggestions; track s) {
+            @for (s of starters(); track s) {
               <button class="suggest-chip" (click)="send(s)">{{ s }}</button>
             }
           </div>
+          @if (saved().length) {
+            <div class="suggestions saved">
+              <span class="faint">Your saved questions</span>
+              @for (s of saved(); track s) {
+                <span class="saved-q">
+                  <button class="suggest-chip" (click)="send(s)">{{ s }}</button>
+                  <button
+                    class="icon tiny"
+                    title="Remove"
+                    aria-label="Remove the saved question"
+                    (click)="pin(s)"
+                  >
+                    ×
+                  </button>
+                </span>
+              }
+            </div>
+          }
         </div>
       }
       @for (t of turns(); track $index; let lastTurn = $last) {
@@ -139,7 +160,7 @@ export interface KeepEvent {
                   }
                 </p>
               }
-              @if (unkept(t) > 1) {
+              @if (keepable() && unkept(t) > 1) {
                 <button class="btn small keep" (click)="keepAll(t, card)">
                   + Add all {{ unkept(t) }} to my dashboard
                 </button>
@@ -147,7 +168,8 @@ export interface KeepEvent {
               @for (tile of t.tiles; track tile.id) {
                 <div class="proposal" #proposal>
                   <app-tile [tile]="tile" [height]="150" />
-                  @if (kept().has(tile.id)) {
+                  @if (!keepable()) {
+                  } @else if (kept().has(tile.id)) {
                     <button
                       class="kept"
                       title="Show it on the dashboard"
@@ -164,6 +186,55 @@ export interface KeepEvent {
                     <app-save-view [options]="[{ label: tile.spec.title, spec: tile.spec }]" />
                   }
                 </div>
+              }
+            </div>
+          }
+          @if (t.done && (t.text || t.tiles.length)) {
+            <div class="answer-actions">
+              <button
+                class="icon tiny"
+                [class.on]="t.rating === 'up'"
+                title="Good answer"
+                aria-label="Good answer"
+                [attr.aria-pressed]="t.rating === 'up'"
+                (click)="rate($index, 'up')"
+              >
+                👍
+              </button>
+              <button
+                class="icon tiny"
+                [class.on]="t.rating === 'down'"
+                title="Wrong or unhelpful answer"
+                aria-label="Wrong or unhelpful answer"
+                [attr.aria-pressed]="t.rating === 'down'"
+                (click)="rate($index, 'down')"
+              >
+                👎
+              </button>
+              <button class="btn ghost small" (click)="pin(t.question)">
+                {{ saved().includes(t.question) ? '★ Saved' : '☆ Save question' }}
+              </button>
+              @if (t.report; as r) {
+                <a class="btn ghost small" [routerLink]="['/reports', r.id]"
+                  >In “{{ r.title }}” ↗</a
+                >
+              } @else {
+                <details class="report-menu" (toggle)="menuToggled($event)">
+                  <summary class="btn ghost small">Add to report ▾</summary>
+                  <div class="menu">
+                    <button class="menu-item" (click)="toReport($index, null, $event)">
+                      + New report
+                    </button>
+                    @if (reports.isLoading()) {
+                      <span class="faint menu-item">Loading reports…</span>
+                    }
+                    @for (r of myReports(); track r.id) {
+                      <button class="menu-item" (click)="toReport($index, r.id, $event)">
+                        {{ r.title }}
+                      </button>
+                    }
+                  </div>
+                </details>
               }
             </div>
           }
@@ -527,6 +598,70 @@ export interface KeepEvent {
       font-size: var(--fs-2xs);
       padding-left: 14px;
     }
+    .answer-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .icon.tiny {
+      width: 28px;
+      height: 28px;
+      opacity: 0.55;
+      filter: grayscale(1);
+    }
+    .icon.tiny.on,
+    .icon.tiny:hover {
+      opacity: 1;
+      filter: none;
+    }
+    .report-menu {
+      position: relative;
+    }
+    .report-menu summary {
+      list-style: none;
+      cursor: pointer;
+    }
+    .report-menu summary::-webkit-details-marker {
+      display: none;
+    }
+    .menu {
+      position: absolute;
+      z-index: 20;
+      bottom: 110%;
+      left: 0;
+      min-width: 220px;
+      max-height: 260px;
+      overflow: auto;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      box-shadow: 0 8px 30px rgb(0 0 0 / 0.12);
+      display: flex;
+      flex-direction: column;
+    }
+    .menu-item {
+      text-align: left;
+      padding: 6px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: var(--fs-sm);
+    }
+    button.menu-item:hover {
+      background: var(--bg);
+    }
+    .saved {
+      margin-top: 10px;
+    }
+    .saved-q {
+      display: inline-flex;
+      align-items: center;
+    }
   `,
 })
 export class AiChat {
@@ -537,6 +672,10 @@ export class AiChat {
   /** "On your dashboard" was clicked: show that tile. */
   readonly reveal = output<string>();
   readonly collapse = output<void>();
+  /** Where the chat is: a workspace's vertical and what its page shows. */
+  readonly scope = input<ScopeContext | null>(null);
+  /** False where there is no dashboard to keep tiles on (a workspace): no "Add to my dashboard". */
+  readonly keepable = input(true);
 
   private readonly chat = inject(ChatBloc);
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('log');
@@ -545,6 +684,14 @@ export class AiChat {
   protected readonly info = this.chat.info;
   protected readonly turns = this.chat.turns;
   protected readonly busy = this.chat.busy;
+  protected readonly saved = this.chat.saved;
+  protected readonly reports = this.chat.reports;
+  protected readonly myReports = computed(() =>
+    this.reports.hasValue() ? this.reports.value().filter((r) => r.mine) : [],
+  );
+  protected readonly starters = computed(() =>
+    this.chat.starters().length ? this.chat.starters() : this.suggestions,
+  );
 
   protected readonly placeholder = computed(() =>
     this.turns().length
@@ -556,6 +703,7 @@ export class AiChat {
 
   constructor() {
     this.chat.add({ type: 'opened' });
+    effect(() => this.chat.add({ type: 'scoped', scope: this.scope() }));
     // Follow the answer as it streams in.
     effect(() => {
       this.turns();
@@ -581,6 +729,27 @@ export class AiChat {
 
   protected send(question: string): void {
     this.chat.add({ type: 'asked', question, dashboard: this.dashboard() });
+  }
+
+  protected rate(index: number, rating: 'up' | 'down'): void {
+    const comment =
+      rating === 'down'
+        ? (prompt('What was wrong with this answer? (optional)') ?? undefined)
+        : undefined;
+    this.chat.add({ type: 'rated', index, rating, comment });
+  }
+
+  protected pin(question: string): void {
+    this.chat.add({ type: 'pinned', question });
+  }
+
+  protected menuToggled(e: Event): void {
+    if ((e.target as HTMLDetailsElement).open) this.chat.add({ type: 'reportMenuOpened' });
+  }
+
+  protected toReport(index: number, reportId: string | null, e: Event): void {
+    (e.target as HTMLElement).closest('details')?.removeAttribute('open');
+    this.chat.add({ type: 'addedToReport', index, reportId });
   }
 
   protected retry(): void {

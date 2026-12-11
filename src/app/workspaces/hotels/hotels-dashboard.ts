@@ -3,10 +3,12 @@
 
 import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { TimeChart } from '../../charts/time-chart';
+import { plural } from '../../core/dataset';
 import { WaterfallChart } from '../../charts/waterfall-chart';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
+import { WorkspaceFlows } from '../shared/workspace-flows';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -24,6 +26,7 @@ import { HotelsBloc } from './hotels.bloc';
   providers: [HotelsBloc],
   host: { class: 'dash' },
   imports: [
+    WorkspaceFlows,
     DrillBreadcrumbBar,
     KpiRibbon,
     TimeChart,
@@ -39,7 +42,7 @@ import { HotelsBloc } from './hotels.bloc';
         [entities]="bloc.entities()"
         [showTime]="true"
         [showCompare]="bloc.entities().length >= 2"
-        compareLabel="Compare Entities"
+        [compareLabel]="'Compare ' + plural(bloc.workspace().entityLabel).toLowerCase()"
       />
     </div>
 
@@ -55,7 +58,9 @@ import { HotelsBloc } from './hotels.bloc';
           [class.on]="!bloc.url().entity"
           (click)="bloc.add({ type: 'entityPicked' })"
         >
-          All Entities ({{ bloc.entities().length }})
+          All {{ plural(bloc.workspace().entityLabel).toLowerCase() }} ({{
+            bloc.entities().length
+          }})
         </button>
         @for (p of bloc.entities(); track p) {
           <button
@@ -223,6 +228,13 @@ import { HotelsBloc } from './hotels.bloc';
       </div>
     </section>
 
+    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
+    <app-workspace-flows
+      [workspace]="bloc.workspace()"
+      eyebrow="Rules · Flows"
+      [sourceLabel]="bloc.workspace().sourceLabel"
+    />
+
     <!-- Row 3: Raw Audit & Transactional Ledger -->
     <section class="block">
       <span class="eyebrow">03 · Records</span>
@@ -265,7 +277,7 @@ import { HotelsBloc } from './hotels.bloc';
     @if (bloc.url().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="bloc.roles().entityField?.label ?? bloc.workspace().entityLabel"
+        [sourceLabel]="bloc.workspace().sourceLabel"
         (closed)="bloc.add({ type: 'rowClosed' })"
         (openRow)="bloc.add({ type: 'rowOpened', row: $event })"
       />
@@ -396,6 +408,7 @@ import { HotelsBloc } from './hotels.bloc';
 export class HotelsDashboard implements OnChanges {
   protected readonly bloc = inject(HotelsBloc);
   protected readonly ledgerLabel = ledgerLabel;
+  protected readonly plural = plural;
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly config = input<Partial<HotelsConfig>>({});

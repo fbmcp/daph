@@ -229,8 +229,12 @@ const GEO_LABELS: Record<string, string> = {
 
 export const primaryGeo = (roles: RealEstateRoles) => roles.geography[0] ?? 'county';
 
+/** One tab per geographic level, named by the dataset's own label for the field. */
 export const geoTabs = (roles: RealEstateRoles) =>
-  roles.geography.map((f) => ({ field: f, label: GEO_LABELS[f] ?? f }));
+  roles.geography.map((f) => ({
+    field: f,
+    label: roles.sales?.dataset.fieldMeta[f]?.label ?? GEO_LABELS[f] ?? f,
+  }));
 
 export const compTabs = (roles: RealEstateRoles) => [
   { field: roles.propertyTypeField, label: 'Type' },

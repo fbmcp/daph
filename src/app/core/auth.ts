@@ -1,24 +1,30 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { inject, Injector } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { CanActivateFn, Router } from '@angular/router';
-import { OidcSecurityService } from 'angular-auth-oidc-client';
+import { autoLoginPartialRoutesGuard, OidcSecurityService } from 'angular-auth-oidc-client';
 import { map } from 'rxjs';
 import { SessionRepository } from '../data/session.repository';
 
-/** Sends the user to Keycloak when not signed in. */
-export const signedIn: CanActivateFn = () => {
-  const oidc = inject(OidcSecurityService);
-  return oidc.isAuthenticated$.pipe(
-    map(({ isAuthenticated }) => {
-      if (!isAuthenticated) {
-        oidc.authorize();
-      }
-      return isAuthenticated;
-    }),
+/**
+ * Whether someone is signed in. The app's startup check settles it before the first page, so reads that start on
+ * their own (the header's workflows, the user's roles, the live stream) wait for it instead of failing with 401.
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthState {
+  readonly signedIn = toSignal(
+    inject(OidcSecurityService).isAuthenticated$.pipe(map((a) => a.isAuthenticated)),
+    { initialValue: false },
   );
-};
+}
+
+/**
+ * Sends the user to Keycloak when not signed in. The library keeps the address asked for and, once the sign-in
+ * returns to the portal's root, navigates back to it, so a link to a dashboard still opens that dashboard.
+ */
+export const signedIn: CanActivateFn = (route, state) => autoLoginPartialRoutesGuard(route, state);
 
 /** Only admins (Keycloak client role `admin`) open the page; everyone else goes to the workspaces. */
 export const adminOnly: CanActivateFn = async () => {

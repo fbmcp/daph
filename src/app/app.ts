@@ -33,7 +33,7 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     CommandTrigger,
   ],
   template: `
-    @if (!kiosk.active()) {
+    @if (!kiosk.active() && signedIn()) {
       <header class="top">
         <div class="left">
           <a class="brand" routerLink="/workspaces" [attr.aria-label]="portal + ' home'">
@@ -62,6 +62,7 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
           <nav>
             <a routerLink="/workspaces" routerLinkActive="active">Home</a>
             <a routerLink="/dashboards" routerLinkActive="active">Boards</a>
+            <a routerLink="/reports" routerLinkActive="active">Reports</a>
           </nav>
         </div>
 
@@ -365,6 +366,7 @@ export class App {
 
   protected readonly workspaces = this.bloc.workspaces;
   protected readonly activeWorkspaceSlug = this.bloc.activeWorkspaceSlug;
+  protected readonly signedIn = this.bloc.signedIn;
   protected readonly userName = this.bloc.userName;
   protected readonly initials = this.bloc.initials;
   protected readonly menuOpen = this.bloc.menuOpen;

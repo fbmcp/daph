@@ -4,6 +4,8 @@
 import { computed, inject, Injectable, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { AssistService } from '../ai/assist';
+import { AskPanel } from '../ai/ask-panel';
+import { readSaved } from '../ai/saved-questions';
 import { Bloc } from '../core/bloc/bloc';
 import { Me } from '../core/me';
 import { SandboxService } from '../sandbox/sandbox-service';
@@ -116,6 +118,13 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint: 'Your dashboards',
         link: ['/dashboards'],
       },
+      {
+        id: 'reports',
+        group: 'Go to',
+        label: 'Reports',
+        hint: 'PDF and Word reports',
+        link: ['/reports'],
+      },
     );
     if (this.me.canChangeWorkflows()) {
       list.push({
@@ -151,7 +160,21 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
       q && this.assist.available()
         ? [{ id: 'ask', group: 'Ask', label: q, hint: 'Ask the assistant', link: null }]
         : [];
-    return [...ask, ...found.slice(0, 40)];
+    // The questions the user saved in the chat, read when the bar opens.
+    const saved: Command[] =
+      this.assist.available() && this.state().open
+        ? readSaved()
+            .filter((s) => !q || matches(s, q))
+            .slice(0, 5)
+            .map((s, i) => ({
+              id: 'saved-' + i,
+              group: 'Ask',
+              label: s,
+              hint: 'Saved question',
+              link: null,
+            }))
+        : [];
+    return [...ask, ...saved, ...found.slice(0, 40)];
   });
 
   constructor() {
@@ -187,11 +210,9 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
       void this.router.navigate(cmd.link as string[]);
       return;
     }
-    // A question: send it, then open the chat beside the custom boards, where its answer streams. The chat's code
-    // loads only now, so it stays out of the first download.
-    void import('../ai/chat.bloc').then(({ ChatBloc }) => {
-      this.injector.get(ChatBloc).add({ type: 'asked', question: cmd.label, dashboard: null });
-      void this.router.navigate(['/dashboards'], { queryParams: { ask: 1 } });
-    });
+    // A question: in a workspace, its own chat answers it, in the page's scope. Anywhere else, the chat beside the
+    // custom boards does. The chat's code loads only now, so it stays out of the first download.
+    const panel = this.injector.get(AskPanel);
+    void (this.router.url.startsWith('/w/') ? panel.ask(cmd.label) : panel.askOnBoards(cmd.label));
   }
 }

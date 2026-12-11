@@ -174,14 +174,14 @@ const RANGE_LABELS: Record<DrillRange, string> = {
           <label class="entity-pick">
             <select
               class="input small"
-              [attr.aria-label]="plural(workspace().entityLabel) + ' filter'"
+              [attr.aria-label]="plural(label()) + ' filter'"
               [value]="bloc.url().entity ?? ''"
               (change)="
                 bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
               "
             >
               <option value="">
-                All {{ plural(workspace().entityLabel).toLowerCase() }} ({{ entities().length }})
+                All {{ plural(label()).toLowerCase() }} ({{ entities().length }})
               </option>
               @for (e of entities(); track e) {
                 <option [value]="e">{{ e }}</option>
@@ -206,10 +206,10 @@ const RANGE_LABELS: Record<DrillRange, string> = {
         @if (!entities().length) {
           @if (bloc.url().entity; as ent) {
             <span class="chip accent mono">
-              <span>{{ plural(workspace().entityLabel) }}: {{ ent }}</span>
+              <span>{{ plural(label()) }}: {{ ent }}</span>
               <button
                 type="button"
-                [attr.aria-label]="'Clear ' + plural(workspace().entityLabel)"
+                [attr.aria-label]="'Clear ' + plural(label())"
                 (click)="bloc.add({ type: 'entityPicked' })"
               >
                 ✕
@@ -475,6 +475,9 @@ export class DrillBreadcrumbBar {
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly entities = input<readonly string[]>([]);
+  /** What `entities` lists, when it is not the workspace's own entity (a county, a school). */
+  readonly entityLabel = input<string | undefined>(undefined);
+  protected readonly label = computed(() => this.entityLabel() || this.workspace().entityLabel);
   readonly showTime = input(true);
   /** Off when the dashboard puts its own workflow picker in the bar, which already shows the pick. */
   readonly workflowChips = input(true);

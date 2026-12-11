@@ -8,6 +8,7 @@ import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
+import { WorkspaceFlows } from '../shared/workspace-flows';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { FinancialConfig, formatAssetPrice } from './financial-model';
 import { FinancialBloc } from './financial.bloc';
@@ -28,7 +29,15 @@ const COMPACT = new Intl.NumberFormat(undefined, {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [FinancialBloc],
   host: { class: 'dash' },
-  imports: [DrillBreadcrumbBar, KpiRibbon, CandlestickChart, GridChart, RowsTable, RowDrawer],
+  imports: [
+    WorkspaceFlows,
+    DrillBreadcrumbBar,
+    KpiRibbon,
+    CandlestickChart,
+    GridChart,
+    RowsTable,
+    RowDrawer,
+  ],
   template: `
     <!-- Watchlist Ticker Tape -->
     @if (bloc.tape().length) {
@@ -253,6 +262,13 @@ const COMPACT = new Intl.NumberFormat(undefined, {
       </div>
     </section>
 
+    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
+    <app-workspace-flows
+      [workspace]="bloc.workspace()"
+      eyebrow="Rules · Flows"
+      [sourceLabel]="bloc.workspace().sourceLabel"
+    />
+
     <!-- Row 3: Candle Ledger & Slide-Over Inspector -->
     <section class="block">
       <span class="eyebrow">03 · Records</span>
@@ -285,7 +301,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
     @if (bloc.url().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="bloc.workspace().entityLabel"
+        [sourceLabel]="bloc.workspace().sourceLabel"
         (closed)="bloc.add({ type: 'rowClosed' })"
         (openRow)="bloc.add({ type: 'rowOpened', row: $event })"
       />

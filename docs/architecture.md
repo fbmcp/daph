@@ -19,14 +19,15 @@ users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is 
 
 ## Screens
 
-| Route                      | Screen                                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------------------- |
-| `/workspaces`              | The hub: one card per workspace.                                                                   |
-| `/w/{workspace}`           | A workspace dashboard, shaped by its preset.                                                       |
-| `/w/{workspace}/workbench` | The Workbench: ad-hoc queries and the matching records.                                            |
-| `/dashboards[/{id}]`       | Custom dashboards and the AI chat.                                                                 |
-| `/settings/...`            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage, theme. |
-| `/license`                 | License state and upload.                                                                          |
+| Route                      | Screen                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/workspaces`              | The hub: one card per workspace.                                                                               |
+| `/w/{workspace}`           | A workspace dashboard, shaped by its preset.                                                                   |
+| `/w/{workspace}/workbench` | The Workbench: ad-hoc queries and the matching records.                                                        |
+| `/dashboards[/{id}]`       | Custom dashboards and the AI chat.                                                                             |
+| `/reports[/{id}]`          | Reports: the list with templates, and the editor with PDF and DOCX export.                                     |
+| `/settings/...`            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage, theme. |
+| `/license`                 | License state and upload.                                                                                      |
 
 Every data route needs a usable daph license; `/license` needs only sign-in.
 
@@ -84,6 +85,9 @@ flowchart LR
   component's config. The Subjects pass mark resolves in the same order.
 - Monitoring keeps an undo history of its own picks in its state (`core/bloc/history.ts`). The browser's back and
   forward move through the URL; the dashboard's own buttons move through those picks.
+- The Rules · Flows section of the Schools, Hotels, Financial and Real estate dashboards is one shared component
+  with its own BLoC (`workspaces/shared/workspace-flows.ts`, `workspace-flows.bloc.ts`). It reads the rules of the
+  workspace's workflows over the dashboard's range and keeps the zoom and the open row in the URL (`DrillContext`).
 - Shared widgets in `ui/widgets/` take inputs and send outputs: verdict banner, fleet grid, rule trend, KPI ribbon
   and facet panel. Charts are in `charts/`.
 
@@ -103,6 +107,29 @@ flowchart LR
 - A tile reads its own numbers: `TileBloc` follows the tile's spec and new data.
 - `data/dashboard-types.ts` names the dashboard and tile shapes. They are fbmcp-c's DTOs unchanged, because a
   tile's spec is stored as it is.
+
+## Reports
+
+```mermaid
+flowchart LR
+  list["ReportsPage<br/>+ ReportsPageBloc"] --> rrepo["ReportDocumentsRepository"]
+  editor["ReportEditor<br/>+ ReportEditorBloc"] --> rrepo
+  editor --> loader["TileLoader"]
+  editor --> arepo["AssistRepository<br/>outline, section, rewrite"]
+  editor --> model["export-model.ts<br/>one document"]
+  model --> pdf["export-pdf.ts<br/>pdfmake + Roboto"]
+  model --> docx["export-docx.ts<br/>docx"]
+  model --> img["chart-image.ts<br/>canvas → PNG"]
+```
+
+- A report is a list of blocks. `ReportEditorBloc` saves it 1.2 seconds after the last edit, on top of the version it
+  read; a 412 stops saving and says so.
+- A draft's charts are tiles that read live numbers (`TileCard`). Finalising reads every chart once
+  (`report-snapshot.ts`) and keeps the numbers in the report, so a final report never changes.
+- Both exports are built in the browser from one neutral document (`export-model.ts`), so the PDF and the DOCX have
+  the same content. pdfmake (with its Roboto font, which has Greek letters) and docx load only on export.
+- Charts in the exports are drawn on a canvas from the snapshot, light theme, three times the size for print
+  (`chart-image.ts`).
 
 ## Settings, runs and license pages
 
@@ -126,8 +153,12 @@ flowchart LR
   page["Compare, workbench, upload,<br/>setup wizard, workspace pages<br/>+ their BLoCs"] --> repo["Repositories"]
   page --> workspaces["WorkspaceStore"]
   workspaces --> repo
-  column["AiChat"] -- events --> chat["ChatBloc (one for the app)"]
-  bar["CommandBar + CommandBarBloc"] -- questions --> chat
+  column["AiChat<br/>(workspaces, custom boards)"] -- events --> chat["ChatBloc (one for the app)"]
+  bar["CommandBar + CommandBarBloc"] -- questions --> askp["AskPanel"]
+  explain["Home, Monitoring<br/>Explain"] -- questions --> askp
+  askp --> chat
+  chat --> ratings["AssistantRepository<br/>ratings"]
+  chat --> reportsrepo["ReportDocumentsRepository<br/>Add to report"]
   bar --> workspaces
   chat --> assist["AssistRepository"]
   assist --> service["AssistService"]
@@ -140,12 +171,15 @@ flowchart LR
   long as the app does.
 - The command bar (`shell/command-bar.ts`) has a root-provided BLoC, so its top-bar button and the Cmd-K shortcut open
   the same bar. Its dialog sits at the app's root, outside the top bar: the bar's blur would otherwise be the box its
-  fixed dialog is placed in. A question goes to `ChatBloc`.
+  fixed dialog is placed in. A question goes to `AskPanel` (`ai/ask-panel.ts`): in a workspace it opens that
+  workspace's chat; elsewhere the chat beside the custom boards.
 - Home (`workspace-hub.bloc.ts`) builds every workspace card from one overview answer (`home-model.ts`), never one
   request per workspace.
 - The workflow picker (`workflow-picker/`), the license upload, the pin button and the save-view button load or save
   data, so each has its own BLoC and they are not in `ui/`.
-- `ChatBloc` is provided for the whole app, so switching pages keeps the conversation and a running answer.
+- `ChatBloc` is provided for the whole app, so switching pages keeps the conversation and a running answer. It sends
+  the page's scope with each question (`ai/scope.ts`); the workspace shell's BLoC builds it from the workspace and
+  `DrillContext`. Another workspace starts a new conversation.
 - The workbench keeps a pick until the URL input it was made over changes. Picks go out to the page, which writes
   them to the URL.
 - The query and the comparison depend only on what they ask for, so typing a filter or opening a row reads nothing.
@@ -204,4 +238,5 @@ A dashboard loads its tiles, and each tile reads its data with the same aggregat
 a revision check, so a change only lands on the version the user opened.
 
 In AI mode the assistant proposes tiles as specs, never numbers. daph reads each tile's data itself with the user's
-token, so every number is real and scoped to what the user may read.
+token, so every number is real and scoped to what the user may read. A report section the assistant writes keeps only
+its own tiles, as charts on the report's period.

@@ -7,7 +7,8 @@ A workflow can have business rules. A rule measures something about the workflow
   makes the instance fail.
 
 fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it a **flow**, the word people use. daph
-shows flows in the **Flows** section of the Monitoring dashboard ([workspaces.md](workspaces.md)).
+shows flows in the **Flows** section of the Monitoring dashboard and in the **Rules · Flows** section of the Schools,
+Hotels, Financial and Real estate dashboards ([workspaces.md](workspaces.md)).
 
 ## Outcomes
 

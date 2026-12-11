@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { AskPanel, explainQuestion } from '../../ai/ask-panel';
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
 import { History, historyOf, record, redo, undo } from '../../core/bloc/history';
@@ -81,6 +82,8 @@ interface Range {
 
 export type MonitoringEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<MonitoringConfig> }
+  /** Asks the assistant what is behind the verdict; the workspace's chat opens with the answer. */
+  | { type: 'explainPressed' }
   | { type: 'scaleSet'; scale: MonitoringUi['scale'] }
   | { type: 'fleetFilterSet'; filter: MonitoringUi['fleetFilter'] }
   | { type: 'fleetSearchTyped'; query: string }
@@ -112,12 +115,14 @@ const NO_WORKSPACE: WorkspaceDef = {
   inferred: true,
   defaultRange: '30d',
   entityLabel: '',
+  sourceLabel: '',
   workflows: [],
 };
 
 @Injectable()
 export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly analytics = inject(AnalyticsRepository);
+  private readonly askPanel = inject(AskPanel);
   private readonly rules = inject(RulesRepository);
   private readonly cache = inject(RequestCache);
   private readonly clock = inject(DataClock);
@@ -469,6 +474,11 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
 
   /** Events that change the scope navigate; the new URL then flows back into the selectors. */
   protected override handle(event: MonitoringEvent): void {
+    if (event.type === 'explainPressed') {
+      const v = this.verdict();
+      void this.askPanel.ask(explainQuestion(v.headline, v.sub));
+      return;
+    }
     // A new scope drops what was picked inside the old one.
     const picks = { filters: [], focus: undefined, row: undefined };
     switch (event.type) {

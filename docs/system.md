@@ -7,18 +7,18 @@ them to people.
 
 All repositories are siblings in one folder.
 
-| Repository   | What it is                                                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                            |
-| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                       |
-| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.    |
-| fbmcp-w      | The agent. Runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Keeps a signed audit trail and takes work from fbmcp-c. |
-| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards and audit copies. Serves the operator API.    |
-| fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                           |
-| daph         | The portal (this repository). Charts, dashboards, the fleet, runs and settings.                                                           |
-| fbmcp-ai     | AI access: fbmcp-assist (AI mode) and the fbmcp-query, fbmcp-admin and local MCP servers.                                                 |
-| fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                |
-| fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                  |
+| Repository   | What it is                                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                                  |
+| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                             |
+| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.          |
+| fbmcp-w      | The agent. Runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Keeps a signed audit trail and takes work from fbmcp-c.       |
+| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards, reports and audit copies. Serves the operator API. |
+| fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                 |
+| daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                        |
+| fbmcp-ai     | AI access: fbmcp-assist (AI mode) and the fbmcp-query, fbmcp-admin and local MCP servers.                                                       |
+| fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                      |
+| fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                        |
 
 ## Where daph fits
 
@@ -26,15 +26,17 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 
 - **fbmcp-c**: the operator API under `/api/v1/`, over JSON and Server-Sent Events, with the signed-in user's token.
 - **fbmcp-a**: the user's roles and the realm's users.
-- **fbmcp-assist**: the AI mode chat and the AI model settings.
+- **fbmcp-assist**: the AI mode chat, report drafting, the AI model settings and the assistant's usage. It reads each
+  vertical's notes from fbmcp-c; daph edits them there.
 - **Keycloak**: sign-in, through the public client `fbmcp-portal`.
 
-| Screen     | What it does                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------- |
-| Workspaces | The hub of domain dashboards and the Workbench, with charts, facets, rules and records.                    |
-| Dashboards | Personal and shared dashboards of tiles.                                                                   |
-| Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage and appearance. |
-| License    | daph's license state and the upload form.                                                                  |
+| Screen     | What it does                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Workspaces | The hub of domain dashboards and the Workbench, with charts, facets, rules and records.                                |
+| Dashboards | Personal and shared dashboards of tiles.                                                                               |
+| Reports    | Written reports of headings, text, charts and figures, drafted by hand or by the assistant, exported as PDF or DOCX.   |
+| Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage and appearance. |
+| License    | daph's license state and the upload form.                                                                              |
 
 ## How work flows
 

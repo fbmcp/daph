@@ -10,6 +10,7 @@ import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistService } from './ai/assist';
 import { App } from './app';
+import { AuthState } from './core/auth';
 import { PORTAL_CONFIG, parseConfig } from './core/config';
 import { Kiosk } from './core/kiosk';
 import { ActiveRunsService } from './core/active-runs';
@@ -25,10 +26,11 @@ import { WorkspaceStore } from './workspaces/shared/workspace-store';
 class Blank {}
 
 describe('app shell', () => {
-  it('starts what runs with the app, opens and closes the account menu, and signs out', async () => {
+  it('starts what runs with the app once signed in, opens and closes the account menu, and signs out', async () => {
     const started: string[] = [];
     const logoff = vi.fn(() => ({ subscribe() {} }));
     const runs = signal<{ workflowId: string }[]>([]);
+    const signedIn = signal(false);
     const theme = { choice: signal('system'), set: vi.fn() };
     sessionStorage.setItem('daph.chat', 'kept');
     TestBed.configureTestingModule({
@@ -72,10 +74,17 @@ describe('app shell', () => {
           },
         },
         { provide: OidcSecurityService, useValue: { logoff } },
+        { provide: AuthState, useValue: { signedIn } },
       ],
     });
     const fixture = TestBed.createComponent(App);
     const el = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    // Signed out: the guard is on its way to Keycloak, so no header and none of the app's own reads.
+    expect(el.querySelector('header')).toBeNull();
+    expect(started.filter((s) => s !== 'usage')).toEqual([]);
+
+    signedIn.set(true);
     await fixture.whenStable();
     expect(started.sort()).toEqual(['activeRuns', 'assist', 'live', 'sandbox', 'usage']);
 

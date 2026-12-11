@@ -134,6 +134,32 @@ describe('workspace-resolver', () => {
     expect(stringSlot(workflowByRole(entity, 'pnl'), 'entity')).toBe('entity_id');
   });
 
+  it('names the source after the file when a subject field is the entity', () => {
+    const list = resolveWorkspaces([
+      wf('grades', {
+        source: { label: 'Workbook' },
+        subject: { field: 'student_id', label: 'Student' },
+        dashboard: { preset: 'schools', title: 'School' },
+      }),
+      wf('klines', {
+        source: { label: 'Symbol' },
+        dashboard: { preset: 'financial', title: 'Finance' },
+      }),
+    ]);
+    const bySubject = list.find((w) => w.title === 'School');
+    const bySource = list.find((w) => w.title === 'Finance');
+    expect(bySubject).toMatchObject({
+      title: 'School',
+      entityLabel: 'Student',
+      sourceLabel: 'Workbook',
+    });
+    expect(bySource).toMatchObject({
+      title: 'Finance',
+      entityLabel: 'Symbol',
+      sourceLabel: 'Symbol',
+    });
+  });
+
   it('keeps workflows with the same dashboard.title together whatever their dataset.group', () => {
     const list = resolveWorkspaces([
       wf('group-one', {

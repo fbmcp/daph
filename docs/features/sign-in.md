@@ -29,7 +29,11 @@ If `config.json` cannot be loaded, the page says the portal could not start, wit
 
 The browser signs in with the authorization code flow and PKCE, scopes `openid profile`, and renews with refresh
 tokens. The auth check runs when the app starts. Every route has the signed-in guard: a signed-out user starts the
-Keycloak login.
+Keycloak login. The guard keeps the address that was asked for, and after the login the portal opens it again, so a
+link to a dashboard still lands on that dashboard.
+
+Until the user is signed in, daph draws no top bar and starts none of its own reads (the workflows, the user's roles,
+the live stream, the active runs), so a signed-out visit sends no request that would be refused.
 
 The user's name in the top bar comes from fbmcp-a. Clicking it opens the account menu: the name, the theme (Auto, Light or Dark), Settings and Sign out.
 

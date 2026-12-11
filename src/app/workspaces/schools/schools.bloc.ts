@@ -60,6 +60,7 @@ const NO_WORKSPACE: WorkspaceDef = {
   inferred: true,
   defaultRange: 'all',
   entityLabel: '',
+  sourceLabel: '',
   workflows: [],
 };
 

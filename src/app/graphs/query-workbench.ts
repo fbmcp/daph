@@ -42,7 +42,9 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
               (change)="pickMetric($any($event.target).value)"
             >
               @for (m of metricOptions(); track m.field) {
-                <option [value]="m.field">{{ m.label }}</option>
+                <option [value]="m.field" [selected]="m.field === activeMetric()">
+                  {{ m.label }}
+                </option>
               }
             </select>
           </label>
@@ -56,15 +58,15 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
                 [value]="activeAgg()"
                 (change)="pickAgg($any($event.target).value)"
               >
-                <option value="avg">Average</option>
-                <option value="sum">Sum</option>
-                <option value="min">Min</option>
-                <option value="max">Max</option>
-                <option value="p50">Median (p50)</option>
-                <option value="p90">p90</option>
-                <option value="first">First</option>
-                <option value="last">Last</option>
-                <option value="count">Count</option>
+                <option value="avg" [selected]="activeAgg() === 'avg'">Average</option>
+                <option value="sum" [selected]="activeAgg() === 'sum'">Sum</option>
+                <option value="min" [selected]="activeAgg() === 'min'">Min</option>
+                <option value="max" [selected]="activeAgg() === 'max'">Max</option>
+                <option value="p50" [selected]="activeAgg() === 'p50'">Median (p50)</option>
+                <option value="p90" [selected]="activeAgg() === 'p90'">p90</option>
+                <option value="first" [selected]="activeAgg() === 'first'">First</option>
+                <option value="last" [selected]="activeAgg() === 'last'">Last</option>
+                <option value="count" [selected]="activeAgg() === 'count'">Count</option>
               </select>
             </label>
           }

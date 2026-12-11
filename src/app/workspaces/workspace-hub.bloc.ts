@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, resource } from '@angular/core';
+import { Router } from '@angular/router';
+import { AskPanel, explainQuestion } from '../ai/ask-panel';
+import { scopeOf } from '../ai/scope';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
@@ -20,7 +23,7 @@ import {
 } from './home-model';
 import { WorkspaceStore } from './shared/workspace-store';
 
-export type HubEvent = never;
+export type HubEvent = { type: 'explained'; item: AttentionItem };
 
 interface HomeNumbers {
   cards: WorkflowCard[];
@@ -41,6 +44,8 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   private readonly clock = inject(DataClock);
   private readonly requestCache = inject(RequestCache);
   private readonly me = inject(Me);
+  private readonly router = inject(Router);
+  private readonly ask = inject(AskPanel);
 
   readonly workflows = this.shared.list;
   readonly workspaces = this.shared.workspaces;
@@ -104,5 +109,31 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
 
   protected reduce(state: object): object {
     return state;
+  }
+
+  protected override handle(event: HubEvent): void {
+    if (event.type === 'explained') void this.explain(event.item);
+  }
+
+  /**
+   * Asks the assistant why an item needs a look. An item of a workspace opens that workspace, whose chat answers in
+   * its scope; anything else goes to the chat beside the custom boards.
+   */
+  private async explain(item: AttentionItem): Promise<void> {
+    const question = explainQuestion(item.text, item.why);
+    const slug = item.link?.path[0] === '/w' ? item.link.path[1] : null;
+    const ws = slug ? this.shared.workspaces().find((w) => w.slug === slug) : null;
+    if (!ws || !item.link) {
+      await this.ask.askOnBoards(question);
+      return;
+    }
+    await this.router.navigate(item.link.path, { queryParams: item.link.query ?? {} });
+    await this.ask.ask(
+      question,
+      scopeOf(
+        { title: ws.title, preset: ws.preset, workflowIds: ws.workflows.map((w) => w.dto.id) },
+        { range: '24h', workflows: [], filters: [] },
+      ),
+    );
   }
 }

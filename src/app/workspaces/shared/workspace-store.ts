@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, resource } from '@angular/core';
+import { AuthState } from '../../core/auth';
 import { RequestCache } from '../../data/request-cache';
 import { WorkflowsRepository } from '../../data/workflows.repository';
 import { resolveWorkspaces } from './workspace-resolver';
@@ -11,9 +12,11 @@ import { resolveWorkspaces } from './workspace-resolver';
 export class WorkspaceStore {
   private readonly repo = inject(WorkflowsRepository);
   private readonly cache = inject(RequestCache);
+  private readonly auth = inject(AuthState);
 
   readonly list = resource({
-    params: () => ({ v: this.cache.version() }),
+    // Not read before sign-in: it would only be refused.
+    params: () => (this.auth.signedIn() ? { v: this.cache.version() } : undefined),
     loader: () => this.repo.workflows(),
   });
   readonly workspaces = computed(() =>

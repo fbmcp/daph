@@ -5,7 +5,31 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
+import type { ModelProfile } from '../ai/assist';
 import { AiModelBloc, Place, PRESETS } from './ai-model.bloc';
+
+const PROFILES: { id: ModelProfile | ''; label: string; hint: string }[] = [
+  {
+    id: '',
+    label: 'Automatic',
+    hint: 'Large for a cloud model, medium for a local one. "Check the model" suggests the right size.',
+  },
+  {
+    id: 'small',
+    label: 'Small',
+    hint: 'For small local models (up to about 8B): short rules, a few summary tools, one tool at a time, the last 2 answers.',
+  },
+  {
+    id: 'medium',
+    label: 'Medium',
+    hint: 'For capable local models: the full rules and every tool, the last 6 answers.',
+  },
+  {
+    id: 'large',
+    label: 'Large',
+    hint: 'For large cloud models: everything at once, the last 20 answers, report sections drafted three at a time.',
+  },
+];
 
 const PLACES: { id: Place; label: string; hint: string }[] = [
   {
@@ -197,6 +221,52 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
           }
         </div>
 
+        <div class="field">
+          <span class="label">Model size</span>
+          <div class="seg" role="radiogroup" aria-label="Model size">
+            @for (p of profiles; track p.id) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="profile() === p.id"
+                [class.on]="profile() === p.id"
+                (click)="edit({ profile: p.id })"
+              >
+                {{ p.label }}
+              </button>
+            }
+          </div>
+          <span class="faint">{{ profileHint() }}</span>
+          @if (fieldError('profile'); as e) {
+            <span class="bad">{{ e }}</span>
+          }
+        </div>
+
+        @if (check(); as c) {
+          <div class="check-box" role="status">
+            <ul>
+              @for (s of c.steps; track s.id) {
+                <li>
+                  <span class="mark" [class.okm]="s.ok" aria-hidden="true">{{
+                    s.ok ? '✓' : '✕'
+                  }}</span>
+                  <strong>{{ s.label }}</strong> <span class="muted">{{ s.detail }}</span>
+                </li>
+              }
+            </ul>
+            <p>{{ c.summary }}</p>
+            @if (c.suggestedProfile && c.suggestedProfile !== profile()) {
+              <button
+                type="button"
+                class="btn small"
+                (click)="edit({ profile: c.suggestedProfile })"
+              >
+                Use {{ c.suggestedProfile }}
+              </button>
+            }
+          </div>
+        }
+
         @if (fieldError('provider'); as e) {
           <div class="error-box">{{ e }}</div>
         }
@@ -210,6 +280,15 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
         <div class="actions">
           <button type="button" class="btn" [disabled]="busy()" (click)="test()">
             {{ busy() === 'test' ? 'Trying…' : 'Try it' }}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [disabled]="busy()"
+            title="Asks the model to read a made-up number with a tool and checks the answer"
+            (click)="runCheck()"
+          >
+            {{ busy() === 'check' ? 'Checking…' : 'Check the model' }}
           </button>
           <button
             type="submit"
@@ -292,6 +371,31 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
     .bad {
       color: var(--danger);
     }
+    .check-box {
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: var(--fs-sm);
+    }
+    .check-box ul {
+      list-style: none;
+      margin: 0 0 8px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .check-box p {
+      margin: 0 0 8px;
+    }
+    .mark {
+      display: inline-block;
+      width: 1.2em;
+      color: var(--danger);
+    }
+    .mark.okm {
+      color: var(--ok, var(--fg-2));
+    }
     .ok {
       color: var(--fg-2);
     }
@@ -357,6 +461,12 @@ export class AiModelSettings {
   protected readonly error = computed(() => this.bloc.state().error);
   protected readonly fields = computed(() => this.bloc.state().fields);
   protected readonly result = computed(() => this.bloc.state().result);
+  protected readonly profile = computed(() => this.bloc.state().profile);
+  protected readonly check = computed(() => this.bloc.state().check);
+  protected readonly profiles = PROFILES;
+  protected readonly profileHint = computed(
+    () => PROFILES.find((p) => p.id === this.profile())!.hint,
+  );
 
   protected readonly placeHint = computed(() => PLACES.find((p) => p.id === this.place())!.hint);
   protected readonly presets = computed(() => PRESETS[this.place()]);
@@ -374,7 +484,13 @@ export class AiModelSettings {
     this.bloc.add({ type: 'placePicked', place });
   }
 
-  protected edit(edit: { baseUrl?: string; apiKey?: string; removeKey?: boolean; model?: string }) {
+  protected edit(edit: {
+    baseUrl?: string;
+    apiKey?: string;
+    removeKey?: boolean;
+    model?: string;
+    profile?: ModelProfile | '';
+  }) {
     this.bloc.add({ type: 'edited', edit });
   }
 
@@ -384,6 +500,10 @@ export class AiModelSettings {
 
   protected save(): void {
     this.bloc.add({ type: 'started', action: 'save' });
+  }
+
+  protected runCheck(): void {
+    this.bloc.add({ type: 'started', action: 'check' });
   }
 
   /** Switches AI mode off for everyone, after asking. fbmcp-assist wipes the saved key. */

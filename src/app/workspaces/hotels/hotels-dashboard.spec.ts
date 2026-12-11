@@ -85,7 +85,7 @@ describe('HotelsDashboard', () => {
         (b) => b.textContent?.trim() === name,
       )!;
     expect(el.querySelector('app-kpi-ribbon')?.textContent).toContain('$1.5k');
-    expect(el.textContent).toContain('All Entities (2)');
+    expect(el.textContent).toContain('All entities (2)');
     expect(el.querySelectorAll('.entity-table-panel tbody tr')).toHaveLength(2);
     expect(el.textContent).not.toContain('could not be loaded');
 

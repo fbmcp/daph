@@ -1,18 +1,45 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, inject, Injectable, resource } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injectable,
+  resource,
+  untracked,
+} from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { WorkspaceStore } from './shared/workspace-store';
+import { DrillContext } from './shared/drill-context';
+import { AssistService } from '../ai/assist';
+import { scopeOf } from '../ai/scope';
+import { AskPanel } from '../ai/ask-panel';
+
+const CHAT_KEY = 'daph.workspaceChat';
 
 export interface ShellState {
   slug: string;
+  /** The assistant's column beside the dashboard. The browser remembers it. */
+  chatOpen: boolean;
 }
 
-export type ShellEvent = { type: 'opened'; slug: string } | { type: 'refreshPressed' };
+export type ShellEvent =
+  | { type: 'opened'; slug: string }
+  | { type: 'refreshPressed' }
+  | { type: 'chatToggled'; open: boolean };
+
+function chatRemembered(): boolean {
+  try {
+    return localStorage.getItem(CHAT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 @Injectable()
 export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
@@ -20,6 +47,12 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly repo = inject(WorkflowsRepository);
   private readonly cache = inject(RequestCache);
   private readonly me = inject(Me);
+  private readonly drill = inject(DrillContext);
+  private readonly assist = inject(AssistService);
+
+  /** Whether the assistant can be asked here. */
+  readonly ai = this.assist.available;
+  readonly chatOpen = computed(() => this.state().chatOpen && this.ai());
 
   readonly workflows = this.shared.list;
   readonly uploadStatus = resource({ loader: () => this.repo.portalUploadStatus() });
@@ -29,6 +62,23 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     () => this.shared.workspaces().find((w) => w.slug === this.slug()) ?? null,
   );
   readonly wsDtos = computed(() => this.active()?.workflows.map((w) => w.dto) ?? []);
+  /** Where the user is, sent with each question: the workspace's vertical and what the page shows. */
+  readonly scope = computed(() => {
+    const ws = this.active();
+    if (!ws) return null;
+    const d = this.drill.state();
+    return scopeOf(
+      { title: ws.title, preset: ws.preset, workflowIds: this.wsDtos().map((w) => w.id) },
+      {
+        range: d.range,
+        from: d.from,
+        to: d.to,
+        workflows: d.workflows,
+        entity: d.entity,
+        filters: d.filters,
+      },
+    );
+  });
   readonly canUpload = computed(
     () =>
       this.me.canChangeWorkflows() &&
@@ -37,15 +87,42 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   );
 
   constructor() {
-    super({ slug: '' });
+    super({ slug: '', chatOpen: chatRemembered() || location.search.includes('ask=1') });
     this.shared.refresh();
+    void this.assist.check();
+    // A question asked elsewhere (command bar, "Explain this", Home) opens the chat to show its answer, and questions
+    // asked from this page get its scope.
+    const panel = inject(AskPanel);
+    effect(() => {
+      if (!panel.wantOpen()) return;
+      untracked(() => {
+        panel.wantOpen.set(false);
+        this.add({ type: 'chatToggled', open: true });
+      });
+    });
+    effect(() => panel.pageScope.set(this.scope()));
+    inject(DestroyRef).onDestroy(() => panel.pageScope.set(null));
   }
 
   protected reduce(state: ShellState, event: ShellEvent): ShellState {
-    return event.type === 'opened' && event.slug !== state.slug ? { slug: event.slug } : state;
+    switch (event.type) {
+      case 'opened':
+        return event.slug !== state.slug ? { ...state, slug: event.slug } : state;
+      case 'chatToggled':
+        return { ...state, chatOpen: event.open };
+      default:
+        return state;
+    }
   }
 
   protected override handle(event: ShellEvent): void {
     if (event.type === 'refreshPressed') this.cache.invalidate();
+    if (event.type === 'chatToggled') {
+      try {
+        localStorage.setItem(CHAT_KEY, event.open ? '1' : '0');
+      } catch {
+        // Not remembered: fine.
+      }
+    }
   }
 }

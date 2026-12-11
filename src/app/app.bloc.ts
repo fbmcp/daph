@@ -8,7 +8,7 @@ import { filter } from 'rxjs';
 import { AssistService } from './ai/assist';
 import { forgetChat } from './ai/chat-storage';
 import { ActiveRunsService } from './core/active-runs';
-import { signOut } from './core/auth';
+import { AuthState, signOut } from './core/auth';
 import { Bloc } from './core/bloc/bloc';
 import { LiveService } from './core/live';
 import { Me } from './core/me';
@@ -36,6 +36,9 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
   private readonly injector = inject(Injector);
   private readonly activeRuns = inject(ActiveRunsService);
 
+  /** Until someone is signed in the shell draws no header and reads nothing: the guard is on its way to Keycloak. */
+  readonly signedIn = inject(AuthState).signedIn;
+
   readonly workspaces = inject(WorkspaceStore).workspaces;
   readonly aiAvailable = inject(AssistService).available;
   readonly userName = this.me.userName;
@@ -62,10 +65,18 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
     const router = inject(Router);
     super({ url: router.url, menuOpen: false });
     const usage = inject(UsageTracker);
-    void inject(SandboxService).check();
-    inject(LiveService).start();
-    this.activeRuns.start();
-    void inject(AssistService).check();
+    const sandbox = inject(SandboxService);
+    const live = inject(LiveService);
+    const assist = inject(AssistService);
+    let started = false;
+    effect(() => {
+      if (started || !this.signedIn()) return;
+      started = true;
+      void sandbox.check();
+      live.start();
+      this.activeRuns.start();
+      void assist.check();
+    });
     effect(() => {
       if (this.me.known()) usage.start();
     });

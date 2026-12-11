@@ -5,7 +5,7 @@
 // repositories and BLoCs against a fake fbmcp-c.
 
 import { HttpClient, HttpErrorResponse, HttpEventType } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree } from '@angular/router';
 import { Subject } from 'rxjs';
@@ -17,7 +17,7 @@ import { Api } from '../api/generated/api';
 import * as api from '../api/generated/functions';
 import type { WorkflowDto } from '../api/generated/models';
 import { AuthApi } from '../auth-api/auth-api';
-import { adminOnly } from '../core/auth';
+import { adminOnly, AuthState } from '../core/auth';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { UsageTracker } from '../core/usage';
 import { UsageRepository } from '../data/usage.repository';
@@ -53,6 +53,7 @@ function setup(answers: [unknown, Answer][] = [], providers: unknown[] = []) {
       provideRouter([{ path: '**', component: Blank }]),
       { provide: Api, useValue: { invoke, rootUrl: '' } },
       { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
+      { provide: AuthState, useValue: { signedIn: signal(true) } },
       ...(providers as []),
     ],
   });

@@ -9,6 +9,7 @@ import {
   DatasetDashboard,
   datasetOf,
   isTimed,
+  sourceLabel as datasetSourceLabel,
 } from '../../core/dataset';
 
 export interface PresetMeta {
@@ -79,6 +80,8 @@ export interface WorkspaceDef {
   defaultRange: NonNullable<DatasetDashboard['defaultRange']>;
   currency?: string;
   entityLabel: string;
+  /** What a row's source (`@source`) is called: the entity itself, or the file it came from when a subject field is the entity. */
+  sourceLabel: string;
   subjectField?: string;
   workflows: WorkspaceWorkflow[];
 }
@@ -262,6 +265,9 @@ export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[
       sorted.find((x) => x.dataset.subject?.label)?.dataset.subject?.label ??
       domainSourceLabel ??
       meta.defaultEntityLabel;
+    const sourceLabel = subjectField
+      ? datasetSourceLabel(sorted.map((x) => x.dataset))
+      : entityLabel;
 
     let slug = slugifyWorkspace(bucket.title);
     if (usedSlugs.has(slug)) {
@@ -279,6 +285,7 @@ export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[
       defaultRange,
       currency,
       entityLabel,
+      sourceLabel,
       subjectField,
       workflows: sorted,
     });

@@ -11,6 +11,10 @@ export interface Turn {
   tiles: DashboardTile[];
   error: string | null;
   done: boolean;
+  /** How the user rated the answer, once they did. */
+  rating?: 'up' | 'down' | null;
+  /** The report the answer was added to. */
+  report?: { id: string; title: string } | null;
 }
 
 /**

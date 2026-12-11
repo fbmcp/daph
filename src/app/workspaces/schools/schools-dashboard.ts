@@ -8,6 +8,7 @@ import { RowDrawer } from '../../graphs/row-drawer';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
+import { WorkspaceFlows } from '../shared/workspace-flows';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { SchoolsDossier } from './schools-dossier';
 import { SchoolsConfig } from './schools-model';
@@ -25,6 +26,7 @@ import { SchoolsBloc } from './schools.bloc';
   providers: [SchoolsBloc],
   host: { class: 'dash' },
   imports: [
+    WorkspaceFlows,
     DrillBreadcrumbBar,
     KpiRibbon,
     FacetPanel,
@@ -38,6 +40,7 @@ import { SchoolsBloc } from './schools.bloc';
       <app-drill-breadcrumb-bar
         [workspace]="bloc.workspace()"
         [entities]="bloc.topValues()"
+        [entityLabel]="bloc.topDim()?.label"
         [showTime]="true"
       />
     </div>
@@ -310,6 +313,13 @@ import { SchoolsBloc } from './schools.bloc';
       </div>
     </section>
 
+    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
+    <app-workspace-flows
+      [workspace]="bloc.workspace()"
+      eyebrow="Rules · Flows"
+      [sourceLabel]="bloc.workspace().sourceLabel"
+    />
+
     <!-- Row 3: Searchable Entity Directory -->
     <section class="block">
       <span class="eyebrow">03 · Directory</span>
@@ -400,7 +410,7 @@ import { SchoolsBloc } from './schools.bloc';
     @if (bloc.url().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="bloc.roles().subjectLabel"
+        [sourceLabel]="bloc.workspace().sourceLabel"
         (closed)="bloc.add({ type: 'rowClosed' })"
         (openRow)="bloc.add({ type: 'rowOpened', row: $event })"
       />

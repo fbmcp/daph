@@ -6,9 +6,11 @@ import { GridChart } from '../../charts/grid-chart';
 import { TimeChart } from '../../charts/time-chart';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { RowsTable } from '../../graphs/rows-table';
+import { plural } from '../../core/dataset';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
+import { WorkspaceFlows } from '../shared/workspace-flows';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { RealEstateConfig } from './real-estate-model';
 import { RealEstateBloc } from './real-estate.bloc';
@@ -24,12 +26,22 @@ import { RealEstateBloc } from './real-estate.bloc';
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [RealEstateBloc],
   host: { class: 'dash' },
-  imports: [DrillBreadcrumbBar, KpiRibbon, TimeChart, GridChart, FacetPanel, RowsTable, RowDrawer],
+  imports: [
+    WorkspaceFlows,
+    DrillBreadcrumbBar,
+    KpiRibbon,
+    TimeChart,
+    GridChart,
+    FacetPanel,
+    RowsTable,
+    RowDrawer,
+  ],
   template: `
     <div class="scope">
       <app-drill-breadcrumb-bar
         [workspace]="bloc.workspace()"
         [entities]="bloc.counties()"
+        [entityLabel]="bloc.topGeoLabel()"
         [showTime]="true"
       />
     </div>
@@ -123,7 +135,7 @@ import { RealEstateBloc } from './real-estate.bloc';
             </div>
           </div>
           <app-facet-panel
-            [title]="'Top ' + bloc.geoLabel() + 's'"
+            [title]="'Top ' + plural(bloc.geoLabel()).toLowerCase()"
             subtitle="Click any location to drill down into districts, towns &amp; transactions"
             [rows]="bloc.geoRows()"
             [loading]="bloc.geoLoading()"
@@ -174,7 +186,7 @@ import { RealEstateBloc } from './real-estate.bloc';
             }
           </div>
           <app-facet-panel
-            [title]="'Median price by ' + bloc.compLabel()"
+            [title]="'Median price by ' + bloc.compLabel().toLowerCase()"
             subtitle="Click any bar to cross-filter sales"
             [rows]="bloc.compRows()"
             [loading]="bloc.compLoading()"
@@ -183,6 +195,13 @@ import { RealEstateBloc } from './real-estate.bloc';
         </section>
       </div>
     </section>
+
+    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
+    <app-workspace-flows
+      [workspace]="bloc.workspace()"
+      eyebrow="Rules · Flows"
+      [sourceLabel]="bloc.workspace().sourceLabel"
+    />
 
     <!-- Row 3: Property Sales Ledger & Registry Drawer -->
     <section class="block">
@@ -221,7 +240,7 @@ import { RealEstateBloc } from './real-estate.bloc';
     @if (bloc.url().row; as rid) {
       <app-row-drawer
         [rowId]="rid"
-        [sourceLabel]="bloc.workspace().entityLabel"
+        [sourceLabel]="bloc.workspace().sourceLabel"
         (closed)="bloc.add({ type: 'rowClosed' })"
         (openRow)="bloc.add({ type: 'rowOpened', row: $event })"
       />
@@ -342,6 +361,7 @@ import { RealEstateBloc } from './real-estate.bloc';
 })
 export class RealEstateDashboard implements OnChanges {
   protected readonly bloc = inject(RealEstateBloc);
+  protected readonly plural = plural;
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly config = input<Partial<RealEstateConfig>>({});

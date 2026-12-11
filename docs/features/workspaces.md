@@ -25,7 +25,12 @@ A workspace has two views, switched in its header:
 
 The search box in the top bar (or Cmd-K / Ctrl-K) opens the **command bar**. Typing filters every workspace, its
 Workbench, the custom boards and the settings pages; Enter opens the highlighted one. When AI mode is on, the first
-line asks the assistant the typed question, and its answer streams in the chat beside the custom boards.
+line asks the assistant the typed question. In a workspace, the workspace's own chat answers it, in the page's scope;
+elsewhere the chat beside the custom boards does. Saved questions are listed too. **Reports** is also here.
+
+With AI mode on, **✦ Ask** in a workspace's header opens the assistant beside the dashboard. It knows the
+workspace's vertical, its workflows and what the page shows (period, filters, subject). Home's findings and the
+Monitoring verdict have **✦ Explain** buttons ([ai-mode.md](ai-mode.md)).
 
 ## Presets
 
@@ -98,8 +103,17 @@ Under it, **Matching records** shows the same range and filters, with a text sea
 - **Financial**: candlesticks, a market screener, a session heatmap and the largest moves.
 - **Real estate**: market trend, median price by type and tenure, and the sales registry.
 
+Each of them also has a **Rules · Flows** section when one of its workflows has a rule with flows in the range: one
+tab per rule, the duration or outcome chart, and a list of the flows. With the range set to All, the chart covers the
+first to the last day that has flows. Click a bar or drag a range to zoom the dashboard to it. See
+[rules.md](rules.md).
+
 The presets share the charts and the drill controls, and differ in which measures and breakdowns they consider
 meaningful.
+
+A row's source (`@source`) is labelled with the workspace's entity (Terminal, Symbol) unless a subject field is the
+entity (Student, Property). Then the source is the file the row came from, and it keeps the workflow's own source
+label (File, Workbook).
 
 ## Custom boards
 
