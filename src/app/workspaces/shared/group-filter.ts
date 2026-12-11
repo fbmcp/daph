@@ -27,7 +27,6 @@ const OTHER = '__other__';
     @if (groups().length) {
       <div class="group-pick">
         <label>
-          <span class="faint">Group</span>
           <select
             class="input"
             aria-label="Filter workflows by group"
@@ -69,11 +68,11 @@ const OTHER = '__other__';
       font-size: var(--fs-xs);
     }
     select {
-      max-width: 280px;
+      max-width: 240px;
       height: 34px;
-      padding-left: 14px;
+      padding: 0 32px 0 14px;
       border-radius: var(--r-pill);
-      font-size: var(--fs-sm);
+      font-size: var(--fs-xs);
       text-overflow: ellipsis;
     }
     .manage {

@@ -127,7 +127,7 @@ export function buildMonitoringKpis(
     if (ov) {
       if (entity) {
         const tb = (ov.terminalBaseline ?? []).find((t) => t.terminal === entity);
-        if (tb) b.usual += Number(tb.count ?? 0);
+        if (tb) b.usual += Number(tb.count ?? 0) / baselineDays(ov);
       } else {
         const days = ov.days ?? [];
         if (days.length) {
@@ -195,6 +195,11 @@ export function buildMonitoringKpis(
   return out;
 }
 
+/** A source's baseline is its total over the workflow's baseline days, so a usual day is that total per day. */
+function baselineDays(ov: WorkflowOverview): number {
+  return Math.max(1, ov.days?.length ?? 0);
+}
+
 /** Computes per-terminal fleet health cards from overview & daily summaries. */
 export function buildFleetCards(
   overviewWfs: readonly WorkflowOverview[],
@@ -231,8 +236,9 @@ export function buildFleetCards(
     for (const tb of ov.terminalBaseline ?? []) {
       const term = tb.terminal ?? '';
       if (!term) continue;
-      baseMap.set(term, Number(tb.count ?? 0));
-      ensure(term).usualDay += Number(tb.count ?? 0);
+      const perDay = Number(tb.count ?? 0) / baselineDays(ov);
+      baseMap.set(term, perDay);
+      ensure(term).usualDay += perDay;
     }
     for (const t24 of ov.terminals24h ?? []) {
       const term = t24.terminal ?? '';

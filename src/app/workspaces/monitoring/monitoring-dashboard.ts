@@ -16,7 +16,7 @@ import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { GroupFilter } from '../shared/group-filter';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { MonitoringConfig } from './monitoring-model';
-import { MonitoringBloc, WhyTab } from './monitoring.bloc';
+import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
 
 /**
  * Dedicated Monitoring NOC Console (`preset: "monitoring"`):
@@ -42,13 +42,14 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
     WorkflowPicker,
   ],
   template: `
-    <!-- The scope: range, entity, history and workflows, in one sticky line. -->
+    <!-- The scope: when on the first line, what on the second. -->
     <div class="scope">
       <app-drill-breadcrumb-bar
         [workspace]="bloc.workspace()"
         [entities]="bloc.sources()"
         [showTime]="true"
         [showHistory]="true"
+        [workflowChips]="false"
         [canBack]="bloc.canBack()"
         [canForward]="bloc.canForward()"
         [showReset]="true"
@@ -56,31 +57,22 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
         (back)="bloc.add({ type: 'steppedBack' })"
         (forward)="bloc.add({ type: 'steppedForward' })"
         (resetAll)="bloc.add({ type: 'resetPressed' })"
-      />
-      <div class="wf-filter" role="group" aria-label="Workflow filter">
+      >
+        <!-- The pickers already show the picked workflows, so the bar draws no chips for them. -->
         @if (bloc.hasGroups()) {
           <app-group-filter
             [workflows]="bloc.groupItems()"
             [selected]="bloc.url().workflows"
             (selectedChange)="bloc.add({ type: 'workflowsPicked', workflows: $event })"
-            manageHref="/settings/groups"
           />
-          <span class="wf-sep" aria-hidden="true"></span>
         }
-        <span class="faint wf-label">Workflows</span>
         <app-workflow-picker
+          class="pill"
           [workflows]="bloc.workflowIds()"
           [selected]="bloc.url().workflows"
           (selectedChange)="bloc.add({ type: 'workflowsPicked', workflows: $event })"
         />
-        <span class="faint wf-count">
-          {{
-            bloc.url().workflows.length
-              ? bloc.url().workflows.length + ' of ' + bloc.workflowIds().length + ' workflows'
-              : 'All ' + bloc.workflowIds().length + ' workflows'
-          }}
-        </span>
-      </div>
+      </app-drill-breadcrumb-bar>
     </div>
 
     @if (bloc.failed()) {
@@ -141,51 +133,39 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
       </div>
     </section>
 
-    <!-- 02: why, one view at a time. -->
-    <section class="block" aria-labelledby="mon-why">
+    <!-- 02: where the events come from, one view at a time. -->
+    <section class="block" aria-labelledby="mon-breakdown">
       <header class="block-head">
         <div>
-          <span class="eyebrow">02 · Why</span>
-          <h2 id="mon-why">What is behind it</h2>
-          <p class="muted sub">{{ whyHint[bloc.why()] }}</p>
+          <span class="eyebrow">02 · Breakdown</span>
+          <h2 id="mon-breakdown">Where the events come from</h2>
+          <p class="muted sub">{{ breakdownHint[bloc.ui().breakdown] }}</p>
         </div>
-        <div class="seg" role="tablist" aria-label="Why">
+        <div class="seg" role="tablist" aria-label="Breakdown">
           <button
             type="button"
             role="tab"
-            [class.on]="bloc.why() === 'fleet'"
-            [attr.aria-selected]="bloc.why() === 'fleet'"
-            (click)="bloc.add({ type: 'whyTabPicked', tab: 'fleet' })"
+            [class.on]="bloc.ui().breakdown === 'fleet'"
+            [attr.aria-selected]="bloc.ui().breakdown === 'fleet'"
+            (click)="bloc.add({ type: 'breakdownTabPicked', tab: 'fleet' })"
           >
             {{ plural(bloc.workspace().entityLabel) }}
           </button>
           <button
             type="button"
             role="tab"
-            [class.on]="bloc.why() === 'breakdown'"
-            [attr.aria-selected]="bloc.why() === 'breakdown'"
-            (click)="bloc.add({ type: 'whyTabPicked', tab: 'breakdown' })"
+            [class.on]="bloc.ui().breakdown === 'categories'"
+            [attr.aria-selected]="bloc.ui().breakdown === 'categories'"
+            (click)="bloc.add({ type: 'breakdownTabPicked', tab: 'categories' })"
           >
-            Breakdown
+            Categories
           </button>
-          @if (bloc.plottedRule()) {
-            <button
-              type="button"
-              role="tab"
-              [class.on]="bloc.why() === 'flows'"
-              [attr.aria-selected]="bloc.why() === 'flows'"
-              (click)="bloc.add({ type: 'whyTabPicked', tab: 'flows' })"
-            >
-              Flows
-            </button>
-          }
         </div>
       </header>
 
-      @switch (bloc.why()) {
+      @switch (bloc.ui().breakdown) {
         @case ('fleet') {
           <app-fleet-grid
-            [one]="bloc.workspace().entityLabel"
             [many]="plural(bloc.workspace().entityLabel)"
             [cards]="bloc.fleet()"
             [filter]="bloc.ui().fleetFilter"
@@ -196,7 +176,7 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
             (pick)="bloc.add({ type: 'sourceToggled', source: $event })"
           />
         }
-        @case ('breakdown') {
+        @case ('categories') {
           <div class="breakdown">
             @if (bloc.subsystem(); as sf) {
               <app-facet-panel
@@ -232,31 +212,43 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
             </section>
           </div>
         }
-        @case ('flows') {
-          @if (bloc.plottedRule(); as rule) {
-            <app-rule-trend
-              [rules]="bloc.ruleTabs()"
-              [plotted]="rule"
-              [mode]="bloc.ruleChartMode()"
-              [metric]="bloc.ui().durationMetric"
-              [durations]="bloc.durationChart()"
-              [matches]="bloc.matchesChart()"
-              [loading]="bloc.ruleChartLoading()"
-              (rulePick)="bloc.add({ type: 'rulePicked', key: $event })"
-              (modeChange)="bloc.add({ type: 'ruleChartModeSet', mode: $event })"
-              (metricChange)="bloc.add({ type: 'durationMetricSet', metric: $event })"
-              (rangePick)="bloc.add({ type: 'ruleRangePicked', from: $event.from, to: $event.to })"
-            />
-          }
-        }
       }
     </section>
 
-    <!-- 03: the records, folded until asked for. -->
+    <!-- 03: the rules, a section of their own, only when a rule can be plotted. -->
+    @if (bloc.plottedRule(); as rule) {
+      <section class="block" aria-labelledby="mon-flows">
+        <header class="block-head">
+          <div>
+            <span class="eyebrow">03 · Flows</span>
+            <h2 id="mon-flows">How the rules behave</h2>
+            <p class="muted sub">
+              Outcomes and durations over time. Click a bar or drag a range to see those instances
+              in the records.
+            </p>
+          </div>
+        </header>
+        <app-rule-trend
+          [rules]="bloc.ruleTabs()"
+          [plotted]="rule"
+          [mode]="bloc.ruleChartMode()"
+          [metric]="bloc.ui().durationMetric"
+          [durations]="bloc.durationChart()"
+          [matches]="bloc.matchesChart()"
+          [loading]="bloc.ruleChartLoading()"
+          (rulePick)="bloc.add({ type: 'rulePicked', key: $event })"
+          (modeChange)="bloc.add({ type: 'ruleChartModeSet', mode: $event })"
+          (metricChange)="bloc.add({ type: 'durationMetricSet', metric: $event })"
+          (rangePick)="bloc.add({ type: 'ruleRangePicked', from: $event.from, to: $event.to })"
+        />
+      </section>
+    }
+
+    <!-- The records, folded until asked for. They come last: 04 after the flows, else 03. -->
     <section class="block" aria-labelledby="mon-rec">
       <header class="block-head">
         <div>
-          <span class="eyebrow">03 · Records</span>
+          <span class="eyebrow">{{ bloc.plottedRule() ? '04' : '03' }} · Records</span>
           <h2 id="mon-rec">
             {{ bloc.ruleName() ? 'Flow instances · ' + bloc.ruleName() : 'Matching lines' }}
           </h2>
@@ -315,22 +307,6 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
     }
   `,
   styles: `
-    .wf-filter {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2);
-      flex-wrap: wrap;
-    }
-    .wf-sep {
-      width: 1px;
-      height: 20px;
-      background: var(--line-strong);
-      margin: 0 var(--sp-1);
-    }
-    .wf-label,
-    .wf-count {
-      font-size: var(--fs-xs);
-    }
     .breakdown {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -399,10 +375,9 @@ import { MonitoringBloc, WhyTab } from './monitoring.bloc';
 export class MonitoringDashboard implements OnChanges {
   protected readonly bloc = inject(MonitoringBloc);
   protected readonly plural = plural;
-  protected readonly whyHint: Record<WhyTab, string> = {
-    fleet: 'Each card is one source with its trend. Click one to isolate it.',
-    breakdown: 'Which values carry the events. Click a value to filter everything.',
-    flows: 'How the rules behave: outcomes and durations over time.',
+  protected readonly breakdownHint: Record<BreakdownTab, string> = {
+    fleet: 'Each card is one source with its recent days. Click one to isolate it.',
+    categories: 'Which values carry the events. Click a value to filter everything.',
   };
 
   readonly workspace = input.required<WorkspaceDef>();

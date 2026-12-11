@@ -120,7 +120,7 @@ import { HotelsBloc } from './hotels.bloc';
 
     <!-- Row 2: Dynamic Commercial Mix, Cancellation Risk & Entity Comparison -->
     <section class="block">
-      <span class="eyebrow">02 · Why</span>
+      <span class="eyebrow">02 · Breakdown</span>
       <div class="row-2">
         @if (bloc.roles().segmentDims.length) {
           <section class="panel mix-panel">

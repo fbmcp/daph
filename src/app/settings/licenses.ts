@@ -18,8 +18,7 @@ import { Me } from '../core/me';
     <div class="intro">
       <h2>Licenses</h2>
       <p class="muted">
-        Offline licenses, checked without contacting anyone. Each agent reports its own licenses
-        when it registers. Times are UTC.
+        Each module reports its own licenses when it registers. Times are UTC.
       </p>
     </div>
 

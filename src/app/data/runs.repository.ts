@@ -46,6 +46,11 @@ export class RunsRepository {
     return this.api.invoke(listRuns, { Page: page, PageSize: pageSize });
   }
 
+  /** The runs that are going on now, newest first. */
+  async active(): Promise<Run[]> {
+    return (await this.api.invoke(listRuns, { Active: true, PageSize: 100 })).items;
+  }
+
   workItem(workId: string): Promise<WorkItem> {
     return this.api.invoke(getWork, { workId });
   }

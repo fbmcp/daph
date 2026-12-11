@@ -26,7 +26,8 @@ const RANGE_LABELS: Record<DrillRange, string> = {
 
 /**
  * Persistent domain-adapted context and multi-dimensional breadcrumb bar.
- * Sits directly under the top header on every dedicated dashboard.
+ * Sits directly under the top header on every dedicated dashboard. Two lines: when (range, dates, history), then what
+ * (the entity picker, any pickers the dashboard projects, and a chip per pick that no picker shows).
  */
 @Component({
   selector: 'app-drill-breadcrumb-bar',
@@ -53,21 +54,26 @@ const RANGE_LABELS: Record<DrillRange, string> = {
             role="group"
             aria-label="Date range (UTC)"
           >
-            <input
-              type="date"
-              class="date-in mono"
-              aria-label="Start date (UTC)"
-              [value]="fromDateInput()"
-              (change)="onDateChange('from', $any($event.target).value)"
-            />
-            <span class="faint date-sep" aria-hidden="true">–</span>
-            <input
-              type="date"
-              class="date-in mono"
-              aria-label="End date (UTC)"
-              [value]="toDateInput()"
-              (change)="onDateChange('to', $any($event.target).value)"
-            />
+            <!-- A zoom finer than whole days shows as its own text: date inputs cannot hold hours. -->
+            @if (subDayZoomLabel(); as zl) {
+              <span class="mono zoom-label">{{ zl }}</span>
+            } @else {
+              <input
+                type="date"
+                class="date-in mono"
+                aria-label="Start date (UTC)"
+                [value]="fromDateInput()"
+                (change)="onDateChange('from', $any($event.target).value)"
+              />
+              <span class="faint date-sep" aria-hidden="true">–</span>
+              <input
+                type="date"
+                class="date-in mono"
+                aria-label="End date (UTC)"
+                [value]="toDateInput()"
+                (change)="onDateChange('to', $any($event.target).value)"
+              />
+            }
             @if (isCustomZoom()) {
               <button
                 type="button"
@@ -80,44 +86,6 @@ const RANGE_LABELS: Record<DrillRange, string> = {
               </button>
             }
           </div>
-          @if (subDayZoomLabel(); as zl) {
-            <span class="chip zoom mono">
-              <span>{{ zl }}</span>
-              <button type="button" aria-label="Clear zoomed range" (click)="clearDates()">
-                ✕
-              </button>
-            </span>
-          }
-        }
-
-        @if (entities().length) {
-          <label class="entity-pick">
-            <span class="faint">{{ plural(workspace().entityLabel) }}</span>
-            <select
-              class="input small mono"
-              [attr.aria-label]="plural(workspace().entityLabel) + ' filter'"
-              [value]="bloc.url().entity ?? ''"
-              (change)="
-                bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
-              "
-            >
-              <option value="">All ({{ entities().length }})</option>
-              @for (e of entities(); track e) {
-                <option [value]="e">{{ e }}</option>
-              }
-            </select>
-          </label>
-        }
-
-        @if (showCompare()) {
-          <button
-            type="button"
-            class="btn small"
-            [class.primary]="bloc.url().compare"
-            (click)="bloc.add({ type: 'compareToggled' })"
-          >
-            {{ compareLabel() }}
-          </button>
         }
 
         @if (showHistory() || showReset()) {
@@ -200,8 +168,42 @@ const RANGE_LABELS: Record<DrillRange, string> = {
         }
       </div>
 
-      @if (hasChips()) {
-        <div class="chips" aria-label="Active drill-down dimensions">
+      <!-- What is shown: the pickers first, then a chip for each pick that no picker shows. -->
+      <div class="what" aria-label="Active drill-down dimensions">
+        @if (entities().length) {
+          <label class="entity-pick">
+            <select
+              class="input small"
+              [attr.aria-label]="plural(workspace().entityLabel) + ' filter'"
+              [value]="bloc.url().entity ?? ''"
+              (change)="
+                bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
+              "
+            >
+              <option value="">
+                All {{ plural(workspace().entityLabel).toLowerCase() }} ({{ entities().length }})
+              </option>
+              @for (e of entities(); track e) {
+                <option [value]="e">{{ e }}</option>
+              }
+            </select>
+          </label>
+        }
+
+        @if (showCompare()) {
+          <button
+            type="button"
+            class="btn small"
+            [class.primary]="bloc.url().compare"
+            (click)="bloc.add({ type: 'compareToggled' })"
+          >
+            {{ compareLabel() }}
+          </button>
+        }
+
+        <ng-content />
+
+        @if (!entities().length) {
           @if (bloc.url().entity; as ent) {
             <span class="chip accent mono">
               <span>{{ plural(workspace().entityLabel) }}: {{ ent }}</span>
@@ -214,6 +216,8 @@ const RANGE_LABELS: Record<DrillRange, string> = {
               </button>
             </span>
           }
+        }
+        @if (workflowChips()) {
           <!-- A few picked workflows get a chip each; more fold into one chip, so the line never grows. -->
           @if (bloc.url().workflows.length <= MAX_WORKFLOW_CHIPS) {
             @for (wf of bloc.url().workflows; track wf) {
@@ -240,35 +244,35 @@ const RANGE_LABELS: Record<DrillRange, string> = {
               </button>
             </span>
           }
-          @for (flt of bloc.url().filters; track $index; let i = $index) {
-            <span class="chip mono">
-              <span>{{ formatFilter(flt) }}</span>
-              <button
-                type="button"
-                aria-label="Remove dimension filter"
-                (click)="bloc.add({ type: 'filterRemoved', index: i })"
-              >
-                ✕
-              </button>
-            </span>
-          }
-          @if (bloc.url().focus; as foc) {
-            <span class="chip mono">
-              <span>Focus: {{ foc }}</span>
-              <button
-                type="button"
-                aria-label="Clear focus"
-                (click)="bloc.add({ type: 'focusCleared' })"
-              >
-                ✕
-              </button>
-            </span>
-          }
-          @if (!showReset()) {
-            <button type="button" class="reset-btn" (click)="onReset()">Reset all</button>
-          }
-        </div>
-      }
+        }
+        @for (flt of bloc.url().filters; track $index; let i = $index) {
+          <span class="chip mono">
+            <span>{{ formatFilter(flt) }}</span>
+            <button
+              type="button"
+              aria-label="Remove dimension filter"
+              (click)="bloc.add({ type: 'filterRemoved', index: i })"
+            >
+              ✕
+            </button>
+          </span>
+        }
+        @if (bloc.url().focus; as foc) {
+          <span class="chip mono">
+            <span>Focus: {{ foc }}</span>
+            <button
+              type="button"
+              aria-label="Clear focus"
+              (click)="bloc.add({ type: 'focusCleared' })"
+            >
+              ✕
+            </button>
+          </span>
+        }
+        @if (!showReset() && hasChips()) {
+          <button type="button" class="reset-btn" (click)="onReset()">Reset all</button>
+        }
+      </div>
     </div>
   `,
   styles: `
@@ -352,24 +356,30 @@ const RANGE_LABELS: Record<DrillRange, string> = {
     .date-clear:hover {
       color: var(--fg);
     }
+    .zoom-label {
+      font-size: var(--fs-xs);
+      padding: 0 4px;
+    }
     .entity-pick {
       display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: var(--fs-xs);
     }
     .entity-pick select {
       min-width: 130px;
       height: 34px;
-      padding: 0 12px;
+      /* Room on the right for the arrow. */
+      padding: 0 32px 0 14px;
+      font-size: var(--fs-xs);
       border-radius: var(--r-pill);
     }
-    .chips {
+    .what {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
-      padding-top: 2px;
+      gap: var(--sp-2);
+    }
+    /* Nothing to pick and nothing picked: no second line. */
+    .what:not(:has(*)) {
+      display: none;
     }
     .chip {
       display: inline-flex;
@@ -385,9 +395,6 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       border-color: var(--accent);
       background: var(--accent);
       color: var(--accent-fg);
-    }
-    .chip.zoom {
-      border-color: var(--focus);
     }
     .chip button {
       border: 0;
@@ -469,6 +476,8 @@ export class DrillBreadcrumbBar {
   readonly workspace = input.required<WorkspaceDef>();
   readonly entities = input<readonly string[]>([]);
   readonly showTime = input(true);
+  /** Off when the dashboard puts its own workflow picker in the bar, which already shows the pick. */
+  readonly workflowChips = input(true);
   readonly showCompare = input(false);
   readonly compareLabel = input('Compare');
   readonly showHistory = input(false);

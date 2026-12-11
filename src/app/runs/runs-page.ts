@@ -10,13 +10,13 @@ import {
   OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { WorkItem } from '../data/models/runs';
+import type { Run, WorkItem } from '../data/models/runs';
 import { relativeTime } from '../settings/format';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
 import { rowsPerSecond, runDurationMs } from './run-stats';
 import { RUNS_STEP, RunsBloc } from './runs-page.bloc';
-import { duration, WorkStatus } from './status';
+import { duration, runGoing, StatePill, WorkStatus } from './status';
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -34,7 +34,7 @@ const FILTERS = [
   providers: [RunsBloc],
   // Closing or reloading the page while a run is being started would drop the request.
   host: { '(window:beforeunload)': 'holdWhileStarting($event)' },
-  imports: [RouterLink, WorkStatus, SegPill, LiveScope],
+  imports: [RouterLink, WorkStatus, StatePill, SegPill, LiveScope],
   template: `
     <div class="head">
       <div>
@@ -168,7 +168,15 @@ const FILTERS = [
                   <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
                   <td data-label="Workflow" class="mono">{{ r.workflowId }}</td>
                   <td data-label="Agent" class="mono muted">{{ r.agentId }}</td>
-                  <td data-label="Status">{{ r.status }}</td>
+                  <td data-label="Status">
+                    @if (r.finishedAt) {
+                      {{ r.status }}
+                    } @else if (going(r)) {
+                      <app-state-pill label="Running" tone="run" />
+                    } @else {
+                      <span title="The agent never reported the end of this run.">stopped</span>
+                    }
+                  </td>
                   <td data-label="Rows" class="mono">{{ r.rowCount }}</td>
                   <td data-label="Rows/s" class="mono faint">{{ perSecond(r.rowCount, ms) }}</td>
                   <td data-label="Started" class="mono faint">{{ ago(r.firstEventAt) }}</td>
@@ -223,6 +231,26 @@ const FILTERS = [
               </tr>
             </thead>
             <tbody>
+              @for (r of running(); track r.runId) {
+                <tr>
+                  <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
+                  <td data-label="Workflow">
+                    <span class="mono">{{ r.workflowId }}</span>&ngsp;
+                    <span class="faint mono">{{
+                      r.revision == null ? 'latest' : 'r' + r.revision
+                    }}</span>
+                  </td>
+                  <td data-label="Archives" class="faint">—</td>
+                  <td data-label="Agent" class="mono muted">{{ r.agentId }}</td>
+                  <td data-label="State">
+                    <app-state-pill label="Running" tone="run" />&ngsp;
+                    <span class="faint mono">{{ count(r.rowCount) }} rows</span>
+                  </td>
+                  <td data-label="By" class="muted">agent</td>
+                  <td data-label="Started" class="mono faint">{{ ago(r.createdAt) }}</td>
+                  <td data-label="Took" class="mono faint">{{ elapsed(r.createdAt) }}</td>
+                </tr>
+              }
               @for (w of items(); track w.workId) {
                 <tr
                   class="clickable"
@@ -246,7 +274,8 @@ const FILTERS = [
                   <td data-label="Started" class="mono faint">{{ ago(w.createdAt) }}</td>
                   <td data-label="Took" class="mono faint">{{ took(w) }}</td>
                 </tr>
-              } @empty {
+              }
+              @if (!running().length && !items().length) {
                 <tr>
                   <td colspan="8" class="muted none">
                     No runs{{ status() ? ' in this state' : ' yet' }}.
@@ -430,6 +459,8 @@ export class RunsPage implements OnChanges {
   protected readonly pages = this.bloc.pages;
   protected readonly items = this.bloc.items;
   protected readonly hidden = this.bloc.hidden;
+  protected readonly running = this.bloc.running;
+  protected readonly count = (rows: number | string) => Number(rows).toLocaleString('en-US');
   protected readonly workflows = this.bloc.workflows;
   protected readonly agents = this.bloc.agents;
   protected readonly size = computed(() => this.bloc.state().size);
@@ -462,6 +493,14 @@ export class RunsPage implements OnChanges {
     // Running work counts up: the tick makes this read again each second.
     this.bloc.state().now;
     return w.claimedAt ? duration(w.claimedAt, w.finishedAt) : '—';
+  }
+
+  protected going(r: Run): boolean {
+    return runGoing(r, this.bloc.state().now);
+  }
+
+  protected elapsed(fromIso: string): string {
+    return duration(fromIso, null, this.bloc.state().now);
   }
 
   protected setView(view: string): void {

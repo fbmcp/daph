@@ -12,6 +12,7 @@ import { AssistService } from './ai/assist';
 import { App } from './app';
 import { PORTAL_CONFIG, parseConfig } from './core/config';
 import { Kiosk } from './core/kiosk';
+import { ActiveRunsService } from './core/active-runs';
 import { LiveService } from './core/live';
 import { Me } from './core/me';
 import { ThemeService } from './core/theme';
@@ -27,6 +28,7 @@ describe('app shell', () => {
   it('starts what runs with the app, opens and closes the account menu, and signs out', async () => {
     const started: string[] = [];
     const logoff = vi.fn(() => ({ subscribe() {} }));
+    const runs = signal<{ workflowId: string }[]>([]);
     const theme = { choice: signal('system'), set: vi.fn() };
     sessionStorage.setItem('daph.chat', 'kept');
     TestBed.configureTestingModule({
@@ -54,6 +56,10 @@ describe('app shell', () => {
           },
         },
         { provide: LiveService, useValue: { start: () => started.push('live') } },
+        {
+          provide: ActiveRunsService,
+          useValue: { runs, start: () => started.push('activeRuns') },
+        },
         { provide: SandboxService, useValue: { check: async () => started.push('sandbox') } },
         { provide: UsageTracker, useValue: { start: () => started.push('usage') } },
         {
@@ -71,7 +77,12 @@ describe('app shell', () => {
     const fixture = TestBed.createComponent(App);
     const el = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
-    expect(started.sort()).toEqual(['assist', 'live', 'sandbox', 'usage']);
+    expect(started.sort()).toEqual(['activeRuns', 'assist', 'live', 'sandbox', 'usage']);
+
+    expect(el.querySelector('.ingest')).toBeNull();
+    runs.set([{ workflowId: 'errors' }]);
+    await fixture.whenStable();
+    expect(el.querySelector('.ingest')!.getAttribute('title')).toBe('Ingestion is running: errors');
 
     const account = () => el.querySelector<HTMLButtonElement>('button.user')!;
     expect(account().textContent!.trim()).toBe('AL');

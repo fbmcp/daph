@@ -15,6 +15,7 @@ export interface ListRuns$Params {
   Origin?: string;
   CycleId?: string;
   WorkId?: string;
+  Active?: boolean;
   Page?: (number | string);
   PageSize?: (number | string);
 }
@@ -27,6 +28,7 @@ export function listRuns(http: HttpClient, rootUrl: string, params?: ListRuns$Pa
     rb.query('Origin', params.Origin, {});
     rb.query('CycleId', params.CycleId, {});
     rb.query('WorkId', params.WorkId, {});
+    rb.query('Active', params.Active, {});
     rb.query('Page', params.Page, {});
     rb.query('PageSize', params.PageSize, {});
   }

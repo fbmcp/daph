@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import type { FleetState } from '../../fleet/fleet-model';
 import { FleetSpark } from '../../fleet/fleet-spark';
 
 export type FleetHealthState = 'critical' | 'elevated' | 'quiet' | 'healthy';
@@ -25,175 +26,248 @@ const STATES: readonly ('all' | FleetHealthState)[] = [
   'healthy',
 ];
 
-/** Sources as health tiles, with a state filter and a search. It shows the cards the filter and search leave. */
+const STATE_LABEL: Record<FleetHealthState, string> = {
+  critical: 'Critical',
+  elevated: 'Elevated',
+  quiet: 'Quiet',
+  healthy: 'Healthy',
+};
+/** The spark draws the last 24 hours in the state's colour; it names the states its own way. */
+const SPARK_STATE: Record<FleetHealthState, FleetState> = {
+  critical: 'alert',
+  elevated: 'watch',
+  quiet: 'quiet',
+  healthy: 'normal',
+};
+/** The search only earns its place once the cards no longer fit in one glance. */
+const SEARCH_FROM = 9;
+
+/**
+ * Sources as cards: the name, its state in words, the last 24 hours against the usual day, and the recent days.
+ * A state filter and a search narrow the cards. The state is a dot and a word, never a coloured frame.
+ */
 @Component({
   selector: 'app-fleet-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FleetSpark],
   template: `
-    <section class="panel fleet-panel">
-      <header class="p-head">
-        <div>
-          <h2>{{ many() }} fleet ({{ cards().length }})</h2>
-          <p class="faint sub">Click any {{ one() }} to isolate its logs &amp; faults.</p>
+    @if (pills().length > 2 || cards().length >= searchFrom) {
+      <div class="toolbar">
+        <div class="state-pills" role="group" aria-label="State">
+          @if (pills().length > 2) {
+            @for (p of pills(); track p.state) {
+              <button
+                type="button"
+                [class.on]="filter() === p.state"
+                [attr.aria-pressed]="filter() === p.state"
+                (click)="filterChange.emit(p.state)"
+              >
+                @if (p.state !== 'all') {
+                  <span class="dot" [attr.data-state]="p.state" aria-hidden="true"></span>
+                }
+                {{ p.label }}
+                <span class="mono n">{{ p.count }}</span>
+              </button>
+            }
+          }
         </div>
-        <input
-          type="search"
-          class="input small fleet-search"
-          [placeholder]="'Find ' + many() + '…'"
-          [value]="query()"
-          (input)="queryChange.emit($any($event.target).value)"
-        />
-      </header>
-      <div class="state-pills">
-        @for (st of states; track st) {
-          <button type="button" [class.on]="filter() === st" (click)="filterChange.emit(st)">
-            {{ st === 'all' ? 'All' : st }}
-          </button>
+        @if (cards().length >= searchFrom) {
+          <input
+            type="search"
+            class="input small fleet-search"
+            [placeholder]="'Find ' + many() + '…'"
+            [attr.aria-label]="'Find ' + many()"
+            [value]="query()"
+            (input)="queryChange.emit($any($event.target).value)"
+          />
         }
       </div>
-      <div class="fleet-grid">
-        @for (c of visible(); track c.terminal) {
-          <button
-            type="button"
-            class="fleet-tile"
-            [attr.data-state]="c.state"
-            [class.active]="selected() === c.terminal"
-            (click)="pick.emit(c.terminal)"
-          >
-            <div class="fleet-top">
-              <span class="mono fleet-id">{{ c.terminal }}</span>
-              <span class="mono fleet-ratio">
-                {{ c.ratio ? c.ratio.toFixed(1) + '×' : fmt(c.events24h) }}
-              </span>
-            </div>
-            <div class="fleet-mid">
-              <span class="mono fleet-cnt">{{ fmt(c.events24h) }}</span>
-              @if (c.spark.length >= 2) {
-                <app-fleet-spark [days]="c.spark" [usual]="c.usualDay" />
-              }
-            </div>
-            <span class="faint fleet-wf mono">{{ c.worstWorkflow ?? 'Normal' }}</span>
-          </button>
-        } @empty {
-          <p class="muted empty">No {{ many() }} match this filter.</p>
-        }
-      </div>
-    </section>
+    }
+    <div class="fleet-grid">
+      @for (c of visible(); track c.terminal) {
+        <button
+          type="button"
+          class="fleet-tile"
+          [class.active]="selected() === c.terminal"
+          [attr.aria-pressed]="selected() === c.terminal"
+          (click)="pick.emit(c.terminal)"
+        >
+          <span class="fleet-top">
+            <span class="mono fleet-id">{{ c.terminal }}</span>
+            <span class="fleet-state">
+              <span class="dot" [attr.data-state]="c.state" aria-hidden="true"></span>
+              {{ label(c.state) }}
+            </span>
+          </span>
+          <span class="fleet-figure">
+            <span class="mono fleet-cnt">{{ fmt(c.events24h) }}</span>
+            <span class="faint">events, last 24 h</span>
+          </span>
+          @if (c.spark.length >= 2) {
+            <app-fleet-spark
+              [days]="c.spark"
+              [now]="c.events24h"
+              [usual]="c.usualDay"
+              [state]="sparkState(c.state)"
+            />
+          }
+          <span class="fleet-foot">
+            <span>{{ versusUsual(c) }}</span>
+            @if (c.worstWorkflow; as wf) {
+              <span class="mono faint fleet-wf" [title]="'Stands out most: ' + wf">{{ wf }}</span>
+            }
+          </span>
+        </button>
+      } @empty {
+        <p class="muted empty">No {{ many() }} match this filter.</p>
+      }
+    </div>
   `,
   styles: `
     :host {
-      display: grid;
-    }
-    .fleet-panel {
-      padding: 14px;
-    }
-    .p-head {
       display: flex;
-      align-items: flex-start;
+      flex-direction: column;
+      gap: var(--sp-3);
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .sub {
-      margin: 2px 0 0;
-      font-size: var(--fs-xs);
-    }
-    .fleet-search {
-      width: 130px;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
     }
     .state-pills {
       display: flex;
-      gap: 4px;
-      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 6px;
     }
     .state-pills button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       border: 1px solid var(--line);
       border-radius: var(--r-pill);
-      background: var(--bg);
-      padding: 2px 9px;
+      background: var(--surface);
+      padding: 4px 12px;
       font-size: var(--fs-xs);
-      text-transform: capitalize;
+      color: var(--fg-2);
       cursor: pointer;
+    }
+    .state-pills button:hover {
+      color: var(--fg);
     }
     .state-pills button.on {
       background: var(--accent);
       color: var(--accent-fg);
       border-color: var(--accent);
     }
+    .n {
+      opacity: 0.7;
+    }
+    .fleet-search {
+      width: 200px;
+      border-radius: var(--r-pill);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--ok);
+    }
+    .dot[data-state='critical'] {
+      background: var(--danger);
+    }
+    .dot[data-state='elevated'] {
+      background: var(--warn);
+    }
+    /* Quiet is a hollow dot: something is missing, nothing is on fire. */
+    .dot[data-state='quiet'] {
+      background: transparent;
+      box-shadow: inset 0 0 0 2px var(--fg-3);
+    }
     .fleet-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      gap: 8px;
-      max-height: 240px;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: var(--sp-3);
+      max-height: 520px;
       overflow-y: auto;
+      /* Room for the picked card's ring, which the scroll box would clip. */
+      padding: 1px;
     }
     .fleet-tile {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      padding: 9px 10px;
+      gap: var(--sp-3);
+      padding: var(--sp-4);
       border: 1px solid var(--line);
-      border-top: 3px solid var(--line-strong);
-      border-radius: var(--r-md);
-      background: var(--bg);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      color: var(--fg);
       text-align: left;
       cursor: pointer;
+      transition: border-color var(--t-fast) var(--ease);
     }
     .fleet-tile:hover {
-      background: var(--hover);
+      border-color: var(--line-strong);
     }
     .fleet-tile.active {
       border-color: var(--accent);
       box-shadow: 0 0 0 1px var(--accent);
     }
-    .fleet-tile[data-state='critical'] {
-      border-top-color: var(--danger);
-    }
-    .fleet-tile[data-state='elevated'] {
-      border-top-color: var(--warn);
-    }
-    .fleet-tile[data-state='quiet'] {
-      border-top-style: dashed;
-      border-top-color: var(--warn);
-    }
-    .fleet-tile[data-state='healthy'] {
-      border-top-color: var(--ok);
-    }
     .fleet-top,
-    .fleet-mid {
+    .fleet-foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: var(--sp-2);
     }
     .fleet-id {
       font-weight: var(--fw-strong);
       font-size: var(--fs-sm);
     }
-    .fleet-ratio {
-      font-size: var(--fs-2xs);
+    .fleet-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
     }
+    .fleet-figure {
+      display: flex;
+      align-items: baseline;
+      gap: var(--sp-2);
+      font-size: var(--fs-xs);
+    }
     .fleet-cnt {
-      font-size: var(--fs-md);
+      font-size: var(--fs-xl);
       font-weight: var(--fw-strong);
+      line-height: 1;
+    }
+    app-fleet-spark {
+      height: 36px;
+    }
+    .fleet-foot {
+      font-size: var(--fs-xs);
+      color: var(--fg-2);
+    }
+    .fleet-foot > :first-child {
+      flex: none;
     }
     .fleet-wf {
-      font-size: var(--fs-2xs);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .empty {
+      grid-column: 1 / -1;
       font-size: var(--fs-sm);
-      margin: 16px 0;
+      margin: var(--sp-4) 0;
     }
   `,
 })
 export class FleetGrid {
-  /** What one source and many are called. */
-  readonly one = input.required<string>();
+  /** What many sources are called. */
   readonly many = input.required<string>();
   readonly cards = input.required<readonly FleetTerminalCard[]>();
   readonly filter = input<'all' | FleetHealthState>('all');
@@ -203,7 +277,18 @@ export class FleetGrid {
   readonly queryChange = output<string>();
   readonly pick = output<string>();
 
-  protected readonly states = STATES;
+  protected readonly searchFrom = SEARCH_FROM;
+  /** All, then each state that has cards (or is the picked filter), with its number of cards. */
+  protected readonly pills = computed(() =>
+    STATES.map((state) => ({
+      state,
+      label: state === 'all' ? 'All' : STATE_LABEL[state],
+      count:
+        state === 'all'
+          ? this.cards().length
+          : this.cards().filter((c) => c.state === state).length,
+    })).filter((p) => p.state === 'all' || p.count > 0 || p.state === this.filter()),
+  );
   protected readonly visible = computed(() => {
     const f = this.filter();
     const q = this.query().trim().toLowerCase();
@@ -211,6 +296,21 @@ export class FleetGrid {
       (c) => (f === 'all' || c.state === f) && (!q || c.terminal.toLowerCase().includes(q)),
     );
   });
+
+  protected label(state: FleetHealthState): string {
+    return STATE_LABEL[state];
+  }
+
+  protected sparkState(state: FleetHealthState): FleetState {
+    return SPARK_STATE[state];
+  }
+
+  /** The last 24 hours against the usual day, in words. */
+  protected versusUsual(c: FleetTerminalCard): string {
+    if (c.ratio === null) return 'No usual day yet';
+    if (c.ratio < 0.1) return 'Under 0.1× the usual day';
+    return `${c.ratio.toFixed(1)}× the usual day`;
+  }
 
   protected fmt(n: number): string {
     return NUM.format(Math.round(n));

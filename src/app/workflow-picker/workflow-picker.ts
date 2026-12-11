@@ -219,6 +219,13 @@ export function toggleAll(selected: readonly string[], all: readonly string[]): 
       cursor: pointer;
       text-align: left;
     }
+    /* In a dashboard's scope line the trigger matches the other pill pickers. */
+    :host(.pill) .trigger {
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-xs);
+    }
     .text {
       overflow: hidden;
       text-overflow: ellipsis;

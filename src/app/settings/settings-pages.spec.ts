@@ -199,6 +199,32 @@ describe('settings, runs and license pages', () => {
     expect(el.textContent).toContain('Cash');
   });
 
+  it('says why the server refused a group save', async () => {
+    const { GroupsSettings } = await import('./groups');
+    const { fixture, el, button } = await open(GroupsSettings, [
+      [api.listWorkflows, () => ({ items: [workflow('atm')] })],
+      [api.getWorkflow, () => revision('atm')],
+      [
+        api.storeWorkflowConfig,
+        () => {
+          throw new HttpErrorResponse({
+            status: 400,
+            error: { errors: { config: ['bad view'] } },
+          });
+        },
+      ],
+    ]);
+    button('New group').click();
+    await settle(fixture);
+    type(el.querySelector<HTMLInputElement>('input:not([type=checkbox])')!, 'Cash');
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    await settle(fixture);
+    button('Save').click();
+    await settle(fixture);
+
+    expect(el.textContent).toContain('atm: refused: config: bad view');
+  });
+
   it('saves a workflow on top of the revision it loaded', async () => {
     const { WorkflowEditor } = await import('./workflow-editor');
     const { fixture, el, button, sent } = await open(
@@ -273,6 +299,51 @@ describe('settings, runs and license pages', () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]);
     expect(el.textContent).toContain('The run could not be started.');
+  });
+
+  it('lists the runs an agent started by itself in the queue while they go on', async () => {
+    const { RunsPage } = await import('../runs/runs-page');
+    const { ActiveRunsService } = await import('../core/active-runs');
+    const run = { runId: '01RUNNING', workflowId: 'atm', agentId: 'agent-1', rowCount: 1200 };
+    const { fixture, el, button, sent } = await open(RunsPage, [
+      [api.listWork, () => ({ total: 0, items: [] })],
+      [api.listRuns, () => ({ total: 1, items: [{ ...run, createdAt: '2026-01-01T00:00:00Z' }] })],
+    ]);
+    expect(el.textContent).toContain('No runs yet.');
+    TestBed.inject(ActiveRunsService).start();
+    await settle(fixture);
+    expect(el.textContent).toContain('1,200 rows');
+    expect(el.textContent).not.toContain('No runs yet.');
+    expect(sent(api.listRuns)[0]).toEqual({ Active: true, PageSize: 100 });
+    button('Running').click();
+    await settle(fixture);
+    expect(el.textContent).toContain('1,200 rows');
+  });
+
+  it('shows the state of an unfinished run in history before the first check for active runs', async () => {
+    const { RunsPage } = await import('../runs/runs-page');
+    const run = { workflowId: 'atm', agentId: 'agent-1', rowCount: 1, status: 'running' };
+    const { el } = await open(
+      RunsPage,
+      [
+        [api.listWork, () => ({ total: 0, items: [] })],
+        [
+          api.listRuns,
+          () => ({
+            total: 2,
+            items: [
+              { ...run, runId: '01NEW', createdAt: new Date().toISOString() },
+              { ...run, runId: '01OLD', createdAt: '2026-01-01T00:00:00Z' },
+            ],
+          }),
+        ],
+      ],
+      { view: 'history' },
+    );
+    const states = [...el.querySelectorAll('td[data-label="Status"]')].map((c) =>
+      c.textContent!.trim(),
+    );
+    expect(states).toEqual(['Running', 'stopped']);
   });
 
   it('cancels and retries a run', async () => {

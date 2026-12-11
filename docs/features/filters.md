@@ -17,7 +17,7 @@ The Workbench narrows one workflow:
 
 The dashboard keeps its scope in the URL: the range or zoom, the selected workflows, the entity, a picked facet, rule
 and outcome. A click on a KPI, a bucket, a fleet card or a facet updates that state, so the browser's back and forward
-move through it. The breadcrumb's own back and forward move through the view's picks (including the Why tab and the
+move through it. The breadcrumb's own back and forward move through the view's picks (including the Breakdown tab and the
 records being open), and reset clears both.
 
 The workflow filter offers the saved **workflow groups** or an explicit set of workflows.

@@ -194,7 +194,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
 
     <!-- Row 2: Quantitative Diagnostics (Session Heatmap + Largest Volatility Moves) -->
     <section class="block">
-      <span class="eyebrow">02 · Why</span>
+      <span class="eyebrow">02 · Breakdown</span>
       <div class="row-2">
         <section class="panel diag-panel">
           <header class="p-head">

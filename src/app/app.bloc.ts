@@ -7,6 +7,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { AssistService } from './ai/assist';
 import { forgetChat } from './ai/chat-storage';
+import { ActiveRunsService } from './core/active-runs';
 import { signOut } from './core/auth';
 import { Bloc } from './core/bloc/bloc';
 import { LiveService } from './core/live';
@@ -33,6 +34,7 @@ export type AppEvent =
 export class AppBloc extends Bloc<AppEvent, AppState> {
   private readonly me = inject(Me);
   private readonly injector = inject(Injector);
+  private readonly activeRuns = inject(ActiveRunsService);
 
   readonly workspaces = inject(WorkspaceStore).workspaces;
   readonly aiAvailable = inject(AssistService).available;
@@ -46,6 +48,11 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
       .join(''),
   );
   readonly menuOpen = computed(() => this.state().menuOpen);
+  /** What is being ingested now, as a sentence; null when nothing is. */
+  readonly ingesting = computed(() => {
+    const ids = [...new Set(this.activeRuns.runs().map((r) => r.workflowId))];
+    return ids.length ? 'Ingestion is running: ' + ids.join(', ') : null;
+  });
   readonly activeWorkspaceSlug = computed(() => {
     const m = /^\/w\/([^/?#]+)/.exec(this.state().url);
     return m ? decodeURIComponent(m[1]!) : null;
@@ -57,6 +64,7 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
     const usage = inject(UsageTracker);
     void inject(SandboxService).check();
     inject(LiveService).start();
+    this.activeRuns.start();
     void inject(AssistService).check();
     effect(() => {
       if (this.me.known()) usage.start();

@@ -135,7 +135,7 @@ import { RealEstateBloc } from './real-estate.bloc';
 
     <!-- Row 2: 3-Column Valuation & Composition Matrix -->
     <section class="block">
-      <span class="eyebrow">02 · Why</span>
+      <span class="eyebrow">02 · Breakdown</span>
       <div class="row-2">
         <app-facet-panel
           title="Price bands"

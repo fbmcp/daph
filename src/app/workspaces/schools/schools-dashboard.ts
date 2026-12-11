@@ -219,7 +219,7 @@ import { SchoolsBloc } from './schools.bloc';
 
     <!-- Row 2: Factor Impact Explorer + Priority Watchlist -->
     <section class="block">
-      <span class="eyebrow">02 · Why</span>
+      <span class="eyebrow">02 · Breakdown</span>
       <div class="row-2" [class.single]="bloc.workspace().workflows.length < 2">
         @if (bloc.workspace().workflows.length >= 2) {
           <section class="panel factor-panel">

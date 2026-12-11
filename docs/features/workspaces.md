@@ -40,12 +40,13 @@ the same view.
 
 Every preset uses the same order, top to bottom, so each dashboard reads the same way:
 
-1. **Scope.** Range, entity, history (back, forward, reset) and the workflow filter in one line. It stays under the top
-   bar while the page scrolls on wide screens.
+1. **Scope.** Two lines: when (range, dates, history: back, forward, reset), then what (the entity picker, the
+   dashboard's own pickers, and a chip for each pick that no picker shows). It stays under the top bar while the page
+   scrolls on wide screens.
 2. **The answer.** A sentence on whether the workflows need a look, then the headline figures.
 3. **01 · Over time.** The main chart, full width.
-4. **02 · Why.** What is behind the figures.
-5. **03 · Records.** The matching rows, narrowed by everything above.
+4. **02 · Breakdown.** Where the figures come from.
+5. **Records**, always last. The matching rows, narrowed by everything above.
 
 The presets differ only in the figures, the chart and the breakdowns they consider meaningful.
 
@@ -53,17 +54,22 @@ The presets differ only in the figures, the chart and the breakdowns they consid
 
 For timed event workflows:
 
-- **Scope.** The breadcrumb, the Group dropdown and the workflow picker. Up to three picked workflows show as chips;
-  more fold into one "N workflows" chip. Back and forward undo the view's own picks
-  (scale, fleet filter, the Why tab, facet tab, rule chart); the browser's buttons undo the scope. Reset clears both.
+- **Scope.** The first line holds the range, the dates and the history. The second holds the entity picker, the Group
+  dropdown and the workflow picker, then a chip per field filter or focus. The pickers already show the picked
+  workflows and entity, so those get no chips here. A zoom finer than whole days shows as text in place of the date
+  inputs. Back and forward undo the view's own picks
+  (scale, fleet filter, the Breakdown tab, facet tab, rule chart); the browser's buttons undo the scope. Reset clears
+  both.
 - **Verdict and KPIs.** A sentence on whether the workflows need a look, then one strip of
   clickable figures.
 - **Over time.** One bar chart over the range; drag to zoom, click a bucket to slice every panel.
-- **Why**, one tab at a time:
-  - **Terminals** (the entity label): one card per source with a sparkline, its state and latest events. Click a card
-    to isolate that entity.
-  - **Breakdown**: value facets; a click adds a filter chip.
-  - **Flows**, when a rule can be plotted: rule outcomes and durations. See [rules.md](rules.md).
+- **Breakdown**, one tab at a time:
+  - **Terminals** (the entity label): one card per source. A card shows the state as a dot and a word, the events of
+    the last 24 hours, the recent days as a sparkline, and the last 24 hours against the usual day. Click a card to
+    isolate that entity. The state filter lists only states that have cards; the search shows from nine cards up.
+  - **Categories**: value facets; a click adds a filter chip.
+- **Flows**, a section of its own, shown only when a rule can be plotted: rule outcomes and durations. See
+  [rules.md](rules.md).
 - **Records.** Folded until "Show records" is pressed. A text search or an opened row opens it by itself. The row
   drawer shows one row with its context.
 

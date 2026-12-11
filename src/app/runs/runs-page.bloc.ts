@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import type { WorkItem } from '../data/models/runs';
+import { ActiveRunsService } from '../core/active-runs';
 import { Bloc } from '../core/bloc/bloc';
 import { LiveService } from '../core/live';
 import { AgentsRepository } from '../data/agents.repository';
@@ -76,6 +77,7 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
   private readonly agentsRepo = inject(AgentsRepository);
   private readonly router = inject(Router);
   private readonly live = inject(LiveService);
+  private readonly active = inject(ActiveRunsService);
 
   private readonly query = computed(
     () => ({ status: this.state().status, size: this.state().size }),
@@ -121,6 +123,16 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
     );
   });
 
+  /**
+   * Running runs the work list does not have: an agent started them by itself, so there is no work item. Part of the
+   * queue under "All" and "Running".
+   */
+  readonly running = computed(() => {
+    const { status } = this.state();
+    if (status && status !== 'claimed') return [];
+    return this.active.runs().filter((r) => !r.workId);
+  });
+
   /** Runs the server has that are not shown yet. */
   readonly hidden = computed(() =>
     this.list.hasValue() ? Math.max(0, Number(this.list.value().total) - this.state().size) : 0,
@@ -143,6 +155,20 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
     effect(() => {
       const work = this.live.work();
       if (work) untracked(() => this.add({ type: 'workChanged', work }));
+    });
+    // A run started or ended: the history on screen is out of date.
+    const ids = computed(() =>
+      this.active
+        .runs()
+        .map((r) => r.runId)
+        .sort()
+        .join(),
+    );
+    let seen: string | undefined;
+    effect(() => {
+      const now = ids();
+      if (seen !== undefined && now !== seen) untracked(() => this.past.reload());
+      seen = now;
     });
     const timer = setInterval(() => this.add({ type: 'ticked', now: Date.now() }), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));

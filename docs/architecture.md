@@ -158,6 +158,7 @@ The app shares these services, and pages never call each other:
 
 - **Repositories**: read and upload data. Their request cache has a version signal that views watch.
 - **Live**: one work stream for the app, and a stream per open run. Reconnects on errors.
+- **Active runs**: asks which runs are ingesting, for the header and the Runs page.
 - **License**: daph's license, fbmcp-c's license view and uploads.
 - **Usage**: active time per page and section, and the actions behind it.
 - **Assistant**: whether AI mode is on, and the transport to fbmcp-assist (`AssistRepository` reads through it).
@@ -182,7 +183,7 @@ The generated client is the only way to fbmcp-c. The client for fbmcp-a is separ
 3. The license check reads `daph.lic` and fbmcp-c's copy, verifies each token and keeps the usable one that runs
    longest. No usable license opens `/license`.
 4. The data routes resolve the data clock, which is the time the pages count back from.
-5. The shell starts the live stream and the usage tracker.
+5. The shell starts the live stream, the check for active runs and the usage tracker.
 
 Any later 402 from fbmcp-c opens the license page.
 

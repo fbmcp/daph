@@ -88,6 +88,24 @@ describe('monitoring-model', () => {
     } as unknown as WorkflowOverview,
   ];
 
+  it("reads a source's baseline as a total over the baseline days", () => {
+    const days = Array.from({ length: 14 }, (_, i) => ({ day: `2025-05-${i + 1}`, matched: 100 }));
+    const cards = buildFleetCards(
+      [
+        {
+          workflow: 'monitoring-errors',
+          last24h: 100,
+          days,
+          terminals24h: [{ terminal: 'T1', count: 100 }],
+          terminalBaseline: [{ terminal: 'T1', count: 1400 }],
+        },
+      ],
+      [],
+      [],
+    );
+    expect(cards[0]).toMatchObject({ usualDay: 100, ratio: 1, state: 'healthy' });
+  });
+
   it('builds role-grouped KPI cards and critical fleet cards', () => {
     const kpis = buildMonitoringKpis(ws, overview, []);
     expect(kpis.length).toBe(2);

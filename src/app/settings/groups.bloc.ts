@@ -11,7 +11,7 @@ import {
   SharedGroup,
   sharedGroups,
 } from '../core/shared-groups';
-import { httpStatus } from '../data/problem';
+import { httpStatus, problemText } from '../data/problem';
 import { WorkflowsRepository } from '../data/workflows.repository';
 
 export interface GroupsState {
@@ -125,5 +125,6 @@ function errorText(e: unknown): string {
   const status = httpStatus(e);
   if (status === 403) return 'your role cannot change workflows';
   if (status === 412) return 'changed meanwhile; reload and try again';
+  if (status === 400) return 'refused: ' + problemText(e);
   return 'could not save';
 }

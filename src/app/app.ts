@@ -70,6 +70,19 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
         </div>
 
         <div class="right">
+          <span role="status">
+            @if (ingesting(); as what) {
+              <a
+                class="ingest fade-in"
+                routerLink="/settings/runs"
+                [title]="what"
+                [attr.aria-label]="what"
+              >
+                <span class="ingest-dot" aria-hidden="true"></span>
+                <span class="ingest-text">Ingesting</span>
+              </a>
+            }
+          </span>
           @if (userName(); as name) {
             <div class="account">
               <button
@@ -200,6 +213,37 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       align-items: center;
       gap: var(--sp-2);
     }
+    .ingest {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      color: var(--fg-2);
+      font-size: var(--fs-sm);
+      text-decoration: none;
+    }
+    .ingest:hover {
+      color: var(--fg);
+      background: var(--hover);
+    }
+    .ingest-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--s1);
+      animation: ingest-pulse 1.6s var(--ease) infinite;
+    }
+    @keyframes ingest-pulse {
+      50% {
+        opacity: 0.3;
+      }
+    }
+    @media (max-width: 640px) {
+      .ingest-text {
+        display: none;
+      }
+    }
     .user {
       border: 0;
       background: none;
@@ -324,6 +368,7 @@ export class App {
   protected readonly userName = this.bloc.userName;
   protected readonly initials = this.bloc.initials;
   protected readonly menuOpen = this.bloc.menuOpen;
+  protected readonly ingesting = this.bloc.ingesting;
 
   protected toggleMenu(): void {
     this.bloc.add({ type: 'menuToggled' });

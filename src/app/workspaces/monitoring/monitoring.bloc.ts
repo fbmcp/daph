@@ -47,14 +47,14 @@ export interface MonitoringUi {
   ruleKey: string | null;
   ruleChartMode: RuleChartMode | null;
   durationMetric: DurationMetric;
-  /** The open tab of the "Why" section. */
-  why: WhyTab;
+  /** The open tab of the "Breakdown" section. */
+  breakdown: BreakdownTab;
   /** The records list is open. It opens by itself for a text search or an opened row. */
   records: boolean;
 }
 
-/** The tabs of the "Why" section, under the main chart. */
-export type WhyTab = 'fleet' | 'breakdown' | 'flows';
+/** The tabs of the "Breakdown" section, under the main chart: by source, or by category value. */
+export type BreakdownTab = 'fleet' | 'categories';
 
 export const INITIAL_MONITORING_UI: MonitoringUi = {
   scale: 'linear',
@@ -64,7 +64,7 @@ export const INITIAL_MONITORING_UI: MonitoringUi = {
   ruleKey: null,
   ruleChartMode: null,
   durationMetric: 'p95',
-  why: 'fleet',
+  breakdown: 'fleet',
   records: false,
 };
 
@@ -87,7 +87,7 @@ export type MonitoringEvent =
   | { type: 'facetTabPicked'; field: string }
   | { type: 'ruleChartModeSet'; mode: RuleChartMode }
   | { type: 'durationMetricSet'; metric: DurationMetric }
-  | { type: 'whyTabPicked'; tab: WhyTab }
+  | { type: 'breakdownTabPicked'; tab: BreakdownTab }
   | { type: 'recordsToggled' }
   | { type: 'steppedBack' }
   | { type: 'steppedForward' }
@@ -290,12 +290,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       loader: ({ params }) => this.loadRules(params),
     }),
   );
-  /** The open "Why" tab; Flows falls back to the fleet when no rule can be plotted. */
-  readonly why = computed<WhyTab>(() => {
-    const tab = this.ui().why;
-    return tab === 'flows' && !this.plottedRule() ? 'fleet' : tab;
-  });
-
   /** A text search or an opened row keeps the records list open, whatever the user picked. */
   readonly recordsHeld = computed(() => !!this.url().q || !!this.url().row);
   /** The records list shows: opened by the user, or held open by a search or an opened row. */
@@ -453,8 +447,8 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         return set({ ruleChartMode: event.mode });
       case 'durationMetricSet':
         return set({ durationMetric: event.metric });
-      case 'whyTabPicked':
-        return set({ why: event.tab });
+      case 'breakdownTabPicked':
+        return set({ breakdown: event.tab });
       case 'recordsToggled':
         return set({ records: !this.recordsOpen() });
       case 'steppedBack':

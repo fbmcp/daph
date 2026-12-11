@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import type { WorkItem } from '../data/models/runs';
+import type { Run, WorkItem } from '../data/models/runs';
 
 /** A work item's state as people say it: the work status, refined by the run's result. */
 export function workState(w: WorkItem): {
@@ -29,16 +29,27 @@ export function workState(w: WorkItem): {
   }
 }
 
+/** An unfinished run that sent nothing for this long is not going on. fbmcp-c's `active=true` uses the same time. */
+const RUN_SILENCE_MS = 10 * 60_000;
+
+/** True while a run is ingesting: not finished, and heard from lately. */
+export function runGoing(
+  r: Pick<Run, 'finishedAt' | 'lastEventAt' | 'createdAt'>,
+  now: number,
+): boolean {
+  return !r.finishedAt && now - Date.parse(r.lastEventAt ?? r.createdAt) < RUN_SILENCE_MS;
+}
+
 /** True while the work can still change: waiting or running. */
 export function active(w: WorkItem): boolean {
   return w.status === 'pending' || w.status === 'claimed';
 }
 
 @Component({
-  selector: 'app-work-status',
+  selector: 'app-state-pill',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="pill" [attr.data-tone]="state().tone"
-    ><span class="d"></span>{{ state().label }}</span
+  template: `<span class="pill" [attr.data-tone]="tone()"
+    ><span class="d"></span>{{ label() }}</span
   >`,
   styles: `
     .pill {
@@ -79,6 +90,17 @@ export function active(w: WorkItem): boolean {
       }
     }
   `,
+})
+export class StatePill {
+  readonly label = input.required<string>();
+  readonly tone = input.required<ReturnType<typeof workState>['tone']>();
+}
+
+@Component({
+  selector: 'app-work-status',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [StatePill],
+  template: `<app-state-pill [label]="state().label" [tone]="state().tone" />`,
 })
 export class WorkStatus {
   readonly work = input.required<WorkItem>();

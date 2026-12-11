@@ -9,6 +9,9 @@ The Runs screens start work, watch it, cancel it and start it again. They live u
 The list loads up to 200 work items, optionally filtered by status. Changes from the work stream merge in as they
 arrive: a changed item replaces its old version, and a new one goes on top. Running items show a ticking duration.
 
+Runs an agent starts by itself (a cycle or local run) have no work item. While one is going, it is listed on top
+under All and Running, with the rows it has sent. It has no page of its own. When it ends, it is in History only.
+
 States read as people say them: Waiting, Running, Cancelling, Succeeded, Partly succeeded, Failed, Cancelled,
 Abandoned.
 
@@ -51,7 +54,14 @@ overlapping runs share them.
 ### History
 
 History lists every run, not only the work list's newest 200, 25 a page, with rows and rows per second. A row opens
-its work item when the run came from one.
+its work item when the run came from one. A run that is going on shows Running. An unfinished run that
+sent nothing for 10 minutes shows stopped.
+
+## While data is ingested
+
+The header shows a small "Ingesting" mark whenever a run is going on, and opens Runs. daph asks fbmcp-c for the active
+runs every 4 seconds, once for the whole app, and not while the tab is hidden (`core/active-runs.ts`). A run shows up
+when its first rows reach fbmcp-c.
 
 - **Cancel run** (while waiting or running) asks for confirmation. A running agent stops at its next lease check.
 - **Run again** (for abandoned or cancelled work) creates a new work item and opens it.
