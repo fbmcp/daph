@@ -19,26 +19,148 @@ users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is 
 
 ## Screens
 
-| Route                     | Screen                                                                                              |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `/workspaces`             | The hub: one card per workspace.                                                                    |
-| `/w/{workspace}`          | A workspace dashboard, shaped by its preset.                                                       |
-| `/w/{workspace}/workbench`| The Workbench: ad-hoc queries and the matching records.                                            |
-| `/dashboards[/{id}]`      | Custom dashboards and the AI chat.                                                                  |
-| `/settings/...`           | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage, theme.  |
-| `/license`                | License state and upload.                                                                           |
+| Route                      | Screen                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/workspaces`              | The hub: one card per workspace.                                                                   |
+| `/w/{workspace}`           | A workspace dashboard, shaped by its preset.                                                       |
+| `/w/{workspace}/workbench` | The Workbench: ad-hoc queries and the matching records.                                            |
+| `/dashboards[/{id}]`       | Custom dashboards and the AI chat.                                                                 |
+| `/settings/...`            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage, theme. |
+| `/license`                 | License state and upload.                                                                          |
 
 Every data route needs a usable daph license; `/license` needs only sign-in.
+
+## Layers
+
+```mermaid
+flowchart LR
+  view["View<br/>component template"] -- events --> bloc["BLoC (view model)<br/>core/bloc"]
+  bloc -- state --> view
+  bloc --> repo["Repositories<br/>data/"]
+  repo --> service["Services<br/>generated clients, HttpClient, SSE"]
+  service --> backend(["fbmcp-c, fbmcp-a, fbmcp-assist"])
+```
+
+- **View**: draws its state and sends events.
+- **BLoC**: holds a view's state. An event goes to a pure `reduce`, then to `handle`, which may load or navigate.
+  A component that loads data or holds the user's choices provides its own BLoC.
+- **Charts and widgets** (`charts/`, `ui/`, the workflow heatmap) take inputs and send outputs. They have no BLoC, and
+  keep only passing view state such as the hovered point or a search box.
+- **Repository**: one per domain (analytics, rules, workflows, records, runs and so on). They share one request cache.
+- **Service**: talks to the backends and holds no state. `AssistService` also keeps whether AI mode is on.
+
+Views and `core/` stores call the APIs of fbmcp-c and fbmcp-a through a repository. Two things reach a backend another
+way: the live streams (`core/live.ts`), and the AI mode switch, which the header, the dashboard page and the settings
+menu read from `AssistService`.
+
+`data/models/` holds the portal's own data types. The compiler checks the backends' shapes against them where `data/`
+hands them over, so a change in a backend shows up as a type error. Only dashboards and tiles keep fbmcp-c's shapes
+(`data/dashboard-types.ts`), because they are stored as they are.
+
+`scripts/check-architecture.mjs` runs with `npm test` and fails when these layers are broken. It checks imports only.
+`scripts/architecture-exceptions.json` is empty and should stay so.
+
+## A dashboard with a BLoC
+
+```mermaid
+flowchart LR
+  url["URL<br/>range, entity, filters, search, row"] --> sel["BLoC selectors"]
+  picks["BLoC state<br/>view picks, config"] --> sel
+  sel -- queries --> repo["Repositories"]
+  repo -- answers --> sel
+  sel --> view["Dashboard and its widgets"]
+  view -- events --> bloc["reduce / handle"]
+  bloc -- own picks --> picks
+  bloc -- scope picks --> url
+```
+
+- The queries and the shaping of their answers are pure functions in each dashboard's `*-model.ts`.
+- Tunable values are the dashboard's `config` input (`MonitoringConfig`, `HotelsConfig`, `FinancialConfig`,
+  `RealEstateConfig`, `SchoolsConfig`). Nothing sets these inputs yet, so each dashboard runs on its defaults.
+- A BLoC reads analytics through `queryRead` (`workspaces/shared/query-read.ts`): it reads again only when the
+  request or the data changes.
+- A tile stores its thresholds in its spec (`TileSpec.thresholds`, checked by fbmcp-c).
+- Attention thresholds come from one place, `resolveThresholds`: the defaults, then the workflow's own, then the
+  component's config. The Subjects pass mark resolves in the same order.
+- Monitoring keeps an undo history of its own picks in its state (`core/bloc/history.ts`). The browser's back and
+  forward move through the URL; the dashboard's own buttons move through those picks.
+- Shared widgets in `ui/widgets/` take inputs and send outputs: verdict banner, fleet grid, rule trend, KPI ribbon
+  and facet panel. Charts are in `charts/`.
+
+## Custom dashboards
+
+```mermaid
+flowchart LR
+  page["DashboardPage<br/>+ DashboardPageBloc"] --> store["DashboardStore<br/>the open dashboard"]
+  form["TileForm, share, pin"] --> store
+  store --> repo["DashboardsRepository"]
+  tile["TileCard<br/>+ TileBloc"] --> loader["TileLoader"]
+  loader --> data["Repositories"]
+```
+
+- `DashboardStore` is the one copy of the user's dashboards. The page, the tile form, sharing and pinning change
+  it, and each view reads it through its BLoC.
+- A tile reads its own numbers: `TileBloc` follows the tile's spec and new data.
+- `data/dashboard-types.ts` names the dashboard and tile shapes. They are fbmcp-c's DTOs unchanged, because a
+  tile's spec is stored as it is.
+
+## Settings, runs and license pages
+
+```mermaid
+flowchart LR
+  page["Page<br/>+ its BLoC"] --> repo["Repositories"]
+  page --> stores["Me, LicenseService,<br/>SandboxService"]
+  stores --> repo
+  repo --> api["fbmcp-c and fbmcp-a"]
+```
+
+- `Me` is the one place that says who may do what. It reads the roles through `SessionRepository`.
+- A write drops the cached answer it changes, also when it is refused, so the next read asks fbmcp-c again.
+- The pages that edit workflows always read them fresh.
+- `data/problem.ts` turns a refused call into a status and a text.
+
+## Tools, uploads, setup and the chat
+
+```mermaid
+flowchart LR
+  page["Compare, workbench, upload,<br/>setup wizard, workspace pages<br/>+ their BLoCs"] --> repo["Repositories"]
+  page --> workspaces["WorkspaceStore"]
+  workspaces --> repo
+  column["AiChat"] -- events --> chat["ChatBloc (one for the app)"]
+  bar["CommandBar + CommandBarBloc"] -- questions --> chat
+  bar --> workspaces
+  chat --> assist["AssistRepository"]
+  assist --> service["AssistService"]
+  repo --> api["fbmcp-c"]
+  service --> ai["fbmcp-assist"]
+```
+
+- `WorkspaceStore` reads the workflows once for the header and every workspace page.
+- The app shell has its own BLoC (`app.bloc.ts`): the account menu, the current address, and starting what runs for as
+  long as the app does.
+- The command bar (`shell/command-bar.ts`) has a root-provided BLoC, so its top-bar button and the Cmd-K shortcut open
+  the same bar. Its dialog sits at the app's root, outside the top bar: the bar's blur would otherwise be the box its
+  fixed dialog is placed in. A question goes to `ChatBloc`.
+- Home (`workspace-hub.bloc.ts`) builds every workspace card from one overview answer (`home-model.ts`), never one
+  request per workspace.
+- The workflow picker (`workflow-picker/`), the license upload, the pin button and the save-view button load or save
+  data, so each has its own BLoC and they are not in `ui/`.
+- `ChatBloc` is provided for the whole app, so switching pages keeps the conversation and a running answer.
+- The workbench keeps a pick until the URL input it was made over changes. Picks go out to the page, which writes
+  them to the URL.
+- The query and the comparison depend only on what they ask for, so typing a filter or opening a row reads nothing.
+- A config change that someone else saved over is applied again to the newer config, once
+  (`WorkflowsRepository.editConfig`). Groups and saved views both use it.
 
 ## Services
 
 The app shares these services, and pages never call each other:
 
-- **Data**: reads the workspaces' aggregates and keeps a small cache, with a version signal that views watch.
+- **Repositories**: read and upload data. Their request cache has a version signal that views watch.
 - **Live**: one work stream for the app, and a stream per open run. Reconnects on errors.
 - **License**: daph's license, fbmcp-c's license view and uploads.
 - **Usage**: active time per page and section, and the actions behind it.
-- **Assistant**: whether AI mode is on, and the chat client.
+- **Assistant**: whether AI mode is on, and the transport to fbmcp-assist (`AssistRepository` reads through it).
 
 The generated client is the only way to fbmcp-c. The client for fbmcp-a is separate.
 

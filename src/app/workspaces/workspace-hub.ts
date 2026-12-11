@@ -1,40 +1,34 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  resource,
-} from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { DataService } from '../core/data';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { compact } from '../charts/format';
 import { Me } from '../core/me';
-import { PRESET_META, resolveWorkspaces, WorkspaceDef } from './shared/workspace-resolver';
+import { AttentionItem } from '../overview/attention';
+import { Sparkline } from '../ui/sparkline';
+import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
+import { WorkspaceHubBloc } from './workspace-hub.bloc';
 
-/**
- * Multi-workspace hub (`/workspaces`):
- * - If exactly 1 workspace exists, redirects straight into its dedicated dashboard.
- * - If 2+ workspaces exist, displays one domain-badged card per workspace.
- * - If 0 workflows exist, launches the Guided Ingestion Setup Wizard CTA.
- */
+/** Home: what needs a look today, then one card per workspace with its headline figure. */
 @Component({
   selector: 'app-workspace-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  providers: [WorkspaceHubBloc],
+  imports: [RouterLink, Sparkline],
   template: `
     <header class="head">
       <div>
-        <h1>Workspaces</h1>
-        <p class="muted sub">
-          Dedicated domain dashboards preset at data ingestion. Choose a workspace to open its
-          multi-dimensional console.
-        </p>
+        <span class="eyebrow">{{ bloc.today }}</span>
+        <h1>{{ bloc.greeting() }}</h1>
+        @if (bloc.headline(); as line) {
+          <p class="page-lead">{{ line }}</p>
+        } @else {
+          <div class="skeleton lead-skeleton"></div>
+        }
       </div>
       @if (me.canChangeWorkflows()) {
-        <a class="btn primary" routerLink="/settings/workflows/new">+ Set up data ingestion</a>
+        <a class="btn" routerLink="/settings/workflows/new">+ Set up data ingestion</a>
       }
     </header>
 
@@ -42,16 +36,16 @@ import { PRESET_META, resolveWorkspaces, WorkspaceDef } from './shared/workspace
       <div class="error-box">Could not load workflows from fbmcp-c.</div>
     } @else if (!workflows.hasValue()) {
       <div class="grid">
-        @for (n of [1, 2, 3, 4]; track n) {
-          <div class="panel card"><div class="skeleton" style="height: 140px"></div></div>
+        @for (n of [1, 2, 3]; track n) {
+          <div class="skeleton card-skeleton"></div>
         }
       </div>
     } @else if (workspaces().length === 0) {
-      <section class="panel empty">
-        <h2>No data workspaces configured yet</h2>
+      <section class="section">
+        <span class="eyebrow">Get started</span>
+        <h2 class="section-title">Pick what your data looks like</h2>
         <p class="muted">
-          Choose a dashboard preset (Monitoring, Subjects, Entities, Series, or Transactions) during
-          data ingestion setup to launch a tailored multi-dimensional dashboard immediately.
+          The preset decides the dashboard you get. You can change it later in the workflow.
         </p>
         <div class="preset-row">
           @for (p of presetList; track p.preset) {
@@ -60,205 +54,402 @@ import { PRESET_META, resolveWorkspaces, WorkspaceDef } from './shared/workspace
               routerLink="/settings/workflows/new"
               [queryParams]="{ preset: p.preset }"
             >
-              <span class="badge" [style.border-color]="'var(' + p.badgeToken + ')'">
-                <span class="dot" [style.background]="'var(' + p.badgeToken + ')'"></span>
-                {{ p.label }}
-              </span>
+              <span class="dot" [style.background]="'var(' + p.badgeToken + ')'"></span>
+              <strong>{{ p.label }}</strong>
               <span class="muted desc">{{ p.tagline }}</span>
             </a>
           }
         </div>
       </section>
     } @else {
-      <div class="grid">
-        @for (ws of workspaces(); track ws.slug) {
-          <a class="panel card" [routerLink]="['/w', ws.slug]">
-            <div class="card-top">
-              <span class="badge">
-                <span class="dot" [style.background]="'var(' + meta(ws).badgeToken + ')'"></span>
-                {{ meta(ws).label }}
-              </span>
-              @if (ws.inferred) {
-                <span class="faint inferred" title="No explicit dataset.dashboard preset yet">
-                  inferred
-                </span>
-              }
+      <section class="section" aria-labelledby="look-title">
+        <div class="section-head">
+          <span class="eyebrow">01 · Needs a look</span>
+          <h2 id="look-title" class="section-title">Today</h2>
+        </div>
+        @if (bloc.failed()) {
+          <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
+        } @else if (bloc.loading()) {
+          <div class="skeleton list-skeleton"></div>
+        } @else if (bloc.items().length === 0) {
+          <div class="quiet">
+            <span class="ok-dot" aria-hidden="true"></span>
+            <div>
+              <strong>No spikes.</strong>
+              <p class="muted">
+                No workflow, rule, run or agent is far above its usual day in the last 24 hours.
+                Open a workspace to see which sources went quiet.
+              </p>
             </div>
-            <h2>{{ ws.title }}</h2>
-            <p class="muted tagline">{{ meta(ws).tagline }}</p>
-            <div class="wf-list">
-              @for (w of ws.workflows.slice(0, 5); track w.dto.id) {
-                <span class="wf-chip mono">{{ w.dto.id }}</span>
-              }
-              @if (ws.workflows.length > 5) {
-                <span class="wf-chip faint">+{{ ws.workflows.length - 5 }} more</span>
-              }
-            </div>
-            <div class="card-foot">
-              <span class="faint">
-                {{ ws.workflows.length }}
-                {{ ws.workflows.length === 1 ? 'workflow' : 'workflows' }}
-              </span>
-              <span class="open-link">Open dashboard ›</span>
-            </div>
-          </a>
+          </div>
+        } @else {
+          <ul class="look">
+            @for (item of bloc.items(); track item.text) {
+              <li>
+                <a
+                  class="look-row"
+                  [routerLink]="item.link?.path ?? null"
+                  [queryParams]="item.link?.query ?? null"
+                  [class.static]="!item.link"
+                >
+                  <span class="tone" [class.warn]="item.kind === 'slow'" aria-hidden="true"></span>
+                  <span class="look-text">
+                    <span class="look-main">{{ item.text }}</span>
+                    <span class="look-why">{{ item.why }}</span>
+                  </span>
+                  @if (item.spark?.length) {
+                    <app-sparkline class="look-spark" [values]="item.spark!" />
+                  }
+                  @if (item.link) {
+                    <span class="arrow" aria-hidden="true">→</span>
+                  }
+                </a>
+              </li>
+            }
+          </ul>
         }
-      </div>
+      </section>
+
+      <section class="section" aria-labelledby="ws-title">
+        <div class="section-head">
+          <span class="eyebrow">02 · Workspaces</span>
+          <h2 id="ws-title" class="section-title">Your data</h2>
+        </div>
+        <div class="grid">
+          @for (ws of workspaces(); track ws.slug) {
+            @let sum = bloc.summaries().get(ws.slug);
+            <a class="card" [routerLink]="['/w', ws.slug]">
+              <div class="card-top">
+                <span class="eyebrow preset">
+                  <span class="dot" [style.background]="'var(' + meta(ws).badgeToken + ')'"></span>
+                  {{ meta(ws).label }}
+                </span>
+                @if (sum) {
+                  @if (sum.issues.length) {
+                    <span class="status bad">{{ issueLabel(sum.issues) }}</span>
+                  } @else {
+                    <span
+                      class="status ok"
+                      title="Nothing far above its usual day in the last 24 hours"
+                      >No spikes</span
+                    >
+                  }
+                }
+              </div>
+              <h3>{{ ws.title }}</h3>
+
+              @if (!sum) {
+                <div class="skeleton figure-skeleton"></div>
+              } @else if (sum.last24h !== null) {
+                <div class="figure-row">
+                  <span class="figure">{{ compact(sum.last24h) }}</span>
+                  @if (sum.change; as c) {
+                    <span
+                      class="change"
+                      [class.up]="c.tone === 'up'"
+                      [class.down]="c.tone === 'down'"
+                      [title]="c.title"
+                    >
+                      {{ c.label }}
+                    </span>
+                  }
+                </div>
+                <span class="muted figure-label"
+                  >events in the last 24 hours, against the usual day</span
+                >
+                <app-sparkline class="card-spark" [values]="sum.spark" />
+              } @else {
+                <p class="muted tagline">{{ meta(ws).tagline }}</p>
+              }
+
+              <div class="card-foot">
+                <span class="faint">
+                  {{ ws.workflows.length }}
+                  {{ ws.workflows.length === 1 ? 'workflow' : 'workflows' }}
+                  @if (ws.inferred) {
+                    · inferred preset
+                  }
+                </span>
+                <span class="open-link">Open →</span>
+              </div>
+            </a>
+          }
+        </div>
+      </section>
     }
   `,
   styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-7);
+    }
     .head {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 16px;
+      gap: var(--sp-4);
       flex-wrap: wrap;
-      margin-bottom: 20px;
+      padding-top: var(--sp-4);
     }
-    .sub {
-      margin: 4px 0 0;
+    .head h1 {
+      margin-top: var(--sp-2);
+      font-size: var(--fs-3xl);
+    }
+    .lead-skeleton {
+      width: 360px;
+      height: 22px;
+      margin-top: var(--sp-3);
+    }
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-4);
+    }
+    .section-head {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-1);
+    }
+    .section-title {
+      font-size: var(--fs-xl);
+      font-weight: var(--fw-display);
+      letter-spacing: var(--tracking-display);
+    }
+    .list-skeleton {
+      height: 168px;
+      border-radius: var(--r-lg);
+    }
+    .card-skeleton {
+      height: 260px;
+      border-radius: var(--r-lg);
+    }
+    .quiet {
+      display: flex;
+      gap: var(--sp-4);
+      align-items: flex-start;
+      padding: var(--sp-5);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+    }
+    .quiet p {
+      margin: var(--sp-1) 0 0;
+    }
+    .ok-dot {
+      flex: none;
+      width: 10px;
+      height: 10px;
+      margin-top: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent);
+    }
+    .look {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .look li + li {
+      border-top: 1px solid var(--line);
+    }
+    .look-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      padding: var(--sp-4) var(--sp-5);
+      text-decoration: none;
+      transition: background var(--t-fast) var(--ease);
+    }
+    .look-row:not(.static):hover {
+      background: var(--hover);
+    }
+    .look-row:not(.static):hover .arrow {
+      transform: translateX(3px);
+      color: var(--fg);
+    }
+    .tone {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+    .tone.warn {
+      background: var(--warn);
+    }
+    .look-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .look-main {
+      font-weight: var(--fw-medium);
+    }
+    .look-why {
+      font-size: var(--fs-sm);
+      color: var(--fg-3);
+    }
+    .look-spark {
+      flex: none;
+      width: 120px;
+      height: 28px;
+      color: var(--fg-2);
+    }
+    .arrow {
+      flex: none;
+      color: var(--fg-3);
+      transition:
+        transform var(--t-fast) var(--ease),
+        color var(--t-fast) var(--ease);
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: var(--sp-4);
     }
     .card {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 18px;
+      gap: var(--sp-2);
+      min-height: 260px;
+      padding: var(--sp-5);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
       text-decoration: none;
       transition:
         border-color var(--t-fast) var(--ease),
-        transform var(--t-fast) var(--ease),
-        background var(--t-fast) var(--ease);
+        transform var(--t-med) var(--ease),
+        box-shadow var(--t-med) var(--ease);
     }
     .card:hover {
       border-color: var(--line-strong);
-      background: var(--hover);
-      transform: translateY(-1px);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-pop);
     }
     .card-top {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      gap: var(--sp-2);
     }
-    .badge {
+    .preset {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 11.5px;
-      font-weight: 500;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      background: var(--bg);
     }
     .dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
     }
-    .inferred {
-      font-size: 11px;
+    .status {
+      padding: 2px 10px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
     }
-    h2 {
-      font-size: 17px;
-      font-weight: 600;
+    .status.ok {
+      color: var(--ok);
+      background: color-mix(in srgb, var(--ok) 12%, transparent);
+    }
+    .status.bad {
+      color: var(--danger);
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+    }
+    .card h3 {
+      font-size: var(--fs-xl);
+      font-weight: var(--fw-display);
+      letter-spacing: var(--tracking-display);
+    }
+    .figure-row {
+      display: flex;
+      align-items: baseline;
+      gap: var(--sp-3);
+      margin-top: var(--sp-3);
+    }
+    .figure-label {
+      font-size: var(--fs-sm);
+    }
+    .figure-skeleton {
+      height: 96px;
+      margin-top: var(--sp-3);
+    }
+    .card-spark {
+      margin-top: var(--sp-2);
+      height: 40px;
+      color: var(--fg);
     }
     .tagline {
-      margin: 0;
-      font-size: 12.5px;
-      line-height: 1.45;
-    }
-    .wf-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-top: 2px;
-    }
-    .wf-chip {
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: var(--r-sm);
-      background: var(--bg);
-      border: 1px solid var(--line);
+      margin: var(--sp-2) 0 0;
     }
     .card-foot {
       margin-top: auto;
-      padding-top: 10px;
-      border-top: 1px solid var(--line);
+      padding-top: var(--sp-3);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12px;
+      font-size: var(--fs-sm);
     }
     .open-link {
-      font-weight: 500;
-      color: var(--fg);
-    }
-    .empty {
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      font-weight: var(--fw-medium);
     }
     .preset-row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-top: 8px;
+      gap: var(--sp-3);
+      margin-top: var(--sp-2);
     }
     .preset-card {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 8px;
-      padding: 14px;
+      gap: var(--sp-2);
+      padding: var(--sp-5);
       border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      background: var(--bg);
+      border-radius: var(--r-lg);
+      background: var(--surface);
       text-decoration: none;
+      transition: border-color var(--t-fast) var(--ease);
     }
     .preset-card:hover {
       border-color: var(--accent);
-      background: var(--hover);
     }
     .desc {
-      font-size: 12.5px;
-      line-height: 1.4;
+      font-size: var(--fs-sm);
+      line-height: 1.45;
+    }
+    @media (max-width: 640px) {
+      .head h1 {
+        font-size: var(--fs-2xl);
+      }
+      .look-spark {
+        display: none;
+      }
     }
   `,
 })
 export class WorkspaceHub {
-  private readonly data = inject(DataService);
-  private readonly router = inject(Router);
+  protected readonly bloc = inject(WorkspaceHubBloc);
   protected readonly me = inject(Me);
 
   protected readonly presetList = Object.values(PRESET_META);
-  protected readonly workflows = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.data.workflows(),
-  });
-
-  protected readonly workspaces = computed(() =>
-    this.workflows.hasValue() ? resolveWorkspaces(this.workflows.value()) : [],
-  );
-
-  constructor() {
-    // When only one workspace is configured, open its dedicated dashboard directly.
-    effect(() => {
-      if (!this.workflows.hasValue()) return;
-      const list = this.workspaces();
-      if (list.length === 1) {
-        void this.router.navigate(['/w', list[0]!.slug], { replaceUrl: true });
-      }
-    });
-  }
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly workspaces = this.bloc.workspaces;
+  protected readonly compact = compact;
 
   protected meta(ws: WorkspaceDef) {
     return PRESET_META[ws.preset];
+  }
+
+  protected issueLabel(issues: readonly AttentionItem[]): string {
+    return issues.length === 1 ? '1 needs a look' : `${issues.length} need a look`;
   }
 }

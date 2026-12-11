@@ -30,41 +30,42 @@ belong to one workflow's config. Several workflows over time are split by workfl
 
 ## Workflow groups
 
-A workflow may carry `dataset.group`, a label shown as group pills above the Monitoring dashboard and in the workflow
-picker. Picking a pill filters the dashboard to that group; All clears it, and Other covers workflows without a
-group. The URL keeps workflow ids, never the group name. Groups are managed in [Settings](settings.md).
+A workflow may carry `dataset.group`, a label offered in the **Group** dropdown above the Monitoring dashboard and in
+the workflow picker. The dropdown lists each group with its number of workflows, so it stays one control however many
+groups there are. Picking a group filters the dashboard to it; "All groups" clears it, "No group" covers workflows
+without one, and "Custom selection" shows when the picked workflows match no group. The URL keeps workflow ids, never the group name. Groups are managed in [Settings](settings.md).
 
 ## New dashboard
 
 **New dashboard** offers templates, all over the last 7 days:
 
-| Template         | Tiles                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------- |
-| Blank            | None.                                                                                              |
-| Operations       | What needs attention, the agents, the newest runs, and a note.                                     |
-| All workflows    | One workflows heatmap tile for every workflow, what needs attention, and the agents.               |
+| Template         | Tiles                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| Blank            | None.                                                                                               |
+| Operations       | What needs attention, the agents, the newest runs, and a note.                                      |
+| All workflows    | One workflows heatmap tile for every workflow, what needs attention, and the agents.                |
 | One per workflow | The events number, the events over time, the top terminals, and each rule's outcomes and durations. |
 
 Every tile can be changed or removed afterwards.
 
 ## Tiles
 
-| Kind            | Shows                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `total`         | One number, its change against the period before, and a daily sparkline.                    |
-| `timeline`      | Matches over time, split by workflow, terminal, archive or file.                            |
-| `terminals`     | Terminals ranked by matches, each with its change.                                          |
-| `categories`    | Values of one category, ranked.                                                             |
-| `categoryTrend` | Values of one category per day.                                                             |
-| `attribute`     | An attribute's average, minimum, maximum or last value over time.                           |
-| `measures`      | A dataset value by group, optionally grouped by a field of a linked workflow.               |
-| `ruleOutcomes`  | A rule's instances per outcome over time.                                                   |
-| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds.                                            |
-| `workflows`     | Every workflow against its own usual, the most unusual first.                               |
-| `attention`     | The attention signals, for all workflows, one, or a set.                                    |
-| `runs`          | The newest runs.                                                                            |
-| `agents`        | Every enabled agent, online or last seen.                                                   |
-| `note`          | A text note.                                                                                |
+| Kind            | Shows                                                                         |
+| --------------- | ----------------------------------------------------------------------------- |
+| `total`         | One number, its change against the period before, and a daily sparkline.      |
+| `timeline`      | Matches over time, split by workflow, terminal, archive or file.              |
+| `terminals`     | Terminals ranked by matches, each with its change.                            |
+| `categories`    | Values of one category, ranked.                                               |
+| `categoryTrend` | Values of one category per day.                                               |
+| `attribute`     | An attribute's average, minimum, maximum or last value over time.             |
+| `measures`      | A dataset value by group, optionally grouped by a field of a linked workflow. |
+| `ruleOutcomes`  | A rule's instances per outcome over time.                                     |
+| `ruleDurations` | A rule's p50, p95 and p99 over time, in seconds.                              |
+| `workflows`     | Every workflow against its own usual, the most unusual first.                 |
+| `attention`     | The attention signals, for all workflows, one, or a set.                      |
+| `runs`          | The newest runs.                                                              |
+| `agents`        | Every enabled agent, online or last seen.                                     |
+| `note`          | A text note.                                                                  |
 
 Status tiles show the present, so they have no range, terminal or chart. Attention compares the last 24 hours with the
 usual day, like the Monitoring verdict ([attention.md](attention.md)). Each line opens its run or Settings > Agents.

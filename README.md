@@ -41,7 +41,8 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
 - [docs/architecture.md](docs/architecture.md): daph's screens, services and data rules.
 - [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
 - Features
-  - [docs/features/workspaces.md](docs/features/workspaces.md): the Workspaces hub, the domain dashboards and the Workbench.
+  - [docs/features/workspaces.md](docs/features/workspaces.md): Home, the command bar, the domain dashboards and the Workbench.
+  - [docs/features/design.md](docs/features/design.md): the design language, its tokens and the series colours.
   - [docs/features/attention.md](docs/features/attention.md): the signals behind the verdict, KPIs and fleet states.
   - [docs/features/filters.md](docs/features/filters.md): filters and scope.
   - [docs/features/dashboards.md](docs/features/dashboards.md): custom dashboards and tiles.

@@ -3,9 +3,8 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { getWorkflowGroups, storeWorkflowGroups } from '../api/generated/functions';
-import { WorkflowGroup, WorkflowGroupsDto } from '../api/generated/models';
+import type { WorkflowGroup, WorkflowGroups } from '../data/models/workflows';
+import { WorkflowGroupsRepository } from '../data/workflow-groups.repository';
 
 /**
  * The user's named workflow groups, saved in fbmcp-c (`/workflow-groups`, one list per user). Loaded once for the
@@ -14,7 +13,7 @@ import { WorkflowGroup, WorkflowGroupsDto } from '../api/generated/models';
  */
 @Injectable({ providedIn: 'root' })
 export class WorkflowGroupStore {
-  private readonly api = inject(Api);
+  private readonly repo = inject(WorkflowGroupsRepository);
 
   readonly groups = signal<WorkflowGroup[]>([]);
   readonly error = signal<string | null>(null);
@@ -48,10 +47,7 @@ export class WorkflowGroupStore {
       }
       for (let attempt = 0; ; attempt++) {
         try {
-          const dto: WorkflowGroupsDto = await this.api.invoke(storeWorkflowGroups, {
-            'If-Match': this.eTag ?? undefined,
-            body: { groups: change(this.groups()) },
-          });
+          const dto: WorkflowGroups = await this.repo.store(change(this.groups()), this.eTag);
           this.groups.set(dto.groups);
           this.eTag = dto.eTag;
           return true;
@@ -72,7 +68,7 @@ export class WorkflowGroupStore {
   }
 
   private async read(): Promise<void> {
-    const dto = await this.api.invoke(getWorkflowGroups);
+    const dto = await this.repo.groups();
     this.groups.set(dto.groups);
     this.eTag = dto.eTag;
   }

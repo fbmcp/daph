@@ -3,7 +3,9 @@
 
 // The bridge from a view to a dashboard tile: a pinned view becomes a tile.
 
-import { RuleDto, TileKind, TileSpec, TileSplit } from '../api/generated/models';
+import type { TileKind, TileSpec, TileSplit } from '../data/dashboard-types';
+import type { Rule } from '../data/models/rules';
+import { THRESHOLD_FIELDS, thresholdOverrides, Thresholds } from '../overview/attention';
 import { iso, isStatus } from './tile-data';
 import { measureWhat } from './tile-measures';
 
@@ -82,7 +84,7 @@ export interface Template {
  * The templates "New dashboard" offers, built from the workflows and their rules, so a new user gets a useful
  * dashboard in one click.
  */
-export function templates(workflows: readonly string[], rules: readonly RuleDto[]): Template[] {
+export function templates(workflows: readonly string[], rules: readonly Rule[]): Template[] {
   const out: Template[] = [
     { id: 'blank', title: 'Blank', description: 'An empty dashboard.', tiles: [] },
     {
@@ -470,6 +472,24 @@ export interface TileForm {
   dimension2Workflow?: string;
   /** For measures: show who the best N are by the dimension, against everyone; 0 or unset: off. */
   top?: number;
+  /** For attention and workflows tiles: the thresholds this tile uses instead of each workflow's own. */
+  thresholds?: Partial<Thresholds>;
+}
+
+/** The thresholds a tile of this kind may set (fbmcp-c `TileSpecs.Check`); none for most kinds. */
+export function thresholdFields(kind: TileKind): typeof THRESHOLD_FIELDS {
+  if (kind === 'attention') return THRESHOLD_FIELDS;
+  if (kind === 'workflows') return THRESHOLD_FIELDS.filter((f) => f.key.startsWith('events'));
+  return [];
+}
+
+/** The form's thresholds as a spec takes them: only the kind's own, and no key at all when none is set. */
+function thresholdSpec(f: TileForm): Pick<TileSpec, 'thresholds'> {
+  const set = thresholdFields(f.kind).flatMap(({ key }) => {
+    const value = f.thresholds?.[key];
+    return value === undefined ? [] : [[key, value] as const];
+  });
+  return set.length ? { thresholds: Object.fromEntries(set) } : {};
 }
 
 /** Whether the form names everything its kind needs (a workflow for rules, categories and numbers). */
@@ -503,6 +523,7 @@ export function formSpec(f: TileForm): TileSpec {
   // A workflows tile shows every workflow, or a set (one would leave one row).
   if (f.kind !== 'workflows' || wfs.length > 1) Object.assign(spec, workflowFields(wfs));
   if (f.terminal) spec.terminal = f.terminal;
+  Object.assign(spec, thresholdSpec(f));
   if (f.chart) spec.chart = f.chart as TileSpec['chart'];
   const comparable = f.kind === 'total' || f.kind === 'terminals';
   if (comparable && f.compare) spec.compare = 'previousPeriod';
@@ -615,6 +636,7 @@ export function specToForm(spec: TileSpec): TileForm {
     by: spec.kind === 'timeline' ? (spec.by ?? 'none') : '',
     limit: limit === defaultLimit(spec.kind) ? 0 : limit,
     text: spec.text ?? '',
+    ...(spec.thresholds ? { thresholds: thresholdOverrides(spec.thresholds) } : {}),
     ...(spec.kind === 'measures'
       ? {
           measure: spec.measure ?? '',
@@ -662,6 +684,7 @@ function statusSpec(f: TileForm): TileSpec {
         kind: 'attention',
         title: `Needs attention${scope}`,
         ...wf,
+        ...thresholdSpec(f),
       };
     case 'runs':
       return { kind: 'runs', title: `Newest runs${scope}`, ...wf };

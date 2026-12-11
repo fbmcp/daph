@@ -36,11 +36,6 @@ export class ThemeService {
     }
     this.revision.update((r) => r + 1);
   }
-
-  cycle(): void {
-    const order: ThemeChoice[] = ['system', 'light', 'dark'];
-    this.set(order[(order.indexOf(this.choice()) + 1) % order.length]);
-  }
 }
 
 function read(): ThemeChoice {

@@ -5,14 +5,14 @@ closed with the component that opened it.
 
 ## Bounded data
 
-| What                | Bound                                                 |
-| ------------------- | ----------------------------------------------------- |
-| Cached aggregates   | 64 entries, least recently used evicted               |
-| Points per chart    | a few hundred buckets per series                      |
-| Rows in the table   | one page: 25, 50 or 100                               |
-| Work list           | 200 items, plus live changes since the last load      |
-| Past run events     | 5000                                                  |
-| Event stream buffer | only the incomplete last line is kept between chunks  |
+| What                | Bound                                                |
+| ------------------- | ---------------------------------------------------- |
+| Cached aggregates   | 64 entries, least recently used evicted              |
+| Points per chart    | a few hundred buckets per series                     |
+| Rows in the table   | one page: 25, 50 or 100                              |
+| Work list           | 200 items, plus live changes since the last load     |
+| Past run events     | 5000                                                 |
+| Event stream buffer | only the incomplete last line is kept between chunks |
 
 The live changes for the work list are cleared whenever the list reloads.
 

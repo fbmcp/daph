@@ -8,11 +8,11 @@ import {
   ElementRef,
   inject,
   input,
-  signal,
+  OnChanges,
 } from '@angular/core';
 import { Me } from '../core/me';
-import { addView, asView, WorkflowViews } from '../core/workflow-views';
 import type { PinOption } from '../dashboards/spec';
+import { SaveViewBloc } from './save-view.bloc';
 
 /**
  * "Save to workflow": keeps a chart as one of its workflow's views (`dataset.views`), so everyone sees it in Explore
@@ -22,9 +22,10 @@ import type { PinOption } from '../dashboards/spec';
 @Component({
   selector: 'app-save-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [SaveViewBloc],
   host: {
     '(document:click)': 'outside($event)',
-    '(document:keydown.escape)': 'open.set(false)',
+    '(document:keydown.escape)': 'close()',
   },
   template: `
     @if (me.canChangeWorkflows()) {
@@ -48,7 +49,7 @@ import type { PinOption } from '../dashboards/spec';
                     type="radio"
                     name="save-what"
                     [checked]="pick() === i"
-                    (change)="pick.set(i)"
+                    (change)="pickOption(i)"
                   />
                   <span>{{ o.label }}</span>
                 </label>
@@ -59,7 +60,7 @@ import type { PinOption } from '../dashboards/spec';
             Everyone sees views in Explore. This stores a new revision of the workflow's config.
           </p>
           <div class="row">
-            <button class="btn ghost small" (click)="open.set(false)">Cancel</button>
+            <button class="btn ghost small" (click)="close()">Cancel</button>
             <button class="btn primary small" (click)="save()">Save</button>
           </div>
         </div>
@@ -97,7 +98,7 @@ import type { PinOption } from '../dashboards/spec';
       margin: 0;
     }
     .title {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     fieldset {
       display: flex;
@@ -110,11 +111,11 @@ import type { PinOption } from '../dashboards/spec';
     .choice {
       display: flex;
       gap: 8px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       cursor: pointer;
     }
     .small {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .row {
       display: flex;
@@ -122,7 +123,7 @@ import type { PinOption } from '../dashboards/spec';
       gap: 8px;
     }
     .msg {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
     }
     .msg.err {
@@ -130,66 +131,43 @@ import type { PinOption } from '../dashboards/spec';
     }
   `,
 })
-export class SaveView {
-  /** What can be saved; each must be a tile of one workflow. */
-  readonly options = input.required<readonly PinOption[]>();
-
-  private readonly views = inject(WorkflowViews);
+export class SaveView implements OnChanges {
+  private readonly bloc = inject(SaveViewBloc);
   /** Only operators and admins see the button: fbmcp-c refuses the save for viewers. */
   protected readonly me = inject(Me);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected readonly open = signal(false);
-  protected readonly pick = signal(0);
-  protected readonly saving = signal(false);
-  protected readonly message = signal<{ text: string; error: boolean } | null>(null);
+  /** What can be saved; each must be a tile of one workflow. */
+  readonly options = input.required<readonly PinOption[]>();
 
-  /** The options that can be views, with their workflow and view. */
-  protected readonly usable = computed(() =>
-    this.options().flatMap((o) => {
-      const wf = o.spec.workflow;
-      const view = wf ? asView(o.spec, wf) : 'This chart has no single workflow.';
-      return wf && typeof view !== 'string' ? [{ label: o.label, workflow: wf, view }] : [];
-    }),
-  );
-  /** Why nothing can be saved, or null. */
-  protected readonly reason = computed(() => {
-    if (this.usable().length) return null;
-    const o = this.options()[0];
-    if (!o) return 'Nothing to save';
-    const r = o.spec.workflow ? asView(o.spec, o.spec.workflow) : null;
-    return typeof r === 'string' ? r : 'A view belongs to one workflow; pick one.';
-  });
+  protected readonly open = computed(() => this.bloc.state().open);
+  protected readonly pick = computed(() => this.bloc.state().pick);
+  protected readonly saving = computed(() => this.bloc.state().saving);
+  protected readonly message = computed(() => this.bloc.state().message);
+  protected readonly usable = this.bloc.usable;
+  protected readonly reason = this.bloc.reason;
 
-  protected toggle(): void {
-    this.message.set(null);
-    if (this.usable().length === 1) {
-      void this.save();
-      return;
-    }
-    this.pick.set(0);
-    this.open.update((o) => !o);
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'inputsChanged', options: this.options() });
   }
 
-  protected async save(): Promise<void> {
-    const o = this.usable()[this.pick()];
-    if (!o) return;
-    this.open.set(false);
-    this.saving.set(true);
-    try {
-      const revision = await this.views.change(o.workflow, addView(o.view));
-      this.message.set({
-        text: `Saved as a view of ${o.workflow} (revision ${revision}).`,
-        error: false,
-      });
-    } catch (e) {
-      this.message.set({ text: (e as Error).message, error: true });
-    } finally {
-      this.saving.set(false);
-    }
+  protected toggle(): void {
+    this.bloc.add({ type: 'buttonPressed' });
+  }
+
+  protected close(): void {
+    this.bloc.add({ type: 'closed' });
+  }
+
+  protected pickOption(index: number): void {
+    this.bloc.add({ type: 'optionPicked', index });
+  }
+
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
   }
 
   protected outside(e: MouseEvent): void {
-    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.open.set(false);
+    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close();
   }
 }

@@ -1,21 +1,23 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
-import { LicenseService } from './license.service';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
+import { LicenseUploadBloc } from './license-upload.bloc';
 
 /** Paste or pick a .lic file and store it in fbmcp-c. Shown to admins only; fbmcp-c checks the role too. */
 @Component({
   selector: 'app-license-upload',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [LicenseUploadBloc],
   template: `
     <form class="upload" (submit)="$event.preventDefault(); save()">
       <div class="row">
         <label>
           <span class="muted">Product</span>
-          <select class="input" [value]="product()" (change)="product.set(asProduct($event))">
+          <select class="input" [value]="product()" (change)="pickProduct($event)">
             <option value="fbmcp-c">fbmcp-c (server)</option>
             <option value="daph">{{ portal }} (portal)</option>
           </select>
@@ -32,7 +34,7 @@ import { PORTAL_CONFIG } from '../core/config';
         placeholder="FBM1.…"
         aria-label="License token"
         [value]="token()"
-        (input)="token.set(asText($event))"
+        (input)="typeToken($event)"
       ></textarea>
       @if (error(); as e) {
         <div class="error-box">{{ e }}</div>
@@ -63,7 +65,7 @@ import { PORTAL_CONFIG } from '../core/config';
       display: flex;
       flex-direction: column;
       gap: 4px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .file {
       position: relative;
@@ -78,55 +80,41 @@ import { PORTAL_CONFIG } from '../core/config';
     }
     textarea {
       width: 100%;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       word-break: break-all;
     }
   `,
 })
 export class LicenseUpload {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
-  private readonly licenses = inject(LicenseService);
+  private readonly bloc = inject(LicenseUploadBloc);
 
-  readonly uploaded = output<string>();
+  readonly uploaded = outputFromObservable(this.bloc.uploaded);
 
-  protected readonly product = signal<'fbmcp-c' | 'daph'>('fbmcp-c');
-  protected readonly token = signal('');
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly done = signal<string | null>(null);
+  protected readonly product = computed(() => this.bloc.state().product);
+  protected readonly token = computed(() => this.bloc.state().token);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
+  protected readonly done = computed(() => this.bloc.state().done);
 
-  protected asProduct(e: Event): 'fbmcp-c' | 'daph' {
-    return (e.target as HTMLSelectElement).value === 'daph' ? 'daph' : 'fbmcp-c';
+  protected pickProduct(e: Event): void {
+    const value = (e.target as HTMLSelectElement).value;
+    this.bloc.add({ type: 'productPicked', product: value === 'daph' ? 'daph' : 'fbmcp-c' });
   }
 
-  protected asText(e: Event): string {
-    return (e.target as HTMLTextAreaElement).value;
+  protected typeToken(e: Event): void {
+    this.bloc.add({ type: 'tokenTyped', token: (e.target as HTMLTextAreaElement).value });
   }
 
   protected async pick(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    this.token.set((await file.text()).trim());
-    // Guess the product from the name (fbmcp-l issues <module>.lic or <customer>-<kid>.lic).
-    if (/daph/i.test(file.name)) this.product.set('daph');
-    else if (/fbmcp-c/i.test(file.name)) this.product.set('fbmcp-c');
+    this.bloc.add({ type: 'fileRead', name: file.name, text: await file.text() });
     input.value = '';
   }
 
-  protected async save(): Promise<void> {
-    this.busy.set(true);
-    this.error.set(null);
-    this.done.set(null);
-    try {
-      const dto = await this.licenses.upload(this.product(), this.token());
-      this.token.set('');
-      this.done.set(`Stored. ${dto.product}: ${dto.reason}`);
-      this.uploaded.emit(dto.product);
-    } catch (e) {
-      this.error.set(e instanceof Error ? e.message : String(e));
-    } finally {
-      this.busy.set(false);
-    }
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
   }
 }

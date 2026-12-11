@@ -1,20 +1,19 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { listWorkflows } from '../api/generated/functions';
-import { DataService } from '../core/data';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { datasetOf } from '../core/dataset';
 import { Me } from '../core/me';
-import { UploadDialog } from '../ui/upload-dialog';
+import { UploadDialog } from '../upload/upload-dialog';
 import { inferPreset, PRESET_META } from '../workspaces/shared/workspace-resolver';
 import { relativeTime } from './format';
+import { WorkflowsBloc } from './workflows.bloc';
 
 @Component({
   selector: 'app-workflows-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [WorkflowsBloc],
   imports: [RouterLink, UploadDialog],
   template: `
     <div class="intro">
@@ -27,7 +26,9 @@ import { relativeTime } from './format';
       </div>
       <div class="head-actions">
         @if (me.canChangeWorkflows()) {
-          <a class="btn primary small" routerLink="/settings/workflows/new">+ Set up data ingestion</a>
+          <a class="btn primary small" routerLink="/settings/workflows/new"
+            >+ Set up data ingestion</a
+          >
         }
         @if (canUpload()) {
           <button type="button" class="btn small" (click)="uploadDlg.open()">Upload data</button>
@@ -36,7 +37,7 @@ import { relativeTime } from './format';
     </div>
     <app-upload-dialog
       #uploadDlg
-      [workflows]="list.value()?.items ?? []"
+      [workflows]="list.value() ?? []"
       [status]="uploadStatus.value() ?? null"
     />
     <section class="panel">
@@ -54,7 +55,7 @@ import { relativeTime } from './format';
             </tr>
           </thead>
           <tbody>
-            @for (w of list.value().items; track w.id) {
+            @for (w of list.value(); track w.id) {
               <tr class="clickable" [routerLink]="[w.id]" tabindex="0" (keydown.enter)="open(w.id)">
                 <td class="mono">{{ w.id }}</td>
                 <td>
@@ -104,35 +105,30 @@ import { relativeTime } from './format';
       gap: 8px;
     }
     .preset-tag {
-      font-size: 11.5px;
-      font-weight: 500;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
       padding: 1px 7px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       border: 1px solid var(--line-strong);
       background: var(--bg);
     }
   `,
 })
 export class WorkflowsSettings {
-  private readonly api = inject(Api);
-  private readonly data = inject(DataService);
+  private readonly bloc = inject(WorkflowsBloc);
   protected readonly me = inject(Me);
-  private readonly router = inject(Router);
-  protected readonly uploadStatus = resource({ loader: () => this.data.portalUploadStatus() });
-  protected readonly list = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.api.invoke(listWorkflows, { PageSize: 500 }),
-  });
+  protected readonly uploadStatus = this.bloc.uploadStatus;
+  protected readonly list = this.bloc.list;
   protected readonly canUpload = computed(
     () =>
       this.me.canChangeWorkflows() &&
       !!this.uploadStatus.value()?.available &&
-      (this.list.value()?.items.length ?? 0) > 0,
+      (this.list.value()?.length ?? 0) > 0,
   );
   protected readonly ago = relativeTime;
 
   protected open(id: string): void {
-    void this.router.navigate(['/settings/workflows', id]);
+    this.bloc.add({ type: 'opened', id });
   }
 
   protected presetLabel(w: { id: string; dataset?: unknown }): string {

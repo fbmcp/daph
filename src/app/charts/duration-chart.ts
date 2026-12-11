@@ -176,10 +176,7 @@ export class DurationChart {
           },
         },
         y: {
-          range: () => [
-            0,
-            isBars ? yTopBar(this.data(), this.metric()) : yTop(this.data(), all),
-          ],
+          range: () => [0, isBars ? yTopBar(this.data(), this.metric()) : yTop(this.data(), all)],
         },
       },
       axes: [

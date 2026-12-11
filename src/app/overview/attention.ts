@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { AgentDto, WorkItemDto } from '../api/generated/models';
+import type { Agent } from '../data/models/fleet';
+import type { WorkItem } from '../data/models/runs';
 import { formatDuration } from '../graphs/rules';
 import { workState } from '../runs/status';
 
@@ -56,6 +57,81 @@ export function thresholdsOf(overrides: object | null | undefined): Thresholds {
     if (k in out && typeof v === 'number' && Number.isFinite(v)) out[k as keyof Thresholds] = v;
   }
   return out;
+}
+
+/** What each threshold means, in plain words, and the smallest value fbmcp-c accepts. */
+export const THRESHOLD_FIELDS: readonly {
+  key: keyof Thresholds;
+  label: string;
+  hint: string;
+  min: number;
+}[] = [
+  {
+    key: 'eventsRatio',
+    label: 'Events: times the usual day',
+    hint: 'Flag a workflow at this many times its usual day.',
+    min: 1,
+  },
+  {
+    key: 'eventsMinExtra',
+    label: 'Events: at least this many more',
+    hint: 'And at least this many more events than usual.',
+    min: 0,
+  },
+  {
+    key: 'terminalRatio',
+    label: 'Terminal: times its usual day',
+    hint: 'Flag a terminal at this many times its own usual day.',
+    min: 1,
+  },
+  {
+    key: 'terminalMinExtra',
+    label: 'Terminal: at least this many more',
+    hint: 'And at least this many more events than usual.',
+    min: 0,
+  },
+  {
+    key: 'failRatio',
+    label: 'Flows: times the usual failures',
+    hint: 'Flag a rule when its failed share is this many times the usual.',
+    min: 1,
+  },
+  {
+    key: 'failMin',
+    label: 'Flows: at least this many failures',
+    hint: 'And at least this many failed or timed-out flows.',
+    min: 0,
+  },
+  {
+    key: 'slowRatio',
+    label: 'Flows: times the usual p95',
+    hint: 'Flag a rule when its p95 duration is this many times the usual.',
+    min: 1,
+  },
+  {
+    key: 'slowMin',
+    label: 'Flows: at least this many timed flows',
+    hint: 'And at least this many flows with a duration.',
+    min: 0,
+  },
+];
+
+/** Only the thresholds `overrides` sets, by name. */
+export function thresholdOverrides(overrides: object | null | undefined): Partial<Thresholds> {
+  const all = thresholdsOf(overrides);
+  const keys = Object.keys(overrides ?? {}) as (keyof Thresholds)[];
+  return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
+}
+
+/**
+ * The one order thresholds come from: the defaults above, then the workflow's own, then what the component
+ * showing them is configured with.
+ */
+export function resolveThresholds(
+  workflow: object | null | undefined,
+  component: Partial<Thresholds> = {},
+): Thresholds {
+  return { ...thresholdsOf(workflow), ...component };
 }
 
 /** An enabled agent unseen for this long counts as offline. */
@@ -254,7 +330,7 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
 }
 
 /** Runs that failed or were abandoned in the last 24 hours: one item each, or one for many. */
-export function runSignals(work: readonly WorkItemDto[], now: number): AttentionItem[] {
+export function runSignals(work: readonly WorkItem[], now: number): AttentionItem[] {
   const failed = work.filter(
     (w) =>
       !!w.finishedAt &&
@@ -286,7 +362,7 @@ export function runSignals(work: readonly WorkItemDto[], now: number): Attention
 }
 
 /** Enabled agents that are offline, or that have not been seen for a while. */
-export function agentSignals(agents: readonly AgentDto[], now: number): AttentionItem[] {
+export function agentSignals(agents: readonly Agent[], now: number): AttentionItem[] {
   const off = agents.filter((a) => !a.disabled && !isOnline(a, now));
   if (off.length === 0) return [];
   const names = off.map((a) => a.displayName || a.id);
@@ -309,7 +385,7 @@ export function agentSignals(agents: readonly AgentDto[], now: number): Attentio
 }
 
 /** Online, and seen in the last AGENT_STALE_SECONDS (an agent that stopped without saying so). */
-export function isOnline(a: AgentDto, now: number): boolean {
+export function isOnline(a: Agent, now: number): boolean {
   if (!a.online) return false;
   if (!a.lastSeenAt) return true;
   return now - Date.parse(a.lastSeenAt) / 1000 < AGENT_STALE_SECONDS;

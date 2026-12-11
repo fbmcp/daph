@@ -20,9 +20,7 @@ export interface ResolvedField {
 export function labelOfField(wf: WorkspaceWorkflow, field: string): string {
   const meta = wf.dataset.fieldMeta[field]?.label;
   if (meta) return meta;
-  return field
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return field.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /** True when `wf` declares `field` in `dataset.fields` and it is NOT marked `personal`. */

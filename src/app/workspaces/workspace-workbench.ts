@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { QueryWorkbench } from '../graphs/query-workbench';
 import { decodeQueryFilters } from '../graphs/query-model';
@@ -10,6 +10,7 @@ import { RowsTable } from '../graphs/rows-table';
 import { DrillBreadcrumbBar } from './shared/drill-breadcrumb-bar';
 import { DrillContext } from './shared/drill-context';
 import { WorkspaceDef } from './shared/workspace-resolver';
+import { WorkspaceWorkbenchBloc } from './workspace-workbench.bloc';
 
 /**
  * Ad-hoc multi-dimensional workbench scoped to the active workspace.
@@ -18,9 +19,12 @@ import { WorkspaceDef } from './shared/workspace-resolver';
 @Component({
   selector: 'app-workspace-workbench',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [WorkspaceWorkbenchBloc],
   imports: [DrillBreadcrumbBar, QueryWorkbench, RowsTable, RowDrawer],
   template: `
-    <app-drill-breadcrumb-bar [workspace]="workspace()" [showTime]="true" />
+    <div class="scope">
+      <app-drill-breadcrumb-bar [workspace]="workspace()" [showTime]="true" />
+    </div>
     <div class="wb-wrap">
       @if (workspace().workflows.length > 1) {
         <div class="wf-bar">
@@ -29,7 +33,7 @@ import { WorkspaceDef } from './shared/workspace-resolver';
             class="input small mono"
             aria-label="Workbench workflow"
             [value]="activeWorkflowId()"
-            (change)="pickedWf.set($any($event.target).value)"
+            (change)="pickWorkflow($any($event.target).value)"
           >
             @for (w of workspace().workflows; track w.dto.id) {
               <option [value]="w.dto.id">{{ w.dto.id }} ({{ w.role }})</option>
@@ -96,10 +100,15 @@ import { WorkspaceDef } from './shared/workspace-resolver';
     </div>
   `,
   styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-6);
+    }
     .wb-wrap {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: var(--sp-6);
     }
     .wf-bar {
       display: flex;
@@ -107,26 +116,27 @@ import { WorkspaceDef } from './shared/workspace-resolver';
       gap: 10px;
     }
     .label {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .rows-panel {
       overflow: hidden;
     }
     .search {
-      width: 240px;
+      width: 260px;
+      border-radius: var(--r-pill);
     }
   `,
 })
 export class WorkspaceWorkbench {
   protected readonly drill = inject(DrillContext);
   private readonly router = inject(Router);
+  private readonly bloc = inject(WorkspaceWorkbenchBloc);
   readonly workspace = input.required<WorkspaceDef>();
 
-  protected readonly pickedWf = signal<string | null>(null);
   protected readonly allDtos = computed(() => this.workspace().workflows.map((w) => w.dto));
 
   protected readonly activeWorkflowId = computed(() => {
-    const picked = this.pickedWf();
+    const picked = this.bloc.pickedWorkflow();
     const list = this.workspace().workflows;
     if (picked && list.some((w) => w.dto.id === picked)) return picked;
     const fromDrill = this.drill.state().workflows[0];
@@ -149,6 +159,10 @@ export class WorkspaceWorkbench {
     const iso = this.bounds().toIso;
     return iso ? Math.floor(Date.parse(iso) / 1000) : 0;
   });
+
+  protected pickWorkflow(workflow: string): void {
+    this.bloc.add({ type: 'workflowPicked', workflow });
+  }
 
   /** A workbench parameter (`m`, `agg`, `dim`, `dim2`, `flt`) from the URL. */
   protected param(name: string): string | undefined {

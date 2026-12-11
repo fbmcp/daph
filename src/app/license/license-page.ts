@@ -1,28 +1,20 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
-import { Router } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { LicenseService } from './license.service';
 import { LicenseUpload } from './license-upload';
 import { expiryText, LicenseStatePill } from './status';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
+import { Me } from '../core/me';
+import { LicensePageBloc } from './license-page.bloc';
 
 /** Shown instead of the data pages while daph's or fbmcp-c's license is not usable. */
 @Component({
   selector: 'app-license-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [LicensePageBloc],
   imports: [LicenseStatePill, LicenseUpload],
   template: `
     <div class="gate fade-in">
@@ -110,7 +102,7 @@ import { PORTAL_CONFIG } from '../core/config';
     }
     h2 {
       margin: 0 0 4px;
-      font-size: 16px;
+      font-size: var(--fs-lg);
     }
     .actions {
       display: flex;
@@ -121,35 +113,19 @@ import { PORTAL_CONFIG } from '../core/config';
 export class LicensePage {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
-  private readonly router = inject(Router);
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
-
-  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
-  protected readonly isAdmin = computed(
-    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
-  );
-  protected readonly checking = signal(false);
+  protected readonly isAdmin = inject(Me).isAdmin;
+  private readonly bloc = inject(LicensePageBloc);
+  protected readonly checking = computed(() => this.bloc.state().checking);
 
   constructor() {
-    void this.licenses.ensureDaph();
-    void this.licenses.loadServer();
+    this.bloc.add({ type: 'opened' });
   }
 
   protected expiry(v: string | number | null | undefined): string {
     return expiryText(v);
   }
 
-  /** Reads the licenses again and goes back to the data once both are usable. */
-  protected async retry(): Promise<void> {
-    this.checking.set(true);
-    try {
-      await this.licenses.reload();
-      const daph = this.licenses.daph()?.check.usable;
-      const server = this.licenses.server()?.fbmcpC.usable;
-      if (daph && server) await this.router.navigateByUrl('/workspaces');
-    } finally {
-      this.checking.set(false);
-    }
+  protected retry(): void {
+    this.bloc.add({ type: 'retryPressed' });
   }
 }

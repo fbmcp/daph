@@ -7,13 +7,13 @@ them to people.
 
 All repositories are siblings in one folder.
 
-| Repository   | What it is                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                             |
-| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                        |
-| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.     |
-| fbmcp-w      | The agent. Runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Keeps a signed audit trail and takes work from fbmcp-c.  |
-| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards and audit copies. Serves the operator API.     |
+| Repository   | What it is                                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                            |
+| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                       |
+| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.    |
+| fbmcp-w      | The agent. Runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Keeps a signed audit trail and takes work from fbmcp-c. |
+| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards and audit copies. Serves the operator API.    |
 | fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                           |
 | daph         | The portal (this repository). Charts, dashboards, the fleet, runs and settings.                                                           |
 | fbmcp-ai     | AI access: fbmcp-assist (AI mode) and the fbmcp-query, fbmcp-admin and local MCP servers.                                                 |
@@ -29,18 +29,22 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 - **fbmcp-assist**: the AI mode chat and the AI model settings.
 - **Keycloak**: sign-in, through the public client `fbmcp-portal`.
 
-| Screen         | What it does                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Workspaces     | The hub of domain dashboards and the Workbench, with charts, facets, rules and records.                            |
-| Dashboards     | Personal and shared dashboards of tiles.                                                                           |
-| Settings       | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage and appearance.         |
-| License        | daph's license state and the upload form.                                                                          |
+| Screen     | What it does                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Workspaces | The hub of domain dashboards and the Workbench, with charts, facets, rules and records.                    |
+| Dashboards | Personal and shared dashboards of tiles.                                                                   |
+| Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, usage and appearance. |
+| License    | daph's license state and the upload form.                                                                  |
 
 ## How work flows
 
 fbmcp-c hands work to agents. An operator starts a run from daph; the run becomes a work item that an agent claims with
 a lease. The agent reports progress, sends matched rows as compressed segments, and finishes with a result. daph
 follows the run live through a Server-Sent Events stream.
+
+Thresholds decide what "needs a look". A workflow can override them, and fbmcp-c stores that with the workflow. A
+dashboard tile can override them again; fbmcp-c checks the names, and fbmcp-assist may set them on a tile it proposes.
+daph applies them in the browser.
 
 Workflow configs flow from fbmcp-c to agents only. Config edits in daph are new revisions, saved with a revision check.
 

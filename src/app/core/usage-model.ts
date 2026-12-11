@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { UsageEventInput } from '../api/generated/models';
+import type { UsageEventInput } from '../data/models/fleet';
 
 /** Where the user is: a screen of the portal and the part of it that is open. */
 export interface Place {

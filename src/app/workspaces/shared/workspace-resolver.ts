@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { WorkflowDto } from '../../api/generated/models';
+import type { Workflow } from '../../data/models/workflows';
 import {
   DashboardPreset,
   DashboardSeverity,
@@ -64,7 +64,7 @@ export const PRESET_META: Record<DashboardPreset, PresetMeta> = {
 };
 
 export interface WorkspaceWorkflow {
-  dto: WorkflowDto;
+  dto: Workflow;
   dataset: Dataset;
   role: string;
   severity: DashboardSeverity;
@@ -198,7 +198,7 @@ function inferSeverity(role: string, explicit?: DashboardSeverity): DashboardSev
  * Workflows sharing `dataset.dashboard.title` assemble into one Workspace; a workflow without a title is its own
  * Workspace. `dataset.group` is only a filter label on the dashboard, never the workspace identity.
  */
-export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceDef[] {
+export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[] {
   const buckets = new Map<
     string,
     {
@@ -291,10 +291,7 @@ export function resolveWorkspaces(workflows: readonly WorkflowDto[]): WorkspaceD
 }
 
 /** Finds a workflow inside a workspace by its semantic role (falls back to first workflow). */
-export function workflowByRole(
-  ws: WorkspaceDef,
-  role: string,
-): WorkspaceWorkflow | undefined {
+export function workflowByRole(ws: WorkspaceDef, role: string): WorkspaceWorkflow | undefined {
   return ws.workflows.find((w) => w.role === role);
 }
 

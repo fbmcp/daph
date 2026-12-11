@@ -5,14 +5,8 @@
 // The rules of a spec are fbmcp-c's; these helpers only read valid specs.
 
 import { measureAddsUp } from './tile-measures';
-import {
-  CategorySeriesDto,
-  CategoryTotalDto,
-  SummaryTotalDto,
-  TileChart,
-  TileKind,
-  TileSpec,
-} from '../api/generated/models';
+import type { TileChart, TileKind, TileSpec } from '../data/dashboard-types';
+import type { CategorySeries, CategoryTotal, SummaryTotal } from '../data/models/analytics';
 import { ChartData } from '../charts/time-chart';
 import { DurationData } from '../graphs/rules';
 
@@ -87,8 +81,8 @@ export interface TotalView {
 }
 
 export function totalView(
-  rows: SummaryTotalDto[],
-  previous: SummaryTotalDto[] | null,
+  rows: SummaryTotal[],
+  previous: SummaryTotal[] | null,
   r: Range,
 ): TotalView {
   const byDay = new Map<number, number>();
@@ -121,8 +115,8 @@ export interface RankRow {
 
 /** Terminals by matches, most first; with `previous`, each terminal's change. */
 export function terminalRanking(
-  rows: SummaryTotalDto[],
-  previous: SummaryTotalDto[] | null,
+  rows: SummaryTotal[],
+  previous: SummaryTotal[] | null,
   limit: number,
 ): RankRow[] {
   const before = new Map<string, number>();
@@ -138,7 +132,7 @@ export function terminalRanking(
     .slice(0, limit);
 }
 
-export function categoryRanking(rows: CategoryTotalDto[], limit: number): RankRow[] {
+export function categoryRanking(rows: CategoryTotal[], limit: number): RankRow[] {
   return rows
     .map((row) => ({ name: row.value, value: Number(row.matched), delta: null }))
     .sort((a, b) => b.value - a.value)
@@ -146,7 +140,7 @@ export function categoryRanking(rows: CategoryTotalDto[], limit: number): RankRo
 }
 
 /** Category values per UTC day as bars: the top values, busiest first. Nothing is folded into "Other". */
-export function categoryTrendChart(rows: CategorySeriesDto[], r: Range): ChartData {
+export function categoryTrendChart(rows: CategorySeries[], r: Range): ChartData {
   const start = Math.floor(r.from / DAY) * DAY;
   const n = Math.max(1, Math.ceil((r.to - start) / DAY));
   const x = Float64Array.from({ length: n }, (_, i) => start + i * DAY);

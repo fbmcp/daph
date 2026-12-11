@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { pickerLabel } from '../ui/workflow-picker';
+import { pickerLabel } from '../workflow-picker/workflow-picker';
 import {
   groupProblem,
   groupState,

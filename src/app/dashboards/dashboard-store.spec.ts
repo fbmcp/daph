@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Api } from '../api/generated/api';
 import { createDashboard, updateDashboard } from '../api/generated/functions';
-import { DashboardDto, DashboardTile } from '../api/generated/models';
+import type { DashboardDto, DashboardTile } from '../data/dashboard-types';
 import { canEdit, DashboardStore } from './dashboard-store';
 
 describe('DashboardStore.addTile', () => {

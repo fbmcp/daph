@@ -1,35 +1,27 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
 import {
-  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   inject,
   input,
-  resource,
-  signal,
+  OnChanges,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import {
-  diffWorkflowRevisions,
-  getWorkflow,
-  listWorkflowRevisions,
-  storeWorkflowConfig,
-} from '../api/generated/functions';
-import { ConfigChange, JsonObject, RevisionDto } from '../api/generated/models';
-import { relativeTime } from './format';
+import { RouterLink } from '@angular/router';
+import type { Revision } from '../data/models/workflows';
 import { SandboxService } from '../sandbox/sandbox-service';
-import { ConfigEditor, configParseError } from './config-editor';
+import { ConfigEditor } from './config-editor';
 import { WorkflowThresholds } from './workflow-thresholds';
+import { EditorBloc } from './workflow-editor.bloc';
+import { relativeTime } from './format';
 
 /** A workflow's config as JSON: edit, save as a new revision, and compare with earlier ones. */
 @Component({
   selector: 'app-workflow-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [EditorBloc],
   imports: [RouterLink, WorkflowThresholds, ConfigEditor],
   template: `
     <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
@@ -81,7 +73,8 @@ import { WorkflowThresholds } from './workflow-thresholds';
     <div class="grid">
       <section class="panel editor-panel">
         <app-config-editor
-          [(text)]="text"
+          [text]="text()"
+          (textChange)="edit($event)"
           [ready]="!!current()"
           [status]="dirty() ? 'Edited' : 'Saved'"
           (save)="save()"
@@ -121,7 +114,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
           <div class="diff fade-in">
             <div class="diff-head">
               <span class="muted mono">r{{ compareTo() }} → r{{ current()?.revision }}</span>
-              <button class="btn ghost small" (click)="compareTo.set(null)">Close</button>
+              <button class="btn ghost small" (click)="closeDiff()">Close</button>
             </div>
             @if (diff.hasValue()) {
               @for (c of diff.value(); track c.path) {
@@ -147,7 +140,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
       display: inline-block;
       margin-bottom: 12px;
       text-decoration: none;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .head {
       display: flex;
@@ -191,7 +184,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
       gap: 6px;
       padding: 8px 16px;
       border-bottom: 1px solid var(--line);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .attrs .label {
       margin-right: 4px;
@@ -199,7 +192,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
     .attr {
       padding: 2px 10px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       text-decoration: none;
       color: var(--fg-2);
     }
@@ -229,7 +222,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
     }
     .revs button:disabled {
       cursor: default;
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .who {
       overflow: hidden;
@@ -237,7 +230,7 @@ import { WorkflowThresholds } from './workflow-thresholds';
       white-space: nowrap;
     }
     .when {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .diff {
       border-top: 1px solid var(--line);
@@ -274,130 +267,57 @@ import { WorkflowThresholds } from './workflow-thresholds';
     }
   `,
 })
-export class WorkflowEditor {
+export class WorkflowEditor implements OnChanges {
   readonly workflowId = input.required<string>();
 
-  private readonly api = inject(Api);
-  private readonly router = inject(Router);
+  private readonly bloc = inject(EditorBloc);
   protected readonly sandbox = inject(SandboxService);
-  private saved = '';
 
   protected readonly ago = relativeTime;
-  protected readonly current = signal<RevisionDto | null>(null);
-  protected readonly text = signal('');
-  protected readonly saving = signal(false);
-  protected readonly message = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  protected readonly compareTo = signal<number | string | null>(null);
-
-  protected readonly dirty = computed(() => this.current() !== null && this.text() !== this.saved);
+  protected readonly current = computed(() => this.bloc.state().current);
+  protected readonly text = computed(() => this.bloc.state().text);
+  protected readonly saving = computed(() => this.bloc.state().saving);
+  protected readonly message = computed(() => this.bloc.state().message);
+  protected readonly compareTo = computed(() => this.bloc.state().compareTo);
+  protected readonly dirty = this.bloc.dirty;
+  protected readonly parseError = this.bloc.parseError;
+  protected readonly revisions = this.bloc.revisions;
+  protected readonly diff = this.bloc.diff;
   /** The category names this config counts, live from the editor text, so edits show at once. */
   protected readonly categoryNames = computed(() =>
     this.parseError() ? [] : categoryNames(JSON.parse(this.text() || '{}')),
   );
-  protected readonly parseError = computed(() => configParseError(this.text()));
-
-  protected readonly revisions = resource({
-    params: () => ({ id: this.workflowId(), rev: this.current()?.revision }),
-    loader: ({ params }) => this.api.invoke(listWorkflowRevisions, { workflowId: params.id }),
-  });
-
-  protected readonly diff = resource({
-    params: () => {
-      const from = this.compareTo();
-      const to = this.current()?.revision;
-      return from === null || to === undefined ? undefined : { id: this.workflowId(), from, to };
-    },
-    loader: ({ params }): Promise<ConfigChange[]> =>
-      this.api.invoke(diffWorkflowRevisions, {
-        workflowId: params.id,
-        from: params.from,
-        to: params.to,
-      }),
-  });
 
   constructor() {
-    // The route sets workflowId after construction.
-    afterNextRender(() => void this.load());
     void this.sandbox.check();
   }
 
-  private async load(): Promise<void> {
-    try {
-      const rev = await this.api.invoke(getWorkflow, { workflowId: this.workflowId() });
-      this.setRevision(rev);
-    } catch (e) {
-      this.message.set({
-        kind: 'error',
-        text:
-          (e as HttpErrorResponse).status === 404
-            ? 'There is no such workflow.'
-            : 'The workflow could not be loaded.',
-      });
-    }
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', workflowId: this.workflowId() });
   }
 
-  private setRevision(rev: RevisionDto): void {
-    this.saved = JSON.stringify(rev.config, null, 2);
-    this.current.set(rev);
-    this.text.set(this.saved);
+  protected edit(text: string): void {
+    this.bloc.add({ type: 'textEdited', text });
   }
 
   protected revert(): void {
-    this.text.set(this.saved);
-    this.message.set(null);
+    this.bloc.add({ type: 'reverted' });
   }
 
-  /** Opens the sandbox with this config, edits included; saving there makes a new revision of this workflow. */
   protected test(): void {
-    const cur = this.current();
-    if (!cur || this.parseError()) return;
-    this.sandbox.give({
-      workflowId: this.workflowId(),
-      revision: cur.revision,
-      eTag: cur.eTag,
-      text: this.text(),
-      savedText: this.saved,
-    });
-    void this.router.navigate(['/settings/sandbox']);
+    this.bloc.add({ type: 'testPressed' });
   }
 
-  protected compare(r: RevisionDto): void {
-    this.compareTo.set(this.compareTo() === r.revision ? null : r.revision);
+  protected compare(r: Revision): void {
+    this.bloc.add({ type: 'compareToggled', revision: r.revision });
   }
 
-  protected async save(): Promise<void> {
-    const cur = this.current();
-    if (!cur || !this.dirty() || this.parseError() || this.saving()) return;
-    this.saving.set(true);
-    this.message.set(null);
-    try {
-      const next = await this.api.invoke(storeWorkflowConfig, {
-        workflowId: this.workflowId(),
-        // Saves only on top of the revision that was loaded; someone else's newer save is never overwritten.
-        'If-Match': cur.eTag,
-        body: { config: JSON.parse(this.text()) as JsonObject },
-      });
-      this.setRevision(next);
-      this.message.set({
-        kind: 'ok',
-        text: `Saved as revision ${next.revision}. Agents pick it up on their next sync.`,
-      });
-    } catch (e) {
-      const status = (e as HttpErrorResponse).status;
-      this.message.set({
-        kind: 'error',
-        text:
-          status === 412
-            ? 'This workflow changed since you opened it. Copy your edits, reload the page, and apply them again.'
-            : status === 400
-              ? 'The config was refused: ' + problemText((e as HttpErrorResponse).error)
-              : status === 403
-                ? 'Your role cannot change workflows (operator needed).'
-                : 'The config could not be saved.',
-      });
-    } finally {
-      this.saving.set(false);
-    }
+  protected closeDiff(): void {
+    this.bloc.add({ type: 'compareToggled', revision: this.compareTo() });
+  }
+
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
   }
 
   protected show(v: unknown): string {
@@ -415,13 +335,4 @@ export function categoryNames(config: unknown): string[] {
     if (typeof name === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(name)) seen.add(name);
   }
   return [...seen];
-}
-
-function problemText(error: unknown): string {
-  const e = error as { errors?: Record<string, string[]>; detail?: string; title?: string } | null;
-  if (e?.errors)
-    return Object.entries(e.errors)
-      .map(([k, v]) => `${k}: ${v.join(', ')}`)
-      .join('; ');
-  return e?.detail ?? e?.title ?? 'invalid';
 }

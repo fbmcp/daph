@@ -5,6 +5,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -54,6 +55,13 @@ const numberFormat = new Intl.NumberFormat();
   template: `
     <div class="plot" #plot></div>
     <div class="chart-tip" #tip role="tooltip"></div>
+    @if (legend() && legendItems().length > 1) {
+      <div class="legend" aria-label="Series">
+        @for (it of legendItems(); track it.label) {
+          <span class="item"><i class="dot" [style.background]="it.color"></i>{{ it.label }}</span>
+        }
+      </div>
+    }
   `,
   styles: `
     :host {
@@ -86,6 +94,8 @@ export class TimeChart {
   readonly usual = input<UsualBand | UsualSeries | null>(null);
   /** Charts with the same key share one cursor: hovering one shows the same time on all of them. Read when built. */
   readonly syncKey = input<string | null>(null);
+  /** Names each series under the chart, so colour is never the only way to tell them apart. */
+  readonly legend = input(false);
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -95,6 +105,11 @@ export class TimeChart {
   private readonly tipEl = viewChild.required<ElementRef<HTMLDivElement>>('tip');
   private readonly theme = inject(ThemeService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly legendItems = computed(() => {
+    this.theme.revision();
+    const series = this.data().series;
+    return series.map((s, i) => ({ label: s.label, color: colorOf(s, i, series.length) }));
+  });
   private plot?: uPlot;
   private builtKey = '';
   private downX = 0;

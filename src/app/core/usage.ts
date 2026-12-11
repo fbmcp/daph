@@ -1,11 +1,9 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { ApiConfiguration } from '../api/generated/api-configuration';
-import { recordUsage } from '../api/generated/functions';
+import { UsageRepository } from '../data/usage.repository';
 import {
   actionsBetween,
   activeSeconds,
@@ -33,8 +31,7 @@ const BATCH = 100;
 @Injectable({ providedIn: 'root' })
 export class UsageTracker {
   private readonly router = inject(Router);
-  private readonly http = inject(HttpClient);
-  private readonly root = inject(ApiConfiguration).rootUrl;
+  private readonly repo = inject(UsageRepository);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly buffer = new UsageBuffer();
@@ -113,13 +110,7 @@ export class UsageTracker {
     if (this.buffer.empty) return;
     const events = this.buffer.drain(Date.now());
     for (let i = 0; i < events.length; i += BATCH) {
-      this.http
-        .post(
-          this.root + recordUsage.PATH,
-          { sessionId: this.sessionId, events: events.slice(i, i + BATCH) },
-          { keepalive: leaving },
-        )
-        .subscribe({ error: () => undefined });
+      this.repo.record(this.sessionId, events.slice(i, i + BATCH), leaving);
     }
   }
 }

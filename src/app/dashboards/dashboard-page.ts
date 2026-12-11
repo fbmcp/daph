@@ -13,37 +13,28 @@ import {
   inject,
   Injector,
   input,
-  signal,
+  OnChanges,
   untracked,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { DashboardTile, TileSpec } from '../api/generated/models';
-import { AssistService } from '../ai/assist';
-import { DataService } from '../core/data';
-import { DataClock } from '../core/data-clock';
-import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
-import { folderNames, groupByFolder } from './folders';
 import { AiChat, KeepEvent } from '../ai/ai-chat';
-import { TileCard } from './tile';
-import { DashboardContext } from '../ai/assist';
-import { DashboardStore, canEdit } from './dashboard-store';
-import { ShareDialog } from './share-dialog';
-import { DashboardDto } from '../api/generated/models';
-import { describeSpec, GRID_COLUMNS, GRID_GAP, ROW_PX } from './tile-data';
-import { TileFormDialog } from './tile-form';
-import { applyFilters, DashboardFilters, filtersFromSaved, hasFilters, savedFilters } from './spec';
-import { parseWorkflows } from '../graphs/view';
-import { FilterBar } from './filter-bar';
-import { addView, asView, WorkflowViews } from '../core/workflow-views';
+import { AssistService } from '../ai/assist';
+import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
 import { Me } from '../core/me';
+import { asView } from '../core/workflow-views';
+import type { DashboardDto, DashboardTile, TileSpec } from '../data/dashboard-types';
+import { parseWorkflows } from '../graphs/view';
+import { CHAT_WIDTH, DashboardPageBloc } from './dashboard-page.bloc';
+import { FilterBar } from './filter-bar';
+import { ShareDialog } from './share-dialog';
 import { TemplateChooser } from './template-chooser';
+import { TileCard } from './tile';
+import { describeSpec, GRID_GAP, ROW_PX } from './tile-data';
+import { TileFormDialog } from './tile-form';
 
 /** The rows an empty place spans: about as tall as a chart tile (220 px and the gap below it). */
 const SLOT_SPAN = Math.ceil((220 + GRID_GAP) / ROW_PX);
-
-const CHAT_WIDTH = { min: 320, max: 640, initial: 400 };
-const PREFS = 'daph.ai.layout';
 
 /**
  * Dashboards: the user's own tiles (left) and the chat that proposes tiles for them (right).
@@ -52,6 +43,7 @@ const PREFS = 'daph.ai.layout';
 @Component({
   selector: 'app-dashboard-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [DashboardPageBloc],
   imports: [
     ShareDialog,
     TileCard,
@@ -76,7 +68,7 @@ const PREFS = 'daph.ai.layout';
       @if (kiosk.active()) {
         <!-- TV mode: the title and when the numbers are from, nothing to click. -->
         <header class="bar kiosk-bar">
-          <h1>{{ store.current()?.title ?? 'My dashboard' }}</h1>
+          <h1>{{ current()?.title ?? 'My dashboard' }}</h1>
           <span class="spacer"></span>
           <span class="pill"><i class="live" aria-hidden="true"></i>Numbers to {{ stamp() }}</span>
         </header>
@@ -85,14 +77,14 @@ const PREFS = 'daph.ai.layout';
           <div class="name">
             <span class="crumb faint">
               Dashboards
-              @if (store.list().length > 1) {
+              @if (list().length > 1) {
                 <span aria-hidden="true">/</span>
                 <button
                   class="switch"
                   [cdkMenuTriggerFor]="pick"
                   aria-label="Open another dashboard"
                 >
-                  {{ store.list().length }} dashboards
+                  {{ list().length }} dashboards
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
                   </svg>
@@ -105,21 +97,23 @@ const PREFS = 'daph.ai.layout';
                 class="input title-input"
                 maxlength="80"
                 aria-label="Dashboard name"
-                [value]="store.current()?.title ?? ''"
+                [value]="current()?.title ?? ''"
                 (keydown.enter)="rename(name.value)"
-                (keydown.escape)="renaming.set(false)"
+                (keydown.escape)="bloc.add({ type: 'renameShown', shown: false })"
                 (blur)="rename(name.value)"
               />
             } @else {
               <h1
-                (dblclick)="store.current() && canEdit() && renaming.set(true)"
+                (dblclick)="
+                  current() && canEdit() && bloc.add({ type: 'renameShown', shown: true })
+                "
                 [title]="canEdit() ? 'Double-click to rename' : ''"
               >
-                {{ store.current()?.title ?? 'My dashboard' }}
+                {{ current()?.title ?? 'My dashboard' }}
               </h1>
             }
           </div>
-          @if (store.current(); as d) {
+          @if (current(); as d) {
             @if (!d.mine) {
               <span
                 class="share-pill"
@@ -137,7 +131,7 @@ const PREFS = 'daph.ai.layout';
                 class="share-pill link"
                 type="button"
                 title="Change who it is shared with"
-                (click)="sharing.set(true)"
+                (click)="bloc.add({ type: 'shareShown', shown: true })"
               >
                 {{ shareLabel(d) }}
               </button>
@@ -160,11 +154,13 @@ const PREFS = 'daph.ai.layout';
             </svg>
           </button>
           @if (canEdit()) {
-            <button class="btn small" (click)="adding.set(true)">
+            <button class="btn small" (click)="bloc.add({ type: 'addFormShown', shown: true })">
               <span aria-hidden="true">+</span> Add tile
             </button>
           } @else {
-            <button class="btn small" (click)="copy()">Make a copy</button>
+            <button class="btn small" (click)="bloc.add({ type: 'copyPressed' })">
+              Make a copy
+            </button>
           }
           @if (ai() && collapsed()) {
             <button class="btn small" (click)="setCollapsed(false)">
@@ -176,7 +172,10 @@ const PREFS = 'daph.ai.layout';
           }
         </header>
 
-        <app-filter-bar [filters]="filters()" (changed)="setFilters($event)" />
+        <app-filter-bar
+          [filters]="filters()"
+          (changed)="bloc.add({ type: 'filtersChanged', filters: $event })"
+        />
       }
 
       <ng-template #pick>
@@ -189,7 +188,7 @@ const PREFS = 'daph.ai.layout';
               <button
                 class="menu-item"
                 cdkMenuItem
-                [class.on]="d.id === store.current()?.id"
+                [class.on]="d.id === current()?.id"
                 (cdkMenuItemTriggered)="open(d.id)"
               >
                 <span class="grow">{{ d.title }}</span>
@@ -207,15 +206,27 @@ const PREFS = 'daph.ai.layout';
 
       <ng-template #actions>
         <div class="pop-menu" cdkMenu>
-          <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="choosing.set(true)">
+          <button
+            class="menu-item"
+            cdkMenuItem
+            (cdkMenuItemTriggered)="bloc.add({ type: 'chooserShown', shown: true })"
+          >
             New dashboard
           </button>
-          @if (store.current(); as d) {
-            <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">
+          @if (current(); as d) {
+            <button
+              class="menu-item"
+              cdkMenuItem
+              (cdkMenuItemTriggered)="bloc.add({ type: 'copyPressed' })"
+            >
               Make a copy
             </button>
             @if (canEdit()) {
-              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="renaming.set(true)">
+              <button
+                class="menu-item"
+                cdkMenuItem
+                (cdkMenuItemTriggered)="bloc.add({ type: 'renameShown', shown: true })"
+              >
                 Rename
               </button>
             }
@@ -229,7 +240,11 @@ const PREFS = 'daph.ai.layout';
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="moveToFolder()">
                 {{ d.folder ? 'Move to folder… (' + d.folder + ')' : 'Move to folder…' }}
               </button>
-              <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="sharing.set(true)">
+              <button
+                class="menu-item"
+                cdkMenuItem
+                (cdkMenuItemTriggered)="bloc.add({ type: 'shareShown', shown: true })"
+              >
                 Share…
               </button>
               <div class="menu-sep"></div>
@@ -241,11 +256,11 @@ const PREFS = 'daph.ai.layout';
         </div>
       </ng-template>
 
-      @if (store.error(); as e) {
+      @if (loadError(); as e) {
         <p class="error">{{ e }}</p>
       }
 
-      @if (store.loading()) {
+      @if (loading()) {
         <div class="grid">
           @for (i of [1, 2, 3]; track i) {
             <div class="skeleton tile-skel"></div>
@@ -276,14 +291,27 @@ const PREFS = 'daph.ai.layout';
               [first]="first"
               [last]="last"
               (remove)="removeTile(t)"
-              (place)="store.moveTileTo(t.id, $event === 'start' ? 0 : tiles().length - 1)"
-              (resize)="store.resizeTile(t.id, $event.width, $event.height)"
-              (rechart)="store.setChart(t.id, $event)"
-              (expand)="expanded.set(t.id)"
-              (edit)="editing.set(t)"
+              (place)="
+                bloc.add({
+                  type: 'tileMoved',
+                  id: t.id,
+                  index: $event === 'start' ? 0 : tiles().length - 1,
+                })
+              "
+              (resize)="
+                bloc.add({
+                  type: 'tileResized',
+                  id: t.id,
+                  width: $event.width,
+                  height: $event.height,
+                })
+              "
+              (rechart)="bloc.add({ type: 'tileRecharted', id: t.id, chart: $event })"
+              (expand)="bloc.add({ type: 'tileExpanded', id: t.id })"
+              (edit)="bloc.add({ type: 'editFormShown', tile: t })"
               (ask)="askAbout(v.tile)"
               [saveable]="!kiosk.active() && me.canChangeWorkflows() && savable(t.spec)"
-              (saveView)="saveToWorkflow(t.spec)"
+              (saveView)="bloc.add({ type: 'savedAsView', spec: t.spec })"
             >
               <div
                 class="drop-slot"
@@ -298,7 +326,7 @@ const PREFS = 'daph.ai.layout';
               class="slot"
               [style.grid-column]="'span ' + s"
               [style.grid-row]="'span ' + SLOT_SPAN"
-              (click)="adding.set(true)"
+              (click)="bloc.add({ type: 'addFormShown', shown: true })"
             >
               <span class="plus" aria-hidden="true">+</span>
               @if ($first && tiles().length === 0) {
@@ -331,7 +359,7 @@ const PREFS = 'daph.ai.layout';
       <app-ai-chat
         [class.hidden]="collapsed()"
         [dashboard]="context()"
-        [kept]="store.tileIds()"
+        [kept]="bloc.tileIds()"
         (keep)="keep($event)"
         (reveal)="reveal($event)"
         (collapse)="setCollapsed(true)"
@@ -339,21 +367,28 @@ const PREFS = 'daph.ai.layout';
     }
 
     @if (adding()) {
-      <app-tile-form (added)="addTile($event)" (closed)="adding.set(false)" />
+      <app-tile-form
+        (added)="addTile($event)"
+        (closed)="bloc.add({ type: 'addFormShown', shown: false })"
+      />
     }
     @if (editing(); as t) {
-      <app-tile-form [tile]="t" (added)="saveTile($event)" (closed)="editing.set(null)" />
+      <app-tile-form
+        [tile]="t"
+        (added)="saveTile($event)"
+        (closed)="bloc.add({ type: 'editFormShown', tile: null })"
+      />
     }
 
     @if (choosing()) {
-      <app-template-chooser (closed)="choosing.set(false)" />
+      <app-template-chooser (closed)="bloc.add({ type: 'chooserShown', shown: false })" />
     }
-    @if (sharing() && store.current(); as d) {
-      <app-share-dialog [dashboard]="d" (closed)="sharing.set(false)" />
+    @if (sharing() && current(); as d) {
+      <app-share-dialog [dashboard]="d" (closed)="bloc.add({ type: 'shareShown', shown: false })" />
     }
 
     @if (expandedTile(); as t) {
-      <div class="scrim fade-in" (click)="expanded.set(null)"></div>
+      <div class="scrim fade-in" (click)="bloc.add({ type: 'tileExpanded', id: null })"></div>
       <div
         class="expanded fade-in"
         role="dialog"
@@ -364,7 +399,10 @@ const PREFS = 'daph.ai.layout';
           <span class="faint">{{ expandedIndex() + 1 }} of {{ tiles().length }}</span>
           <span class="spacer"></span>
           @if (ai()) {
-            <button class="btn ghost small" (click)="askAbout(t); expanded.set(null)">
+            <button
+              class="btn ghost small"
+              (click)="askAbout(t); bloc.add({ type: 'tileExpanded', id: null })"
+            >
               Ask about this tile
             </button>
           }
@@ -390,7 +428,7 @@ const PREFS = 'daph.ai.layout';
             class="btn ghost small"
             aria-label="Close"
             title="Close (Esc)"
-            (click)="expanded.set(null)"
+            (click)="bloc.add({ type: 'tileExpanded', id: null })"
           >
             ✕
           </button>
@@ -410,7 +448,9 @@ const PREFS = 'daph.ai.layout';
     @if (notice(); as n) {
       <div class="undo-toast fade-in" role="status">
         <span>{{ n }}</span>
-        <button class="btn ghost small" (click)="notice.set(null)">Close</button>
+        <button class="btn ghost small" (click)="bloc.add({ type: 'noticeShown', text: null })">
+          Close
+        </button>
       </div>
     }
     @if (undo(); as u) {
@@ -425,14 +465,14 @@ const PREFS = 'daph.ai.layout';
       align-self: flex-end;
       padding: 2px 10px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       color: var(--fg-2);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     button.share-pill.link {
       background: none;
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       cursor: pointer;
     }
     button.share-pill.link:hover {
@@ -449,7 +489,7 @@ const PREFS = 'daph.ai.layout';
     }
     .menu-head {
       padding: 6px 12px 2px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
@@ -483,7 +523,7 @@ const PREFS = 'daph.ai.layout';
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .switch {
       display: inline-flex;
@@ -524,8 +564,8 @@ const PREFS = 'daph.ai.layout';
     }
     h1 {
       margin: 0;
-      font-size: 22px;
-      font-weight: 500;
+      font-size: var(--fs-xl);
+      font-weight: var(--fw-medium);
       letter-spacing: -0.015em;
       cursor: text;
       overflow: hidden;
@@ -533,14 +573,14 @@ const PREFS = 'daph.ai.layout';
       white-space: nowrap;
     }
     .title-input {
-      font-size: 16px;
+      font-size: var(--fs-lg);
       width: 280px;
     }
     .spacer {
       flex: 1;
     }
     .count {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       padding-bottom: 5px;
     }
     .pill {
@@ -550,9 +590,9 @@ const PREFS = 'daph.ai.layout';
       height: 26px;
       padding: 0 10px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--surface);
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
     }
     .live {
@@ -601,7 +641,7 @@ const PREFS = 'daph.ai.layout';
       border-radius: 12px;
       background: color-mix(in srgb, var(--surface) 60%, transparent);
       font: inherit;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       color: var(--fg-3);
       cursor: pointer;
       transition:
@@ -619,7 +659,7 @@ const PREFS = 'daph.ai.layout';
       height: 28px;
       border-radius: 50%;
       background: var(--hover);
-      font-size: 16px;
+      font-size: var(--fs-lg);
       color: var(--fg-2);
     }
     .drop-slot {
@@ -639,8 +679,8 @@ const PREFS = 'daph.ai.layout';
     }
     .divider {
       position: sticky;
-      top: 84px;
-      height: calc(100vh - 120px);
+      top: calc(var(--topbar-h) + 28px);
+      height: calc(100vh - var(--topbar-h) - 64px);
       cursor: col-resize;
       touch-action: none;
     }
@@ -663,8 +703,8 @@ const PREFS = 'daph.ai.layout';
     }
     app-ai-chat {
       position: sticky;
-      top: 84px;
-      height: calc(100vh - 120px);
+      top: calc(var(--topbar-h) + 28px);
+      height: calc(100vh - var(--topbar-h) - 64px);
     }
     app-ai-chat.hidden {
       display: none;
@@ -699,7 +739,7 @@ const PREFS = 'daph.ai.layout';
       align-items: center;
       gap: 4px;
       padding: 0 4px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     @media (max-width: 1100px) {
       :host,
@@ -726,7 +766,7 @@ const PREFS = 'daph.ai.layout';
     }
   `,
 })
-export class DashboardPage {
+export class DashboardPage implements OnChanges {
   /** From the route: /dashboards/:dashboardId. */
   readonly dashboardId = input<string>();
   /** `?ask=1`, from the header's Ask button: open the chat, ready to type. */
@@ -740,191 +780,75 @@ export class DashboardPage {
   readonly to = input<string>();
   readonly wf = input<string>();
   readonly t = input<string>();
-  /**
-   * The filter bar: the dashboard's saved filters, unless the URL sets some (a link from elsewhere), which then win
-   * until the bar is changed.
-   */
-  protected readonly filters = computed<DashboardFilters>(() => {
-    const url = {
-      range: this.range() || undefined,
-      from: this.from() || undefined,
-      to: this.to() || undefined,
-      ...(this.wf() ? { workflows: parseWorkflows(this.wf()) } : {}),
-      terminal: this.t() || undefined,
-    };
-    if (hasFilters(url)) return url;
-    return filtersFromSaved(this.store.current()?.filters);
-  });
-  /** Each tile as the filter bar shows it, by id. The saved tiles stay as they are. */
-  protected readonly shown = computed(() => {
-    const f = this.filters();
-    return new Map(
-      this.tiles().map((t) => {
-        const r = applyFilters(t.spec, f);
-        return [t.id, { tile: { ...t, spec: r.spec }, kept: r.kept }];
-      }),
-    );
-  });
+
+  protected readonly bloc = inject(DashboardPageBloc);
   /** TV mode (`?kiosk=1`): no controls, and no chat. */
   protected readonly kiosk = inject(Kiosk);
   /** Whether an assistant is configured: the chat and "Ask" show only then. Never in TV mode. */
   private readonly assist = inject(AssistService);
   protected readonly ai = computed(() => this.assist.available() && !this.kiosk.active());
-  protected readonly adding = signal(false);
-  /** The tile "Edit tile" is changing. */
-  protected readonly editing = signal<DashboardTile | null>(null);
-  protected readonly choosing = signal(false);
-
-  protected readonly store = inject(DashboardStore);
+  protected readonly me = inject(Me);
   private readonly router = inject(Router);
-  private readonly data = inject(DataService);
-  private readonly clock = inject(DataClock);
   private readonly injector = inject(Injector);
   protected readonly CHAT_WIDTH = CHAT_WIDTH;
+  protected readonly SLOT_SPAN = SLOT_SPAN;
 
-  protected readonly renaming = signal(false);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('name');
   private readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
   private readonly chat = viewChild(AiChat);
 
-  protected readonly SLOT_SPAN = SLOT_SPAN;
-  protected readonly tiles = computed(() => this.store.current()?.tiles ?? []);
-  /** The open dashboard is the user's own; another user's shared dashboard is read-only. */
-  /** The owner, or someone with edit access: may change tiles, title and filters. */
-  protected readonly canEdit = computed(() => canEdit(this.store.current()));
-  /** Only the owner shares, renames-by-menu and deletes. */
-  protected readonly isOwner = computed(() => this.store.current()?.mine ?? true);
-  protected readonly sharing = signal(false);
-  protected readonly countLabel = computed(() => {
-    const n = this.tiles().length;
-    return n === 1 ? '1 tile' : `${n} tiles`;
-  });
-  /** Empty places at the end of the grid, so there is always room to add to; the first row when empty. */
-  protected readonly slots = computed(() => {
-    const tiles = this.tiles();
-    if (tiles.length === 0) return [GRID_COLUMNS / 2, GRID_COLUMNS / 2];
-    // The grid fills left to right, top to bottom, without backfilling: a tile goes to the right of the one before
-    // it when it fits, else to a new row. So only the last row has free room, and the slots sit there.
-    let used = 0;
-    for (const t of tiles) {
-      const w = Math.min(GRID_COLUMNS, Math.max(1, Number(t.width) || GRID_COLUMNS / 2));
-      used = used > 0 && used + w <= GRID_COLUMNS ? used + w : w;
-    }
-    const free = GRID_COLUMNS - used;
-    return free >= 3 ? [free] : [];
-  });
-  protected readonly context = computed<DashboardContext | null>(() => {
-    const d = this.store.current();
-    return d
-      ? {
-          title: d.title,
-          tiles: d.tiles.map((t) => ({
-            title: t.spec.title,
-            kind: t.spec.kind,
-            scope: describeSpec(t.spec),
-          })),
-        }
-      : null;
-  });
-  /** Where the tiles' numbers end: now, or the newest data when that is older (with its year then). */
-  protected readonly stamp = computed(() => {
-    this.data.version();
-    const now = Math.floor(Date.now() / 1000);
-    const at = this.clock.at(now);
-    return new Date(at * 1000).toLocaleString(undefined, {
-      day: 'numeric',
-      month: 'short',
-      ...(at < now ? { year: 'numeric' } : {}),
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  });
+  protected readonly current = this.bloc.current;
+  protected readonly list = this.bloc.list;
+  protected readonly loading = this.bloc.loading;
+  protected readonly loadError = this.bloc.loadError;
+  protected readonly tiles = this.bloc.tiles;
+  protected readonly canEdit = this.bloc.canEdit;
+  protected readonly groups = this.bloc.groups;
+  protected readonly filters = this.bloc.filters;
+  protected readonly shown = this.bloc.shown;
+  protected readonly countLabel = this.bloc.countLabel;
+  protected readonly slots = this.bloc.slots;
+  protected readonly context = this.bloc.context;
+  protected readonly stamp = this.bloc.stamp;
+  protected readonly expandedIndex = this.bloc.expandedIndex;
+  protected readonly expandedTile = this.bloc.expandedTile;
+  protected readonly adding = computed(() => this.bloc.state().adding);
+  protected readonly editing = computed(() => this.bloc.state().editing);
+  protected readonly choosing = computed(() => this.bloc.state().choosing);
+  protected readonly sharing = computed(() => this.bloc.state().sharing);
+  protected readonly renaming = computed(() => this.bloc.state().renaming);
+  protected readonly expanded = computed(() => this.bloc.state().expanded);
+  protected readonly fresh = computed(() => this.bloc.state().fresh);
+  protected readonly undo = computed(() => this.bloc.state().undo);
+  protected readonly notice = computed(() => this.bloc.state().notice);
+  protected readonly collapsed = computed(() => this.bloc.state().collapsed);
+  protected readonly chatWidth = computed(() => this.bloc.state().chatWidth);
 
-  /** The tile that just arrived or was asked for: outlined for a moment. */
-  protected readonly fresh = signal<string | null>(null);
-  private freshTimer: ReturnType<typeof setTimeout> | undefined;
-
-  /** The tile shown large, by id. */
-  protected readonly expanded = signal<string | null>(null);
-  protected readonly expandedIndex = computed(() =>
-    this.tiles().findIndex((t) => t.id === this.expanded()),
-  );
-  /** The expanded tile, as the filter bar shows it. */
-  protected readonly expandedTile = computed(() => {
-    const t = this.tiles()[this.expandedIndex()];
-    return t ? (this.shown().get(t.id)?.tile ?? t) : null;
-  });
-
-  /** The last removed tile, for a few seconds, so a removal can be undone. */
-  protected readonly undo = signal<{ tile: DashboardTile; index: number } | null>(null);
-  /** What saving a tile to its workflow said. */
-  protected readonly notice = signal<string | null>(null);
-  private readonly workflowViews = inject(WorkflowViews);
-  protected readonly me = inject(Me);
-
-  /** A tile of one workflow's data can become one of its views. */
-  protected savable(spec: TileSpec): boolean {
-    return !!spec.workflow && typeof asView(spec, spec.workflow) !== 'string';
-  }
-
-  /** Saves the tile's own spec (not the filter bar's) as a view of its workflow. */
-  protected async saveToWorkflow(spec: TileSpec): Promise<void> {
-    const wf = spec.workflow;
-    const view = wf ? asView(spec, wf) : null;
-    if (!wf || !view || typeof view === 'string') return;
-    try {
-      const revision = await this.workflowViews.change(wf, addView(view));
-      this.notice.set(`Saved “${spec.title}” as a view of ${wf} (revision ${revision}).`);
-    } catch (e) {
-      this.notice.set((e as Error).message);
-    }
-  }
-  private undoTimer: ReturnType<typeof setTimeout> | undefined;
-
-  protected readonly collapsed = signal(false);
-  protected readonly chatWidth = signal(CHAT_WIDTH.initial);
   private chatDrag: { x: number; width: number } | null = null;
 
   constructor() {
-    const prefs = readPrefs();
-    this.collapsed.set(prefs.collapsed ?? false);
-    this.chatWidth.set(
-      clamp(prefs.chatWidth ?? CHAT_WIDTH.initial, CHAT_WIDTH.min, CHAT_WIDTH.max),
-    );
-
     // Renaming starts with the name selected, ready to type over.
     effect(() => this.nameInput()?.nativeElement.select());
     // Keep the URL on the open dashboard, so a reload or a link opens it again.
     // Only `current` is tracked: a new id in the URL is handled below, not undone here.
     effect(() => {
-      const id = this.store.current()?.id;
+      const id = this.current()?.id;
       if (id && id !== untracked(this.dashboardId))
         void this.router.navigate(['/dashboards', id], {
           replaceUrl: true,
           queryParamsHandling: 'preserve',
         });
     });
-    // Load the list once the route's id is known (inputs are not set yet in the constructor). Later, a link to
-    // another dashboard reuses this page: open the dashboard it names.
-    let first = true;
+    // The route's id is known only now: inputs are not set yet in the constructor.
     effect(() => {
       const id = this.dashboardId() ?? null;
-      untracked(() => {
-        if (first) {
-          first = false;
-          void this.store.load(id);
-          return;
-        }
-        if (!id || this.store.loading() || id === this.store.current()?.id) return;
-        if (this.store.list().some((d) => d.id === id)) this.store.select(id);
-        else void this.store.load(id);
-      });
+      untracked(() => this.bloc.add({ type: 'routed', id }));
     });
     // Add: open the form once, then drop the parameter so a reload does not open it again.
     effect(() => {
-      if (!this.add() || this.store.loading()) return;
+      if (!this.add() || this.loading()) return;
       untracked(() => {
-        this.adding.set(true);
+        this.bloc.add({ type: 'addFormShown', shown: true });
         void this.router.navigate([], {
           queryParams: { add: null },
           queryParamsHandling: 'merge',
@@ -950,69 +874,80 @@ export class DashboardPage {
       if (!this.kiosk.active() || seconds <= 0) return;
       const timer = setInterval(() => {
         const next = nextDashboard(
-          this.store.list().map((d) => d.id),
-          this.store.current()?.id ?? null,
+          this.list().map((d) => d.id),
+          this.current()?.id ?? null,
         );
-        if (next && next !== this.store.current()?.id) this.store.select(next);
+        if (next && next !== this.current()?.id)
+          this.bloc.add({ type: 'dashboardPicked', id: next });
       }, seconds * 1000);
       onCleanup(() => clearInterval(timer));
     });
   }
 
-  protected open(id: string): void {
-    this.store.select(id);
+  ngOnChanges(): void {
+    this.bloc.add({
+      type: 'urlFiltersRead',
+      filters: {
+        range: this.range() || undefined,
+        from: this.from() || undefined,
+        to: this.to() || undefined,
+        ...(this.wf() ? { workflows: parseWorkflows(this.wf()) } : {}),
+        terminal: this.t() || undefined,
+      },
+    });
   }
 
-  protected readonly groups = computed(() => groupByFolder(this.store.list()));
+  /** A tile of one workflow's data can become one of its views. */
+  protected savable(spec: TileSpec): boolean {
+    return !!spec.workflow && typeof asView(spec, spec.workflow) !== 'string';
+  }
+
+  protected open(id: string): void {
+    this.bloc.add({ type: 'dashboardPicked', id });
+  }
 
   /** Asks for a folder name (an existing one, or a new one); empty takes the dashboard out of its folder. */
   protected moveToFolder(): void {
-    const d = this.store.current();
+    const d = this.current();
     if (!d) return;
-    const known = folderNames(this.store.list());
+    const known = this.bloc.folderNames();
     const hint = known.length > 0 ? `\nFolders so far: ${known.join(', ')}` : '';
-    const answer = prompt(`Folder for “${d.title}” (empty: no folder)${hint}`, d.folder ?? '');
-    if (answer !== null) void this.store.setFolder(answer);
+    const name = prompt(`Folder for “${d.title}” (empty: no folder)${hint}`, d.folder ?? '');
+    if (name !== null) this.bloc.add({ type: 'folderPicked', name });
   }
 
   /** Opens the open dashboard in TV mode, optionally rotating through all dashboards. */
   protected openKiosk(rotate: number): void {
-    const id = this.store.current()?.id;
+    const id = this.current()?.id;
     if (!id) return;
     void this.router.navigate(['/dashboards', id], { queryParams: kioskParams(rotate) });
   }
 
   protected drop(e: CdkDragDrop<DashboardTile[]>): void {
-    if (e.previousIndex !== e.currentIndex)
-      void this.store.moveTileTo((e.item.data as DashboardTile).id, e.currentIndex);
+    if (e.previousIndex !== e.currentIndex) {
+      const id = (e.item.data as DashboardTile).id;
+      this.bloc.add({ type: 'tileMoved', id, index: e.currentIndex });
+    }
   }
 
   /** Keeps a tile from an answer: it flies from the answer to its place on the dashboard. */
-  protected async keep(e: KeepEvent): Promise<void> {
-    const added = this.store.addTile(e.tile);
+  protected keep(e: KeepEvent): void {
+    this.bloc.add({ type: 'tileAdded', tile: e.tile });
     afterNextRender({ read: () => this.land(e.tile.id, e.from) }, { injector: this.injector });
-    await added;
   }
 
   protected reveal(id: string): void {
-    const el = this.tileElement(id);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    this.tileElement(id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     this.flash(id);
   }
 
-  protected removeTile(t: DashboardTile): void {
-    const index = this.tiles().findIndex((x) => x.id === t.id);
-    void this.store.removeTile(t.id);
-    clearTimeout(this.undoTimer);
-    this.undo.set({ tile: t, index });
-    this.undoTimer = setTimeout(() => this.undo.set(null), 6000);
+  protected removeTile(tile: DashboardTile): void {
+    const index = this.tiles().findIndex((x) => x.id === tile.id);
+    this.bloc.add({ type: 'tileRemoved', tile, index });
   }
 
   protected restore(): void {
-    const u = this.undo();
-    if (!u) return;
-    this.undo.set(null);
-    void this.store.insertTile(u.tile, u.index);
+    this.bloc.add({ type: 'undoPressed' });
   }
 
   /** "Ask about this tile": the chat gets a question started about it. */
@@ -1032,14 +967,14 @@ export class DashboardPage {
 
   protected step(by: -1 | 1): void {
     const next = this.tiles()[this.expandedIndex() + by];
-    if (next) this.expanded.set(next.id);
+    if (next) this.bloc.add({ type: 'tileExpanded', id: next.id });
   }
 
   protected key(e: KeyboardEvent): void {
     if (this.adding()) return;
     if (this.choosing()) return;
     if (this.expanded()) {
-      if (e.key === 'Escape') this.expanded.set(null);
+      if (e.key === 'Escape') this.bloc.add({ type: 'tileExpanded', id: null });
       else if (e.key === 'ArrowLeft') this.step(-1);
       else if (e.key === 'ArrowRight') this.step(1);
       return;
@@ -1061,14 +996,12 @@ export class DashboardPage {
     }
   }
 
-  protected setCollapsed(on: boolean): void {
-    this.collapsed.set(on);
-    savePrefs({ collapsed: on, chatWidth: this.chatWidth() });
+  protected setCollapsed(collapsed: boolean): void {
+    this.bloc.add({ type: 'chatCollapsed', collapsed });
   }
 
-  protected setChatWidth(px: number): void {
-    this.chatWidth.set(clamp(px, CHAT_WIDTH.min, CHAT_WIDTH.max));
-    savePrefs({ collapsed: this.collapsed(), chatWidth: this.chatWidth() });
+  protected setChatWidth(width: number): void {
+    this.bloc.add({ type: 'chatWidthSet', width });
   }
 
   protected startChatResize(e: PointerEvent): void {
@@ -1078,10 +1011,9 @@ export class DashboardPage {
   }
 
   protected chatResizeMove(e: PointerEvent): void {
-    if (this.chatDrag)
-      this.chatWidth.set(
-        clamp(this.chatDrag.width - (e.clientX - this.chatDrag.x), CHAT_WIDTH.min, CHAT_WIDTH.max),
-      );
+    if (!this.chatDrag) return;
+    const width = this.chatDrag.width - (e.clientX - this.chatDrag.x);
+    this.bloc.add({ type: 'chatDragged', width });
   }
 
   protected endChatResize(): void {
@@ -1090,24 +1022,21 @@ export class DashboardPage {
     this.setChatWidth(this.chatWidth());
   }
 
-  protected async rename(title: string): Promise<void> {
-    if (!this.renaming()) return;
-    this.renaming.set(false);
-    await this.store.rename(title);
+  protected rename(title: string): void {
+    this.bloc.add({ type: 'renamed', title });
   }
 
   /** Adds a tile from "Add tile", then shows where it landed. */
-  protected async addTile(tile: DashboardTile): Promise<void> {
-    this.adding.set(false);
-    const added = this.store.addTile(tile);
+  protected addTile(tile: DashboardTile): void {
+    this.bloc.add({ type: 'tileAdded', tile });
     afterNextRender({ read: () => this.reveal(tile.id) }, { injector: this.injector });
-    await added;
   }
+
   /** Puts an edited tile in place of the old one. */
-  protected async saveTile(tile: DashboardTile): Promise<void> {
-    this.editing.set(null);
-    await this.store.replaceTile(tile);
+  protected saveTile(tile: DashboardTile): void {
+    this.bloc.add({ type: 'tileSaved', tile });
   }
+
   /** What the pill says about who a dashboard of the user's own is shared with. */
   protected shareLabel(d: DashboardDto): string {
     const n = Number(d.sharedWith);
@@ -1116,41 +1045,11 @@ export class DashboardPage {
       return n > 0 ? `Everyone can view · ${people} by name` : 'Shared with everyone';
     return `Shared with ${people}`;
   }
-  /** Makes the open dashboard the user's own, then opens the copy. */
-  protected async copy(): Promise<void> {
-    await this.store.copy();
-  }
-  /**
-   * Saves the filter bar with the dashboard, and drops filters the URL set, so the saved ones show. On another
-   * user's shared dashboard, or before the user has any dashboard to save them in, the filters stay in the URL only.
-   */
-  protected setFilters(f: DashboardFilters): void {
-    if (!this.canEdit() || !this.store.current()) {
-      void this.router.navigate([], {
-        queryParams: {
-          range: f.range ?? null,
-          from: f.from ?? null,
-          to: f.to ?? null,
-          wf: f.workflows?.length ? f.workflows.join(',') : null,
-          t: f.terminal ?? null,
-        },
-        queryParamsHandling: 'merge',
-      });
-      return;
-    }
-    void this.store.setFilters(hasFilters(f) ? savedFilters(f) : null);
-    if (this.range() || this.from() || this.to() || this.wf() || this.t())
-      void this.router.navigate([], {
-        queryParams: { range: null, from: null, to: null, wf: null, t: null },
-        queryParamsHandling: 'merge',
-        replaceUrl: true,
-      });
-  }
-  protected async remove(): Promise<void> {
-    const d = this.store.current();
-    if (!d || !confirm(`Delete “${d.title}”? Its tiles go with it.`)) return;
-    await this.store.remove();
-    if (!this.store.current()) void this.router.navigate(['/dashboards'], { replaceUrl: true });
+
+  protected remove(): void {
+    const d = this.current();
+    if (d && confirm(`Delete “${d.title}”? Its tiles go with it.`))
+      this.bloc.add({ type: 'deleteConfirmed' });
   }
 
   /** The rows the drop placeholder spans: those of the dragged tile, so the grid keeps its shape while dragging. */
@@ -1167,9 +1066,7 @@ export class DashboardPage {
   }
 
   private flash(id: string): void {
-    clearTimeout(this.freshTimer);
-    this.fresh.set(id);
-    this.freshTimer = setTimeout(() => this.fresh.set(null), 2400);
+    this.bloc.add({ type: 'tileFlashed', id });
   }
 
   /** Animates a new tile from where it was in the answer (FLIP), then outlines it for a moment. */
@@ -1196,29 +1093,4 @@ export class DashboardPage {
       { duration: 560, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
     );
   }
-}
-
-interface Prefs {
-  collapsed?: boolean;
-  chatWidth?: number;
-}
-
-function readPrefs(): Prefs {
-  try {
-    return (JSON.parse(localStorage.getItem(PREFS) ?? '{}') as Prefs) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-function savePrefs(p: Prefs): void {
-  try {
-    localStorage.setItem(PREFS, JSON.stringify(p));
-  } catch {
-    // Private windows may refuse storage; the layout then resets on reload.
-  }
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, v));
 }

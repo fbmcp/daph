@@ -1,12 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
-import { Api } from '../api/generated/api';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
+import { Me } from '../core/me';
 import { SandboxService } from '../sandbox/sandbox-service';
 
 @Component({
@@ -68,7 +66,7 @@ import { SandboxService } from '../sandbox/sandbox-service';
     nav a.active {
       background: var(--hover);
       color: var(--fg);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     @media (max-width: 760px) {
       .layout {
@@ -85,13 +83,8 @@ import { SandboxService } from '../sandbox/sandbox-service';
 export class SettingsPage {
   /** The AI model tab exists when daph has an assistant service, also while AI mode is off: admins switch it on there. */
   protected readonly aiMode = inject(AssistService).configured;
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
-  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
   /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
   protected readonly sandbox = inject(SandboxService);
   /** The audit trail and Usage are for admins; the links show only for them. */
-  protected readonly isAdmin = computed(
-    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
-  );
+  protected readonly isAdmin = inject(Me).isAdmin;
 }

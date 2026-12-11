@@ -1,16 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  RowDto,
-  RuleDto,
-  RuleDurationsDto,
-  RuleDurationSeriesDto,
-  RuleTotalDto,
-} from '../api/generated/models';
+import type { Row } from '../data/models/records';
+import type { Rule, RuleDurations, RuleDurationSeries, RuleTotal } from '../data/models/rules';
 import { ChartData } from '../charts/time-chart';
 import { Comparison, FAIL_MIN, FAIL_RATIO, SLOW_MIN, SLOW_RATIO } from '../overview/attention';
-import { Histogram } from '../core/data';
+import { Histogram } from '../data/histogram';
 import { DAY, Range } from './view';
 
 /*
@@ -59,11 +54,11 @@ export function axisDuration(ms: number): string {
 
 /** What one rule card shows: instances, outcome counts and shares, and the duration statistics. */
 export interface RuleCard {
-  rule: RuleDto;
+  rule: Rule;
   count: number;
   outcomes: { outcome: Outcome; count: number; share: number }[];
   completedShare: number | null;
-  durations: RuleDurationsDto | null;
+  durations: RuleDurations | null;
 }
 
 /**
@@ -71,9 +66,9 @@ export interface RuleCard {
  * over all outcomes) and per rule and outcome. A rule without instances in the range has count 0.
  */
 export function ruleCards(
-  rules: readonly RuleDto[],
-  perRule: readonly RuleTotalDto[],
-  perOutcome: readonly RuleTotalDto[],
+  rules: readonly Rule[],
+  perRule: readonly RuleTotal[],
+  perOutcome: readonly RuleTotal[],
 ): RuleCard[] {
   return rules.map((rule) => {
     const total = perRule.find((t) => t.rule === rule.name);
@@ -105,7 +100,7 @@ function outcomeSeries(counts: Map<Outcome, Float64Array>): ChartData['series'] 
 }
 
 /** Instances per UTC day and outcome, from totals grouped by day and outcome. */
-export function dailyOutcomeChart(totals: readonly RuleTotalDto[], range: Range): ChartData {
+export function dailyOutcomeChart(totals: readonly RuleTotal[], range: Range): ChartData {
   const start = Math.floor(range.from / DAY) * DAY;
   const n = Math.max(1, Math.ceil((range.to - start) / DAY));
   const x = new Float64Array(n);
@@ -141,7 +136,7 @@ export interface DurationData {
   p99: Float64Array;
 }
 
-export function durationData(d: RuleDurationSeriesDto): DurationData {
+export function durationData(d: RuleDurationSeries): DurationData {
   const n = Number(d.buckets);
   const width = Number(d.bucketSeconds);
   const start = Date.parse(d.start) / 1000;
@@ -190,7 +185,7 @@ function text(v: unknown): string | null {
 }
 
 /** The step names of a rule row, from its config when known, else from its `<step>_ms` attributes in time order. */
-export function stepNames(row: RowDto, rule?: RuleDto): string[] {
+export function stepNames(row: Row, rule?: Rule): string[] {
   if (rule?.steps.length) return rule.steps.map((s) => s.name);
   const attrs = (row.attrs ?? {}) as Record<string, unknown>;
   return Object.keys(attrs)
@@ -200,7 +195,7 @@ export function stepNames(row: RowDto, rule?: RuleDto): string[] {
     .map((s) => s.name);
 }
 
-export function summarizeRuleRow(row: RowDto, rule?: RuleDto): RuleRowSummary {
+export function summarizeRuleRow(row: Row, rule?: Rule): RuleRowSummary {
   const attrs = (row.attrs ?? {}) as Record<string, unknown>;
   const outcome = text(attrs['outcome']) ?? '';
   const steps = stepNames(row, rule);
@@ -240,7 +235,7 @@ export interface TimelineStep {
 }
 
 /** The steps of a rule row in config order, with their times, gaps and lines; the failed step marked. */
-export function ruleTimeline(row: RowDto, rule?: RuleDto): TimelineStep[] {
+export function ruleTimeline(row: Row, rule?: Rule): TimelineStep[] {
   const attrs = (row.attrs ?? {}) as Record<string, unknown>;
   const failedStep = text(attrs['failed_step']);
   const modes = new Map(rule?.steps.map((s) => [s.name, s.mode]) ?? []);

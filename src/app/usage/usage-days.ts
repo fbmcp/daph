@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { UsageDayStat } from '../api/generated/models';
+import type { UsageDayStat } from '../data/models/fleet';
 
 const DAY_MS = 86_400_000;
 

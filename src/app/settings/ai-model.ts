@@ -1,23 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
-import { AssistService, ModelSettings, ModelSettingsChange, SettingsError } from '../ai/assist';
-import { Api } from '../api/generated/api';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
-
-/** Where the model runs. Each is one provider, with or without "questions leave this installation". */
-type Place = 'local' | 'cloud' | 'claude';
+import { Me } from '../core/me';
+import { AiModelBloc, Place, PRESETS } from './ai-model.bloc';
 
 const PLACES: { id: Place; label: string; hint: string }[] = [
   {
@@ -37,21 +25,6 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
   },
 ];
 
-/** Addresses to fill in with one click. */
-const PRESETS: Record<Place, { label: string; url: string }[]> = {
-  local: [
-    { label: 'llama-server', url: 'http://localhost:8081/v1' },
-    { label: 'Ollama', url: 'http://localhost:11434/v1' },
-    { label: 'LM Studio', url: 'http://localhost:1234/v1' },
-  ],
-  cloud: [
-    { label: 'OpenCode Go', url: 'https://opencode.ai/inference/go/openai/v1' },
-    { label: 'OpenCode', url: 'https://opencode.ai/inference/openai/v1' },
-    { label: 'OpenAI', url: 'https://api.openai.com/v1' },
-  ],
-  claude: [],
-};
-
 /**
  * The model that answers in AI mode, and whether AI mode is on. fbmcp-assist keeps both; admins change them here and
  * the next answer uses a change. The API key is write-only: daph never gets it back, only its last characters.
@@ -60,6 +33,7 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
 @Component({
   selector: 'app-ai-model-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AiModelBloc],
   template: `
     <div class="intro">
       <h2>AI model</h2>
@@ -92,7 +66,7 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
       </section>
     }
 
-    @if (!me.hasValue() || (isAdmin() && loading())) {
+    @if (!me.known() || (isAdmin() && loading())) {
       <div class="skeleton" style="height: 220px"></div>
     } @else if (!isAdmin()) {
       <section class="panel pad">
@@ -140,15 +114,11 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
               autocomplete="off"
               [placeholder]="place() === 'local' ? 'http://localhost:8081/v1' : 'https://…/v1'"
               [value]="baseUrl()"
-              (input)="baseUrl.set(text($event)); touched()"
+              (input)="edit({ baseUrl: text($event) })"
             />
             <span class="presets">
               @for (p of presets(); track p.url) {
-                <button
-                  type="button"
-                  class="btn ghost small"
-                  (click)="baseUrl.set(p.url); touched()"
-                >
+                <button type="button" class="btn ghost small" (click)="edit({ baseUrl: p.url })">
                   {{ p.label }}
                 </button>
               }
@@ -171,14 +141,14 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
               [placeholder]="keyPlaceholder()"
               [value]="apiKey()"
               [disabled]="removeKey()"
-              (input)="apiKey.set(text($event)); touched()"
+              (input)="edit({ apiKey: text($event) })"
             />
             @if (current()?.apiKeySet) {
               <label class="check">
                 <input
                   type="checkbox"
                   [checked]="removeKey()"
-                  (change)="removeKey.set(checked($event)); touched()"
+                  (change)="edit({ removeKey: checked($event) })"
                 />
                 Remove the saved key
               </label>
@@ -206,7 +176,7 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
               autocomplete="off"
               [placeholder]="place() === 'claude' ? 'claude-opus-5-5' : 'the name the server knows'"
               [value]="model()"
-              (input)="model.set(text($event)); touched()"
+              (input)="edit({ model: text($event) })"
             />
             <datalist id="ai-models">
               @for (m of models(); track m) {
@@ -287,10 +257,10 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .label {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .row {
       display: flex;
@@ -365,45 +335,28 @@ const PRESETS: Record<Place, { label: string; url: string }[]> = {
 })
 export class AiModelSettings {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
-  private readonly assist = inject(AssistService);
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
+  private readonly bloc = inject(AiModelBloc);
+  protected readonly me = inject(Me);
+  protected readonly isAdmin = this.me.isAdmin;
 
   protected readonly places = PLACES;
-
-  protected readonly me = resource({ loader: () => this.auth.invoke(getMe) });
-  protected readonly isAdmin = computed(
-    () => this.me.hasValue() && this.me.value().roles.includes('admin'),
-  );
-  /** What non-admins see: the model in use. */
-  protected readonly info = resource({ loader: () => this.assist.info() });
-
-  /** Whether AI mode is on: from the settings for admins, from /v1/info for everyone else. */
-  protected readonly status = computed(() => {
-    const c = this.current();
-    if (c) return { on: c.enabled };
-    if (this.me.hasValue() && !this.isAdmin() && this.info.hasValue())
-      return { on: this.info.value().enabled !== false };
-    return null;
-  });
-
-  protected readonly current = signal<ModelSettings | null>(null);
-  protected readonly loading = signal(true);
-  protected readonly loadError = signal<string | null>(null);
-
-  protected readonly place = signal<Place>('local');
-  protected readonly baseUrl = signal('');
-  protected readonly apiKey = signal('');
-  protected readonly removeKey = signal(false);
-  protected readonly model = signal('');
-  protected readonly dirty = signal(false);
-
-  protected readonly models = signal<string[]>([]);
-  protected readonly modelsNote = signal<string | null>(null);
-  protected readonly busy = signal<'save' | 'test' | 'models' | 'off' | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly fields = signal<Record<string, string>>({});
-  protected readonly result = signal<{ ok: boolean; message: string } | null>(null);
+  protected readonly info = this.bloc.info;
+  protected readonly status = this.bloc.status;
+  protected readonly current = computed(() => this.bloc.state().current);
+  protected readonly loading = computed(() => this.bloc.state().loading);
+  protected readonly loadError = computed(() => this.bloc.state().loadError);
+  protected readonly place = computed(() => this.bloc.state().place);
+  protected readonly baseUrl = computed(() => this.bloc.state().baseUrl);
+  protected readonly apiKey = computed(() => this.bloc.state().apiKey);
+  protected readonly removeKey = computed(() => this.bloc.state().removeKey);
+  protected readonly model = computed(() => this.bloc.state().model);
+  protected readonly dirty = computed(() => this.bloc.state().dirty);
+  protected readonly models = computed(() => this.bloc.state().models);
+  protected readonly modelsNote = computed(() => this.bloc.state().modelsNote);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
+  protected readonly fields = computed(() => this.bloc.state().fields);
+  protected readonly result = computed(() => this.bloc.state().result);
 
   protected readonly placeHint = computed(() => PLACES.find((p) => p.id === this.place())!.hint);
   protected readonly presets = computed(() => PRESETS[this.place()]);
@@ -414,122 +367,41 @@ export class AiModelSettings {
   });
 
   constructor() {
-    void this.load();
+    this.bloc.add({ type: 'opened' });
   }
 
-  private async load(): Promise<void> {
-    try {
-      this.show(await this.assist.settings());
-    } catch (e) {
-      this.loadError.set(e instanceof Error ? e.message : 'The assistant is not reachable.');
-    } finally {
-      this.loading.set(false);
-    }
+  protected choose(place: Place): void {
+    this.bloc.add({ type: 'placePicked', place });
   }
 
-  /** Puts saved settings in the form. */
-  private show(s: ModelSettings): void {
-    this.current.set(s);
-    this.place.set(s.provider === 'anthropic' ? 'claude' : s.cloud ? 'cloud' : 'local');
-    this.baseUrl.set(s.baseUrl ?? '');
-    this.model.set(s.model);
-    this.apiKey.set('');
-    this.removeKey.set(false);
-    this.dirty.set(false);
-  }
-
-  protected choose(p: Place): void {
-    if (p === this.place()) return;
-    this.place.set(p);
-    // A new place starts from its first address; a cloud address is not a local one.
-    this.baseUrl.set(PRESETS[p][0]?.url ?? '');
-    this.model.set('');
-    this.models.set([]);
-    this.modelsNote.set(null);
-    this.touched();
-  }
-
-  protected touched(): void {
-    this.dirty.set(true);
-    this.result.set(null);
-    this.error.set(null);
-    this.fields.set({});
+  protected edit(edit: { baseUrl?: string; apiKey?: string; removeKey?: boolean; model?: string }) {
+    this.bloc.add({ type: 'edited', edit });
   }
 
   protected fieldError(name: string): string | null {
     return this.fields()[name] || null;
   }
 
-  private change(): ModelSettingsChange {
-    const key = this.apiKey().trim();
-    return {
-      provider: this.place() === 'claude' ? 'anthropic' : 'openai',
-      baseUrl: this.place() === 'claude' ? '' : this.baseUrl().trim(),
-      model: this.model().trim(),
-      cloud: this.place() !== 'local',
-      ...(this.removeKey() ? { apiKey: '' } : key ? { apiKey: key } : {}),
-    };
-  }
-
-  protected async save(): Promise<void> {
-    await this.run('save', async () => {
-      this.show(await this.assist.saveSettings(this.change()));
-      this.result.set({ ok: true, message: 'Saved. The next answer uses this model.' });
-    });
+  protected save(): void {
+    this.bloc.add({ type: 'started', action: 'save' });
   }
 
   /** Switches AI mode off for everyone, after asking. fbmcp-assist wipes the saved key. */
-  protected async switchOff(): Promise<void> {
+  protected switchOff(): void {
     if (
-      !confirm(
+      confirm(
         'Switch AI mode off for everyone? Running answers stop, the connection to the model closes, and the saved address, model and API key are deleted. To switch it on again, you enter them again.',
       )
-    ) {
-      return;
-    }
-    await this.run('off', async () => {
-      this.show(await this.assist.disable());
-      this.result.set({ ok: true, message: 'AI mode is off. The saved API key is deleted.' });
-    });
+    )
+      this.bloc.add({ type: 'started', action: 'off' });
   }
 
-  protected async test(): Promise<void> {
-    await this.run('test', async () =>
-      this.result.set(await this.assist.testSettings(this.change())),
-    );
+  protected test(): void {
+    this.bloc.add({ type: 'started', action: 'test' });
   }
 
-  protected async loadModels(): Promise<void> {
-    await this.run('models', async () => {
-      const list = await this.assist.listModels(this.change());
-      this.models.set(list);
-      this.modelsNote.set(
-        list.length
-          ? `${list.length} models that can call tools. Pick one in the Model field.`
-          : 'The server did not list its models. Type the name.',
-      );
-    });
-  }
-
-  private async run(
-    kind: 'save' | 'test' | 'models' | 'off',
-    work: () => Promise<void>,
-  ): Promise<void> {
-    this.busy.set(kind);
-    this.error.set(null);
-    this.fields.set({});
-    this.result.set(null);
-    try {
-      await work();
-    } catch (e) {
-      if (e instanceof SettingsError && Object.keys(e.fields).length) {
-        this.fields.set(e.fields);
-      } else {
-        this.error.set(e instanceof Error ? e.message : 'The assistant did not answer.');
-      }
-    } finally {
-      this.busy.set(null);
-    }
+  protected loadModels(): void {
+    this.bloc.add({ type: 'started', action: 'models' });
   }
 
   protected text(e: Event): string {

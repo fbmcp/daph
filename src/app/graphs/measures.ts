@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { MeasurePointDto } from '../api/generated/models';
+import type { MeasurePoint } from '../data/models/analytics';
 import { Dataset } from '../core/dataset';
 
 /** fbmcp-c's dimension of each row's source (its terminal). */
@@ -60,7 +60,7 @@ export interface Bar {
  * Bars for a distribution: one per exact value while there are at most `maxBars`, else the points
  * folded into `maxBars` equal-width bins between the lowest and highest point.
  */
-export function distributionBars(points: readonly MeasurePointDto[], maxBars = 24): Bar[] {
+export function distributionBars(points: readonly MeasurePoint[], maxBars = 24): Bar[] {
   if (!points.length) return [];
   let bars: { label: string; count: number }[];
   if (points.length <= maxBars) {

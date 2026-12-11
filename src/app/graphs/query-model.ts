@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import type {
-  QueryFilterDto,
-  QueryGroupByDto,
-  QueryRequestDto,
-  QueryResponseDto,
-} from '../api/generated/models';
+  QueryFilter,
+  QueryGroupBy,
+  QueryRequest,
+  QueryResponse,
+} from '../data/models/analytics';
 import { fieldLabel, formatFieldValue, formatShare } from '../charts/format';
 import type { GridData } from '../charts/grid-chart';
 import type { ChartData } from '../charts/time-chart';
@@ -16,19 +16,19 @@ import { Plan, planBreakdown } from '../drill/scan-budget';
 const VALID_OPS = new Set(['eq', 'neq', 'in', 'contains', 'range', 'isNull', 'notNull']);
 
 /** Serializes active filter chips for URL query param (`flt`). */
-export function encodeQueryFilters(filters: readonly QueryFilterDto[]): string | undefined {
+export function encodeQueryFilters(filters: readonly QueryFilter[]): string | undefined {
   if (!filters.length) return undefined;
   return JSON.stringify(filters);
 }
 
 /** Parses `flt` URL param back into validated filter chips. */
-export function decodeQueryFilters(raw: string | undefined): QueryFilterDto[] {
+export function decodeQueryFilters(raw: string | undefined): QueryFilter[] {
   if (!raw?.trim()) return [];
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
-      (f): f is QueryFilterDto =>
+      (f): f is QueryFilter =>
         !!f &&
         typeof f === 'object' &&
         typeof f.field === 'string' &&
@@ -42,10 +42,7 @@ export function decodeQueryFilters(raw: string | undefined): QueryFilterDto[] {
 }
 
 /** Encodes or parses dimension selector keys (`dim` or `wf:dim`). */
-export function parseDimKey(
-  key: string | undefined,
-  primaryWorkflow: string,
-): QueryGroupByDto | null {
+export function parseDimKey(key: string | undefined, primaryWorkflow: string): QueryGroupBy | null {
   if (!key) return null;
   if (key === '@time') return { field: '@time', bucket: 'auto' };
   if (key === '@source') return { field: '@source' };
@@ -63,7 +60,7 @@ export function dimKeyOf(field: string, workflow?: string): string {
   return workflow ? `${workflow}:${field}` : field;
 }
 
-/** Builds the multi-dimensional `QueryRequestDto` from Explore workbench state. */
+/** Builds the multi-dimensional `QueryRequest` from Explore workbench state. */
 export function buildQueryRequest(opts: {
   workflow: string;
   workflows?: readonly string[];
@@ -71,22 +68,22 @@ export function buildQueryRequest(opts: {
   fromIso?: string;
   toIso?: string;
   terminal?: string;
-  filters: readonly QueryFilterDto[];
+  filters: readonly QueryFilter[];
   dim1?: string;
   dim2?: string;
   metricField?: string;
   agg: string;
   page?: number;
   pageSize?: number;
-}): QueryRequestDto {
-  const filters: QueryFilterDto[] = [...opts.filters];
+}): QueryRequest {
+  const filters: QueryFilter[] = [...opts.filters];
   if (
     opts.terminal &&
     !filters.some((f) => f.field === '@source' && f.op === 'eq' && !f.workflow)
   ) {
     filters.unshift({ field: '@source', op: 'eq', value: opts.terminal });
   }
-  const groupBy: QueryGroupByDto[] = [];
+  const groupBy: QueryGroupBy[] = [];
   const g1 = parseDimKey(opts.dim1, opts.workflow);
   if (g1) groupBy.push(g1);
   const g2 = parseDimKey(opts.dim2, opts.workflow);
@@ -118,9 +115,9 @@ export function buildQueryRequest(opts: {
   };
 }
 
-/** Produces 1–2 concise actionable insights from a `QueryResponseDto`. */
+/** Produces 1–2 concise actionable insights from a `QueryResponse`. */
 export function deriveInsights(
-  res: QueryResponseDto | undefined,
+  res: QueryResponse | undefined,
   fieldMeta: Record<string, FieldMeta>,
   metricField?: string,
   agg = 'count',
@@ -187,9 +184,9 @@ export function deriveInsights(
   return insights;
 }
 
-/** Converts a 1D `@time` `QueryResponseDto` into `TimeChart`'s `ChartData`. */
+/** Converts a 1D `@time` `QueryResponse` into `TimeChart`'s `ChartData`. */
 export function toQueryTimeChart(
-  res: QueryResponseDto,
+  res: QueryResponse,
   metricCol: string,
   metricLabel: string,
 ): ChartData | null {
@@ -225,9 +222,9 @@ export function toQueryTimeChart(
   };
 }
 
-/** Converts a 2D `QueryResponseDto` into `GridData` for `<app-grid-chart>`. */
+/** Converts a 2D `QueryResponse` into `GridData` for `<app-grid-chart>`. */
 export function toQueryGrid(
-  res: QueryResponseDto,
+  res: QueryResponse,
   metricCol: string,
   rowLabel: string,
   colLabel: string,

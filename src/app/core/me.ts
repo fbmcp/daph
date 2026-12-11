@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, resource } from '@angular/core';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
+import { SessionRepository } from '../data/session.repository';
 
-/** The signed-in user's roles, read once from fbmcp-a (`GET /v1/me`). fbmcp-c and fbmcp-a check every call; this only hides what would be refused. */
+/** The signed-in user's name and roles. fbmcp-a and fbmcp-c check every call; this only hides what would be refused. */
 @Injectable({ providedIn: 'root' })
 export class Me {
-  private readonly auth = inject(AuthApi);
-  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
+  private readonly session = inject(SessionRepository);
+  private readonly me = resource({ loader: () => this.session.me() });
+  private readonly roles = computed(() => (this.me.hasValue() ? this.me.value().roles : []));
+  readonly userName = computed(() => (this.me.hasValue() ? this.me.value().userName : null));
 
-  /** Operators and admins may change workflows, their views included. False until known. */
-  readonly canChangeWorkflows = computed(() => {
-    const roles = this.me.value()?.roles ?? [];
-    return roles.includes('operator') || roles.includes('admin');
-  });
+  /** Whether the roles came, so "not an admin" can be told from "not known yet". */
+  readonly known = computed(() => this.me.hasValue());
+  /** False until known, as is `canChangeWorkflows`. */
+  readonly isAdmin = computed(() => this.roles().includes('admin'));
+  /** Operators and admins may change workflows, their views included. */
+  readonly canChangeWorkflows = computed(() => this.isAdmin() || this.roles().includes('operator'));
 }

@@ -13,14 +13,46 @@
   --ub-mono:
     'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --bg: #fafafa;
+  /* Type scale. Hierarchy comes from size and weight, not from boxes. */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+  --fs-3xl: 40px;
+  --fs-hero: 56px;
+  /* Weights. A brand font without 700 still renders --fw-display as its boldest weight. */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-strong: 600;
+  --fw-display: 700;
+  --tracking-tight: -0.02em;
+  --tracking-display: -0.035em;
+  --tracking-label: 0.08em;
+
+  /* Spacing scale (4px steps, then 8px). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  /* The width page content is centred in, and the height of the top bar. */
+  --content-max: 1440px;
+  --topbar-h: 64px;
+
+  --bg: #f7f7f6;
   --surface: #ffffff;
   --fg: #0a0a0a;
-  --fg-2: #525252;
-  --fg-3: #8a8a8a;
-  --line: #e7e7e7;
-  --line-strong: #cfcfcf;
-  --hover: #f2f2f2;
+  --fg-2: #52525b;
+  --fg-3: #8a8a91;
+  --line: #e7e7e5;
+  --line-strong: #d0d0cd;
+  --hover: #f1f1ef;
   --accent: #0a0a0a;
   --accent-fg: #fafafa;
   --focus: #2563eb;
@@ -28,23 +60,24 @@
   --ok: #16a34a;
   --warn: #d97706;
 
-  /* Data series: the Bootstrap palette, bright and ordered so neighbouring series differ in hue. */
-  --s1: #0d6efd;
-  --s2: #fd7e14;
-  --s3: #198754;
-  --s4: #dc3545;
-  --s5: #0dcaf0;
-  --s6: #6f42c1;
-  --s7: #ffc107;
-  --s8: #20c997;
+  /* Data series: a validated categorical palette (colour-blind separation checked for neighbours), fixed order. */
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --s5: #ee7fac;
+  --s6: #008a17;
+  --s7: #6a4ce2;
+  --s8: #ec4647;
   --s-other: #a3a3a3;
 
-  --r-sm: 6px;
-  --r-md: 8px;
+  --r-sm: 8px;
+  --r-md: 10px;
   /* Cards: classic panels and AI tiles share one radius and one resting shadow. */
-  --r-lg: 12px;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.03);
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --t-fast: 150ms;
   --t-med: 220ms;
@@ -66,14 +99,14 @@
     --accent-fg: #0a0a0a;
     --focus: #60a5fa;
     --warn: #f59e0b;
-    --s1: #3d8bfd;
-    --s2: #fd9843;
-    --s3: #75b798;
-    --s4: #dc3545;
-    --s5: #0dcaf0;
-    --s6: #a370f7;
-    --s7: #ffc107;
-    --s8: #20c997;
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --s4: #d28e05;
+    --s5: #e24d8b;
+    --s6: #0aac23;
+    --s7: #9887ef;
+    --s8: #eb6263;
     --s-other: #525252;
     --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
     color-scheme: dark;
@@ -93,14 +126,14 @@
   --accent-fg: #0a0a0a;
   --focus: #60a5fa;
   --warn: #f59e0b;
-  --s1: #3d8bfd;
-  --s2: #fd9843;
-  --s3: #75b798;
-  --s4: #dc3545;
-  --s5: #0dcaf0;
-  --s6: #a370f7;
-  --s7: #ffc107;
-  --s8: #20c997;
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
+  --s5: #e24d8b;
+  --s6: #0aac23;
+  --s7: #9887ef;
+  --s8: #eb6263;
   --s-other: #525252;
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px #262626;
   color-scheme: dark;
@@ -122,9 +155,9 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--ub-font);
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.5;
-  font-weight: 400;
+  font-weight: var(--fw-regular);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -133,16 +166,129 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tracking-tight);
 }
 
 h1 {
-  font-size: 22px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-display);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.1;
 }
 
 h2 {
-  font-size: 15px;
+  font-size: var(--fs-lg);
+}
+
+/* A small mono label above a section or a figure, as in "01 · Timeline". */
+.eyebrow {
+  font-family: var(--ub-mono);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+/* A headline figure: large, tight and tabular. */
+.figure {
+  font-family: var(--ub-font);
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-display);
+  letter-spacing: var(--tracking-display);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dashboard layout, shared by every preset: a sticky scope line, the answer, then numbered blocks. */
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-7);
+}
+
+/* Sticks under the top bar, so the scope stays in view while scrolling. */
+.scope {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-5));
+  padding: var(--sp-3) var(--sp-6);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+/* TV mode has no top bar and narrower page margins. */
+.kiosk .scope {
+  top: 0;
+  margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+  padding: var(--sp-3) var(--sp-5);
+}
+
+/* On narrow screens the scope wraps to many lines, so it scrolls with the page instead of covering it. */
+@media (max-width: 1024px) {
+  .scope {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    border-bottom: 0;
+  }
+}
+
+.answer,
+.block {
+  display: flex;
+  flex-direction: column;
+}
+
+.answer {
+  gap: var(--sp-5);
+}
+
+.block {
+  gap: var(--sp-4);
+}
+
+.block-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.block-head h2 {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-display);
+  letter-spacing: var(--tracking-display);
+}
+
+.block-head .sub {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+}
+
+.surface {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+/* A page's lead sentence under its title. */
+.page-lead {
+  margin: var(--sp-2) 0 0;
+  max-width: 68ch;
+  font-size: var(--fs-lg);
+  color: var(--fg-2);
 }
 
 a {
@@ -166,7 +312,7 @@ textarea {
 .mono {
   font-family: var(--ub-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 /* Data in the mono font, keeping the surrounding size. */
@@ -217,13 +363,15 @@ textarea {
 /* Buttons */
 .btn {
   display: inline-flex;
+  text-decoration: none;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 16px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-pill);
   background: var(--surface);
+  font-weight: var(--fw-medium);
   cursor: pointer;
   transition:
     background var(--t-fast) var(--ease),
@@ -261,14 +409,14 @@ textarea {
 }
 
 .btn.small {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  height: 28px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
 }
 
 .input {
-  height: 32px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
   background: var(--surface);
@@ -293,14 +441,14 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 16px;
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-5);
   border-bottom: 1px solid var(--line);
 }
 
 .panel-head h2,
 .panel-head h3 {
-  font-size: 13.5px;
+  font-size: var(--fs-md);
 }
 
 /* Skeletons instead of spinners */
@@ -345,9 +493,9 @@ textarea {
 
 .table th {
   text-align: left;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--fg-2);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -424,7 +572,7 @@ textarea {
   gap: 8px;
   min-width: 0;
   font-family: var(--ub-mono);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   grid-area: name;
 }
 
@@ -463,7 +611,7 @@ textarea {
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--fg-2);
   cursor: pointer;
 }
@@ -488,9 +636,9 @@ textarea {
   height: 26px;
   padding: 0 4px 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .chip b {
@@ -535,7 +683,7 @@ textarea {
   border-radius: var(--r-md);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   transition: opacity var(--t-fast) var(--ease);
 }
 
@@ -556,7 +704,7 @@ textarea {
   color: var(--fg-2);
   margin-bottom: 6px;
   font-family: var(--ub-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 .chart-tip .r {
@@ -601,21 +749,21 @@ select.input {
 /* Segmented controls */
 .seg {
   display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg);
 }
 
 .seg button {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--fg-2);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   transition:
     background var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease);
@@ -642,10 +790,10 @@ select.input {
 
 .seg-animated .seg-pill {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  border-radius: 4px;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: var(--r-pill);
   background: var(--accent);
   pointer-events: none;
   opacity: 0;
@@ -696,7 +844,7 @@ select.input {
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -713,7 +861,7 @@ select.input {
 }
 
 .menu-item.on {
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .menu-item.danger {
@@ -728,7 +876,7 @@ select.input {
 
 .menu-label {
   padding: 4px 10px 2px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--fg-3);
 }
 
@@ -741,7 +889,7 @@ select.input {
 
 .menu-item .key {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
 /* A small square button with an icon, such as a chart's "⋯". */
@@ -787,7 +935,7 @@ select.input {
   background: none;
   color: var(--fg-2);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   cursor: pointer;
 }
 .menu-size i {
@@ -810,12 +958,12 @@ select.input {
 }
 .suggest-chip {
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface);
   color: var(--fg-2);
   padding: 6px 12px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
   transition:
@@ -852,10 +1000,10 @@ select.input {
   align-items: center;
   gap: 12px;
   padding: 6px 6px 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fg);
   color: var(--bg);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   box-shadow: var(--shadow-pop);
 }
 .undo-toast .btn {
@@ -966,19 +1114,19 @@ app-tile .shape {
 
 .lead {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.5;
 }
 
 .lead b {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 /* "2.7×": grey unless far off. More events, failures or time are worse: up is red, down is green. */
 .change {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--hover);
   color: var(--fg-2);
   white-space: nowrap;
@@ -1000,7 +1148,7 @@ app-tile .shape {
   gap: 10px;
   flex-wrap: wrap;
   margin-top: 20px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .breakdown .to-rows {
@@ -1024,7 +1172,7 @@ app-tile .shape {
 
 .caption {
   margin: 10px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 h2.level {

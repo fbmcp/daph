@@ -7,53 +7,27 @@ import {
   computed,
   inject,
   input,
-  OnInit,
+  OnChanges,
   output,
-  resource,
-  signal,
 } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { checkTile, getRowAttrs } from '../api/generated/functions';
-import { DashboardTile, TileKind } from '../api/generated/models';
-import { DataService } from '../core/data';
-import { datasetOf } from '../core/dataset';
-import { dimensionOptions, measureOptions } from '../graphs/measures';
-import { DataClock } from '../core/data-clock';
-import { newestDataEnd } from '../graphs/view';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
+import type { DashboardTile, TileKind } from '../data/dashboard-types';
 import {
   CUSTOM_RANGE,
-  customDays,
-  customDaysLabel,
-  customRange,
-  defaultLimit,
   EVERY_ROW_RANGE,
-  measureAggChoices,
-  formLimited,
-  formReady,
-  formSpec,
-  formPicked,
-  formSplit,
   LIMITS,
   MAX_DAYS,
-  newTileId,
-  olderData,
-  pickedFields,
-  specToForm,
-  splitChoices,
   TILE_GROUPS,
-  TILE_KINDS,
+  thresholdFields,
   TILE_RANGES,
   TileForm,
-  takesWorkflowSet,
 } from './spec';
-import { WorkflowPicker } from '../ui/workflow-picker';
+import { DataClock } from '../core/data-clock';
+import type { Thresholds } from '../overview/attention';
+import { WorkflowPicker } from '../workflow-picker/workflow-picker';
 import { TileCard } from './tile';
-import { CHART_NAMES, chartsOfSpec, defaultWidth, isStatus, resolveRange } from './tile-data';
-
-const DAY = 86_400_000;
-
-/** The values a grid or a linked workflow's groups can take: over subjects. */
-const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
+import { CHART_NAMES } from './tile-data';
+import { TileFormBloc } from './tile-form.bloc';
 
 /**
  * "Add tile": builds a tile from plain choices, without the assistant.
@@ -62,6 +36,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
 @Component({
   selector: 'app-tile-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [TileFormBloc],
   imports: [TileCard, WorkflowPicker],
   host: { '(document:keydown.escape)': 'escape($event)' },
   template: `
@@ -458,6 +433,26 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
           </label>
         }
 
+        @if (thresholdFields().length) {
+          <details class="thresholds" [open]="!!bloc.state().tile?.spec?.thresholds">
+            <summary>Thresholds for this tile</summary>
+            <p class="faint hint">An empty field keeps each workflow’s own value.</p>
+            @for (f of thresholdFields(); track f.key) {
+              <label class="field" [title]="f.hint">
+                <span>{{ f.label }}</span>
+                <input
+                  class="input mono"
+                  type="number"
+                  step="any"
+                  [min]="f.min"
+                  [value]="form().thresholds?.[f.key] ?? ''"
+                  (input)="setThreshold(f.key, $any($event.target).value)"
+                />
+              </label>
+            }
+          </details>
+        }
+
         <label class="field">
           <span>Title</span>
           <input
@@ -465,7 +460,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
             maxlength="80"
             [placeholder]="spec().title"
             [value]="title()"
-            (input)="title.set($any($event.target).value)"
+            (input)="bloc.add({ type: 'titleTyped', title: $any($event.target).value })"
           />
         </label>
 
@@ -493,6 +488,11 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
     </div>
   `,
   styles: `
+    .thresholds {
+      display: grid;
+      gap: 8px;
+      font-size: var(--fs-sm);
+    }
     .scrim {
       position: fixed;
       inset: 0;
@@ -520,8 +520,8 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
     }
     h2 {
       margin: 0;
-      font-size: 17px;
-      font-weight: 500;
+      font-size: var(--fs-lg);
+      font-weight: var(--fw-medium);
     }
     .form {
       display: flex;
@@ -535,7 +535,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
       min-width: 0;
     }
     .field > span {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
     }
     .pair {
@@ -549,7 +549,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       cursor: pointer;
     }
     textarea {
@@ -558,10 +558,10 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
     }
     .hint {
       margin: 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .kind-hint {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       line-height: 1.4;
     }
     .older {
@@ -579,7 +579,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
     .error {
       margin: 0;
       color: var(--danger);
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .preview {
       display: flex;
@@ -588,7 +588,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
       min-width: 0;
     }
     .label {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .empty {
       display: grid;
@@ -597,7 +597,7 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
       margin: 0;
       border: 1px dashed var(--line-strong);
       border-radius: var(--r-md);
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     @media (max-width: 720px) {
       .dialog {
@@ -608,16 +608,16 @@ const JOIN_AGGS = ['avg', 'median', 'min', 'max', 'n'];
     }
   `,
 })
-export class TileFormDialog implements OnInit {
+export class TileFormDialog implements OnChanges {
+  protected readonly bloc = inject(TileFormBloc);
+  private readonly clock = inject(DataClock);
+
   /** A tile to change; unset adds a new one. */
   readonly tile = input<DashboardTile | null>(null);
   /** The checked tile, ready to add (or, when editing, to put in place of the old one, with its id). */
-  readonly added = output<DashboardTile>();
+  readonly added = outputFromObservable(this.bloc.added);
   readonly closed = output<void>();
 
-  private readonly data = inject(DataService);
-  private readonly clock = inject(DataClock);
-  private readonly api = inject(Api);
   protected readonly groups = TILE_GROUPS;
   protected readonly limits = LIMITS;
   protected readonly tops = [3, 5, 10, 20, 50] as const;
@@ -633,223 +633,51 @@ export class TileFormDialog implements OnInit {
     { agg: 'last', label: 'Last' },
   ] as const;
 
-  protected readonly form = signal<TileForm>({
-    kind: 'total',
-    workflow: '',
-    terminal: '',
-    rule: '',
-    category: '',
-    attr: '',
-    agg: 'avg',
-    range: 'last_7d',
-    compare: true,
-    chart: '',
-  });
-  /** The user's own title; empty uses the one made from the choices. */
-  protected readonly title = signal('');
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly form = this.bloc.form;
+  protected readonly title = this.bloc.title;
+  protected readonly busy = this.bloc.busy;
+  protected readonly error = this.bloc.error;
+  protected readonly editing = this.bloc.editing;
+  protected readonly heading = this.bloc.heading;
+  protected readonly kindHint = this.bloc.kindHint;
+  protected readonly splits = this.bloc.splits;
+  protected readonly split = this.bloc.split;
+  protected readonly limited = this.bloc.limited;
+  protected readonly shownLimit = this.bloc.shownLimit;
+  protected readonly limitLabel = this.bloc.limitLabel;
+  protected readonly customLabel = this.bloc.customLabel;
+  protected readonly needs = this.bloc.needs;
+  protected readonly ready = this.bloc.ready;
+  protected readonly status = this.bloc.status;
+  protected readonly hasWorkflow = this.bloc.hasWorkflow;
+  protected readonly takesSet = this.bloc.takesSet;
+  protected readonly picked = this.bloc.picked;
+  protected readonly workflowIds = this.bloc.workflowIds;
+  protected readonly comparable = this.bloc.comparable;
+  protected readonly charts = this.bloc.charts;
+  protected readonly spec = this.bloc.spec;
+  protected readonly missing = this.bloc.missing;
+  protected readonly preview = this.bloc.preview;
+  protected readonly key = this.bloc.key;
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly measureChoices = this.bloc.measureChoices;
+  protected readonly subjectField = this.bloc.subjectField;
+  protected readonly subjectLabel = this.bloc.subjectLabel;
+  protected readonly linkedWorkflows = this.bloc.linkedWorkflows;
+  protected readonly dimensionChoices = this.bloc.dimensionChoices;
+  protected readonly dimension2Choices = this.bloc.dimension2Choices;
+  protected readonly measureAggs = this.bloc.measureAggs;
+  protected readonly sources = this.bloc.sources;
+  protected readonly datesOk = this.bloc.datesOk;
+  protected readonly older = this.bloc.older;
+  protected readonly rules = this.bloc.rules;
+  protected readonly categories = this.bloc.categories;
+  protected readonly attrs = this.bloc.attrs;
 
-  protected readonly editing = computed(() => !!this.tile());
-  protected readonly heading = computed(() => (this.editing() ? 'Edit tile' : 'Add a tile'));
-  protected readonly kindHint = computed(
-    () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.hint ?? '',
-  );
-  protected readonly splits = computed(() => splitChoices(this.form().workflow));
-  protected readonly split = computed(() => formSplit(this.form()));
-  protected readonly limited = computed(() => formLimited(this.form()));
-  protected readonly shownLimit = computed(
-    () => this.form().limit || defaultLimit(this.form().kind),
-  );
-  protected readonly limitLabel = computed(() => {
-    switch (this.form().kind) {
-      case 'terminals':
-        return 'How many sources';
-      case 'categories':
-        return 'How many values';
-      case 'workflows':
-        return 'How many workflows';
-      case 'measures':
-        return 'How many groups';
-      default:
-        return 'At most lines';
-    }
-  });
-  /** The picked days as text, so the closed select says which range it is. */
-  protected readonly customLabel = computed(() =>
-    customDaysLabel(this.form().from, this.form().to),
-  );
+  protected readonly thresholdFields = computed(() => thresholdFields(this.form().kind));
 
-  protected readonly needs = computed(
-    () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.needs,
-  );
-  protected readonly ready = computed(() => formReady(this.form()));
-  /** Status tiles (attention, runs, agents, note) have no time, terminal or chart. */
-  protected readonly status = computed(() => isStatus(this.form().kind));
-  /** Agents and notes belong to no workflow. */
-  protected readonly hasWorkflow = computed(() => !['agents', 'note'].includes(this.form().kind));
-  /** Kinds whose numbers add up across workflows take a set; a rule, category or number takes one. */
-  protected readonly takesSet = computed(() => takesWorkflowSet(this.form().kind));
-  protected readonly picked = computed(() => formPicked(this.form()));
-  protected readonly workflowIds = computed(() => (this.workflows.value() ?? []).map((w) => w.id));
-  protected readonly comparable = computed(
-    () => this.form().kind === 'total' || this.form().kind === 'terminals',
-  );
-  protected readonly charts = computed(() => chartsOfSpec(this.spec()));
-  protected readonly spec = computed(() => formSpec(this.form()));
-  protected readonly missing = computed(() => {
-    if (this.form().kind === 'note') return 'Write the note';
-    if (!this.form().workflow) return 'Pick a workflow';
-    if (this.needs() === 'measure') return 'Pick a value and a group';
-    const n = this.needs();
-    return n === 'rule' ? 'Pick a rule' : n === 'category' ? 'Pick a category' : 'Pick a number';
-  });
-  protected readonly preview = computed<DashboardTile | null>(() => {
-    if (!this.ready()) return null;
-    const spec = { ...this.spec(), title: this.title().trim() || this.spec().title };
-    return { id: 'preview', spec, width: defaultWidth(spec) };
-  });
-  /** Redraws the preview when the data it asks for changes, not when only the title does. */
-  protected readonly key = computed(() => JSON.stringify({ ...this.spec(), title: '' }));
-
-  protected readonly workflows = resource({ loader: () => this.data.workflows() });
-  private readonly datasetOfPicked = computed(() =>
-    datasetOf(this.workflows.value()?.find((w) => w.id === this.form().workflow)),
-  );
-  /** The picked workflow's measure fields. */
-  protected readonly measureChoices = computed(() => measureOptions(this.datasetOfPicked()));
-  protected readonly subjectField = computed(() => this.datasetOfPicked().subject?.field ?? '');
-  protected readonly subjectLabel = computed(
-    () => this.datasetOfPicked().subject?.label ?? 'subject',
-  );
-  /** Other workflows whose rows are about the same subjects (the same subject field): they can give the group. */
-  protected readonly linkedWorkflows = computed(() => {
-    const field = this.subjectField();
-    if (!field || !this.form().workflow) return [] as string[];
-    return (this.workflows.value() ?? [])
-      .filter((w) => w.id !== this.form().workflow && datasetOf(w).subject?.field === field)
-      .map((w) => w.id)
-      .sort();
-  });
-  /** The fields to group by: this workflow's (with "All rows" and its source), or the linked workflow's dimensions. */
-  protected readonly dimensionChoices = computed(() => {
-    const other = this.form().dimensionWorkflow;
-    if (!other) {
-      const own = this.datasetOfPicked();
-      return dimensionOptions(own, own.sourceLabel ?? 'Source');
-    }
-    const d = datasetOf(this.workflows.value()?.find((w) => w.id === other));
-    return [
-      { value: '', label: 'Pick a field' },
-      ...dimensionOptions(d, d.sourceLabel ?? 'Source').filter(
-        (o) => o.value && o.value !== '@source' && o.value !== d.subject?.field,
-      ),
-    ];
-  });
-  /** The fields for the grid's columns: the picked workflow's dimensions, or the linked workflow's. */
-  protected readonly dimension2Choices = computed(() => {
-    const f = this.form();
-    const other = f.dimension2Workflow;
-    const d = datasetOf(this.workflows.value()?.find((w) => w.id === (other || f.workflow)));
-    return [
-      { value: '', label: 'Nothing: one factor' },
-      ...dimensionOptions(d, d.sourceLabel ?? 'Source')
-        .filter((o) => o.value && o.value !== '@source')
-        // The first factor is already the grid's rows.
-        .filter(
-          (o) =>
-            o.value !== f.dimension ||
-            (other || f.workflow) !== (f.dimensionWorkflow || f.workflow),
-        ),
-    ];
-  });
-  protected readonly measureAggs = computed(() =>
-    measureAggChoices(!!this.form().dimensionWorkflow || !!this.form().dimension2),
-  );
-  /** The sources (terminals) of the picked workflow, most events first, over the 30 days up to its newest data. */
-  protected readonly sources = resource({
-    params: () => ({
-      wfs: this.takesSet() ? this.picked() : formPicked({ workflow: this.form().workflow }),
-      end: this.newest.value(),
-    }),
-    loader: async ({ params }) => {
-      const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
-      // One workflow at a time for a set: older fbmcp-c reads `Workflow=a,b` on summaries as one id.
-      const rows = await this.data.totalsOf(
-        {
-          From: new Date(end - 30 * DAY).toISOString(),
-          To: new Date(end).toISOString(),
-          By: 'terminal',
-          PageSize: 1000,
-        },
-        params.wfs,
-      );
-      return rows
-        .filter((r) => r.terminal)
-        .sort((a, b) => Number(b.matched) - Number(a.matched))
-        .map((r) => r.terminal!);
-    },
-  });
-  /** Where the newest data of the picked workflow (or of all) ends: old logs can be months old. */
-  private readonly newest = resource({
-    params: () => ({ wf: this.form().workflow }),
-    loader: ({ params }) => newestDataEnd(this.data, params.wf),
-  });
-  protected readonly datesOk = computed(() => !!customRange(this.form().from, this.form().to));
-  /** When the picked time has no data at all, the days that have some, so old data can be reached. */
-  protected readonly older = computed(() => {
-    const end = this.newest.value();
-    if (
-      end === undefined ||
-      this.form().range === CUSTOM_RANGE ||
-      this.form().range === EVERY_ROW_RANGE
-    )
-      return null;
-    const from = resolveRange({ range: this.form().range }, this.clock.at()).from;
-    return olderData(end, from, 7);
-  });
-  protected readonly rules = resource({
-    params: () => (this.needs() === 'rule' && this.form().workflow) || undefined,
-    loader: async ({ params }) =>
-      [...new Set((await this.data.rules(params)).map((r) => r.name))].sort(),
-  });
-  protected readonly categories = resource({
-    params: () =>
-      this.needs() === 'category' && this.form().workflow
-        ? { wf: this.form().workflow, end: this.newest.value() }
-        : undefined,
-    loader: async ({ params }) => {
-      // The 90 days up to the newest data, so a workflow of old logs still lists its categories.
-      const end = Math.min(Date.now(), (params.end ?? Infinity) * 1000);
-      // A category keeps every value, so its names are read page by page (up to 5,000 values).
-      const names = new Set<string>();
-      for (let page = 1; page <= 10; page++) {
-        const p = await this.data.categories({
-          Workflow: params.wf,
-          From: new Date(end - 90 * DAY).toISOString(),
-          To: new Date(end).toISOString(),
-          Page: page,
-          PageSize: 500,
-        });
-        p.items.forEach((c) => names.add(c.name));
-        if (page * 500 >= Number(p.total)) break;
-      }
-      return [...names].sort();
-    },
-  });
-  protected readonly attrs = resource({
-    params: () => (this.needs() === 'attr' && this.form().workflow) || undefined,
-    loader: async ({ params }) =>
-      (await this.api.invoke(getRowAttrs, { Workflow: params })).map((a) => a.attr).sort(),
-  });
-
-  ngOnInit(): void {
-    const t = this.tile();
-    if (!t) return;
-    const f = specToForm(t.spec);
-    this.form.set(f);
-    // Keep the user's own title; one made from the choices follows them again.
-    if (t.spec.title !== formSpec(f).title) this.title.set(t.spec.title);
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', tile: this.tile() });
   }
 
   /** Escape closes the form, unless it was pressed in the workflow picker, which closes itself. */
@@ -859,89 +687,41 @@ export class TileFormDialog implements OnInit {
   }
 
   /** The picker's choice: all, one or a set. */
-  protected pickWorkflows(list: string[]): void {
-    this.error.set(null);
-    this.form.update((f) => ({ ...f, ...pickedFields(list), rule: '', category: '', attr: '' }));
+  protected pickWorkflows(workflows: string[]): void {
+    this.bloc.add({ type: 'workflowsPicked', workflows });
   }
 
   protected set<K extends keyof TileForm>(key: K, value: TileForm[K]): void {
-    this.error.set(null);
-    this.form.update((f) => {
-      const next = { ...f, [key]: value };
-      // A rule, category or number belongs to one workflow; the single select replaces a set.
-      if (key === 'workflow')
-        Object.assign(next, { workflows: undefined, rule: '', category: '', attr: '' });
-      // Each kind has its own default "how many".
-      if (key === 'kind') Object.assign(next, { limit: 0 });
-      // A workflow has its own fields; the chart choices depend on the value taken.
-      if (key === 'workflow')
-        Object.assign(next, {
-          measure: '',
-          dimension: '',
-          dimensionWorkflow: '',
-          dimension2: '',
-          dimension2Workflow: '',
-          chart: '',
-        });
-      if (key === 'measure' || key === 'measureAgg' || key === 'dimension2' || key === 'top')
-        next.chart = '';
-      // A grid and a top group are different views of the groups: one at a time.
-      if (key === 'dimension2' && value) next.top = 0;
-      // The grid's sum or percentile is not offered: it becomes the average.
-      if (key === 'dimension2' && value && !JOIN_AGGS.includes(next.measureAgg ?? 'avg'))
-        next.measureAgg = 'avg';
-      // The second factor needs a first one; changing the first starts the second over.
-      if (key === 'dimension') Object.assign(next, { dimension2: '', dimension2Workflow: '' });
-      return next;
-    });
+    this.bloc.add({ type: 'fieldSet', key, value });
   }
 
   protected pickRange(range: string): void {
-    if (range === CUSTOM_RANGE && !this.form().from) {
-      // Start from the days the form showed, so one changed day is enough.
-      const r = resolveRange({ range: this.form().range }, this.clock.at());
-      const d = customDays(
-        new Date(r.from * 1000).toISOString(),
-        new Date(r.to * 1000).toISOString(),
-      );
-      this.form.update((f) => ({ ...f, from: d.from, to: d.to }));
-    }
-    this.set('range', range);
+    this.bloc.add({ type: 'rangePicked', range, at: this.clock.at() });
   }
 
-  /** Two UTC days, both included, as the tile's time. */
   protected useDays(from: string, to: string): void {
-    this.form.update((f) => ({ ...f, range: CUSTOM_RANGE, from, to }));
+    this.bloc.add({ type: 'daysUsed', from, to });
+  }
+
+  /** An empty field takes the threshold off the tile. */
+  protected setThreshold(key: keyof Thresholds, raw: string): void {
+    const next = { ...this.form().thresholds };
+    const n = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(n)) delete next[key];
+    else next[key] = n;
+    this.set('thresholds', next);
   }
 
   protected setKind(kind: TileKind): void {
-    // The chart names differ per kind, so a picked chart starts over. A measures tile reads every row unless told.
-    this.set('kind', kind);
-    this.set('chart', '');
-    const r = this.form().range;
-    if (kind === 'measures' && r !== CUSTOM_RANGE) this.set('range', EVERY_ROW_RANGE);
-    else if (kind !== 'measures' && r === EVERY_ROW_RANGE) this.set('range', 'last_7d');
+    this.bloc.add({ type: 'kindSet', kind });
   }
 
-  /** The grid's columns from another workflow's field, or this one's: the field starts over. */
-  protected setDimension2Workflow(id: string): void {
-    this.form.update((f) => ({ ...f, dimension2Workflow: id, dimension2: '', chart: '' }));
+  protected setDimension2Workflow(workflow: string): void {
+    this.bloc.add({ type: 'dimension2WorkflowSet', workflow });
   }
 
-  /** Group by another workflow's field, or this one's: the field and the chart start over. */
-  protected setDimensionWorkflow(id: string): void {
-    this.form.update((f) => ({
-      ...f,
-      dimensionWorkflow: id,
-      dimension: '',
-      dimension2: '',
-      dimension2Workflow: '',
-      chart: '',
-      measureAgg:
-        id && !['avg', 'median', 'min', 'max', 'n'].includes(f.measureAgg ?? '')
-          ? 'avg'
-          : f.measureAgg,
-    }));
+  protected setDimensionWorkflow(workflow: string): void {
+    this.bloc.add({ type: 'dimensionWorkflowSet', workflow });
   }
 
   protected choiceText(list: string[] | undefined, loading: boolean, what: string): string {
@@ -950,21 +730,7 @@ export class TileFormDialog implements OnInit {
     return list?.length ? `Pick one of ${list.length}` : `This workflow has no ${what}`;
   }
 
-  protected async add(): Promise<void> {
-    const tile = this.preview();
-    if (!tile || this.busy()) return;
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      const spec = await this.api.invoke(checkTile, { body: tile.spec });
-      const old = this.tile();
-      this.added.emit(
-        old ? { ...old, spec } : { id: newTileId(), spec, width: defaultWidth(spec) },
-      );
-    } catch {
-      this.error.set('fbmcp-c did not accept this tile. Check the choices and try again.');
-    } finally {
-      this.busy.set(false);
-    }
+  protected add(): void {
+    this.bloc.add({ type: 'addPressed' });
   }
 }

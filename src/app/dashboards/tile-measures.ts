@@ -1,15 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import type { TileAgg, TileSpec } from '../data/dashboard-types';
 import type {
-  JoinCellDto,
-  JoinCohortDto,
-  JoinGroupDto,
+  JoinCell,
+  JoinCohort,
+  JoinGroup,
   JoinRequest,
-  MeasureTotalDto,
-  TileAgg,
-  TileSpec,
-} from '../api/generated/models';
+  MeasureTotal,
+} from '../data/models/analytics';
 import type { CohortData, CohortRow } from '../charts/cohort-chart';
 import type { GridData } from '../charts/grid-chart';
 import { dateParam } from '../graphs/view';
@@ -67,7 +66,7 @@ export function measureSort(agg: Exclude<TileAgg, null>): string {
   }
 }
 
-function valueOf(t: MeasureTotalDto, agg: Exclude<TileAgg, null>): number | null {
+function valueOf(t: MeasureTotal, agg: Exclude<TileAgg, null>): number | null {
   const raw =
     agg === 'n'
       ? t.n
@@ -132,7 +131,7 @@ export function spreadPos(v: number, axis: { min: number; max: number }): number
 
 /** Dimension values by the tile's value, highest first; values without one (no valid number) are left out. */
 export function measureRanking(
-  items: readonly MeasureTotalDto[],
+  items: readonly MeasureTotal[],
   agg: Exclude<TileAgg, null>,
   limit: number,
   order?: readonly string[],
@@ -155,7 +154,7 @@ export function measureRanking(
 
 /** The value of a grouped tile's stats under its agg, or null. */
 export function groupStat(
-  s: JoinGroupDto['stats'][string] | undefined,
+  s: JoinGroup['stats'][string] | undefined,
   agg: 'avg' | 'median' | 'min' | 'max' | 'n',
 ): number | null {
   const raw =
@@ -260,8 +259,8 @@ export function topJoin(spec: TileSpec, days: { From?: string; To?: string }): J
  * `limit`), in the workflow's order, else the scale their names sit on, else the most common among the top first.
  */
 export function cohortData(
-  groups: readonly JoinGroupDto[],
-  cohort: JoinCohortDto | null | undefined,
+  groups: readonly JoinGroup[],
+  cohort: JoinCohort | null | undefined,
   limit: number,
   labels: { factor: string; measure: string },
   order?: readonly string[],
@@ -333,7 +332,7 @@ export function crossJoin(spec: TileSpec, days: { From?: string; To?: string }):
  * a value for either factor are left out, and a pair nobody has is an empty cell.
  */
 export function crossGrid(
-  cells: readonly JoinCellDto[],
+  cells: readonly JoinCell[],
   overall: number | null,
   agg: 'avg' | 'median' | 'min' | 'max' | 'n',
   labels: { row: string; col: string },
@@ -406,7 +405,7 @@ export function crossGrid(
 
 /** The groups of a grouped tile by its agg over the subjects; a group with no number is left out. `n` is its subjects. */
 export function groupedRanking(
-  groups: readonly JoinGroupDto[],
+  groups: readonly JoinGroup[],
   agg: 'avg' | 'median' | 'min' | 'max' | 'n',
   limit: number,
   order?: readonly string[],

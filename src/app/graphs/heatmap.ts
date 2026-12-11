@@ -6,7 +6,7 @@
 // is as visible as a busy one's.
 
 import { ChartData } from '../charts/time-chart';
-import { EVENTS_MIN_EXTRA, EVENTS_RATIO } from '../overview/attention';
+import { resolveThresholds, Thresholds } from '../overview/attention';
 import { DAY } from './view';
 
 export interface HeatCell {
@@ -79,10 +79,15 @@ function nearMax(values: number[]): number[] {
  *
  * A cell is `high` when it holds at least EVENTS_RATIO times what it is compared with, and EVENTS_MIN_EXTRA more
  * events scaled to the bucket's length (at least MIN_EXTRA_FLOOR under a day): the Overview's rule for a day,
- * applied to any bucket.
+ * applied to any bucket. `thresholds` replaces those two.
  */
-export function heatRows(c: ChartData, dayBefore?: ChartData): HeatRow[] {
-  const scaled = (EVENTS_MIN_EXTRA * c.bucketSeconds) / DAY;
+export function heatRows(
+  c: ChartData,
+  dayBefore?: ChartData,
+  thresholds: Partial<Thresholds> = {},
+): HeatRow[] {
+  const { eventsRatio, eventsMinExtra } = resolveThresholds(null, thresholds);
+  const scaled = (eventsMinExtra * c.bucketSeconds) / DAY;
   const minExtra = c.bucketSeconds >= DAY ? Math.max(1, scaled) : Math.max(MIN_EXTRA_FLOOR, scaled);
   return c.series
     .filter((s) => !s.other)
@@ -110,7 +115,7 @@ export function heatRows(c: ChartData, dayBefore?: ChartData): HeatRow[] {
             alpha: 0,
           };
         const ratio = usual > 0 ? value / usual : null;
-        const high = value - usual >= minExtra && (ratio === null || ratio >= EVENTS_RATIO);
+        const high = value - usual >= minExtra && (ratio === null || ratio >= eventsRatio);
         if (high) {
           const r = ratio ?? NEW_SCORE;
           score = Math.max(score, r);
@@ -122,7 +127,7 @@ export function heatRows(c: ChartData, dayBefore?: ChartData): HeatRow[] {
             usual,
             ratio,
             level: 'high',
-            alpha: 0.4 + 0.6 * Math.min(1, Math.log2(r / EVENTS_RATIO) / 2),
+            alpha: 0.4 + 0.6 * Math.min(1, Math.log2(r / eventsRatio) / 2),
           };
         }
         // Around the usual: grey, darker with more events, so the row's own shape still shows.
@@ -133,7 +138,7 @@ export function heatRows(c: ChartData, dayBefore?: ChartData): HeatRow[] {
           usual,
           ratio,
           level: 'usual',
-          alpha: 0.1 + 0.35 * Math.min(1, (ratio ?? 1) / EVENTS_RATIO),
+          alpha: 0.1 + 0.35 * Math.min(1, (ratio ?? 1) / eventsRatio),
         };
       });
       return { label: s.label, total, usual, cells, score };

@@ -1,33 +1,13 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../../api/generated/api';
-import { storeWorkflowConfig } from '../../api/generated/functions';
-import type { JsonObject } from '../../api/generated/models';
-import { DataService } from '../../core/data';
-import type { DashboardPreset, DashboardSeverity } from '../../core/dataset';
-import { UploadDialog } from '../../ui/upload-dialog';
-import { PRESET_META, slugifyWorkspace } from '../shared/workspace-resolver';
-import {
-  buildWorkflowConfig,
-  inferSlotsFromColumns,
-  IngestionDraft,
-  PRESET_ROLES,
-} from './preset-blueprints';
+import type { DashboardPreset } from '../../core/dataset';
+import { UploadDialog } from '../../upload/upload-dialog';
+import { PRESET_META } from '../shared/workspace-resolver';
+import { IngestionWizardBloc, STEPS, WizardField, WizardList } from './ingestion-wizard.bloc';
 import { SlotMapper } from './slot-mapper';
-
-const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset slots', 'Save & ingest'];
 
 /**
  * 5-step Guided Ingestion Setup Wizard (`/settings/workflows/new`):
@@ -36,6 +16,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
 @Component({
   selector: 'app-ingestion-wizard',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [IngestionWizardBloc],
   imports: [RouterLink, SlotMapper, UploadDialog],
   template: `
     <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
@@ -52,7 +33,11 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
     <ol class="stepper" aria-label="Setup steps">
       @for (label of steps; track label; let idx = $index) {
         <li [class.active]="step() === idx" [class.done]="step() > idx">
-          <button type="button" (click)="goTo(idx)" [disabled]="idx > step() && !canAdvanceFrom(step())">
+          <button
+            type="button"
+            (click)="goTo(idx)"
+            [disabled]="idx > step() && !canAdvanceFrom(step())"
+          >
             <span class="num mono">{{ idx + 1 }}</span>
             <span>{{ label }}</span>
           </button>
@@ -96,7 +81,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                 class="input"
                 placeholder="e.g. Monitoring, Subjects, Entities, Series, Transactions"
                 [value]="workspaceTitle()"
-                (input)="workspaceTitle.set($any($event.target).value)"
+                (input)="change('workspaceTitle', $any($event.target).value)"
               />
             </label>
             <label class="field">
@@ -106,16 +91,12 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                 class="input mono"
                 placeholder="e.g. hotel-pnl-monthly"
                 [value]="workflowId()"
-                (input)="workflowId.set($any($event.target).value)"
+                (input)="change('workflowId', $any($event.target).value)"
               />
             </label>
             <label class="field">
               <span class="label">Role inside workspace</span>
-              <select
-                class="input"
-                [value]="role()"
-                (change)="pickRole($any($event.target).value)"
-              >
+              <select class="input" [value]="role()" (change)="pickRole($any($event.target).value)">
                 @for (r of roles(); track r.id) {
                   <option [value]="r.id">{{ r.label }} — {{ r.hint }}</option>
                 }
@@ -128,7 +109,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                 class="input"
                 placeholder="Short description shown in Settings"
                 [value]="description()"
-                (input)="description.set($any($event.target).value)"
+                (input)="change('description', $any($event.target).value)"
               />
             </label>
             <label class="field">
@@ -136,10 +117,12 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               <select
                 class="input"
                 [value]="mode()"
-                (change)="mode.set($any($event.target).value)"
+                (change)="change('mode', $any($event.target).value)"
               >
                 <option value="append">Append (every run adds rows — logs/events)</option>
-                <option value="snapshot">Snapshot (latest run replaces previous — tables/exports)</option>
+                <option value="snapshot">
+                  Snapshot (latest run replaces previous — tables/exports)
+                </option>
               </select>
             </label>
             <label class="field">
@@ -149,7 +132,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                 class="input"
                 placeholder="e.g. Terminal, Subject, Entity, Series, Region"
                 [value]="sourceLabel()"
-                (input)="sourceLabel.set($any($event.target).value)"
+                (input)="change('sourceLabel', $any($event.target).value)"
               />
             </label>
             @if (preset() === 'hotels' || preset() === 'financial' || preset() === 'real-estate') {
@@ -160,19 +143,21 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                   class="input mono"
                   placeholder="EUR, GBP, USD, USDT"
                   [value]="currency()"
-                  (input)="currency.set($any($event.target).value)"
+                  (input)="change('currency', $any($event.target).value)"
                 />
               </label>
             }
             @if (preset() === 'schools' || preset() === 'hotels') {
               <label class="field">
-                <span class="label">Link workflows on subject field <span class="faint">(optional)</span></span>
+                <span class="label"
+                  >Link workflows on subject field <span class="faint">(optional)</span></span
+                >
                 <input
                   type="text"
                   class="input mono"
                   placeholder="e.g. subject_id, entity_id"
                   [value]="subjectField()"
-                  (input)="subjectField.set($any($event.target).value)"
+                  (input)="change('subjectField', $any($event.target).value)"
                 />
               </label>
             }
@@ -191,7 +176,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               <select
                 class="input"
                 [value]="extractKind()"
-                (change)="extractKind.set($any($event.target).value)"
+                (change)="change('extractKind', $any($event.target).value)"
               >
                 <option value="file">Plain file (CSV / log / JSONL)</option>
                 <option value="xlsx">Excel workbook (.xlsx)</option>
@@ -205,7 +190,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               <select
                 class="input"
                 [value]="parser()"
-                (change)="parser.set($any($event.target).value)"
+                (change)="change('parser', $any($event.target).value)"
               >
                 <option value="csv">CSV / delimited table</option>
                 <option value="pattern">Pattern / XML log line</option>
@@ -215,7 +200,10 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
             </label>
           </div>
           <label class="field" style="margin-top: 12px">
-            <span class="label">Columns / attributes <span class="faint">(comma-separated or paste CSV header)</span></span>
+            <span class="label"
+              >Columns / attributes
+              <span class="faint">(comma-separated or paste CSV header)</span></span
+            >
             <textarea
               class="input mono"
               rows="3"
@@ -234,7 +222,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
                       <input
                         type="checkbox"
                         [checked]="measureColumns().includes(c)"
-                        (change)="toggleList(measureColumns, c)"
+                        (change)="toggleList('measureColumns', c)"
                       />
                       <span class="mono">{{ c }}</span>
                     </label>
@@ -243,14 +231,17 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               </div>
               @if (preset() === 'schools' || preset() === 'real-estate') {
                 <div>
-                  <span class="label">Personal / PII fields <span class="faint">(masked server-side for viewers)</span></span>
+                  <span class="label"
+                    >Personal / PII fields
+                    <span class="faint">(masked server-side for viewers)</span></span
+                  >
                   <div class="chips">
                     @for (c of columns(); track c) {
                       <label class="pill-check">
                         <input
                           type="checkbox"
                           [checked]="personalColumns().includes(c)"
-                          (change)="toggleList(personalColumns, c)"
+                          (change)="toggleList('personalColumns', c)"
                         />
                         <span class="mono">{{ c }}</span>
                       </label>
@@ -272,14 +263,16 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
               </p>
             </div>
             @if (columns().length) {
-              <button type="button" class="btn small" (click)="autoMapSlots()">Auto-match columns</button>
+              <button type="button" class="btn small" (click)="autoMapSlots()">
+                Auto-match columns
+              </button>
             }
           </div>
           <app-slot-mapper
             [preset]="preset()"
             [columns]="columns()"
             [slots]="slots()"
-            (slotsChange)="slots.set($event)"
+            (slotsChange)="setSlots($event)"
           />
         }
 
@@ -313,7 +306,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       }
 
       <footer class="foot">
-        <button type="button" class="btn ghost" [disabled]="step() === 0" (click)="step.set(step() - 1)">
+        <button type="button" class="btn ghost" [disabled]="step() === 0" (click)="back()">
           Back
         </button>
         @if (step() < steps.length - 1) {
@@ -338,7 +331,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       [workflows]="allWorkflows.value() ?? []"
       [initialWorkflow]="workflowId()"
       [status]="uploadStatus.value() ?? null"
-      (completed)="data.invalidate()"
+      (completed)="uploadCompleted()"
     />
   `,
   styles: `
@@ -346,7 +339,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       display: inline-block;
       margin-bottom: 8px;
       text-decoration: none;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .head {
       margin-bottom: 16px;
@@ -368,24 +361,24 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       gap: 7px;
       padding: 6px 11px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--surface);
       color: var(--fg-2);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       cursor: pointer;
     }
     .stepper li.active button {
       border-color: var(--accent);
       background: var(--accent);
       color: var(--accent-fg);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .stepper li.done button {
       color: var(--fg);
       border-color: var(--line-strong);
     }
     .num {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       opacity: 0.8;
     }
     .body {
@@ -423,8 +416,8 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-strong);
     }
     .dot {
       width: 8px;
@@ -433,11 +426,11 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
     }
     .tagline {
       margin: 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       line-height: 1.45;
     }
     .example {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       margin-top: auto;
     }
     .form-grid {
@@ -451,8 +444,8 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       gap: 5px;
     }
     .label {
-      font-size: 12px;
-      font-weight: 500;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .col-flags {
@@ -473,9 +466,9 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       gap: 5px;
       padding: 3px 8px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--bg);
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       cursor: pointer;
     }
     .slot-head {
@@ -493,7 +486,7 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
       background: var(--bg);
       max-height: 360px;
       overflow: auto;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       line-height: 1.45;
     }
     .ok-box {
@@ -519,9 +512,8 @@ const STEPS = ['Dashboard type', 'Workspace & role', 'Columns & sample', 'Preset
     }
   `,
 })
-export class IngestionWizard {
-  private readonly api = inject(Api);
-  protected readonly data = inject(DataService);
+export class IngestionWizard implements OnInit {
+  private readonly bloc = inject(IngestionWizardBloc);
 
   /** Optional `?preset=...` query parameter pre-selecting Step 1. */
   readonly initialPreset = input<string | undefined>(undefined, { alias: 'preset' });
@@ -529,155 +521,83 @@ export class IngestionWizard {
   protected readonly steps = STEPS;
   protected readonly presetList = Object.values(PRESET_META);
 
-  protected readonly step = signal(0);
-  protected readonly preset = signal<DashboardPreset>('monitoring');
-  protected readonly workspaceTitle = signal('Monitoring');
-  protected readonly workflowId = signal('monitoring-errors');
-  protected readonly description = signal('');
-  protected readonly role = signal('errors');
-  protected readonly shape = signal<'events' | 'records' | 'measurements'>('events');
-  protected readonly mode = signal<'append' | 'snapshot'>('append');
-  protected readonly severity = signal<DashboardSeverity | undefined>('high');
-  protected readonly currency = signal('EUR');
-  protected readonly sourceLabel = signal('Terminal');
-  protected readonly subjectField = signal('');
-  protected readonly extractKind = signal<'file' | 'xlsx' | 'zip' | 'cab' | 'cabWithCab'>('file');
-  protected readonly parser = signal<'csv' | 'pattern' | 'jsonl' | 'lines'>('csv');
-  protected readonly columnsRaw = signal('');
-  protected readonly columns = signal<string[]>([]);
-  protected readonly measureColumns = signal<string[]>([]);
-  protected readonly personalColumns = signal<string[]>([]);
-  protected readonly slots = signal<Record<string, string | string[]>>({});
+  protected readonly step = computed(() => this.bloc.state().step);
+  protected readonly preset = computed(() => this.bloc.state().preset);
+  protected readonly workspaceTitle = computed(() => this.bloc.state().workspaceTitle);
+  protected readonly workflowId = computed(() => this.bloc.state().workflowId);
+  protected readonly description = computed(() => this.bloc.state().description);
+  protected readonly role = computed(() => this.bloc.state().role);
+  protected readonly shape = computed(() => this.bloc.state().shape);
+  protected readonly mode = computed(() => this.bloc.state().mode);
+  protected readonly severity = computed(() => this.bloc.state().severity);
+  protected readonly currency = computed(() => this.bloc.state().currency);
+  protected readonly sourceLabel = computed(() => this.bloc.state().sourceLabel);
+  protected readonly subjectField = computed(() => this.bloc.state().subjectField);
+  protected readonly extractKind = computed(() => this.bloc.state().extractKind);
+  protected readonly parser = computed(() => this.bloc.state().parser);
+  protected readonly columnsRaw = computed(() => this.bloc.state().columnsRaw);
+  protected readonly columns = computed(() => this.bloc.state().columns);
+  protected readonly measureColumns = computed(() => this.bloc.state().measureColumns);
+  protected readonly personalColumns = computed(() => this.bloc.state().personalColumns);
+  protected readonly slots = computed(() => this.bloc.state().slots);
+  protected readonly saving = computed(() => this.bloc.state().saving);
+  protected readonly saved = computed(() => this.bloc.state().saved);
+  protected readonly saveError = computed(() => this.bloc.state().saveError);
 
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly saveError = signal<string | null>(null);
+  protected readonly uploadStatus = this.bloc.uploadStatus;
+  protected readonly allWorkflows = this.bloc.allWorkflows;
+  protected readonly roles = this.bloc.roles;
+  protected readonly presetMeta = this.bloc.presetMeta;
+  protected readonly workspaceSlug = this.bloc.workspaceSlug;
+  protected readonly previewJson = this.bloc.previewJson;
 
-  protected readonly uploadStatus = resource({ loader: () => this.data.portalUploadStatus() });
-  protected readonly allWorkflows = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.data.workflows(),
-  });
-
-  protected readonly roles = computed(() => PRESET_ROLES[this.preset()]);
-  protected readonly presetMeta = computed(() => PRESET_META[this.preset()]);
-  protected readonly workspaceSlug = computed(() =>
-    slugifyWorkspace(this.workspaceTitle() || this.workflowId()),
-  );
-
-  protected readonly draft = computed<IngestionDraft>(() => ({
-    workflowId: this.workflowId(),
-    description: this.description(),
-    workspaceTitle: this.workspaceTitle(),
-    preset: this.preset(),
-    role: this.role(),
-    shape: this.shape(),
-    mode: this.mode(),
-    severity: this.preset() === 'monitoring' ? this.severity() : undefined,
-    currency:
-      this.preset() === 'hotels' || this.preset() === 'financial' || this.preset() === 'real-estate'
-        ? this.currency()
-        : undefined,
-    sourceLabel: this.sourceLabel(),
-    subjectField: this.subjectField() || undefined,
-    subjectLabel: this.sourceLabel() || undefined,
-    extractKind: this.extractKind(),
-    parser: this.parser(),
-    columns: this.columns(),
-    personalColumns: this.personalColumns(),
-    measureColumns: this.measureColumns(),
-    slots: this.slots(),
-  }));
-
-  protected readonly previewJson = computed(() =>
-    JSON.stringify(buildWorkflowConfig(this.draft()), null, 2),
-  );
-
-  protected pickPreset(p: DashboardPreset): void {
-    this.preset.set(p);
-    const firstRole = PRESET_ROLES[p][0]!;
-    this.role.set(firstRole.id);
-    this.shape.set(firstRole.defaultShape);
-    this.mode.set(firstRole.defaultMode);
-    this.severity.set(firstRole.defaultSeverity);
-    this.sourceLabel.set(PRESET_META[p].defaultEntityLabel);
-    if (p === 'monitoring') {
-      this.workspaceTitle.set('Monitoring');
-      this.workflowId.set('monitoring-errors');
-      this.extractKind.set('cabWithCab');
-      this.parser.set('pattern');
-    } else if (p === 'schools') {
-      this.workspaceTitle.set('Subjects');
-      this.workflowId.set('school-students');
-      this.subjectField.set('student_id');
-      this.extractKind.set('xlsx');
-      this.parser.set('csv');
-    } else if (p === 'hotels') {
-      this.workspaceTitle.set('Entities');
-      this.workflowId.set('hotel-pnl-monthly');
-      this.subjectField.set('property_id');
-      this.currency.set('EUR');
-      this.extractKind.set('file');
-      this.parser.set('csv');
-    } else if (p === 'real-estate') {
-      this.workspaceTitle.set('Transactions');
-      this.workflowId.set('real-estate-uk-ppd');
-      this.currency.set('GBP');
-      this.extractKind.set('file');
-      this.parser.set('csv');
-    } else {
-      this.workspaceTitle.set('Series');
-      this.workflowId.set('financial-ohlcv');
-      this.currency.set('USDT');
-      this.extractKind.set('file');
-      this.parser.set('csv');
-    }
+  ngOnInit(): void {
+    const preset = this.initialPreset();
+    if (preset && preset in PRESET_META) this.pickPreset(preset as DashboardPreset);
   }
 
-  protected pickRole(roleId: string): void {
-    this.role.set(roleId);
-    const r = this.roles().find((x) => x.id === roleId);
-    if (r) {
-      this.shape.set(r.defaultShape);
-      this.mode.set(r.defaultMode);
-      this.severity.set(r.defaultSeverity);
-    }
+  protected pickPreset(preset: DashboardPreset): void {
+    this.bloc.add({ type: 'presetPicked', preset });
+  }
+
+  protected pickRole(role: string): void {
+    this.bloc.add({ type: 'rolePicked', role });
+  }
+
+  protected change(field: WizardField, value: string): void {
+    this.bloc.add({ type: 'fieldChanged', field, value });
   }
 
   protected onColumnsInput(raw: string): void {
-    this.columnsRaw.set(raw);
-    const cols = raw
-      .split(/[,\n\t;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    this.columns.set(cols);
-    this.slots.set(inferSlotsFromColumns(this.preset(), cols));
+    this.bloc.add({ type: 'columnsTyped', raw });
   }
 
   protected autoMapSlots(): void {
-    this.slots.set(inferSlotsFromColumns(this.preset(), this.columns()));
+    this.bloc.add({ type: 'autoMapPressed' });
   }
 
-  protected toggleList(sig: ReturnType<typeof signal<string[]>>, col: string): void {
-    sig.update((cur) => (cur.includes(col) ? cur.filter((x) => x !== col) : [...cur, col]));
+  protected toggleList(list: WizardList, column: string): void {
+    this.bloc.add({ type: 'listToggled', list, column });
   }
 
-  protected canAdvanceFrom(s: number): boolean {
-    if (s === 1) {
-      return /^[a-z0-9][a-z0-9_-]{1,62}$/.test(this.workflowId().trim());
-    }
-    return true;
+  protected setSlots(slots: Record<string, string | string[]>): void {
+    this.bloc.add({ type: 'slotsChanged', slots });
+  }
+
+  protected canAdvanceFrom(step: number): boolean {
+    return this.bloc.canAdvanceFrom(step);
   }
 
   protected nextStep(): void {
-    if (this.step() === 2 && !Object.keys(this.slots()).length && this.columns().length) {
-      this.autoMapSlots();
-    }
-    this.step.update((n) => Math.min(this.steps.length - 1, n + 1));
+    this.bloc.add({ type: 'nextPressed' });
   }
 
-  protected goTo(idx: number): void {
-    if (idx <= this.step() || this.canAdvanceFrom(this.step())) this.step.set(idx);
+  protected back(): void {
+    this.bloc.add({ type: 'backPressed' });
+  }
+
+  protected goTo(step: number): void {
+    this.bloc.add({ type: 'stepPicked', step });
   }
 
   protected presetExample(p: DashboardPreset): string {
@@ -695,26 +615,11 @@ export class IngestionWizard {
     }
   }
 
-  protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.saveError.set(null);
-    try {
-      const config = buildWorkflowConfig(this.draft()) as unknown as JsonObject;
-      await this.api.invoke(storeWorkflowConfig, {
-        workflowId: this.workflowId().trim(),
-        'If-None-Match': '*',
-        body: { config },
-      });
-      this.saved.set(true);
-      this.data.invalidate();
-    } catch (e) {
-      const msg =
-        e instanceof HttpErrorResponse
-          ? (e.error?.detail ?? e.error?.title ?? e.message)
-          : String(e);
-      this.saveError.set(msg || 'Could not save workflow configuration.');
-    } finally {
-      this.saving.set(false);
-    }
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
+  }
+
+  protected uploadCompleted(): void {
+    this.bloc.add({ type: 'uploadCompleted' });
   }
 }

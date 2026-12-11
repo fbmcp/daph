@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { WorkItemDto } from '../api/generated/models';
+import type { WorkItem } from '../data/models/runs';
 
 /** A work item's state as people say it: the work status, refined by the run's result. */
-export function workState(w: WorkItemDto): {
+export function workState(w: WorkItem): {
   label: string;
   tone: 'run' | 'ok' | 'warn' | 'bad' | 'idle';
 } {
@@ -30,7 +30,7 @@ export function workState(w: WorkItemDto): {
 }
 
 /** True while the work can still change: waiting or running. */
-export function active(w: WorkItemDto): boolean {
+export function active(w: WorkItem): boolean {
   return w.status === 'pending' || w.status === 'claimed';
 }
 
@@ -47,8 +47,8 @@ export function active(w: WorkItemDto): boolean {
       gap: 6px;
       padding: 1px 9px 1px 7px;
       border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      font-size: 12px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-xs);
       white-space: nowrap;
     }
     .d {
@@ -81,7 +81,7 @@ export function active(w: WorkItemDto): boolean {
   `,
 })
 export class WorkStatus {
-  readonly work = input.required<WorkItemDto>();
+  readonly work = input.required<WorkItem>();
   protected readonly state = computed(() => workState(this.work()));
 }
 

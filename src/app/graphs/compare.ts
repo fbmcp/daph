@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { JoinColumnRequest, JoinRowDto } from '../api/generated/models';
+import type { JoinColumnRequest, JoinRow } from '../data/models/analytics';
 import { fieldLabel, formatFieldValue } from '../charts/format';
 import type { Dataset, FieldMeta } from '../core/dataset';
 import { measureText } from './measures';
@@ -161,7 +161,7 @@ const hasRaw = (v: unknown): boolean => v !== null && v !== undefined && v !== '
  * columns are skipped so `left` and `pairs` match a dedicated 2-column join `[x, y]`.
  */
 export function pairs(
-  items: readonly JoinRowDto[],
+  items: readonly JoinRow[],
   x: Column,
   y: Column,
 ): { pairs: Pair[]; left: Left } {
@@ -597,7 +597,7 @@ export interface Answer {
 
 /** Answers "does x go with y": bands and r for two numbers, groups of subjects for a category. */
 export function answer(
-  items: readonly JoinRowDto[],
+  items: readonly JoinRow[],
   x: Column,
   y: Column,
   subjectPlural = 'subjects',

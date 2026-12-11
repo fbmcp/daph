@@ -19,8 +19,9 @@ saves a model again.
 
 ## Getting there
 
-- The header has an **Ask** button while AI mode is on.
-- **Ask** opens `/dashboards` with the chat open and the cursor in the question box.
+- The command bar (the top bar's search box, or Cmd-K / Ctrl-K) says "Search or ask" while AI mode is on. A typed
+  question is its first line; Enter sends it and opens `/dashboards` with the chat beside the board, where the answer
+  streams.
 - The conversation is kept for the tab: going to another page and back, or reloading, keeps the last 20 answered
   questions. "New chat", closing the tab and signing out forget it. Nothing is stored on the server.
 
@@ -79,8 +80,8 @@ fbmcp-assist keeps these settings and checks the admin role itself.
 
 ## Settings
 
-| `config.json` | Meaning                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| `assistUrl`   | fbmcp-assist's address. Empty: no AI mode. With it, AI mode is on while fbmcp-assist has a model.        |
+| `config.json` | Meaning                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `assistUrl`   | fbmcp-assist's address. Empty: no AI mode. With it, AI mode is on while fbmcp-assist has a model. |
 
 In fbmcp-docker, `ASSIST_URL` sets it.

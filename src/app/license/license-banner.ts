@@ -1,19 +1,15 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LicenseService } from './license.service';
-import { licenseWarnings } from './status';
-import { portalName } from '../core/brand';
-import { PORTAL_CONFIG } from '../core/config';
-
-const DISMISSED = 'daph.licenseBannerDismissed';
+import { LicenseBannerBloc } from './license-banner.bloc';
 
 /** A line under the header while a license runs with a warning. Dismissed for the browser session. */
 @Component({
   selector: 'app-license-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [LicenseBannerBloc],
   imports: [RouterLink],
   template: `
     @if (lines().length && !dismissed()) {
@@ -38,7 +34,7 @@ const DISMISSED = 'daph.licenseBannerDismissed';
       padding: 4px 24px;
       border-bottom: 1px solid var(--line);
       background: color-mix(in srgb, var(--warn) 12%, var(--bg));
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .text {
       flex: 1;
@@ -62,44 +58,12 @@ const DISMISSED = 'daph.licenseBannerDismissed';
   `,
 })
 export class LicenseBanner {
-  private readonly portal = portalName(inject(PORTAL_CONFIG).brand);
-  private readonly licenses = inject(LicenseService);
+  private readonly bloc = inject(LicenseBannerBloc);
 
-  protected readonly dismissed = signal(readDismissed());
-  protected readonly lines = computed(() => {
-    const d = this.licenses.daph()?.check;
-    return licenseWarnings(
-      d
-        ? {
-            state: d.state,
-            daysRemaining: d.daysRemaining,
-            graceDaysRemaining: d.graceDaysRemaining,
-          }
-        : null,
-      this.licenses.server(),
-      this.portal,
-    );
-  });
-
-  constructor() {
-    void this.licenses.ensureDaph();
-    void this.licenses.loadServer();
-  }
+  protected readonly dismissed = this.bloc.dismissed;
+  protected readonly lines = this.bloc.lines;
 
   protected dismiss(): void {
-    this.dismissed.set(true);
-    try {
-      sessionStorage.setItem(DISMISSED, '1');
-    } catch {
-      // Storage blocked: hidden until the page reloads.
-    }
-  }
-}
-
-function readDismissed(): boolean {
-  try {
-    return sessionStorage.getItem(DISMISSED) === '1';
-  } catch {
-    return false;
+    this.bloc.add({ type: 'dismissPressed' });
   }
 }

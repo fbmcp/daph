@@ -1,31 +1,12 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  output,
-  resource,
-  signal,
-} from '@angular/core';
-import { DataService } from '../core/data';
+import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { DataClock } from '../core/data-clock';
-import { newestDataEnd } from '../graphs/view';
-import {
-  CUSTOM_RANGE,
-  customDays,
-  customDaysLabel,
-  customRange,
-  DashboardFilters,
-  hasFilters,
-  olderData,
-  TILE_RANGES,
-} from './spec';
-import { resolveRange } from './tile-data';
-import { WorkflowPicker } from '../ui/workflow-picker';
+import { WorkflowPicker } from '../workflow-picker/workflow-picker';
+import { FilterBarBloc } from './filter-bar.bloc';
+import { CUSTOM_RANGE, DashboardFilters, TILE_RANGES } from './spec';
 
 /**
  * The dashboard's filter bar: one time, workflow or set of workflows, and terminal for every tile that has none of its own
@@ -34,6 +15,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
 @Component({
   selector: 'app-filter-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [FilterBarBloc],
   imports: [WorkflowPicker],
   template: `
     <label class="field">
@@ -57,7 +39,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
           type="date"
           aria-label="First day (UTC)"
           [value]="days().from"
-          (change)="setDays($any($event.target).value, days().to)"
+          (change)="bloc.add({ type: 'daysSet', from: $any($event.target).value, to: days().to })"
         />
         <span class="faint">to</span>
         <input
@@ -65,7 +47,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
           type="date"
           aria-label="Last day (UTC)"
           [value]="days().to"
-          (change)="setDays(days().from, $any($event.target).value)"
+          (change)="bloc.add({ type: 'daysSet', from: days().from, to: $any($event.target).value })"
         />
         <span class="faint">UTC</span>
       </span>
@@ -76,7 +58,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
         allLabel="Each tile's own"
         [workflows]="workflowIds()"
         [selected]="filters().workflows ?? []"
-        (selectedChange)="setWorkflows($event)"
+        (selectedChange)="bloc.add({ type: 'workflowsPicked', workflows: $event })"
       />
     </div>
     <label class="field">
@@ -85,17 +67,17 @@ import { WorkflowPicker } from '../ui/workflow-picker';
         class="input small mono"
         placeholder="All sources"
         [value]="filters().terminal ?? ''"
-        (change)="set('terminal', $any($event.target).value.trim())"
+        (change)="bloc.add({ type: 'terminalSet', terminal: $any($event.target).value.trim() })"
         (keydown.enter)="$any($event.target).blur()"
       />
     </label>
     @if (active()) {
-      <button class="btn ghost small" (click)="clear()">Clear</button>
+      <button class="btn ghost small" (click)="bloc.add({ type: 'cleared' })">Clear</button>
     }
     @if (older(); as o) {
       <p class="older">
         <span class="muted">No data in this time. The newest data is from {{ o.label }}.</span>
-        <button class="btn small" (click)="setDays(o.from, o.to)">
+        <button class="btn small" (click)="bloc.add({ type: 'daysSet', from: o.from, to: o.to })">
           Show the 7 days up to {{ o.label }}
         </button>
       </p>
@@ -112,7 +94,7 @@ import { WorkflowPicker } from '../ui/workflow-picker';
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     input {
       width: 130px;
@@ -127,104 +109,32 @@ import { WorkflowPicker } from '../ui/workflow-picker';
       align-items: center;
       gap: 8px 12px;
       margin: 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
   `,
 })
-export class FilterBar {
+export class FilterBar implements OnChanges {
+  protected readonly bloc = inject(FilterBarBloc);
+  private readonly clock = inject(DataClock);
+
   readonly filters = input.required<DashboardFilters>();
   /** The whole new filter set. */
-  readonly changed = output<DashboardFilters>();
+  readonly changed = outputFromObservable(this.bloc.changes);
 
-  private readonly data = inject(DataService);
-  private readonly clock = inject(DataClock);
   protected readonly ranges = TILE_RANGES;
   protected readonly CUSTOM = CUSTOM_RANGE;
-  protected readonly workflows = resource({ loader: () => this.data.workflows() });
-  protected readonly workflowIds = computed(() =>
-    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
-  );
+  protected readonly workflowIds = this.bloc.workflowIds;
+  protected readonly custom = this.bloc.custom;
+  protected readonly days = this.bloc.days;
+  protected readonly customLabel = this.bloc.customLabel;
+  protected readonly older = this.bloc.older;
+  protected readonly active = this.bloc.active;
 
-  /** "Custom dates…" was picked, and the days typed so far, before both are set. */
-  private readonly picking = signal(false);
-  private readonly draft = signal({ from: '', to: '' });
-  /** The time is two picked days (a fixed from–to), or about to be. */
-  protected readonly custom = computed(
-    () => this.picking() || (!this.filters().range && !!this.filters().from),
-  );
-  protected readonly days = computed(() =>
-    this.picking() ? this.draft() : customDays(this.filters().from, this.filters().to),
-  );
-
-  /** The picked days as text ("29 Nov 2026 – 5 Dec 2026"), so the closed select still says which range it is. */
-  protected readonly customLabel = computed(() =>
-    customDaysLabel(this.days().from, this.days().to),
-  );
-
-  /** Where the newest data of the shown workflow ends, read again when new data arrives. */
-  private readonly newest = resource({
-    // One workflow: its newest data. A set or none: the newest of all workflows.
-    params: () => ({
-      wf: this.filters().workflows?.length === 1 ? this.filters().workflows![0] : undefined,
-      v: this.data.version(),
-    }),
-    loader: ({ params }) => newestDataEnd(this.data, params.wf),
-  });
-  /**
-   * When the dashboard's time has no data at all (old logs), the days that have some. Without a time of its own the
-   * dashboard's tiles mostly show recent days, so the last 24 hours decide.
-   */
-  protected readonly older = computed(() => {
-    const end = this.newest.value();
-    if (end === undefined || this.custom()) return null;
-    const from = resolveRange({ range: this.filters().range || 'last_24h' }, this.clock.at()).from;
-    return olderData(end, from, 7);
-  });
-
-  protected active(): boolean {
-    return hasFilters(this.filters()) || this.picking();
+  protected pickRange(range: string): void {
+    this.bloc.add({ type: 'rangePicked', range, at: this.clock.at() });
   }
 
-  protected setWorkflows(list: string[]): void {
-    this.changed.emit({ ...this.filters(), workflows: list.length ? list : undefined });
-  }
-
-  protected set(key: Exclude<keyof DashboardFilters, 'workflows'>, value: string): void {
-    this.changed.emit({ ...this.filters(), [key]: value || undefined });
-  }
-
-  protected pickRange(value: string): void {
-    if (value === CUSTOM_RANGE) {
-      // Start from the days the dashboard shows now, so one changed day is enough.
-      const r = resolveRange({ range: this.filters().range || 'last_7d' }, this.clock.at());
-      const d = customDays(
-        new Date(r.from * 1000).toISOString(),
-        new Date(r.to * 1000).toISOString(),
-      );
-      this.picking.set(true);
-      this.setDays(d.from, d.to);
-      return;
-    }
-    this.picking.set(false);
-    this.changed.emit({
-      ...this.filters(),
-      range: value || undefined,
-      from: undefined,
-      to: undefined,
-    });
-  }
-
-  /** Two UTC days, both included. Waits until both are set and in order. */
-  protected setDays(from: string, to: string): void {
-    this.draft.set({ from, to });
-    const r = customRange(from, to);
-    if (!r) return;
-    this.picking.set(false);
-    this.changed.emit({ ...this.filters(), range: undefined, ...r });
-  }
-
-  protected clear(): void {
-    this.picking.set(false);
-    this.changed.emit({});
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', filters: this.filters() });
   }
 }

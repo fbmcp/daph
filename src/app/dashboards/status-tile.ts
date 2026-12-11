@@ -6,27 +6,13 @@ import {
   Component,
   computed,
   inject,
+  OnChanges,
   input,
-  resource,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { listAgents, listWork } from '../api/generated/functions';
-import { TileSpec } from '../api/generated/models';
-import { DataService } from '../core/data';
-import { DataClock } from '../core/data-clock';
-import {
-  agentSignals,
-  ago,
-  attention,
-  eventSignals,
-  isOnline,
-  ruleSignals,
-  runSignals,
-} from '../overview/attention';
-import { OverviewNumbers } from '../overview/overview-numbers';
-import { workState } from '../runs/status';
-import { specWorkflows } from './spec';
+import type { TileSpec } from '../data/dashboard-types';
+import type { Thresholds } from '../overview/attention';
+import { StatusTileBloc } from './status-tile.bloc';
 
 /**
  * The status tiles: what needs attention, the newest runs, the agents, and a note.
@@ -35,6 +21,7 @@ import { specWorkflows } from './spec';
 @Component({
   selector: 'app-status-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [StatusTileBloc],
   imports: [RouterLink],
   template: `
     @switch (spec().kind) {
@@ -81,7 +68,7 @@ import { specWorkflows } from './spec';
     .note {
       margin: 0;
       white-space: pre-wrap;
-      font-size: 13.5px;
+      font-size: var(--fs-sm);
       line-height: 1.5;
     }
     .skel {
@@ -89,7 +76,7 @@ import { specWorkflows } from './spec';
     }
     .empty {
       margin: 0 0 4px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .list {
       margin: 0;
@@ -104,7 +91,7 @@ import { specWorkflows } from './spec';
       padding: 5px 2px;
       border-bottom: 1px solid var(--line);
       color: inherit;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       text-decoration: none;
     }
     li:last-child .row {
@@ -119,7 +106,7 @@ import { specWorkflows } from './spec';
       white-space: nowrap;
     }
     .side {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       white-space: nowrap;
     }
     .dot {
@@ -142,13 +129,13 @@ import { specWorkflows } from './spec';
     }
   `,
 })
-export class StatusTile {
+export class StatusTile implements OnChanges {
   readonly spec = input.required<TileSpec>();
+  /** Attention thresholds for this tile; they win over each workflow's own. */
+  readonly config = input<Partial<Thresholds>>({});
 
-  private readonly api = inject(Api);
-  private readonly data = inject(DataService);
-  private readonly numbers = inject(OverviewNumbers);
-  private readonly clock = inject(DataClock);
+  private readonly bloc = inject(StatusTileBloc);
+  protected readonly view = this.bloc.view;
 
   protected readonly emptyText = computed(() => {
     switch (this.spec().kind) {
@@ -161,93 +148,7 @@ export class StatusTile {
     }
   });
 
-  /** One line per item: a tone dot, the text, a short note on the right, and where it leads. */
-  protected readonly view = resource({
-    params: () =>
-      this.spec().kind === 'note'
-        ? undefined
-        : {
-            kind: this.spec().kind,
-            // All workflows (empty), one, or a set.
-            wfs: specWorkflows(this.spec()),
-            limit: Number(this.spec().limit ?? 8),
-            v: this.data.version(),
-            at: this.clock.at(),
-          },
-    loader: async ({ params }): Promise<Line[]> => {
-      // Agents and runs are live: the real time. Attention counts back from the newest data.
-      const now = Math.floor(Date.now() / 1000);
-      const at = Math.min(params.at, now);
-      if (params.kind === 'agents') {
-        const agents = await this.api.invoke(listAgents);
-        return agents
-          .filter((a) => !a.disabled)
-          .map((a) => {
-            const on = isOnline(a, now);
-            return {
-              text: a.displayName || a.id,
-              side: on ? 'online' : `seen ${ago(a.lastSeenAt, now)}`,
-              tone: on ? 'ok' : 'bad',
-              path: ['/settings/agents'],
-            };
-          })
-          .sort((a, b) =>
-            a.tone === b.tone ? a.text.localeCompare(b.text) : a.tone === 'bad' ? -1 : 1,
-          );
-      }
-      const work = (await this.api.invoke(listWork, { PageSize: 200 })).items.filter(
-        (w) => !params.wfs.length || params.wfs.includes(w.workflowId),
-      );
-      if (params.kind === 'runs') {
-        return work
-          .slice()
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .slice(0, params.limit)
-          .map((w) => {
-            const s = workState(w);
-            return {
-              text: `${w.workflowId} · ${s.label}`,
-              side: ago(w.finishedAt ?? w.claimedAt ?? w.createdAt, now),
-              tone: s.tone,
-              path: ['/settings/runs', w.workId],
-            };
-          });
-      }
-      // attention: the Overview's list, for one workflow or all.
-      const [cards, agents] = await Promise.all([
-        this.numbers
-          .load(at, params.wfs.length === 1 ? params.wfs[0] : undefined)
-          .then((cards) =>
-            params.wfs.length > 1 ? cards.filter((c) => params.wfs.includes(c.id)) : cards,
-          ),
-        this.api.invoke(listAgents),
-      ]);
-      const items = attention([
-        ...cards.map((c) => eventSignals(c)),
-        ...cards.flatMap((c) => c.rules.map((r) => ruleSignals(r))),
-        runSignals(work, now),
-        agentSignals(
-          agents.filter(
-            (a) => !params.wfs.length || a.workflows.some((w) => params.wfs.includes(w)),
-          ),
-          now,
-        ),
-      ]);
-      return items.slice(0, params.limit).map((i) => ({
-        text: i.text,
-        side: i.why,
-        tone: i.kind === 'slow' ? 'warn' : 'bad',
-        path: i.link?.path,
-        query: i.link?.query,
-      }));
-    },
-  });
-}
-
-interface Line {
-  text: string;
-  side: string;
-  tone: string;
-  path?: string[];
-  query?: Record<string, string>;
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', spec: this.spec(), config: this.config() });
+  }
 }

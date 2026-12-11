@@ -5,34 +5,26 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
   ElementRef,
   inject,
+  OnChanges,
   input,
   output,
-  signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { RowDto } from '../api/generated/models';
-import { DataService } from '../core/data';
+import type { Row } from '../data/models/records';
+import { RowsTableBloc } from './rows-table.bloc';
 import { SegPill } from '../ui/seg-pill';
-import {
-  FormattedRowTime,
-  formatRowTime,
-  isoParam,
-  pageBounds,
-  RowSummary,
-  summarizeRow,
-} from './view';
+import { FormattedRowTime, formatRowTime, pageBounds, RowSummary, summarizeRow } from './view';
 import { RuleRowSummary, summarizeRuleRow } from './rules';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 const numberFormat = new Intl.NumberFormat();
 
 interface RowView {
-  raw: RowDto;
+  raw: Row;
   time: FormattedRowTime;
   summary: RowSummary;
   /** Set for a rule row: its outcome, duration and captures. */
@@ -47,6 +39,7 @@ interface RowView {
 @Component({
   selector: 'app-rows-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [RowsTableBloc],
   imports: [SegPill],
   template: `
     <section class="panel">
@@ -66,8 +59,18 @@ interface RowView {
           }
         </div>
         <div class="seg" appSegPill role="group" aria-label="Row display mode">
-          <button [class.on]="mode() === 'parsed'" (click)="mode.set('parsed')">Parsed</button>
-          <button [class.on]="mode() === 'raw'" (click)="mode.set('raw')">Raw</button>
+          <button
+            [class.on]="mode() === 'parsed'"
+            (click)="bloc.add({ type: 'modeSet', mode: 'parsed' })"
+          >
+            Parsed
+          </button>
+          <button
+            [class.on]="mode() === 'raw'"
+            (click)="bloc.add({ type: 'modeSet', mode: 'raw' })"
+          >
+            Raw
+          </button>
         </div>
       </div>
 
@@ -334,7 +337,7 @@ interface RowView {
       flex-wrap: wrap;
     }
     .count {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .progress-track {
       height: 2px;
@@ -363,7 +366,7 @@ interface RowView {
       height: 34px;
       border-bottom: 1px solid var(--line);
       color: var(--fg-2);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .list {
       max-height: 520px;
@@ -393,7 +396,7 @@ interface RowView {
       box-shadow: inset 2px 0 0 var(--fg);
     }
     .time {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       letter-spacing: -0.01em;
     }
     .lvl {
@@ -401,12 +404,12 @@ interface RowView {
       align-items: center;
       height: 20px;
       padding: 0 7px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       border: 1px solid var(--line-strong);
       background: var(--bg);
       font-family: var(--ub-mono);
-      font-size: 10.5px;
-      font-weight: 500;
+      font-size: var(--fs-2xs);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .lvl[data-kind='error'] {
@@ -448,7 +451,7 @@ interface RowView {
       border-radius: 4px;
       border: 1px solid var(--line);
       background: var(--bg);
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .kv .k,
     .kv .eq {
@@ -504,7 +507,7 @@ interface RowView {
       flex-wrap: wrap;
       padding: 10px 16px;
       border-top: 1px solid var(--line);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .pager-info,
     .pager-nav,
@@ -515,7 +518,7 @@ interface RowView {
     }
     .pager-info .input {
       height: 26px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .page-num {
       width: 68px;
@@ -568,7 +571,7 @@ interface RowView {
     }
   `,
 })
-export class RowsTable {
+export class RowsTable implements OnChanges {
   readonly workflow = input<string>();
   /** A rule's name: the table lists its rule rows, one per instance (sent as `Rule`). */
   readonly rule = input<string>();
@@ -583,7 +586,7 @@ export class RowsTable {
   /** What a source is called in the workflow's dataset, e.g. "Site". */
   readonly sourceLabel = input('Source');
   /** Rows to show instead of loading them: the table only pages through these. */
-  readonly source = input<readonly RowDto[]>();
+  readonly source = input<readonly Row[]>();
   /** Free text every row must hold (sent as `Text`). */
   readonly text = input('');
   readonly selected = input<string>();
@@ -591,35 +594,24 @@ export class RowsTable {
   readonly attrs = input<Record<string, string>>();
   readonly open = output<string>();
 
-  private readonly data = inject(DataService);
+  protected readonly bloc = inject(RowsTableBloc);
   private readonly listEl = viewChild<ElementRef<HTMLElement>>('listEl');
   protected readonly String = String;
   protected readonly pageSizes = PAGE_SIZES;
 
-  protected readonly mode = signal<'parsed' | 'raw'>('parsed');
-  protected readonly page = signal(1);
-  protected readonly pageSize = signal<number>(50);
-  protected readonly items = signal<RowDto[]>([]);
-  protected readonly total = signal<number | null>(null);
-  protected readonly loading = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly copiedId = signal<string | null>(null);
+  protected readonly mode = computed(() => this.bloc.state().mode);
+  protected readonly page = computed(() => this.bloc.state().page);
+  protected readonly pageSize = computed(() => this.bloc.state().pageSize);
+  protected readonly items = computed(() => this.bloc.state().items);
+  protected readonly total = computed(() => this.bloc.state().total);
+  protected readonly loading = computed(() => this.bloc.state().loading);
+  protected readonly error = computed(() => this.bloc.state().error);
+  protected readonly copiedId = computed(() => this.bloc.state().copiedId);
 
   /** Something beyond the time range narrows the list. */
   protected readonly narrowed = computed(
     () => !!(this.workflow() || this.rule() || this.terminal() || this.text() || this.attrs()),
   );
-
-  private readonly effectiveFilter = computed(() => ({
-    wf: this.workflow(),
-    rule: this.rule(),
-    t: this.terminal(),
-    from: this.untimed() ? undefined : this.from(),
-    to: this.untimed() ? undefined : this.to(),
-    text: this.text(),
-    attrs: this.attrs() ? JSON.stringify(this.attrs()) : undefined,
-    source: this.source(),
-  }));
 
   protected readonly bounds = computed(() =>
     pageBounds(this.page(), this.pageSize(), this.total() ?? 0),
@@ -655,27 +647,27 @@ export class RowsTable {
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  private generation = 0;
-  private copyTimer?: ReturnType<typeof setTimeout>;
-
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.copyTimer));
-    // Reset to page 1 whenever any filter changes.
+    // A newly shown page starts at its top.
     effect(() => {
-      this.effectiveFilter();
-      untracked(() => this.page.set(1));
+      this.items();
+      untracked(() => this.listEl()?.nativeElement.scrollTo({ top: 0 }));
     });
+  }
 
-    // Load the active page whenever filters, page, or page size change.
-    effect(() => {
-      const f = this.effectiveFilter();
-      const page = this.page();
-      const pageSize = this.pageSize();
-      untracked(() => {
-        this.generation++;
-        if (f.source) this.show(f.source, page, pageSize);
-        else void this.load(f, page, pageSize);
-      });
+  ngOnChanges(): void {
+    this.bloc.add({
+      type: 'queried',
+      query: {
+        workflow: this.workflow(),
+        rule: this.rule(),
+        terminal: this.terminal(),
+        from: this.untimed() ? undefined : this.from(),
+        to: this.untimed() ? undefined : this.to(),
+        text: this.text(),
+        attrs: this.attrs(),
+        source: this.source(),
+      },
     });
   }
 
@@ -684,76 +676,15 @@ export class RowsTable {
   }
 
   protected setPageSize(size: number): void {
-    if (!Number.isFinite(size) || size < 1) return;
-    this.pageSize.set(size);
-    this.page.set(1);
+    this.bloc.add({ type: 'pageSizeSet', size });
   }
 
-  protected goToPage(next: number): void {
-    if (!Number.isFinite(next)) return;
-    const clamped = Math.min(this.bounds().pages, Math.max(1, Math.floor(next)));
-    if (clamped !== this.page()) {
-      this.page.set(clamped);
-    }
+  protected goToPage(page: number): void {
+    this.bloc.add({ type: 'pageSet', page });
   }
 
-  protected copyRaw(e: Event, r: RowDto): void {
+  protected copyRaw(e: Event, r: Row): void {
     e.stopPropagation();
-    void navigator.clipboard?.writeText(r.raw);
-    const id = String(r.id);
-    this.copiedId.set(id);
-    clearTimeout(this.copyTimer);
-    this.copyTimer = setTimeout(() => {
-      if (this.copiedId() === id) this.copiedId.set(null);
-    }, 1500);
-  }
-
-  /** One page of given rows: no request, no loading state. */
-  private show(source: readonly RowDto[], pageNum: number, pageSize: number): void {
-    this.loading.set(false);
-    this.error.set(null);
-    this.items.set(source.slice((pageNum - 1) * pageSize, pageNum * pageSize));
-    this.total.set(source.length);
-    this.listEl()?.nativeElement.scrollTo({ top: 0 });
-  }
-
-  private async load(
-    f: {
-      wf?: string;
-      rule?: string;
-      t?: string;
-      from?: number;
-      to?: number;
-      text: string;
-      attrs?: string;
-    },
-    pageNum: number,
-    pageSize: number,
-  ): Promise<void> {
-    const generation = this.generation;
-    this.loading.set(true);
-    this.error.set(null);
-    try {
-      const res = await this.data.rows({
-        Workflow: f.wf,
-        Rule: f.rule,
-        Terminal: f.t,
-        From: f.from === undefined ? undefined : isoParam(f.from),
-        To: f.to === undefined ? undefined : isoParam(f.to),
-        Text: f.text || undefined,
-        Attrs: f.attrs,
-        Page: pageNum,
-        PageSize: pageSize,
-      });
-      if (generation !== this.generation) return;
-      this.items.set(res.items);
-      this.total.set(Number(res.total));
-      this.listEl()?.nativeElement.scrollTo({ top: 0 });
-    } catch (e) {
-      if (generation === this.generation)
-        this.error.set('The rows could not be loaded. ' + ((e as Error).message ?? ''));
-    } finally {
-      if (generation === this.generation) this.loading.set(false);
-    }
+    this.bloc.add({ type: 'rawCopied', id: String(r.id), raw: r.raw });
   }
 }

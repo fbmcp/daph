@@ -3,11 +3,9 @@
 
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { getSandboxStatus } from '../api/generated/functions';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
-import { SandboxStatusDto } from '../api/generated/models';
+import type { SandboxStatus } from '../data/models/sandbox';
+import { SandboxRepository } from '../data/sandbox.repository';
+import { SessionRepository } from '../data/session.repository';
 
 /** A config handed to the sandbox from Settings: the workflow it came from, its revision and its text. */
 export interface SandboxHandoff {
@@ -26,15 +24,14 @@ export interface SandboxHandoff {
  */
 @Injectable({ providedIn: 'root' })
 export class SandboxService {
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
-  private roles?: Promise<string[] | null>;
+  private readonly repo = inject(SandboxRepository);
+  private readonly session = inject(SessionRepository);
   private loading?: Promise<void>;
 
   /** Whether the user is an operator or admin (fbmcp-c's operator policy); null until known. */
   readonly permitted = signal<boolean | null>(null);
   /** The server's answer: whether the sandbox can run and its limits. Null before it came or when it failed. */
-  readonly status = signal<SandboxStatusDto | null>(null);
+  readonly status = signal<SandboxStatus | null>(null);
   /** The status call ended without an answer (the page says so). */
   readonly statusFailed = signal(false);
   /** The user may open the sandbox page (the page says why it cannot run, if it cannot). */
@@ -49,21 +46,14 @@ export class SandboxService {
    * for the status again (the page does on open). A failed roles call is asked again next time.
    */
   async check(force = false): Promise<void> {
-    this.roles ??= this.auth.invoke(getMe).then(
-      (me) => me.roles,
-      () => {
-        this.roles = undefined;
-        return null;
-      },
-    );
-    const roles = await this.roles;
+    const roles = await this.session.roles().catch(() => null);
     if (roles === null) return;
     const may = roles.includes('operator') || roles.includes('admin');
     this.permitted.set(may);
     if (!may) return;
     if (!this.loading || force) {
-      this.loading = this.api
-        .invoke(getSandboxStatus)
+      this.loading = this.repo
+        .status()
         .then((st) => {
           this.status.set(st);
           this.statusFailed.set(false);

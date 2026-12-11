@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import type { QueryResponseDto } from '../../api/generated/models';
+import type { AnalyticsResult } from '../../data/query';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import {
   buildRealEstateKpis,
@@ -64,7 +64,7 @@ describe('real-estate-model', () => {
         { keys: ['2023-02-01T00:00:00Z'], values: { p50: 290000, n: 62000 }, count: 62000 },
         { keys: ['2023-01-01T00:00:00Z'], values: { p50: 280000, n: 58000 }, count: 58000 },
       ],
-    } as unknown as QueryResponseDto;
+    } as unknown as AnalyticsResult;
     const trend = buildRealEstateTrend(trendRes, 'median');
     expect(Array.from(trend?.series[0]?.counts ?? [])).toEqual([280000, 290000]);
 
@@ -74,7 +74,7 @@ describe('real-estate-model', () => {
         { keys: ['Flat / Maisonette', 'Leasehold'], values: { p50: 215000 }, count: 18000 },
       ],
       overall: { p50: 285000 },
-    } as unknown as QueryResponseDto;
+    } as unknown as AnalyticsResult;
     const grid = buildValuationGrid(gridRes, 'Property Type', 'Tenure');
     expect(grid?.rows).toEqual(['Detached', 'Flat / Maisonette']);
     expect(grid?.cols).toEqual(['Freehold', 'Leasehold']);

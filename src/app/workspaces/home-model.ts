@@ -1,0 +1,101 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+// The home page's numbers, from the one overview answer that holds every workflow: no request per workspace.
+
+import {
+  AttentionItem,
+  compareToUsual,
+  Comparison,
+  eventSignals,
+  ruleSignals,
+  usualDay,
+} from '../overview/attention';
+import type { WorkflowCard } from '../overview/overview-numbers';
+import type { WorkspaceDef } from './shared/workspace-resolver';
+
+/** One workspace on the home page: a headline figure, its trend, and what needs a look in it. */
+export interface WorkspaceSummary {
+  slug: string;
+  /** Events in the last 24 hours, over the workspace's timed workflows; null when none is timed. */
+  last24h: number | null;
+  /** The last 24 hours against the usual day. */
+  change: Comparison | null;
+  /** The baseline days, then the last 24 hours: one value per day. */
+  spark: number[];
+  /** What needs a look in this workspace, worst first. */
+  issues: AttentionItem[];
+}
+
+/** The event and rule signals of some workflows. */
+export function signalsOf(cards: readonly WorkflowCard[]): AttentionItem[] {
+  return [...cards.map(eventSignals), ...cards.flatMap((c) => c.rules.map(ruleSignals))]
+    .flat()
+    .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
+}
+
+/** Sums daily series of different lengths, aligned on their last day. */
+export function sumAligned(series: readonly (readonly number[])[]): number[] {
+  const n = Math.max(0, ...series.map((s) => s.length));
+  const out = new Array<number>(n).fill(0);
+  for (const s of series) {
+    const offset = n - s.length;
+    s.forEach((v, i) => (out[offset + i]! += v));
+  }
+  return out;
+}
+
+/** A workspace's summary from the cards of its workflows. */
+export function summarize(ws: WorkspaceDef, cards: readonly WorkflowCard[]): WorkspaceSummary {
+  const ids = new Set(ws.workflows.map((w) => w.dto.id));
+  const mine = cards.filter((c) => ids.has(c.id));
+  const timed = mine.filter((c) => c.timed !== false);
+  if (!timed.length) {
+    return { slug: ws.slug, last24h: null, change: null, spark: [], issues: signalsOf(mine) };
+  }
+  const days = sumAligned(timed.map((c) => c.days));
+  const last24h = timed.reduce((n, c) => n + c.last24h, 0);
+  return {
+    slug: ws.slug,
+    last24h,
+    change: compareToUsual(last24h, usualDay(days)),
+    spark: [...days, last24h],
+    issues: signalsOf(mine),
+  };
+}
+
+/** The greeting for the hour: "Good morning" before noon, and so on. */
+export function greeting(hour: number): string {
+  return hour < 5
+    ? 'Good evening'
+    : hour < 12
+      ? 'Good morning'
+      : hour < 18
+        ? 'Good afternoon'
+        : 'Good evening';
+}
+
+/**
+ * A first name from a user name that holds one, such as "ada.lovelace" or "Ada Lovelace": "Ada". A single-word login
+ * ("gbrandtio") is not a name, so it gives null and the greeting goes without one.
+ */
+export function firstName(userName: string | null): string | null {
+  const parts = (userName ?? '')
+    .split(/@/)[0]!
+    .split(/[.\s_-]+/)
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const first = parts[0]!;
+  return first[0]!.toUpperCase() + first.slice(1).toLowerCase();
+}
+
+/**
+ * The sentence under the greeting. It claims only what Home checks (spikes against the usual day), so it never
+ * contradicts a dashboard that also counts sources that went quiet.
+ */
+export function headline(issues: number, workspaces: number): string {
+  if (!workspaces) return 'No workspaces yet. Set up data ingestion to get your first dashboard.';
+  if (!issues) return 'No spikes in the last 24 hours: nothing is far above its usual day.';
+  const things = issues === 1 ? '1 thing needs' : `${issues} things need`;
+  return `${things} a look in the last 24 hours.`;
+}

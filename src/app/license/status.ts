@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { LicensesDto } from '../api/generated/models';
+import type { Licenses } from '../data/models/fleet';
 
 export type LicenseTone = 'ok' | 'warn' | 'bad' | 'idle';
 
@@ -78,7 +78,7 @@ interface Warnable {
  */
 export function licenseWarnings(
   daph: Warnable | null,
-  server: LicensesDto | null,
+  server: Licenses | null,
   portal = 'daph',
 ): string[] {
   const lines: string[] = [];
@@ -124,8 +124,8 @@ export function licenseWarnings(
       gap: 6px;
       padding: 1px 9px 1px 7px;
       border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      font-size: 12px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-xs);
       white-space: nowrap;
     }
     .d {

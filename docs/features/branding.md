@@ -51,16 +51,16 @@ Every key is optional. Without a `brand` section the portal looks like daph. A c
 
 ## Keys
 
-| Key          | Meaning                                                                                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | The portal's name, in the top bar, the browser tab, the license pages and the AI model settings. When the logo already shows the name, leave it out.             |
-| `logo`       | An image that replaces the daph chip mark in the top bar. With `name` set, the name is written next to it.                                                       |
-| `logoDark`   | The logo for the dark theme. Without it, `logo` is used in both themes.                                                                                         |
-| `favicon`    | The browser tab icon.                                                                                                                                           |
-| `accent`     | The interface highlight color, black by default. It colors primary buttons, picked options, the user's avatar and chat messages, and run progress bars.         |
-| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes.                                                                                      |
-| `font`       | Replaces the interface font.                                                                                                                                    |
-| `monoFont`   | Replaces the data font: values, names, ids, times and chart axes.                                                                                               |
+| Key          | Meaning                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The portal's name, in the top bar, the browser tab, the license pages and the AI model settings. When the logo already shows the name, leave it out.    |
+| `logo`       | An image that replaces the daph chip mark in the top bar. With `name` set, the name is written next to it.                                              |
+| `logoDark`   | The logo for the dark theme. Without it, `logo` is used in both themes.                                                                                 |
+| `favicon`    | The browser tab icon.                                                                                                                                   |
+| `accent`     | The interface highlight color, black by default. It colors primary buttons, picked options, the user's avatar and chat messages, and run progress bars. |
+| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes.                                                                              |
+| `font`       | Replaces the interface font.                                                                                                                            |
+| `monoFont`   | Replaces the data font: values, names, ids, times and chart axes.                                                                                       |
 
 A font is `{ "family": "...", "src": "..." }` or `{ "family": "...", "css": "..." }`:
 

@@ -1,18 +1,16 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { listAuditChains, listAuditEntries, resolveAuditChain } from '../api/generated/functions';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { chainState, pageCount, sortChains } from './admin-model';
+import { AuditBloc, PAGE_SIZE } from './audit.bloc';
 import { relativeTime } from './format';
-
-const PAGE_SIZE = 25;
 
 /** Each agent keeps a signed, hash-chained trail of what it did; here it is read and verified. */
 @Component({
   selector: 'app-audit-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AuditBloc],
   template: `
     <div class="intro">
       <h2>Audit trail</h2>
@@ -140,11 +138,11 @@ const PAGE_SIZE = 25;
           <div class="pager">
             <span class="faint">{{ entries.value().total }} entries</span>
             <span class="spacer"></span>
-            <button class="btn small" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+            <button class="btn small" [disabled]="page() <= 1" (click)="turn(page() - 1)">
               Newer
             </button>
             <span class="faint">{{ page() }} / {{ pages() }}</span>
-            <button class="btn small" [disabled]="page() >= pages()" (click)="page.set(page() + 1)">
+            <button class="btn small" [disabled]="page() >= pages()" (click)="turn(page() + 1)">
               Older
             </button>
           </div>
@@ -189,7 +187,7 @@ const PAGE_SIZE = 25;
     .json {
       margin: 0;
       padding: 8px 12px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       white-space: pre-wrap;
       word-break: break-all;
       background: var(--hover);
@@ -208,76 +206,51 @@ const PAGE_SIZE = 25;
   `,
 })
 export class AuditSettings {
-  private readonly api = inject(Api);
+  private readonly bloc = inject(AuditBloc);
   protected readonly ago = relativeTime;
   protected readonly state = chainState;
   protected readonly types = ['run.started', 'file.parsed', 'config.changed', 'run.finished'];
 
-  protected readonly chains = resource({ loader: () => this.api.invoke(listAuditChains) });
+  protected readonly chains = this.bloc.chains;
   protected readonly sorted = () => (this.chains.hasValue() ? sortChains(this.chains.value()) : []);
-
-  protected readonly open = signal<string | null>(null);
-  protected readonly type = signal('');
-  protected readonly page = signal(1);
-  protected readonly raw = signal<number | null>(null);
-  protected readonly busy = signal<string | null>(null);
-  protected readonly error = signal<string | null>(null);
-
-  protected readonly entries = resource({
-    params: () => {
-      const agentId = this.open();
-      return agentId ? { agentId, type: this.type(), page: this.page() } : undefined;
-    },
-    loader: ({ params }) =>
-      this.api.invoke(listAuditEntries, {
-        agentId: params.agentId,
-        Type: params.type || undefined,
-        Page: params.page,
-        PageSize: PAGE_SIZE,
-      }),
-  });
+  protected readonly entries = this.bloc.entries;
+  protected readonly open = computed(() => this.bloc.state().open);
+  protected readonly type = computed(() => this.bloc.state().type);
+  protected readonly page = computed(() => this.bloc.state().page);
+  protected readonly raw = computed(() => this.bloc.state().raw);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
 
   protected pages(): number {
     return this.entries.hasValue() ? pageCount(this.entries.value().total, PAGE_SIZE) : 1;
   }
 
   protected select(agentId: string): void {
-    this.open.set(this.open() === agentId ? null : agentId);
-    this.type.set('');
-    this.page.set(1);
-    this.raw.set(null);
+    this.bloc.add({ type: 'agentPicked', agentId });
   }
 
-  protected setType(t: string): void {
-    this.type.set(t);
-    this.page.set(1);
+  protected setType(entryType: string): void {
+    this.bloc.add({ type: 'typePicked', entryType });
+  }
+
+  protected turn(page: number): void {
+    this.bloc.add({ type: 'pageTurned', page });
   }
 
   protected toggleRaw(seq: number | string): void {
-    this.raw.set(this.raw() === Number(seq) ? null : Number(seq));
+    this.bloc.add({ type: 'rawToggled', seq: Number(seq) });
   }
 
   protected json(v: unknown): string {
     return JSON.stringify(v, null, 2);
   }
 
-  protected async resolve(agentId: string): Promise<void> {
+  protected resolve(agentId: string): void {
     if (
-      !confirm(
+      confirm(
         `Mark ${agentId}'s audit chain as resolved? Do this only after someone has checked why the entry did not match.`,
       )
-    ) {
-      return;
-    }
-    this.busy.set(agentId);
-    this.error.set(null);
-    try {
-      await this.api.invoke(resolveAuditChain, { agentId });
-      this.chains.reload();
-    } catch {
-      this.error.set(`${agentId} could not be marked resolved. It needs the admin role.`);
-    } finally {
-      this.busy.set(null);
-    }
+    )
+      this.bloc.add({ type: 'resolveConfirmed', agentId });
   }
 }

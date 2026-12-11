@@ -61,7 +61,7 @@ export class SegPill {
     if (instant) pill.style.transition = 'none';
     pill.style.opacity = '1';
     pill.style.width = `${active.offsetWidth}px`;
-    pill.style.transform = `translateX(${active.offsetLeft - 2}px)`;
+    pill.style.transform = `translateX(${active.offsetLeft - 3}px)`;
     if (instant) {
       // Flush before restoring the spring transition so initial paint does not slide from 0.
       void pill.offsetWidth;

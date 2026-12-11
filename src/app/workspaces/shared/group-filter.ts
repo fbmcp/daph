@@ -15,8 +15,8 @@ const NONE = '__none__';
 const OTHER = '__other__';
 
 /**
- * The group pills above a dashboard: All, each shared `dataset.group`, and Other for workflows without a group.
- * Picking one filters the dashboard to that group's workflows. The groups are labels only; the URL keeps workflow
+ * The group dropdown above a dashboard: All, each shared `dataset.group` with its number of workflows, and "No group"
+ * for workflows without one. Picking one filters the dashboard to that group's workflows. The groups are labels only; the URL keeps workflow
  * ids, exactly like the workflow picker.
  */
 @Component({
@@ -25,65 +25,59 @@ const OTHER = '__other__';
   imports: [RouterLink],
   template: `
     @if (groups().length) {
-      <div class="group-pills" role="group" aria-label="Filter workflows by group">
-        <button type="button" class="pill" [class.on]="picked() === '__all__'" (click)="clear()">
-          All
-        </button>
-        @for (g of groups(); track g.name) {
-          <button
-            type="button"
-            class="pill"
-            [class.on]="picked() === g.name"
-            (click)="pick(g.name)"
+      <div class="group-pick">
+        <label>
+          <span class="faint">Group</span>
+          <select
+            class="input"
+            aria-label="Filter workflows by group"
+            (change)="choose($any($event.target).value)"
           >
-            {{ g.name }}
-          </button>
-        }
-        @if (hasOther()) {
-          <button
-            type="button"
-            class="pill"
-            [class.on]="picked() === '__other__'"
-            (click)="pick('__other__')"
-          >
-            Other
-          </button>
-        }
+            <option value="__all__" [selected]="picked() === '__all__'">All groups</option>
+            @for (g of groups(); track g.name) {
+              <option [value]="g.name" [selected]="picked() === g.name">
+                {{ g.name }} ({{ g.count }})
+              </option>
+            }
+            @if (otherCount()) {
+              <option value="__other__" [selected]="picked() === '__other__'">
+                No group ({{ otherCount() }})
+              </option>
+            }
+            @if (picked() === '__none__') {
+              <option value="__none__" disabled selected>Custom selection</option>
+            }
+          </select>
+        </label>
         @if (manageHref(); as href) {
-          <a class="manage faint" [routerLink]="href">Manage groups</a>
+          <a class="manage faint" [routerLink]="href">Manage</a>
         }
       </div>
     }
   `,
   styles: `
-    .group-pills {
-      display: flex;
+    /* One dropdown, however many groups there are. */
+    .group-pick {
+      display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
+      gap: var(--sp-2);
     }
-    .pill {
-      padding: 4px 10px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--surface);
-      color: var(--fg-2);
-      font-size: 12px;
-      cursor: pointer;
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: var(--fs-xs);
     }
-    .pill:hover {
-      border-color: var(--line-strong);
-      color: var(--fg);
-    }
-    .pill.on {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--accent-fg);
-      font-weight: 500;
+    select {
+      max-width: 280px;
+      height: 34px;
+      padding-left: 14px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-sm);
+      text-overflow: ellipsis;
     }
     .manage {
-      margin-left: 4px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       text-decoration: none;
     }
     .manage:hover {
@@ -103,10 +97,13 @@ export class GroupFilter {
       const g = groupName(w);
       if (g) names.add(g);
     }
-    return [...names].sort((a, b) => a.localeCompare(b)).map((name) => ({ name }));
+    return [...names]
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ name, count: this.idsOf(name).length }));
   });
 
-  protected readonly hasOther = computed(() => this.workflows().some((w) => !groupName(w)));
+  protected readonly otherCount = computed(() => this.idsOf(null).length);
+  private readonly hasOther = computed(() => this.otherCount() > 0);
 
   /** The group whose workflows are exactly the picked ones; All for an empty pick, None for any other partial set. */
   protected readonly picked = computed(() => {
@@ -120,16 +117,13 @@ export class GroupFilter {
     return NONE;
   });
 
-  protected clear(): void {
-    this.selectedChange.emit([]);
-  }
-
-  protected pick(name: string): void {
-    if (this.picked() === name) {
+  /** A pick from the dropdown: All clears the filter; a group selects exactly its workflows. */
+  protected choose(value: string): void {
+    if (value === ALL || value === NONE) {
       this.selectedChange.emit([]);
       return;
     }
-    const ids = this.idsOf(name === OTHER ? null : name);
+    const ids = this.idsOf(value === OTHER ? null : value);
     this.selectedChange.emit(ids.length === this.workflows().length ? [] : ids);
   }
 

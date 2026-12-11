@@ -4,21 +4,15 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { NavigationEnd, Params, Router } from '@angular/router';
 import { filter } from 'rxjs';
-import type { QueryFilterDto } from '../../api/generated/models';
 import { DataClock } from '../../core/data-clock';
+import type { QueryFilter } from '../../data/query';
 import { DAY } from '../../graphs/view';
+
+export { toQueryFilters } from '../../data/query';
 
 export type DrillRange = '24h' | '7d' | '30d' | '90d' | '12m' | 'all';
 
-export interface DrillDimFilter {
-  field: string;
-  op: 'eq' | 'in' | 'range';
-  value?: string;
-  values?: string[];
-  min?: number;
-  max?: number;
-  workflow?: string;
-}
+export type DrillDimFilter = QueryFilter;
 
 export interface DrillState {
   range?: DrillRange;
@@ -230,44 +224,6 @@ export function encodeDrillState(state: DrillState): Params {
     row: state.row ?? null,
     q: state.q ?? null,
   };
-}
-
-/** Converts active `DrillDimFilter` items into `POST /api/v1/query` `QueryFilterDto[]`. */
-export function toQueryFilters(
-  filters: readonly DrillDimFilter[],
-  entity?: string,
-  entityField = '@source',
-): QueryFilterDto[] {
-  const out: QueryFilterDto[] = [];
-  if (entity) {
-    out.push({ field: entityField, op: 'eq', value: entity });
-  }
-  for (const f of filters) {
-    if (f.op === 'range') {
-      out.push({
-        field: f.field,
-        op: 'range',
-        min: f.min ?? null,
-        max: f.max ?? null,
-        ...(f.workflow ? { workflow: f.workflow } : {}),
-      });
-    } else if (f.op === 'in' && f.values?.length) {
-      out.push({
-        field: f.field,
-        op: 'in',
-        values: [...f.values],
-        ...(f.workflow ? { workflow: f.workflow } : {}),
-      });
-    } else if (f.value !== undefined) {
-      out.push({
-        field: f.field,
-        op: 'eq',
-        value: f.value,
-        ...(f.workflow ? { workflow: f.workflow } : {}),
-      });
-    }
-  }
-  return out;
 }
 
 /** Resolves effective UTC `[fromIso, toIso]` for a drill state anchored to `nowMs`. */

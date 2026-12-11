@@ -3,8 +3,9 @@
 
 import { effect, inject, Injectable, resource, signal, untracked } from '@angular/core';
 import { ResolveFn } from '@angular/router';
-import { SummaryTotalDto } from '../api/generated/models';
-import { DataService } from './data';
+import type { SummaryTotal } from '../data/models/analytics';
+import { RequestCache } from '../data/request-cache';
+import { AnalyticsRepository } from '../data/analytics.repository';
 
 const DAY = 86_400;
 
@@ -18,7 +19,7 @@ export const LIVE_SLACK = 3600;
  * The newest event in summary totals, epoch seconds; null without any. It reads `lastTs`, and for rows without it
  * the last second of their `day`.
  */
-export function newestEvent(totals: readonly SummaryTotalDto[]): number | null {
+export function newestEvent(totals: readonly SummaryTotal[]): number | null {
   let newest = -Infinity;
   for (const r of totals) {
     if (Number(r.matched) <= 0) continue;
@@ -48,11 +49,12 @@ export function dataNow(newest: number | null | undefined, now: number): number 
  */
 @Injectable({ providedIn: 'root' })
 export class DataClock {
-  private readonly data = inject(DataService);
+  private readonly requestCache = inject(RequestCache);
+  private readonly analyticsRepo = inject(AnalyticsRepository);
 
   private readonly totals = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.data.totals({ By: 'day' }),
+    params: () => ({ v: this.requestCache.version() }),
+    loader: () => this.analyticsRepo.totals({ By: 'day' }),
   });
 
   /** The newest event, epoch seconds: undefined until read once, null with no data. Kept while it is read again. */

@@ -4,25 +4,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   inject,
   input,
+  OnChanges,
   output,
-  resource,
-  signal,
 } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { listDashboardShares } from '../api/generated/functions';
-import { DashboardDto } from '../api/generated/models';
-import { AuthApi } from '../auth-api/auth-api';
-import { listUsers } from '../auth-api/generated/functions';
-import { DashboardStore } from './dashboard-store';
-
-interface Row {
-  userId: string;
-  name: string;
-  access: 'view' | 'edit';
-}
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { DashboardDto } from '../data/dashboard-types';
+import { ShareBloc } from './share-dialog.bloc';
 
 /**
  * Who a dashboard is shared with: named users who may view or edit it, and
@@ -31,6 +20,7 @@ interface Row {
 @Component({
   selector: 'app-share-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ShareBloc],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="scrim fade-in" (click)="closed.emit()"></div>
@@ -42,7 +32,11 @@ interface Row {
       </p>
 
       <label class="everyone">
-        <input type="checkbox" [checked]="everyone()" (change)="everyone.set(!everyone())" />
+        <input
+          type="checkbox"
+          [checked]="bloc.state().everyone"
+          (change)="bloc.add({ type: 'everyoneSet', everyone: !bloc.state().everyone })"
+        />
         <span>Everyone who signs in can view it</span>
       </label>
 
@@ -52,14 +46,17 @@ interface Row {
           type="search"
           placeholder="Add a person by name…"
           aria-label="Find a person to share with"
-          [value]="query()"
-          (input)="query.set($any($event.target).value)"
+          [value]="bloc.state().query"
+          (input)="bloc.add({ type: 'queryTyped', query: $any($event.target).value })"
         />
-        @if (query().trim()) {
+        @if (bloc.state().query.trim()) {
           <ul class="found" role="listbox" aria-label="People found">
-            @for (u of candidates(); track u.userId) {
+            @for (u of bloc.candidates(); track u.userId) {
               <li>
-                <button type="button" (click)="add(u)">
+                <button
+                  type="button"
+                  (click)="bloc.add({ type: 'personAdded', userId: u.userId, name: u.name })"
+                >
                   <span>{{ u.name }}</span>
                   <span class="faint">add</span>
                 </button>
@@ -67,7 +64,7 @@ interface Row {
             } @empty {
               <li class="faint none">
                 {{
-                  users.isLoading()
+                  bloc.searching()
                     ? 'Searching…'
                     : 'No one signed in matches. People appear here after they first open the portal.'
                 }}
@@ -77,19 +74,25 @@ interface Row {
         }
       </div>
 
-      @if (loadError()) {
+      @if (bloc.loadError()) {
         <div class="error-box">The people could not be loaded.</div>
-      } @else if (loading()) {
+      } @else if (bloc.loading()) {
         <div class="skeleton" style="height: 60px"></div>
       } @else {
         <ul class="rows" aria-label="Shared with">
-          @for (r of rows(); track r.userId) {
+          @for (r of bloc.state().rows; track r.userId) {
             <li>
               <span class="who">{{ r.name }}</span>
               <select
                 class="input small"
                 [attr.aria-label]="'Access for ' + r.name"
-                (change)="setAccess(r.userId, $any($event.target).value)"
+                (change)="
+                  bloc.add({
+                    type: 'accessSet',
+                    userId: r.userId,
+                    access: $any($event.target).value,
+                  })
+                "
               >
                 <option value="view" [selected]="r.access === 'view'">can view</option>
                 <option value="edit" [selected]="r.access === 'edit'">can edit</option>
@@ -98,7 +101,7 @@ interface Row {
                 type="button"
                 class="btn ghost small"
                 [attr.aria-label]="'Stop sharing with ' + r.name"
-                (click)="remove(r.userId)"
+                (click)="bloc.add({ type: 'personRemoved', userId: r.userId })"
               >
                 Remove
               </button>
@@ -109,13 +112,17 @@ interface Row {
         </ul>
       }
 
-      @if (error()) {
-        <div class="error-box">{{ error() }}</div>
+      @if (bloc.state().error) {
+        <div class="error-box">{{ bloc.state().error }}</div>
       }
       <div class="actions">
         <button class="btn ghost small" (click)="closed.emit()">Cancel</button>
-        <button class="btn primary small" [disabled]="saving() || loading()" (click)="save()">
-          {{ saving() ? 'Saving…' : 'Save' }}
+        <button
+          class="btn primary small"
+          [disabled]="bloc.state().saving || bloc.loading()"
+          (click)="bloc.add({ type: 'savePressed' })"
+        >
+          {{ bloc.state().saving ? 'Saving…' : 'Save' }}
         </button>
       </div>
     </div>
@@ -148,18 +155,18 @@ interface Row {
     }
     h2 {
       margin: 0;
-      font-size: 17px;
-      font-weight: 500;
+      font-size: var(--fs-lg);
+      font-weight: var(--fw-medium);
     }
     p {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .everyone {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .add {
       position: relative;
@@ -190,7 +197,7 @@ interface Row {
       background: none;
       color: inherit;
       font: inherit;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       cursor: pointer;
     }
     .found button:hover {
@@ -203,7 +210,7 @@ interface Row {
       gap: 8px;
       padding: 6px 0;
       border-bottom: 1px solid var(--line);
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .who {
       overflow: hidden;
@@ -212,7 +219,7 @@ interface Row {
     }
     .none {
       padding: 8px 12px;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .actions {
       display: flex;
@@ -221,74 +228,17 @@ interface Row {
     }
   `,
 })
-export class ShareDialog {
+export class ShareDialog implements OnChanges {
+  protected readonly bloc = inject(ShareBloc);
+
   readonly dashboard = input.required<DashboardDto>();
   readonly closed = output<void>();
 
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
-  private readonly store = inject(DashboardStore);
-
-  protected readonly everyone = signal(false);
-  protected readonly query = signal('');
-  protected readonly rows = signal<Row[]>([]);
-  protected readonly saving = signal(false);
-  protected readonly error = signal<string | null>(null);
-
-  protected readonly current = resource({
-    params: () => this.dashboard().id,
-    loader: async ({ params }) => {
-      const shares = await this.api.invoke(listDashboardShares, { dashboardId: params });
-      this.everyone.set(this.dashboard().visibility === 'everyone');
-      this.rows.set(
-        shares.map((s) => ({
-          userId: s.userId,
-          name: s.name ?? s.userId,
-          access: s.access === 'edit' ? 'edit' : 'view',
-        })),
-      );
-      return true;
-    },
-  });
-  protected readonly loading = computed(() => this.current.isLoading());
-  protected readonly loadError = computed(() => !!this.current.error());
-
-  protected readonly users = resource({
-    params: () => this.query().trim() || undefined,
-    loader: ({ params }) => this.auth.invoke(listUsers, { q: params }),
-  });
-  /** People who match and are not in the list yet. */
-  protected readonly candidates = computed(() => {
-    const taken = new Set(this.rows().map((r) => r.userId));
-    return (this.users.hasValue() ? this.users.value() : []).filter((u) => !taken.has(u.userId));
-  });
-
-  protected add(u: { userId: string; name: string }): void {
-    this.rows.update((r) => [...r, { userId: u.userId, name: u.name, access: 'view' }]);
-    this.query.set('');
+  constructor() {
+    this.bloc.saved.pipe(takeUntilDestroyed()).subscribe(() => this.closed.emit());
   }
 
-  protected remove(userId: string): void {
-    this.rows.update((r) => r.filter((x) => x.userId !== userId));
-  }
-
-  protected setAccess(userId: string, access: string): void {
-    this.rows.update((r) =>
-      r.map((x) =>
-        x.userId === userId ? { ...x, access: access === 'edit' ? 'edit' : 'view' } : x,
-      ),
-    );
-  }
-
-  protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    const ok =
-      (await this.store.setShares(
-        this.rows().map((r) => ({ userId: r.userId, access: r.access })),
-      )) && (await this.store.setVisibility(this.everyone() ? 'everyone' : 'private'));
-    this.saving.set(false);
-    if (ok) this.closed.emit();
-    else this.error.set(this.store.error() ?? 'It could not be saved.');
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', dashboard: this.dashboard() });
   }
 }

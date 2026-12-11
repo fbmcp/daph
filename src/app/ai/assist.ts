@@ -4,7 +4,7 @@
 import { inject, Injectable, Injector, signal } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { filter, firstValueFrom } from 'rxjs';
-import { DashboardTile } from '../api/generated/models';
+import type { DashboardTile } from '../data/dashboard-types';
 import { PORTAL_CONFIG } from '../core/config';
 import { SseParser } from '../core/sse';
 

@@ -7,26 +7,20 @@ import {
   computed,
   inject,
   input,
-  resource,
+  OnChanges,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { getUsage } from '../api/generated/functions';
+import { RouterLink } from '@angular/router';
 import { relativeTime } from '../settings/format';
 import { SegPill } from '../ui/seg-pill';
 import { actionLabel, duration, pageLabel, placeLabel } from './labels';
+import { RANGES, UsagePageBloc } from './usage-page.bloc';
 import { fillDays } from './usage-days';
-
-const RANGES = [
-  { id: '7d', label: '7 days', days: 7 },
-  { id: '30d', label: '30 days', days: 30 },
-  { id: '90d', label: '90 days', days: 90 },
-] as const;
 
 /** Admins only: how long each user was active in daph, where, and what they did. */
 @Component({
   selector: 'app-usage-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [UsagePageBloc],
   imports: [RouterLink, SegPill],
   template: `
     <div class="head">
@@ -296,8 +290,8 @@ const RANGES = [
       padding: 14px 16px;
     }
     .kpi b {
-      font-size: 24px;
-      font-weight: 500;
+      font-size: var(--fs-2xl);
+      font-weight: var(--fw-medium);
       letter-spacing: -0.02em;
     }
     .days {
@@ -355,32 +349,20 @@ const RANGES = [
     }
   `,
 })
-export class UsagePage {
-  private readonly api = inject(Api);
-  private readonly router = inject(Router);
+export class UsagePage implements OnChanges {
+  private readonly bloc = inject(UsagePageBloc);
 
   /** URL parameters: the range preset and the user picked. */
   readonly range = input<string>();
   readonly user = input<string>();
 
   protected readonly ranges = RANGES;
-  protected readonly rangeId = computed(
-    () => RANGES.find((r) => r.id === this.range())?.id ?? '30d',
-  );
+  protected readonly rangeId = computed(() => this.bloc.state().range);
+  protected readonly usage = this.bloc.usage;
 
-  protected readonly usage = resource({
-    params: () => ({ range: this.rangeId(), user: this.user() }),
-    loader: ({ params }) => {
-      const days = RANGES.find((r) => r.id === params.range)!.days;
-      const to = new Date();
-      const from = new Date(to.getTime() - days * 86_400_000);
-      return this.api.invoke(getUsage, {
-        From: from.toISOString(),
-        To: to.toISOString(),
-        UserId: params.user,
-      });
-    },
-  });
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'urlRead', range: this.range(), user: this.user() });
+  }
 
   /** The user whose usage is shown, when one is picked. */
   protected readonly selected = computed(() => {
@@ -445,6 +427,6 @@ export class UsagePage {
   }
 
   protected go(queryParams: Record<string, string | null>): void {
-    void this.router.navigate([], { queryParams, queryParamsHandling: 'merge' });
+    this.bloc.add({ type: 'picked', query: queryParams });
   }
 }

@@ -6,7 +6,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataClock } from '../core/data-clock';
+import { WorkspaceWorkbenchBloc } from './workspace-workbench.bloc';
 import { WorkspaceWorkbench } from './workspace-workbench';
+
+// The imported charts read the colour scheme as they load, which jsdom does not have.
+vi.hoisted(() => {
+  window.matchMedia ??= () =>
+    ({ matches: false, addEventListener() {}, removeEventListener() {} }) as never;
+});
 
 @Component({ template: '' })
 class Blank {}
@@ -17,6 +24,7 @@ describe('WorkspaceWorkbench URL state', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
+        WorkspaceWorkbenchBloc,
         provideRouter([{ path: '**', component: Blank }]),
         { provide: DataClock, useValue: { at: () => 0 } },
       ],

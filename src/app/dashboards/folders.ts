@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { DashboardDto } from '../api/generated/models';
+import type { DashboardDto } from '../data/dashboard-types';
 
 /** Longest folder name fbmcp-c keeps. */
 export const MAX_FOLDER = 40;

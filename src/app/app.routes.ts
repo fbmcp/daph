@@ -14,8 +14,7 @@ const assistant: CanActivateFn = () =>
   inject(AssistService).configured || inject(Router).createUrlTree(['/workspaces']);
 
 const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
-const workspaceShell = () =>
-  import('./workspaces/workspace-shell').then((m) => m.WorkspaceShell);
+const workspaceShell = () => import('./workspaces/workspace-shell').then((m) => m.WorkspaceShell);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'workspaces' },

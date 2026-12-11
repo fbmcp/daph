@@ -7,52 +7,16 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
+  OnChanges,
   output,
-  resource,
-  signal,
 } from '@angular/core';
-import type {
-  QueryFilterDto,
-  QueryGroupByDto,
-  QueryRequestDto,
-  TileFilterSpec,
-  TileSpec,
-  WorkflowDto,
-} from '../api/generated/models';
-import { fieldLabel, formatFieldValue } from '../charts/format';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { QueryFilter } from '../data/models/analytics';
+import type { Workflow } from '../data/models/workflows';
 import { GridChart } from '../charts/grid-chart';
 import { TimeChart, TimeRange } from '../charts/time-chart';
-import { DataService } from '../core/data';
-import { Dataset, datasetOf, FieldMeta, linkedBy, personalFields } from '../core/dataset';
 import { Pin } from '../dashboards/pin';
-import type { PinOption } from '../dashboards/spec';
-import { rankBarPct } from '../dashboards/tile-measures';
-import {
-  buildQueryRequest,
-  decodeQueryFilters,
-  deriveInsights,
-  dimKeyOf,
-  encodeQueryFilters,
-  parseDimKey,
-  toQueryGrid,
-  toQueryTimeChart,
-  workbenchBudget,
-} from './query-model';
-
-export interface WorkbenchDimensionOption {
-  id: string;
-  field: string;
-  workflow?: string;
-  label: string;
-  isTime?: boolean;
-}
-
-export interface WorkbenchMetricOption {
-  field: string;
-  label: string;
-  meta?: FieldMeta;
-}
+import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
 /**
  * Multi-dimensional slice-and-dice workbench for a workspace: works identically for time-series
@@ -63,13 +27,14 @@ export interface WorkbenchMetricOption {
 @Component({
   selector: 'app-query-workbench',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [QueryWorkbenchBloc],
   imports: [TimeChart, GridChart, Pin],
   template: `
     <section class="panel wb" aria-label="Multi-dimensional analyzer">
       <div class="wb-head">
         <div class="wb-controls">
           <label class="ctl">
-            <span class="faint">Metric</span>
+            <span class="word">Show</span>
             <select
               class="input"
               aria-label="Metric"
@@ -84,7 +49,7 @@ export interface WorkbenchMetricOption {
 
           @if (activeMetric()) {
             <label class="ctl">
-              <span class="faint">Agg</span>
+              <span class="word">as</span>
               <select
                 class="input"
                 aria-label="Aggregation"
@@ -105,7 +70,7 @@ export interface WorkbenchMetricOption {
           }
 
           <label class="ctl">
-            <span class="faint">Group by</span>
+            <span class="word">grouped by</span>
             <select
               class="input"
               aria-label="Primary dimension"
@@ -121,7 +86,7 @@ export interface WorkbenchMetricOption {
 
           @if (dim1()) {
             <label class="ctl">
-              <span class="faint">Then by</span>
+              <span class="word">then by</span>
               <select
                 class="input"
                 aria-label="Secondary dimension"
@@ -140,13 +105,13 @@ export interface WorkbenchMetricOption {
         <div class="wb-right">
           @if (dim1()) {
             <div class="seg-mini" role="group" aria-label="Visualization mode">
-              <button type="button" [class.on]="vizMode() === 'auto'" (click)="vizMode.set('auto')">
+              <button type="button" [class.on]="vizMode() === 'auto'" (click)="setVizMode('auto')">
                 Auto
               </button>
               <button
                 type="button"
                 [class.on]="vizMode() === 'table'"
-                (click)="vizMode.set('table')"
+                (click)="setVizMode('table')"
               >
                 Table
               </button>
@@ -168,7 +133,7 @@ export interface WorkbenchMetricOption {
           type="button"
           class="btn small"
           [attr.aria-expanded]="addingFilter()"
-          (click)="addingFilter.set(!addingFilter())"
+          (click)="toggleFilterForm(!addingFilter())"
         >
           + Filter
         </button>
@@ -183,7 +148,7 @@ export interface WorkbenchMetricOption {
             class="input small"
             aria-label="Filter field"
             [value]="draftField()"
-            (change)="draftField.set($any($event.target).value)"
+            (change)="draft('draftField', $any($event.target).value)"
           >
             @for (f of filterableFields(); track f.id) {
               <option [value]="f.id">{{ f.label }}</option>
@@ -193,7 +158,7 @@ export interface WorkbenchMetricOption {
             class="input small"
             aria-label="Filter operator"
             [value]="draftOp()"
-            (change)="draftOp.set($any($event.target).value)"
+            (change)="draft('draftOp', $any($event.target).value)"
           >
             <option value="eq">equals</option>
             <option value="neq">not equals</option>
@@ -209,7 +174,7 @@ export interface WorkbenchMetricOption {
               placeholder="Min"
               aria-label="Minimum"
               [value]="draftMin()"
-              (input)="draftMin.set($any($event.target).value)"
+              (input)="draft('draftMin', $any($event.target).value)"
             />
             <input
               type="number"
@@ -217,7 +182,7 @@ export interface WorkbenchMetricOption {
               placeholder="Max"
               aria-label="Maximum"
               [value]="draftMax()"
-              (input)="draftMax.set($any($event.target).value)"
+              (input)="draft('draftMax', $any($event.target).value)"
             />
           } @else if (draftOp() !== 'isNull' && draftOp() !== 'notNull') {
             <input
@@ -226,14 +191,14 @@ export interface WorkbenchMetricOption {
               placeholder="Value"
               aria-label="Filter value"
               [value]="draftValue()"
-              (input)="draftValue.set($any($event.target).value)"
+              (input)="draft('draftValue', $any($event.target).value)"
               (keydown.enter)="applyDraftFilter()"
             />
           }
           <button type="button" class="btn primary small" (click)="applyDraftFilter()">
             Apply
           </button>
-          <button type="button" class="btn small" (click)="addingFilter.set(false)">Cancel</button>
+          <button type="button" class="btn small" (click)="toggleFilterForm(false)">Cancel</button>
         </div>
       }
 
@@ -351,7 +316,7 @@ export interface WorkbenchMetricOption {
                 type="button"
                 class="btn small"
                 [disabled]="page() <= 1"
-                (click)="page.set(page() - 1)"
+                (click)="setPage(page() - 1)"
               >
                 Prev
               </button>
@@ -360,7 +325,7 @@ export interface WorkbenchMetricOption {
                 type="button"
                 class="btn small"
                 [disabled]="page() * pageSize >= Number(res.totalGroups)"
-                (click)="page.set(page() + 1)"
+                (click)="setPage(page() + 1)"
               >
                 Next
               </button>
@@ -374,8 +339,7 @@ export interface WorkbenchMetricOption {
   `,
   styles: `
     .wb {
-      padding: 16px 18px;
-      margin-top: 14px;
+      padding: var(--sp-5) var(--sp-6);
     }
     .wb-head {
       display: flex;
@@ -384,11 +348,15 @@ export interface WorkbenchMetricOption {
       gap: 12px;
       flex-wrap: wrap;
     }
+    /* The controls read as one sentence: "Show duration as average grouped by terminal". */
     .wb-controls {
       display: flex;
-      gap: 12px;
+      gap: var(--sp-2) var(--sp-3);
       flex-wrap: wrap;
-      align-items: flex-end;
+      align-items: baseline;
+      font-size: var(--fs-xl);
+      font-weight: var(--fw-strong);
+      letter-spacing: var(--tracking-tight);
     }
     .wb-right {
       display: flex;
@@ -396,10 +364,29 @@ export interface WorkbenchMetricOption {
       gap: 8px;
     }
     .ctl {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--sp-3);
+    }
+    .word {
+      color: var(--fg-3);
+      font-weight: var(--fw-medium);
+    }
+    .ctl select.input {
+      height: auto;
+      padding: 2px 28px 4px 2px;
+      border: 0;
+      border-bottom: 2px solid var(--line-strong);
+      border-radius: 0;
+      background-color: transparent;
+      font: inherit;
+      color: var(--fg);
+      cursor: pointer;
+      transition: border-color var(--t-fast) var(--ease);
+    }
+    .ctl select.input:hover,
+    .ctl select.input:focus {
+      border-bottom-color: var(--accent);
     }
     .seg-mini {
       display: inline-flex;
@@ -412,35 +399,35 @@ export interface WorkbenchMetricOption {
       background: var(--surface);
       color: var(--fg-2);
       padding: 5px 10px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       cursor: pointer;
     }
     .seg-mini button.on {
       background: var(--accent);
       color: var(--accent-fg);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .filter-strip {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 12px;
-      padding-top: 12px;
+      margin-top: var(--sp-4);
+      padding-top: var(--sp-4);
       border-top: 1px solid var(--line);
     }
     .strip-label {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .chip-flt {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       padding: 3px 8px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       border: 1px solid var(--line-strong);
       background: var(--bg);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .chip-flt button {
       border: 0;
@@ -448,7 +435,7 @@ export interface WorkbenchMetricOption {
       color: var(--fg-3);
       cursor: pointer;
       padding: 0 2px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
     }
     .chip-flt button:hover {
       color: var(--fg);
@@ -457,7 +444,7 @@ export interface WorkbenchMetricOption {
       border: 0;
       background: none;
       cursor: pointer;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       text-decoration: underline;
     }
     .add-flt {
@@ -483,12 +470,12 @@ export interface WorkbenchMetricOption {
       background: var(--bg);
       border: 1px solid var(--line);
       border-radius: var(--r-md);
-      font-size: 13px;
+      font-size: var(--fs-sm);
       line-height: 1.5;
     }
     .empty-note {
       margin: 18px 0 6px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .chart-wrap,
     .grid-wrap {
@@ -511,11 +498,11 @@ export interface WorkbenchMetricOption {
       gap: 4px;
     }
     .kpi-label {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .kpi-val {
-      font-size: 22px;
-      font-weight: 600;
+      font-size: var(--fs-xl);
+      font-weight: var(--fw-strong);
     }
     .bars-list {
       display: flex;
@@ -544,11 +531,11 @@ export interface WorkbenchMetricOption {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .bar-track {
       height: 8px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--line);
       overflow: hidden;
     }
@@ -556,15 +543,15 @@ export interface WorkbenchMetricOption {
       display: block;
       height: 100%;
       background: var(--s1);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
     }
     .bar-val {
-      font-size: 12.5px;
-      font-weight: 500;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
       text-align: right;
     }
     .bar-n {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       min-width: 56px;
       text-align: right;
     }
@@ -581,7 +568,7 @@ export interface WorkbenchMetricOption {
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .table-wrapper thead th {
       position: sticky;
@@ -591,7 +578,7 @@ export interface WorkbenchMetricOption {
       border-bottom: 1px solid var(--line);
       padding: 8px 12px;
       text-align: left;
-      font-weight: 500;
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .table-wrapper tbody th {
@@ -601,7 +588,7 @@ export interface WorkbenchMetricOption {
       background: var(--surface);
       padding: 8px 12px;
       text-align: left;
-      font-weight: 500;
+      font-weight: var(--fw-medium);
       border-bottom: 1px solid var(--line);
     }
     .table-wrapper td {
@@ -660,7 +647,7 @@ export interface WorkbenchMetricOption {
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .budget-note {
       display: flex;
@@ -673,7 +660,7 @@ export interface WorkbenchMetricOption {
       border: 1px dashed var(--line-strong);
       border-radius: var(--r-md);
       background: var(--surface);
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .budget-note p {
       margin: 0;
@@ -685,12 +672,12 @@ export interface WorkbenchMetricOption {
     }
   `,
 })
-export class QueryWorkbench {
-  private readonly data = inject(DataService);
+export class QueryWorkbench implements OnChanges {
+  private readonly bloc = inject(QueryWorkbenchBloc);
 
   readonly workflow = input.required<string>();
   readonly workflows = input<readonly string[]>([]);
-  readonly allWorkflows = input<readonly WorkflowDto[]>([]);
+  readonly allWorkflows = input<readonly Workflow[]>([]);
   readonly untimed = input<boolean>(false);
   readonly fromIso = input<string | undefined>(undefined);
   readonly toIso = input<string | undefined>(undefined);
@@ -705,148 +692,62 @@ export class QueryWorkbench {
   readonly stateChange = output<Record<string, string | null>>();
 
   protected readonly Number = Number;
-  protected readonly pageSize = 50;
+  protected readonly pageSize = PAGE_SIZE;
 
-  protected readonly dataset = computed<Dataset>(() => {
-    const wf = this.workflow();
-    const dto = this.allWorkflows().find((w) => w.id === wf);
-    return datasetOf(dto);
-  });
-
-  protected readonly personal = computed(() => personalFields([this.dataset()]));
-
-  protected readonly metricOptions = computed<WorkbenchMetricOption[]>(() => {
-    const ds = this.dataset();
-    const pers = this.personal();
-    const out: WorkbenchMetricOption[] = [{ field: '', label: 'Row count' }];
-    for (const [field, role] of Object.entries(ds.fields)) {
-      if (role !== 'measure' || pers.has(field)) continue;
-      out.push({
-        field,
-        label: fieldLabel(field, ds.fieldMeta),
-        meta: ds.fieldMeta[field],
-      });
-    }
-    return out;
-  });
-
-  protected readonly dimensionOptions = computed<WorkbenchDimensionOption[]>(() => {
-    const ds = this.dataset();
-    const pers = this.personal();
-    const out: WorkbenchDimensionOption[] = [];
-    if (!this.untimed()) {
-      out.push({ id: '@time', field: '@time', label: 'Time bucket', isTime: true });
-    }
-    out.push({ id: '@source', field: '@source', label: this.sourceLabel() });
-    for (const [field, role] of Object.entries(ds.fields)) {
-      if ((role === 'dimension' || role === 'id') && !pers.has(field)) {
-        out.push({ id: field, field, label: fieldLabel(field, ds.fieldMeta) });
-      }
-    }
-    const subjField = ds.subject?.field;
-    if (subjField) {
-      for (const peer of linkedBy(this.allWorkflows(), subjField)) {
-        if (peer.id === this.workflow()) continue;
-        const peerDto = this.allWorkflows().find((w) => w.id === peer.id);
-        const peerDs = datasetOf(peerDto);
-        const peerPers = personalFields([peerDs]);
-        for (const [field, role] of Object.entries(peerDs.fields)) {
-          if (role === 'dimension' && !peerPers.has(field)) {
-            out.push({
-              id: dimKeyOf(field, peer.id),
-              field,
-              workflow: peer.id,
-              label: `${fieldLabel(field, peerDs.fieldMeta)} (${peer.id})`,
-            });
-          }
-        }
-      }
-    }
-    return out;
-  });
-
-  protected readonly activeMetric = linkedSignal(
-    () => this.initialMetric() ?? this.metricOptions()[1]?.field ?? '',
+  protected readonly draftOp = computed(() => this.bloc.state().draftOp);
+  protected readonly draftValue = computed(() => this.bloc.state().draftValue);
+  protected readonly draftMin = computed(() => this.bloc.state().draftMin);
+  protected readonly draftMax = computed(() => this.bloc.state().draftMax);
+  protected readonly addingFilter = computed(() => this.bloc.state().addingFilter);
+  protected readonly vizMode = computed(() => this.bloc.state().vizMode);
+  protected readonly draftField = computed(
+    () => this.bloc.state().draftField ?? this.filterableFields()[0]?.id ?? '@source',
   );
-  protected readonly activeAgg = linkedSignal(() => {
-    const init = this.initialAgg();
-    if (init) return init;
-    const m = this.activeMetric();
-    return m ? (this.dataset().fieldMeta[m]?.defaultAgg ?? 'avg') : 'count';
-  });
-  protected readonly dim1 = linkedSignal(
-    () => this.initialDim() ?? this.dimensionOptions()[0]?.id ?? '',
-  );
-  protected readonly dim2 = linkedSignal(() => this.initialDim2() ?? '');
-  protected readonly filters = linkedSignal<QueryFilterDto[]>(() =>
-    decodeQueryFilters(this.initialFilters()),
-  );
-  protected readonly page = signal(1);
-  protected readonly vizMode = signal<'auto' | 'table'>('auto');
+  protected readonly metricOptions = this.bloc.metricOptions;
+  protected readonly dimensionOptions = this.bloc.dimensionOptions;
+  protected readonly secondaryDimensions = this.bloc.secondaryDimensions;
+  protected readonly filterableFields = this.bloc.filterableFields;
+  protected readonly activeMetric = this.bloc.activeMetric;
+  protected readonly activeAgg = this.bloc.activeAgg;
+  protected readonly dim1 = this.bloc.dim1;
+  protected readonly dim2 = this.bloc.dim2;
+  protected readonly filters = this.bloc.filters;
+  protected readonly page = this.bloc.page;
+  protected readonly budget = this.bloc.budget;
+  protected readonly budgetReason = this.bloc.budgetReason;
+  protected readonly result = this.bloc.result;
+  protected readonly isTimeSeries = this.bloc.isTimeSeries;
+  protected readonly primaryMetricLabel = this.bloc.primaryMetricLabel;
+  protected readonly insights = this.bloc.insights;
+  protected readonly overallFormatted = this.bloc.overallFormatted;
+  protected readonly timeChart = this.bloc.timeChart;
+  protected readonly gridData = this.bloc.gridData;
+  protected readonly rankedRows = this.bloc.rankedRows;
+  protected readonly tableLabelVars = this.bloc.tableLabelVars;
+  protected readonly pinSpecs = this.bloc.pinSpecs;
 
-  protected readonly addingFilter = signal(false);
-  protected readonly draftField = linkedSignal(() => this.filterableFields()[0]?.id ?? '@source');
-  protected readonly draftOp = signal('eq');
-  protected readonly draftValue = signal('');
-  protected readonly draftMin = signal('');
-  protected readonly draftMax = signal('');
+  constructor() {
+    this.bloc.changes.pipe(takeUntilDestroyed()).subscribe((patch) => this.stateChange.emit(patch));
+  }
 
-  protected readonly secondaryDimensions = computed(() =>
-    this.dimensionOptions().filter((d) => d.id !== this.dim1()),
-  );
-
-  protected readonly filterableFields = computed(() => {
-    const ds = this.dataset();
-    const pers = this.personal();
-    const out: { id: string; label: string }[] = [{ id: '@source', label: this.sourceLabel() }];
-    for (const [field, role] of Object.entries(ds.fields)) {
-      if (role !== 'personal' && !pers.has(field)) {
-        out.push({ id: field, label: fieldLabel(field, ds.fieldMeta) });
-      }
-    }
-    return out;
-  });
-
-  protected readonly request = computed<QueryRequestDto>(() =>
-    buildQueryRequest({
+  ngOnChanges(): void {
+    this.bloc.add({
+      type: 'inputsChanged',
       workflow: this.workflow(),
       workflows: this.workflows(),
+      allWorkflows: this.allWorkflows(),
       untimed: this.untimed(),
       fromIso: this.fromIso(),
       toIso: this.toIso(),
       terminal: this.terminal(),
-      filters: this.filters(),
-      dim1: this.dim1() || undefined,
-      dim2: this.dim2() || undefined,
-      metricField: this.activeMetric() || undefined,
-      agg: this.activeAgg(),
-      page: this.page(),
-      pageSize: this.pageSize,
-    }),
-  );
-
-  protected readonly budget = computed(() =>
-    workbenchBudget({
-      untimed: this.untimed(),
-      workflows: this.workflows().length || (this.workflow() ? 1 : 0),
-      fromIso: this.fromIso(),
-      toIso: this.toIso(),
-      terminal: this.terminal(),
-      filters: this.filters().length,
-      dim1: this.dim1() || undefined,
-      dim2: this.dim2() || undefined,
-    }),
-  );
-
-  protected readonly budgetReason = computed(() => {
-    const b = this.budget();
-    return b.ok ? '' : b.reason;
-  });
-
-  protected readonly result = resource({
-    params: () => (this.budget().ok ? { v: this.data.version(), req: this.request() } : undefined),
-    loader: ({ params }) => this.data.queryAnalytics(params.req),
-  });
+      sourceLabel: this.sourceLabel(),
+      initialMetric: this.initialMetric(),
+      initialDim: this.initialDim(),
+      initialDim2: this.initialDim2(),
+      initialAgg: this.initialAgg(),
+      initialFilters: this.initialFilters(),
+    });
+  }
 
   protected narrowTo7d(): void {
     this.stateChange.emit({ range: '7d', from: null, to: null });
@@ -860,139 +761,12 @@ export class QueryWorkbench {
     this.stateChange.emit({ from, to, range: null });
   }
 
-  protected readonly isTimeSeries = computed(
-    () => this.result.value()?.groupColumns.length === 1 && this.dim1() === '@time',
-  );
-
-  protected readonly primaryMetricLabel = computed(() => {
-    const f = this.activeMetric();
-    if (!f) return 'Rows';
-    return `${this.labelOf(f)} (${this.activeAgg()})`;
-  });
-
-  protected readonly insights = computed(() =>
-    deriveInsights(
-      this.result.value(),
-      this.dataset().fieldMeta,
-      this.activeMetric() || undefined,
-      this.activeMetric() ? this.activeAgg() : 'count',
-    ),
-  );
-
-  protected readonly overallFormatted = computed(() => {
-    const res = this.result.value();
-    if (!res) return '—';
-    const col = res.metricColumns[0];
-    return this.formatMetricCell(res.overall[col]);
-  });
-
-  protected readonly timeChart = computed(() => {
-    const res = this.result.value();
-    if (!res) return null;
-    return toQueryTimeChart(res, res.metricColumns[0], this.primaryMetricLabel());
-  });
-
-  protected readonly gridData = computed(() => {
-    const res = this.result.value();
-    if (!res || res.groupColumns.length < 2) return null;
-    return toQueryGrid(
-      res,
-      res.metricColumns[0],
-      this.labelOf(res.groupColumns[0]),
-      this.labelOf(res.groupColumns[1]),
-    );
-  });
-
-  protected readonly rankedRows = computed(() => {
-    const res = this.result.value();
-    if (!res || res.groupColumns.length !== 1) return [];
-    const col = res.metricColumns[0];
-    const items = res.rows.map((r) => {
-      const rawKey = r.keys[0] ?? null;
-      const val = r.values[col] == null ? null : Number(r.values[col]);
-      return {
-        rawKey,
-        key: rawKey ?? '(empty)',
-        val,
-        count: Number(r.count),
-      };
-    });
-    const maxVal = items.reduce(
-      (m, x) => (x.val != null && Math.abs(x.val) > m ? Math.abs(x.val) : m),
-      0,
-    );
-    return items.map((x) => ({
-      ...x,
-      pct: x.val != null && maxVal > 0 ? rankBarPct(Math.abs(x.val), maxVal) : 0,
-      formatted: x.val != null ? this.formatMetricCell(x.val) : '—',
-      nText: this.activeMetric() ? `${x.count.toLocaleString()} rows` : '',
-    }));
-  });
-
-  protected readonly tableLabelVars = computed(() => {
-    const res = this.result.value();
-    if (!res) return '';
-    const g2 = res.groupColumns[1] ? this.labelOf(res.groupColumns[1]) : this.primaryMetricLabel();
-    const v = res.groupColumns.length > 1 ? this.primaryMetricLabel() : 'Rows';
-    return `--label-2: "${g2.replace(/"/g, '')}"; --label-3: "${v.replace(/"/g, '')}"; --label-4: "Rows"`;
-  });
-
-  protected readonly pinSpecs = computed<PinOption[]>(() => {
-    const wf = this.workflow();
-    if (!wf) return [];
-    const m = this.activeMetric();
-    const agg = m ? this.activeAgg() : 'n';
-    const g1 = parseDimKey(this.dim1(), wf);
-    const g2 = parseDimKey(this.dim2(), wf);
-    const groupBy = [g1, g2].filter((g): g is QueryGroupByDto => !!g).map((g) => g.field);
-    const filters: TileFilterSpec[] = this.filters().map((f) => ({
-      field: f.field,
-      op: f.op,
-      ...(f.value != null ? { value: f.value } : {}),
-      ...(f.values != null ? { values: f.values } : {}),
-      ...(f.min != null ? { min: f.min } : {}),
-      ...(f.max != null ? { max: f.max } : {}),
-      ...(f.workflow ? { workflow: f.workflow } : {}),
-    }));
-    const spec: TileSpec = {
-      kind: 'query',
-      title: `${this.primaryMetricLabel()}${g1 ? ' by ' + this.labelOf(g1.field) : ''}`,
-      workflow: wf,
-      ...(this.workflows().length > 1
-        ? { workflows: [...this.workflows()], workflow: undefined }
-        : {}),
-      ...(m ? { measure: m } : {}),
-      agg: agg === 'count' ? 'n' : (agg as TileSpec['agg']),
-      ...(groupBy.length ? { groupBy } : {}),
-      ...(filters.length ? { filters } : {}),
-      ...(!this.untimed() && this.fromIso() && this.toIso()
-        ? { from: this.fromIso(), to: this.toIso() }
-        : {}),
-      chart: this.isTimeSeries()
-        ? 'line'
-        : groupBy.length >= 2
-          ? 'heatmap'
-          : groupBy.length === 1
-            ? 'bar'
-            : 'table',
-    };
-    return [{ label: spec.title, spec }];
-  });
-
   protected labelOf(field: string): string {
-    const dot = field.indexOf('.');
-    const clean = dot > 0 ? field.slice(dot + 1) : field;
-    const colon = clean.indexOf(':');
-    const finalName = colon > 0 ? clean.slice(colon + 1) : clean;
-    return fieldLabel(finalName, this.dataset().fieldMeta);
+    return this.bloc.labelOf(field);
   }
 
   protected formatMetricCell(raw: number | string | null | undefined): string {
-    if (raw == null) return '—';
-    const num = Number(raw);
-    const m = this.activeMetric();
-    if (!m) return Number.isFinite(num) ? Math.round(num).toLocaleString() : '—';
-    return formatFieldValue(num, this.dataset().fieldMeta[m]);
+    return this.bloc.formatMetricCell(raw);
   }
 
   protected opSymbol(op: string): string {
@@ -1010,7 +784,7 @@ export class QueryWorkbench {
     }
   }
 
-  protected filterText(f: QueryFilterDto): string {
+  protected filterText(f: QueryFilter): string {
     if (f.op === 'isNull' || f.op === 'notNull') return '';
     if (f.op === 'range') return `[${f.min ?? '-∞'}, ${f.max ?? '+∞'}]`;
     if (f.op === 'in') return f.values?.join(', ') ?? '';
@@ -1018,108 +792,55 @@ export class QueryWorkbench {
   }
 
   protected pickMetric(field: string): void {
-    this.activeMetric.set(field);
-    const nextAgg = field ? (this.dataset().fieldMeta[field]?.defaultAgg ?? 'avg') : 'count';
-    this.activeAgg.set(nextAgg);
-    this.page.set(1);
-    this.emitParams({ m: field || null, agg: field ? nextAgg : null });
+    this.bloc.add({ type: 'metricPicked', field });
   }
 
   protected pickAgg(agg: string): void {
-    this.activeAgg.set(agg);
-    this.page.set(1);
-    this.emitParams({ agg });
+    this.bloc.add({ type: 'aggPicked', agg });
   }
 
   protected pickDim1(dim: string): void {
-    this.dim1.set(dim);
-    if (this.dim2() === dim) this.dim2.set('');
-    this.page.set(1);
-    this.emitParams({ dim: dim || null, dim2: this.dim2() || null });
+    this.bloc.add({ type: 'dim1Picked', dim });
   }
 
   protected pickDim2(dim: string): void {
-    this.dim2.set(dim);
-    this.page.set(1);
-    this.emitParams({ dim2: dim || null });
+    this.bloc.add({ type: 'dim2Picked', dim });
+  }
+
+  protected setVizMode(mode: 'auto' | 'table'): void {
+    this.bloc.add({ type: 'vizModeSet', mode });
+  }
+
+  protected toggleFilterForm(open: boolean): void {
+    this.bloc.add({ type: 'filterFormToggled', open });
+  }
+
+  protected draft(
+    field: 'draftField' | 'draftOp' | 'draftValue' | 'draftMin' | 'draftMax',
+    value: string,
+  ): void {
+    this.bloc.add({ type: 'draftChanged', field, value });
   }
 
   protected applyDraftFilter(): void {
-    const rawField = this.draftField();
-    const colon = rawField.indexOf(':');
-    const field = colon > 0 ? rawField.slice(colon + 1) : rawField;
-    const workflow = colon > 0 ? rawField.slice(0, colon) : undefined;
-    const op = this.draftOp();
-    let flt: QueryFilterDto | null = null;
-    if (op === 'isNull' || op === 'notNull') {
-      flt = { field, op, ...(workflow ? { workflow } : {}) };
-    } else if (op === 'range') {
-      const min = this.draftMin().trim() ? Number(this.draftMin()) : undefined;
-      const max = this.draftMax().trim() ? Number(this.draftMax()) : undefined;
-      if (min === undefined && max === undefined) return;
-      flt = { field, op, min: min ?? null, max: max ?? null, ...(workflow ? { workflow } : {}) };
-    } else {
-      const v = this.draftValue().trim();
-      if (!v) return;
-      flt = { field, op, value: v, ...(workflow ? { workflow } : {}) };
-    }
-    const next = [...this.filters(), flt];
-    this.filters.set(next);
-    this.draftValue.set('');
-    this.draftMin.set('');
-    this.draftMax.set('');
-    this.addingFilter.set(false);
-    this.page.set(1);
-    this.emitParams({ flt: encodeQueryFilters(next) ?? null });
+    this.bloc.add({ type: 'draftApplied' });
   }
 
-  protected drillIntoValue(rawVal: string | null): void {
-    const g1 = parseDimKey(this.dim1(), this.workflow());
-    if (!g1 || g1.field === '@time') return;
-    const nextFlt: QueryFilterDto =
-      rawVal === null
-        ? { field: g1.field, op: 'isNull', ...(g1.workflow ? { workflow: g1.workflow } : {}) }
-        : {
-            field: g1.field,
-            op: 'eq',
-            value: rawVal,
-            ...(g1.workflow ? { workflow: g1.workflow } : {}),
-          };
-    const next = [
-      ...this.filters().filter((f) => !(f.field === g1.field && f.workflow === g1.workflow)),
-      nextFlt,
-    ];
-    this.filters.set(next);
-    const nextDim =
-      this.dim2() ||
-      this.dimensionOptions().find((d) => d.id !== this.dim1() && d.field !== '@time')?.id ||
-      '';
-    if (nextDim && nextDim !== this.dim1()) {
-      this.dim1.set(nextDim);
-      this.dim2.set('');
-    }
-    this.page.set(1);
-    this.emitParams({
-      flt: encodeQueryFilters(next) ?? null,
-      dim: this.dim1() || null,
-      dim2: null,
-    });
+  protected drillIntoValue(value: string | null): void {
+    // A time bucket is zoomed into, not filtered on.
+    const dim = this.dim1();
+    if (dim && dim !== '@time') this.bloc.add({ type: 'valueDrilled', value });
   }
 
   protected removeFilter(index: number): void {
-    const next = this.filters().filter((_, i) => i !== index);
-    this.filters.set(next);
-    this.page.set(1);
-    this.emitParams({ flt: encodeQueryFilters(next) ?? null });
+    this.bloc.add({ type: 'filterRemoved', index });
   }
 
   protected clearFilters(): void {
-    this.filters.set([]);
-    this.page.set(1);
-    this.emitParams({ flt: null });
+    this.bloc.add({ type: 'filtersCleared' });
   }
 
-  private emitParams(patch: Record<string, string | null>): void {
-    this.stateChange.emit(patch);
+  protected setPage(page: number): void {
+    this.bloc.add({ type: 'pageSet', page });
   }
 }

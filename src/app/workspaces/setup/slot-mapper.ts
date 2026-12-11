@@ -98,14 +98,14 @@ import { PRESET_SLOT_DEFS, SlotFieldDef } from './preset-blueprints';
       gap: 2px;
     }
     .label {
-      font-size: 12.5px;
-      font-weight: 500;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
     }
     .req {
       color: var(--danger);
     }
     .hint {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .multi-box {
       display: flex;
@@ -118,9 +118,9 @@ import { PRESET_SLOT_DEFS, SlotFieldDef } from './preset-blueprints';
       gap: 5px;
       padding: 3px 8px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--bg);
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       cursor: pointer;
     }
     .pill-check:hover {

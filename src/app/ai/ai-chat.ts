@@ -8,156 +8,21 @@ import {
   computed,
   ElementRef,
   inject,
-  Injectable,
   input,
   output,
-  resource,
-  signal,
   viewChild,
 } from '@angular/core';
-import { DashboardTile } from '../api/generated/models';
-import { UsageTracker } from '../core/usage';
+import type { DashboardTile } from '../data/dashboard-types';
 import { TileCard } from '../dashboards/tile';
 import { SaveView } from '../graphs/save-view';
-import { AssistService, ChatMessage, DashboardContext } from './assist';
-import { followUps, parseChat, remembered, serializeChat, Turn, withoutNotes } from './chat-memory';
-
-export type { Turn } from './chat-memory';
-
-/** The error of an answer that ended without text or tiles. */
-export const EMPTY_ANSWER = 'The assistant ended without an answer.';
+import { DashboardContext } from './assist';
+import { followUps, Turn, withoutNotes } from './chat-memory';
+import { ChatBloc } from './chat.bloc';
 
 /** A tile the user keeps, and where it was in the answer, so it can fly to the dashboard from there. */
 export interface KeepEvent {
   tile: DashboardTile;
   from: DOMRect | null;
-}
-
-const CHAT_KEY = 'daph.chat';
-
-function read(): string | null {
-  try {
-    return sessionStorage.getItem(CHAT_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function write(text: string): void {
-  try {
-    sessionStorage.setItem(CHAT_KEY, text);
-  } catch {
-    // Storage full or blocked: the chat works, it just does not survive a reload.
-  }
-}
-
-/** Forgets the saved conversation, for sign-out. */
-export function forgetChat(): void {
-  try {
-    sessionStorage.removeItem(CHAT_KEY);
-  } catch {
-    // Nothing to forget.
-  }
-}
-
-/** The conversation; it lives as long as the tab is open, so switching pages or reloading keeps it. */
-@Injectable({ providedIn: 'root' })
-export class ChatSession {
-  private readonly assist = inject(AssistService);
-  private readonly usage = inject(UsageTracker);
-  readonly turns = signal<Turn[]>([]);
-  readonly busy = signal(false);
-  private abort: AbortController | null = null;
-  /** Stays the same for one conversation; the model's server may route and cache by it. */
-  private conversationId: string = crypto.randomUUID();
-
-  constructor() {
-    // A reload keeps the conversation (for this tab only: sessionStorage ends with it).
-    const saved = parseChat(read());
-    if (saved) {
-      this.conversationId = saved.id;
-      this.turns.set(saved.turns);
-    }
-    effect(() => {
-      const turns = this.turns();
-      // Saved once an answer is done, not on every streamed word.
-      if (!this.busy()) write(serializeChat(this.conversationId, turns));
-    });
-  }
-
-  async ask(question: string, dashboard: DashboardContext | null): Promise<void> {
-    if (this.busy() || !question.trim()) return;
-    // Only that a question was asked, never its text.
-    this.usage.action('ai.asked');
-    // Questions that got no answer are left out: an assistant message of only notes teaches a small model to answer
-    // with only notes again.
-    const answered = this.turns().filter((t) => t.tiles.length || withoutNotes(t.text));
-    const history: ChatMessage[] = answered.flatMap((t) => {
-      const answer = remembered(t);
-      return [
-        { role: 'user' as const, content: t.question },
-        ...(answer ? [{ role: 'assistant' as const, content: answer }] : []),
-      ];
-    });
-    history.push({ role: 'user', content: question.trim() });
-    // Send at most the last 40 messages, as fbmcp-assist allows.
-    const messages = history.slice(-40);
-    if (messages[0]?.role === 'assistant') messages.shift();
-
-    this.turns.update((l) => [
-      ...l,
-      { question: question.trim(), steps: [], text: '', tiles: [], error: null, done: false },
-    ]);
-    const edit = (f: (t: Turn) => Turn) =>
-      this.turns.update((l) => [...l.slice(0, -1), f(l[l.length - 1])]);
-
-    this.busy.set(true);
-    this.abort = new AbortController();
-    try {
-      for await (const e of this.assist.chat(
-        messages,
-        dashboard,
-        this.conversationId,
-        this.abort.signal,
-      )) {
-        if (e.type === 'step') edit((t) => ({ ...t, steps: [...t.steps, e.text] }));
-        else if (e.type === 'text') edit((t) => ({ ...t, text: t.text + e.delta }));
-        else if (e.type === 'tile') edit((t) => ({ ...t, tiles: [...t.tiles, e.tile] }));
-        else if (e.type === 'error') edit((t) => ({ ...t, error: e.message }));
-      }
-    } catch (e) {
-      const stopped = e instanceof DOMException && e.name === 'AbortError';
-      edit((t) => ({ ...t, error: stopped ? 'Stopped.' : 'The assistant is not reachable.' }));
-    } finally {
-      // A small model sometimes ends with nothing but copies of the portal's notes, which the chat hides: say so,
-      // instead of an answer that silently shows nothing.
-      edit((t) =>
-        !t.error && !t.tiles.length && !withoutNotes(t.text)
-          ? { ...t, error: EMPTY_ANSWER, done: true }
-          : { ...t, done: true },
-      );
-      this.busy.set(false);
-      this.abort = null;
-    }
-  }
-
-  stop(): void {
-    this.abort?.abort();
-  }
-
-  /** Asks the last question again, in place of its failed answer. */
-  async retry(dashboard: DashboardContext | null): Promise<void> {
-    const last = this.turns().at(-1);
-    if (this.busy() || !last) return;
-    this.turns.update((l) => l.slice(0, -1));
-    await this.ask(last.question, dashboard);
-  }
-
-  clear(): void {
-    this.stop();
-    this.turns.set([]);
-    this.conversationId = crypto.randomUUID();
-  }
 }
 
 /** The chat column: questions, the steps the assistant took, its answer, the tiles it proposes and follow-ups. */
@@ -189,8 +54,8 @@ export class ChatSession {
           <span class="where">Connecting…</span>
         }
       </div>
-      @if (chat.turns().length) {
-        <button class="icon" title="New chat" aria-label="New chat" (click)="chat.clear()">
+      @if (turns().length) {
+        <button class="icon" title="New chat" aria-label="New chat" (click)="clear()">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
         </button>
       }
@@ -212,7 +77,7 @@ export class ChatSession {
     }
 
     <div class="log" #log>
-      @if (chat.turns().length === 0) {
+      @if (turns().length === 0) {
         <div class="empty">
           <span class="avatar big" aria-hidden="true">
             <svg viewBox="0 0 16 16">
@@ -235,7 +100,7 @@ export class ChatSession {
           </div>
         </div>
       }
-      @for (t of chat.turns(); track $index; let lastTurn = $last) {
+      @for (t of turns(); track $index; let lastTurn = $last) {
         <div class="q fade-in">{{ t.question }}</div>
         <div class="a fade-in">
           @if (t.steps.length) {
@@ -305,12 +170,12 @@ export class ChatSession {
           @if (t.error) {
             <p class="error">
               {{ t.error }}
-              @if (t.done && lastTurn && !chat.busy() && t.error !== 'Stopped.') {
-                <button class="btn small retry" (click)="chat.retry(dashboard())">Try again</button>
+              @if (t.done && lastTurn && !busy() && t.error !== 'Stopped.') {
+                <button class="btn small retry" (click)="retry()">Try again</button>
               }
             </p>
           }
-          @if (t.done && lastTurn && !chat.busy() && nextQuestions(t).length) {
+          @if (t.done && lastTurn && !busy() && nextQuestions(t).length) {
             <div class="follow fade-in">
               <span class="faint">Suggested follow-up</span>
               @for (f of nextQuestions(t); track f) {
@@ -323,7 +188,7 @@ export class ChatSession {
     </div>
 
     <form class="ask" (submit)="$event.preventDefault(); submit()">
-      <div class="box" [class.busy]="chat.busy()">
+      <div class="box" [class.busy]="busy()">
         <textarea
           #box
           rows="1"
@@ -333,13 +198,13 @@ export class ChatSession {
           (input)="grow()"
           (keydown.enter)="enter($event)"
         ></textarea>
-        @if (chat.busy()) {
+        @if (busy()) {
           <button
             type="button"
             class="send stop"
             title="Stop"
             aria-label="Stop the answer"
-            (click)="chat.stop()"
+            (click)="stop()"
           >
             <i></i>
           </button>
@@ -407,11 +272,11 @@ export class ChatSession {
       flex-direction: column;
     }
     .title {
-      font-weight: 500;
-      font-size: 13.5px;
+      font-weight: var(--fw-medium);
+      font-size: var(--fs-sm);
     }
     .where {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -439,7 +304,7 @@ export class ChatSession {
     .notice {
       margin: 0;
       padding: 8px 14px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
       background: var(--hover);
       border-bottom: 1px solid var(--line);
@@ -464,12 +329,12 @@ export class ChatSession {
     }
     .empty p {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       max-width: 300px;
     }
     .hello {
-      font-size: 16px !important;
-      font-weight: 500;
+      font-size: var(--fs-lg) !important;
+      font-weight: var(--fw-medium);
     }
     .suggestions {
       display: flex;
@@ -486,7 +351,7 @@ export class ChatSession {
       border-radius: 14px 14px 4px 14px;
       background: var(--accent);
       color: var(--accent-fg);
-      font-size: 13px;
+      font-size: var(--fs-sm);
       white-space: pre-wrap;
     }
     .a {
@@ -495,7 +360,7 @@ export class ChatSession {
       gap: 8px;
     }
     .steps {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
     }
     .steps summary {
@@ -533,7 +398,7 @@ export class ChatSession {
       align-items: center;
       gap: 6px;
       margin: 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
     }
     .card {
@@ -555,7 +420,7 @@ export class ChatSession {
       align-self: stretch;
     }
     .keep {
-      border-radius: 999px;
+      border-radius: var(--r-pill);
     }
     .kept {
       display: inline-flex;
@@ -564,10 +429,10 @@ export class ChatSession {
       height: 26px;
       padding: 0 10px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--surface);
       font: inherit;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--fg-2);
       cursor: pointer;
     }
@@ -577,7 +442,7 @@ export class ChatSession {
     }
     .text {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       line-height: 1.55;
       white-space: pre-wrap;
     }
@@ -587,11 +452,11 @@ export class ChatSession {
       align-items: center;
       gap: 8px;
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       color: var(--danger);
     }
     .retry {
-      border-radius: 999px;
+      border-radius: var(--r-pill);
     }
     .follow {
       display: flex;
@@ -599,7 +464,7 @@ export class ChatSession {
       align-items: flex-start;
       gap: 6px;
       margin-top: 2px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .ask {
       display: flex;
@@ -634,7 +499,7 @@ export class ChatSession {
       background: none;
       color: var(--fg);
       font: inherit;
-      font-size: 13.5px;
+      font-size: var(--fs-sm);
       line-height: 18px;
     }
     .send {
@@ -659,7 +524,7 @@ export class ChatSession {
       background: currentColor;
     }
     .hint {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       padding-left: 14px;
     }
   `,
@@ -673,15 +538,16 @@ export class AiChat {
   readonly reveal = output<string>();
   readonly collapse = output<void>();
 
-  protected readonly chat = inject(ChatSession);
-  private readonly assist = inject(AssistService);
+  private readonly chat = inject(ChatBloc);
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('log');
   private readonly boxEl = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
 
-  protected readonly info = resource({ loader: () => this.assist.info() });
+  protected readonly info = this.chat.info;
+  protected readonly turns = this.chat.turns;
+  protected readonly busy = this.chat.busy;
 
   protected readonly placeholder = computed(() =>
-    this.chat.turns().length
+    this.turns().length
       ? 'Ask a follow-up…'
       : this.dashboard()?.tiles.length
         ? 'Ask about this dashboard…'
@@ -689,9 +555,10 @@ export class AiChat {
   );
 
   constructor() {
+    this.chat.add({ type: 'opened' });
     // Follow the answer as it streams in.
     effect(() => {
-      this.chat.turns();
+      this.turns();
       requestAnimationFrame(() => this.scrollDown());
     });
   }
@@ -713,12 +580,24 @@ export class AiChat {
   }
 
   protected send(question: string): void {
-    void this.chat.ask(question, this.dashboard());
+    this.chat.add({ type: 'asked', question, dashboard: this.dashboard() });
+  }
+
+  protected retry(): void {
+    this.chat.add({ type: 'retried', dashboard: this.dashboard() });
+  }
+
+  protected stop(): void {
+    this.chat.add({ type: 'stopped' });
+  }
+
+  protected clear(): void {
+    this.chat.add({ type: 'cleared', conversationId: crypto.randomUUID() });
   }
 
   protected submit(): void {
     const box = this.boxEl().nativeElement;
-    if (this.chat.busy() || !box.value.trim()) return;
+    if (this.busy() || !box.value.trim()) return;
     this.send(box.value);
     box.value = '';
     this.grow();

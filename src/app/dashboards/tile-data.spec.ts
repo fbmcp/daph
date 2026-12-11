@@ -14,7 +14,7 @@ import {
   terminalRanking,
   totalView,
 } from './tile-data';
-import { SummaryTotalDto } from '../api/generated/models';
+import type { SummaryTotalDto } from '../api/generated/models';
 
 const row = (r: Partial<SummaryTotalDto>): SummaryTotalDto => ({
   workflow: null,

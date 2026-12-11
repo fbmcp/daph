@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import type { ConfigChange } from '../data/models/fleet';
+import type { Row } from '../data/models/records';
 import type {
-  ConfigChange,
-  RowDto,
-  SandboxConditionDto,
-  SandboxLineDto,
+  SandboxCondition,
+  SandboxLine,
   SandboxRunResponse,
-  SandboxTerminalDto,
-} from '../api/generated/models';
+  SandboxTerminal,
+} from '../data/models/sandbox';
 
 /**
  * The sandbox page's logic, without Angular: reading the engine's result into
@@ -60,10 +60,10 @@ export function rowTime(eventTs: unknown): string | null {
 }
 
 /**
- * A report row (one NDJSON object, column name → value) as the rows table's RowDto. The id is the row's
+ * A report row (one NDJSON object, column name → value) as the rows table's Row. The id is the row's
  * place in the result, since nothing was stored.
  */
-export function toRowDto(o: Record<string, unknown>, index: number, idPrefix = 'r'): RowDto {
+export function toRowDto(o: Record<string, unknown>, index: number, idPrefix = 'r'): Row {
   const attrs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) {
     if (!STANDARD.has(k) && v !== null && v !== undefined) attrs[k] = v;
@@ -90,13 +90,13 @@ export function toRowDto(o: Record<string, unknown>, index: number, idPrefix = '
     ts,
     rule: str(o['rule']),
     receivedAt: '',
-    attrs: attrs as RowDto['attrs'],
+    attrs: attrs as Row['attrs'],
     masked: [],
   };
 }
 
 /** The result's rows, and its rule rows, as RowDtos. */
-export function resultRows(r: SandboxRunResponse): { rows: RowDto[]; ruleRows: RowDto[] } {
+export function resultRows(r: SandboxRunResponse): { rows: Row[]; ruleRows: Row[] } {
   return {
     rows: (r.rows ?? []).map((o, i) => toRowDto(o as Record<string, unknown>, i, 'r')),
     ruleRows: (r.ruleRows ?? []).map((o, i) => toRowDto(o as Record<string, unknown>, i, 'f')),
@@ -118,7 +118,7 @@ export interface TerminalLine {
   error: string | null;
 }
 
-export function terminalLines(terminals: readonly SandboxTerminalDto[]): TerminalLine[] {
+export function terminalLines(terminals: readonly SandboxTerminal[]): TerminalLine[] {
   return terminals.map((t) => {
     const from = SOURCE_TEXT[t.source] ?? `from ${t.source}`;
     const where = t.file
@@ -151,10 +151,10 @@ export const VERDICT_TEXT: Record<string, string> = {
 };
 
 export function filterLines(
-  lines: readonly SandboxLineDto[],
+  lines: readonly SandboxLine[],
   verdict: VerdictFilter,
   text: string,
-): SandboxLineDto[] {
+): SandboxLine[] {
   const needle = text.trim().toLowerCase();
   return lines.filter(
     (l) =>
@@ -168,8 +168,8 @@ export function filterLines(
  * JSON pointer so the user can find it. Null for a kept line or an unknown condition.
  */
 export function whyNot(
-  line: SandboxLineDto,
-  conditions: readonly SandboxConditionDto[],
+  line: SandboxLine,
+  conditions: readonly SandboxCondition[],
 ): { text: string; path: string } | null {
   if (line.verdict === 'matched') return null;
   if (line.verdict === 'malformed')

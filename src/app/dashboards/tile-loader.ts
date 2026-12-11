@@ -2,21 +2,32 @@
 // SPDX-License-Identifier: MIT
 
 import { inject, Injectable } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { getRowSeries } from '../api/generated/functions';
-import { GetSummaryTotals$Params } from '../api/generated/functions';
-import { QueryFilterDto, QueryGroupByDto, MeasureDistributionDto, TileSpec } from '../api/generated/models';
+import { RecordsRepository } from '../data/records.repository';
+import type { TileSpec } from '../data/dashboard-types';
+import type {
+  MeasureDistribution,
+  QueryFilter,
+  QueryGroupBy,
+  TotalsParams,
+} from '../data/models/analytics';
 import type { CohortData } from '../charts/cohort-chart';
 import type { GridData } from '../charts/grid-chart';
 import { ChartData } from '../charts/time-chart';
 import { toQueryGrid, toQueryTimeChart } from '../graphs/query-model';
-import { DataService } from '../core/data';
+import { AnalyticsRepository } from '../data/analytics.repository';
+import { RulesRepository } from '../data/rules.repository';
+import { WorkflowsRepository } from '../data/workflows.repository';
 import { datasetOf } from '../core/dataset';
 import { DataClock } from '../core/data-clock';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
 import { HeatRow, heatRows } from '../graphs/heatmap';
 import { dailyChart, histogramChart, mergeHistograms } from '../graphs/view';
-import { Comparison, compareToUsual, thresholdsOf } from '../overview/attention';
+import {
+  Comparison,
+  compareToUsual,
+  resolveThresholds,
+  thresholdOverrides,
+} from '../overview/attention';
 import {
   categoryRanking,
   categoryTrendChart,
@@ -79,7 +90,7 @@ export type TileView =
   | { kind: 'grid'; range: Range; grid: GridData; what: string }
   /** The best N subjects against everyone, by one factor (a measures tile with `top`). */
   | { kind: 'cohort'; range: Range; cohort: CohortData }
-  | { kind: 'spread'; range: Range; dist: MeasureDistributionDto; measure: string }
+  | { kind: 'spread'; range: Range; dist: MeasureDistribution; measure: string }
   /**
    * Every workflow against its own usual (the Explore heatmap): the most unusual rows, at most `limit`. `dayBefore`:
    * cells under a day are compared with the same time the day before. `more`: the rows left out.
@@ -105,9 +116,11 @@ const sumMatched = (rows: { matched: number | string }[]) =>
  */
 @Injectable({ providedIn: 'root' })
 export class TileLoader {
-  private readonly data = inject(DataService);
+  private readonly analyticsRepo = inject(AnalyticsRepository);
+  private readonly rulesRepo = inject(RulesRepository);
+  private readonly workflowsRepo = inject(WorkflowsRepository);
   private readonly clock = inject(DataClock);
-  private readonly api = inject(Api);
+  private readonly recordsRepo = inject(RecordsRepository);
 
   /** `now` defaults to the newest data's time, so old logs fill the tiles. */
   async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
@@ -122,8 +135,7 @@ export class TileLoader {
       Terminal: spec.terminal ?? undefined,
     };
     // Summaries are read one workflow at a time and added up: an older fbmcp-c matches `Workflow=a,b` as one id.
-    const totals = (params: Omit<GetSummaryTotals$Params, 'Workflow'>) =>
-      this.data.totalsOf(params, wfs);
+    const totals = (params: TotalsParams) => this.analyticsRepo.totalsOf(params, wfs);
     const span = (r: Pick<Range, 'from' | 'to'>) => ({ From: iso(r.from), To: iso(r.to) });
     const compared = spec.compare === 'previousPeriod';
 
@@ -157,7 +169,7 @@ export class TileLoader {
         return { kind: 'rank', range, rows: terminalRanking(rows, before, limit), compared };
       }
       case 'categories': {
-        const page = await this.data.categories({
+        const page = await this.analyticsRepo.categories({
           Workflow: scope.Workflow,
           Name: spec.category ?? undefined,
           ...span(range),
@@ -166,7 +178,7 @@ export class TileLoader {
         return { kind: 'rank', range, rows: categoryRanking(page.items, limit), compared: false };
       }
       case 'categoryTrend': {
-        const rows = await this.data.categoryTotals({
+        const rows = await this.analyticsRepo.categoryTotals({
           Workflow: scope.Workflow,
           Name: spec.category ?? undefined,
           ...span(range),
@@ -177,7 +189,7 @@ export class TileLoader {
       }
       case 'timeline': {
         const by = spec.by ?? undefined;
-        const h = await this.data.histogram({
+        const h = await this.analyticsRepo.histogram({
           ...scope,
           ...span(range),
           Text: spec.text ?? undefined,
@@ -204,10 +216,14 @@ export class TileLoader {
         };
         // Whole days come from the rule summaries; shorter ranges from the per-minute rollups.
         if (range.to - range.from >= 3 * DAY) {
-          const totals = await this.data.ruleTotals({ ...rule, ...span(range), By: 'day,outcome' });
+          const totals = await this.rulesRepo.ruleTotals({
+            ...rule,
+            ...span(range),
+            By: 'day,outcome',
+          });
           return { kind: 'chart', range, chart: dailyOutcomeChart(totals, range) };
         }
-        const h = await this.data.ruleHistogram({
+        const h = await this.rulesRepo.ruleHistogram({
           ...rule,
           ...span(range),
           By: 'outcome',
@@ -217,7 +233,7 @@ export class TileLoader {
       }
       case 'ruleDurations': {
         const d = durationData(
-          await this.data.ruleDurations({
+          await this.rulesRepo.ruleDurations({
             Workflow: scope.Workflow,
             Rule: spec.rule ?? undefined,
             Terminal: scope.Terminal,
@@ -238,7 +254,7 @@ export class TileLoader {
           spec.agg === 'min' || spec.agg === 'max' || spec.agg === 'last' || spec.agg === 'sum'
             ? spec.agg
             : 'avg';
-        const s = await this.api.invoke(getRowSeries, {
+        const s = await this.recordsRepo.series({
           ...scope,
           ...span(range),
           Text: spec.text ?? undefined,
@@ -279,7 +295,7 @@ export class TileLoader {
       }
       case 'workflows': {
         // Every workflow, or only the tile's set.
-        const known = (await this.data.workflows())
+        const known = (await this.workflowsRepo.workflows())
           .filter((w) => wfs.length < 2 || wfs.includes(w.id))
           .sort((a, b) => a.id.localeCompare(b.id));
         const ids = known.map((w) => w.id);
@@ -288,16 +304,21 @@ export class TileLoader {
         // The same buckets, shifted: the day before (under 3 days), or the period before (for "× before").
         // Every read is one request for all workflows, split by workflow on the server.
         const histograms = (r: Pick<Range, 'from' | 'to'>) =>
-          this.data.workflowHistograms({ Terminal: t, ...span(r), Buckets: HEAT_BUCKETS }, ids);
+          this.analyticsRepo.workflowHistograms(
+            { Terminal: t, ...span(r), Buckets: HEAT_BUCKETS },
+            ids,
+          );
         const before = previousRange(range);
         const [chart, dayBefore, previousTotals] = await Promise.all([
           daily
-            ? this.data.totals({ Terminal: t, ...span(range), By: 'workflow,day' }).then((rows) =>
-                dailyChart(
-                  ids.map((wf) => ({ label: wf, totals: rows.filter((r) => r.workflow === wf) })),
-                  range,
-                ),
-              )
+            ? this.analyticsRepo
+                .totals({ Terminal: t, ...span(range), By: 'workflow,day' })
+                .then((rows) =>
+                  dailyChart(
+                    ids.map((wf) => ({ label: wf, totals: rows.filter((r) => r.workflow === wf) })),
+                    range,
+                  ),
+                )
             : histograms(range).then((h) => histogramChart(mergeHistograms(h))),
           daily
             ? Promise.resolve(undefined)
@@ -305,21 +326,26 @@ export class TileLoader {
                 histogramChart(mergeHistograms(h)),
               ),
           daily
-            ? this.data
+            ? this.analyticsRepo
                 .totals({ Terminal: t, ...span(before), By: 'workflow' })
                 .then((rows) => ids.map((wf) => sumMatched(rows.filter((r) => r.workflow === wf))))
-            : this.data
+            : this.analyticsRepo
                 .workflowHistograms({ Terminal: t, ...span(before), Buckets: 1 }, ids)
                 .then((h) => h.map((x) => x.histogram.total)),
         ]);
         const previous = previousTotals;
-        const all = heatRows(chart, dayBefore);
+        const own = thresholdOverrides(spec.thresholds);
+        const all = heatRows(chart, dayBefore, own);
         const changes = new Map(
           all.map((r) => {
             const i = ids.indexOf(r.label);
             return [
               r.label,
-              compareToUsual(r.total, previous[i] ?? 0, thresholdsOf(known[i]?.thresholds)),
+              compareToUsual(
+                r.total,
+                previous[i] ?? 0,
+                resolveThresholds(known[i]?.thresholds, own),
+              ),
             ];
           }),
         );
@@ -344,7 +370,7 @@ export class TileLoader {
     field?: string | null,
   ): Promise<string[] | undefined> {
     if (!workflow || !field) return undefined;
-    const w = (await this.data.workflows()).find((x) => x.id === workflow);
+    const w = (await this.workflowsRepo.workflows()).find((x) => x.id === workflow);
     return datasetOf(w).order[field];
   }
 
@@ -359,13 +385,16 @@ export class TileLoader {
       ...measureDays(range),
     };
     if (spec.kind === 'measureSpread') {
-      const dist = await this.data.measureDistribution({ ...base, Value: spec.value ?? undefined });
+      const dist = await this.analyticsRepo.measureDistribution({
+        ...base,
+        Value: spec.value ?? undefined,
+      });
       return { kind: 'spread', range: shown, dist, measure: spec.measure ?? '' };
     }
     const limit = Number(spec.limit ?? 10);
     if (spec.top) {
       // Who the best are: the top subjects by their average, spread over the factor's values, against everyone.
-      const joined = await this.data.joinGroups(topJoin(spec, measureDays(range)));
+      const joined = await this.analyticsRepo.joinGroups(topJoin(spec, measureDays(range)));
       return {
         kind: 'cohort',
         range: shown,
@@ -381,7 +410,7 @@ export class TileLoader {
     if (spec.dimension2) {
       // Two factors: fbmcp-c joins by subject and answers one cell per pair of values.
       const agg = groupedAgg(spec);
-      const joined = await this.data.joinGroups(crossJoin(spec, measureDays(range)));
+      const joined = await this.analyticsRepo.joinGroups(crossJoin(spec, measureDays(range)));
       return {
         kind: 'grid',
         range: shown,
@@ -403,7 +432,7 @@ export class TileLoader {
     if (spec.dimensionWorkflow) {
       // Grouped by a dimension of a linked workflow: fbmcp-c joins the two by subject.
       const agg = groupedAgg(spec);
-      const joined = await this.data.joinGroups(groupedJoin(spec, measureDays(range)));
+      const joined = await this.analyticsRepo.joinGroups(groupedJoin(spec, measureDays(range)));
       return {
         kind: 'rank',
         range: shown,
@@ -424,7 +453,7 @@ export class TileLoader {
     const agg = measureAgg(spec);
     const sort = measureSort(agg);
     // Percentiles have no sort of their own: the largest groups are read and ranked here.
-    const page = await this.data.measures({
+    const page = await this.analyticsRepo.measures({
       ...base,
       Sort: sort,
       Desc: true,
@@ -436,7 +465,8 @@ export class TileLoader {
       additive || !spec.dimension
         ? null
         : (measureRanking(
-            (await this.data.measures({ ...base, Dimension: undefined, PageSize: 1 })).items,
+            (await this.analyticsRepo.measures({ ...base, Dimension: undefined, PageSize: 1 }))
+              .items,
             agg,
             1,
           )[0]?.value ?? null);
@@ -469,7 +499,7 @@ export class TileLoader {
     const effAgg = aggRaw === 'n' ? 'count' : aggRaw === 'median' ? 'p50' : aggRaw;
     const alias = spec.measure ? `${spec.measure}_${effAgg}` : 'count';
 
-    const groupBy: QueryGroupByDto[] = [];
+    const groupBy: QueryGroupBy[] = [];
     if (spec.groupBy?.length) {
       for (const f of spec.groupBy) {
         groupBy.push(f === '@time' ? { field: '@time', bucket: 'auto' } : { field: f });
@@ -487,7 +517,7 @@ export class TileLoader {
       }
     }
 
-    const filters: QueryFilterDto[] = (spec.filters ?? []).map((f) => ({
+    const filters: QueryFilter[] = (spec.filters ?? []).map((f) => ({
       field: f.field,
       op: f.op,
       ...(f.value != null ? { value: f.value } : {}),
@@ -500,7 +530,7 @@ export class TileLoader {
       filters.unshift({ field: '@source', op: 'eq', value: spec.terminal });
     }
 
-    const res = await this.data.queryAnalytics({
+    const res = await this.analyticsRepo.queryAnalytics({
       workflow: primary,
       ...(wfs.length > 1 ? { workflows: wfs } : {}),
       ...(range ? { time: { from: iso(range.from), to: iso(range.to), bucket: 'auto' } } : {}),

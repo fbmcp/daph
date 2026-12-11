@@ -1,23 +1,22 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { createAgent, disableAgent, enableAgent, listAgents } from '../api/generated/functions';
-import { AgentDto } from '../api/generated/models';
-import { validAgentId } from './admin-model';
+import type { Agent } from '../data/models/fleet';
+import { AgentsBloc } from './agents.bloc';
 import { relativeTime } from './format';
 
 @Component({
   selector: 'app-agents-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AgentsBloc],
   imports: [RouterLink],
   template: `
     <div class="intro">
       <div class="title">
         <h2>Agents</h2>
-        <button class="btn small" (click)="enrolling.set(!enrolling())">Enroll an agent</button>
+        <button class="btn small" (click)="toggleForm()">Enroll an agent</button>
       </div>
       <p class="muted">
         The fbmcp-w instances that analyze archives. A disabled agent gets no work and its calls are
@@ -142,56 +141,28 @@ import { relativeTime } from './format';
   `,
 })
 export class AgentsSettings {
-  private readonly api = inject(Api);
+  private readonly bloc = inject(AgentsBloc);
   protected readonly ago = relativeTime;
-  protected readonly list = resource({ loader: () => this.api.invoke(listAgents) });
-  protected readonly busy = signal<string | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly enrolling = signal(false);
+  protected readonly list = this.bloc.list;
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
+  protected readonly enrolling = computed(() => this.bloc.state().enrolling);
 
-  protected async enroll(id: string, displayName: string): Promise<void> {
-    const agentId = id.trim();
-    if (!validAgentId(agentId)) {
-      this.error.set('An agent id has lowercase letters, digits and dashes, e.g. agent-7.');
-      return;
-    }
-    this.busy.set('+');
-    this.error.set(null);
-    try {
-      await this.api.invoke(createAgent, {
-        body: { id: agentId, displayName: displayName.trim() || null },
-      });
-      this.enrolling.set(false);
-      this.list.reload();
-    } catch {
-      this.error.set(
-        `${agentId} could not be enrolled. The id may be taken, or it needs the admin role.`,
-      );
-    } finally {
-      this.busy.set(null);
-    }
+  protected toggleForm(): void {
+    this.bloc.add({ type: 'enrollFormToggled' });
   }
 
-  protected async toggle(a: AgentDto): Promise<void> {
+  protected enroll(id: string, displayName: string): void {
+    this.bloc.add({ type: 'enrollPressed', id, displayName });
+  }
+
+  protected toggle(a: Agent): void {
+    const name = a.displayName ?? a.id;
     if (
       !a.disabled &&
-      !confirm(
-        `Disable ${a.displayName ?? a.id}? It gets no work and its calls are refused until enabled again.`,
-      )
-    ) {
+      !confirm(`Disable ${name}? It gets no work and its calls are refused until enabled again.`)
+    )
       return;
-    }
-    this.busy.set(a.id);
-    this.error.set(null);
-    try {
-      await this.api.invoke(a.disabled ? enableAgent : disableAgent, { agentId: a.id });
-      this.list.reload();
-    } catch {
-      this.error.set(
-        `${a.displayName ?? a.id} could not be ${a.disabled ? 'enabled' : 'disabled'}. Changing agents needs the admin role.`,
-      );
-    } finally {
-      this.busy.set(null);
-    }
+    this.bloc.add({ type: 'togglePressed', id: a.id, name, disabled: a.disabled });
   }
 }

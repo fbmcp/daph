@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { RunDto, RunEventDto } from '../api/generated/models';
+import type { Run, RunEvent } from '../data/models/runs';
 
 /*
  * Statistics of one run, read from what the agent reports.
@@ -12,7 +12,7 @@ import type { RunDto, RunEventDto } from '../api/generated/models';
 
 /** How long a run took in milliseconds: first event to finish, or to its latest event while running. */
 export function runDurationMs(
-  run: Pick<RunDto, 'firstEventAt' | 'lastEventAt' | 'finishedAt'>,
+  run: Pick<Run, 'firstEventAt' | 'lastEventAt' | 'finishedAt'>,
 ): number | null {
   const start = Date.parse(run.firstEventAt ?? '');
   const end = Date.parse(run.finishedAt ?? run.lastEventAt ?? '');
@@ -80,14 +80,14 @@ function first(...values: (number | null)[]): number | null {
 }
 
 export function readRunStats(
-  run: RunDto | null,
+  run: Run | null,
   result: unknown,
-  events: readonly RunEventDto[],
+  events: readonly RunEvent[],
 ): RunStats {
   const res = obj(result);
   const stats = obj(res['stats']);
   const reported = (key: string) => first(num(stats[key]), num(res[key]));
-  const data = (e: RunEventDto) => obj(e.data);
+  const data = (e: RunEvent) => obj(e.data);
 
   const fileEvents = events.filter((e) => e.type === 'file.finished');
   const samples: ResourceSample[] = events

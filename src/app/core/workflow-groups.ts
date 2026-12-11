@@ -4,7 +4,7 @@
 // Pure helpers for the user's named workflow groups. A group is a label for the
 // view: picking it picks its workflows, and the URL keeps the workflow ids.
 
-import { WorkflowGroup } from '../api/generated/models';
+import type { WorkflowGroup } from '../data/models/workflows';
 
 /** The most workflows a group holds (fbmcp-c's limit, the same as a dashboard's workflow set). */
 export const MAX_GROUP_WORKFLOWS = 20;

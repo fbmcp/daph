@@ -91,7 +91,7 @@ const pct = (n: number, total: number) => ratio(n, total) * 100;
     .legend {
       display: flex;
       gap: 14px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       margin-bottom: 6px;
     }
     .legend span {
@@ -123,7 +123,7 @@ const pct = (n: number, total: number) => ratio(n, total) * 100;
       grid-template-columns: minmax(64px, 32%) 1fr 70px;
       align-items: center;
       gap: 10px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .name {
       overflow: hidden;
@@ -152,13 +152,13 @@ const pct = (n: number, total: number) => ratio(n, total) * 100;
       flex-direction: column;
       text-align: right;
       font-variant-numeric: tabular-nums;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       line-height: 10px;
       gap: 3px;
     }
     .cap {
       margin: 8px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
   `,
 })

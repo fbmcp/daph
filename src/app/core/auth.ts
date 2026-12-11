@@ -5,8 +5,7 @@ import { inject, Injector } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { map } from 'rxjs';
-import { AuthApi } from '../auth-api/auth-api';
-import { getMe } from '../auth-api/generated/functions';
+import { SessionRepository } from '../data/session.repository';
 
 /** Sends the user to Keycloak when not signed in. */
 export const signedIn: CanActivateFn = () => {
@@ -23,12 +22,10 @@ export const signedIn: CanActivateFn = () => {
 
 /** Only admins (Keycloak client role `admin`) open the page; everyone else goes to the workspaces. */
 export const adminOnly: CanActivateFn = async () => {
-  const auth = inject(AuthApi);
+  const session = inject(SessionRepository);
   const router = inject(Router);
   try {
-    return (
-      (await auth.invoke(getMe)).roles.includes('admin') || router.createUrlTree(['/workspaces'])
-    );
+    return (await session.roles()).includes('admin') || router.createUrlTree(['/workspaces']);
   } catch {
     return router.createUrlTree(['/workspaces']);
   }

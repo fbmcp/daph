@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { QueryResponseDto } from '../../api/generated/models';
+import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
 import type { GridData } from '../../charts/grid-chart';
 import { personalFields } from '../../core/dataset';
-import { KpiCardItem } from '../shared/kpi-ribbon';
+import type { FacetRow } from '../../ui/widgets/facet-panel';
+import { KpiCardItem } from '../../ui/widgets/kpi-ribbon';
 import {
   ResolvedField,
   resolveSemanticField,
@@ -34,6 +35,38 @@ export interface SchoolsRoles {
   /** Incident breakdown dimensions (only those present in schema). */
   incidentDims: ResolvedField[];
 }
+
+/** What the dashboard flags and how much it reads. */
+export interface SchoolsConfig {
+  /** An average risk measure above this warns. */
+  riskWarn: number;
+  /** An average survey answer below this warns. */
+  surveyWarn: number;
+  /** The pass mark; wins over the workflow's own `passThreshold` slot. */
+  passThreshold?: number;
+  /** A subject is flagged from this risk value, or from this many incidents. */
+  riskFlag: number;
+  incidentFlag: number;
+  watchLimit: number;
+  directoryShown: number;
+  directoryRead: number;
+  hierarchyLimit: number;
+  cohortLimit: number;
+  surveyLimit: number;
+}
+
+export const DEFAULT_SCHOOLS_CONFIG: SchoolsConfig = {
+  riskWarn: 10,
+  surveyWarn: 3,
+  riskFlag: 15,
+  incidentFlag: 3,
+  watchLimit: 12,
+  directoryShown: 60,
+  directoryRead: 120,
+  hierarchyLimit: 60,
+  cohortLimit: 100,
+  surveyLimit: 8,
+};
 
 /**
  * Resolves all Subjects dashboard semantics purely from `dataset.dashboard.slots` + `dataset.fields`.
@@ -160,16 +193,15 @@ export function buildSchoolsKpis(opts: {
   avgRisk: number | null;
   avgSurvey: number | null;
   incidentCount: number | null;
+  config?: SchoolsConfig;
 }): KpiCardItem[] {
-  const { roles } = opts;
+  const { roles, config = DEFAULT_SCHOOLS_CONFIG } = opts;
   const items: KpiCardItem[] = [
     {
       id: 'entities',
       label: `${roles.subjectLabel}s`,
       value: opts.entityCount !== null ? INT.format(opts.entityCount) : '—',
-      sub: roles.piiCount
-        ? `${roles.piiCount} PII fields masked for viewers`
-        : 'Active roster',
+      sub: roles.piiCount ? `${roles.piiCount} PII fields masked for viewers` : 'Active roster',
       tone: 'neutral',
       clickable: false,
     },
@@ -195,7 +227,7 @@ export function buildSchoolsKpis(opts: {
       label: `Avg ${roles.riskMeasure.label}`,
       value: opts.avgRisk.toFixed(1),
       sub: 'Across records in slice',
-      tone: opts.avgRisk > 10 ? 'warn' : 'neutral',
+      tone: opts.avgRisk > config.riskWarn ? 'warn' : 'neutral',
       clickable: false,
     });
   }
@@ -205,7 +237,7 @@ export function buildSchoolsKpis(opts: {
       label: `Avg ${roles.surveyMeasures[0]!.label}`,
       value: `${opts.avgSurvey.toFixed(2)}`,
       sub: 'Survey indicator',
-      tone: opts.avgSurvey < 3 ? 'warn' : 'ok',
+      tone: opts.avgSurvey < config.surveyWarn ? 'warn' : 'ok',
       clickable: false,
     });
   }
@@ -222,9 +254,9 @@ export function buildSchoolsKpis(opts: {
   return items;
 }
 
-/** Shapes a 2D `QueryResponseDto` into `GridData` for `GridChart`, honoring custom `dataset.order`. */
+/** Shapes a 2D query answer into `GridData` for `GridChart`, honoring custom `dataset.order`. */
 export function buildCohortGrid(
-  res: QueryResponseDto | null | undefined,
+  res: AnalyticsResult | null | undefined,
   metricKey: string,
   rowLabel: string,
   colLabel: string,
@@ -274,4 +306,257 @@ export function buildCohortGrid(
       : null;
 
   return { rowLabel, colLabel, rows, cols, values, n, overall };
+}
+
+/** The range and the conditions every read shares. */
+export interface SchoolsScope {
+  from?: string;
+  to?: string;
+  filters: QueryFilter[];
+}
+
+export type WatchMode = 'primary' | 'risk' | 'incidents';
+
+const NUM = new Intl.NumberFormat();
+
+/** The URL's filters, with its entity as a condition on the top hierarchy level. */
+export function activeFilters(
+  roles: SchoolsRoles,
+  url: { entity?: string; filters: readonly QueryFilter[] },
+): QueryFilter[] {
+  const base = [...url.filters];
+  const top = roles.hierarchy[0];
+  if (url.entity && top) {
+    base.unshift({
+      field: top.field,
+      op: 'eq',
+      value: url.entity,
+      workflow: top.workflow.dto.id,
+    });
+  }
+  return base;
+}
+
+export function hierarchyValuesQuery(
+  dim: ResolvedField | undefined,
+  config: SchoolsConfig,
+): AnalyticsQuery | null {
+  if (!dim) return null;
+  return {
+    workflow: dim.workflow.dto.id,
+    groupBy: [{ field: dim.field }],
+    metrics: [{ agg: 'count', alias: 'n' }],
+    pageSize: config.hierarchyLimit,
+  };
+}
+
+/** The number of rows of one workflow in the scope. */
+export function countQuery(
+  workflow: string | undefined,
+  scope: SchoolsScope,
+): AnalyticsQuery | null {
+  return workflow ? { workflow, ...scope, metrics: [{ agg: 'count', alias: 'n' }] } : null;
+}
+
+export function assessmentQuery(roles: SchoolsRoles, scope: SchoolsScope): AnalyticsQuery | null {
+  const { primaryMeasure: pm, riskMeasure: rm } = roles;
+  const workflow = pm?.workflow.dto.id ?? rm?.workflow.dto.id;
+  if (!workflow) return null;
+  const metrics: AnalyticsQuery['metrics'] = [];
+  if (pm?.workflow.dto.id === workflow) {
+    metrics.push({ agg: 'avg', field: pm.field, alias: 'avg_pm' });
+  }
+  if (rm?.workflow.dto.id === workflow) {
+    metrics.push({ agg: 'avg', field: rm.field, alias: 'avg_rm' });
+  }
+  return metrics.length ? { workflow, ...scope, metrics } : null;
+}
+
+export function surveyQuery(
+  roles: SchoolsRoles,
+  scope: SchoolsScope,
+  config: SchoolsConfig,
+): AnalyticsQuery | null {
+  const first = roles.surveyMeasures[0];
+  if (!first) return null;
+  const workflow = first.workflow.dto.id;
+  return {
+    workflow,
+    ...scope,
+    metrics: roles.surveyMeasures
+      .filter((m) => m.workflow.dto.id === workflow)
+      .slice(0, config.surveyLimit)
+      .map((m) => ({ agg: 'avg', field: m.field, alias: m.field })),
+  };
+}
+
+/** A grouped field, naming its workflow when it is not the queried one. */
+function group(dim: ResolvedField, workflow: string) {
+  const own = dim.workflow.dto.id;
+  return { field: dim.field, ...(own === workflow ? {} : { workflow: own }) };
+}
+
+/** The average primary measure (else the row count) by an assessment dimension. */
+export function assessmentDimQuery(
+  roles: SchoolsRoles,
+  scope: SchoolsScope,
+  dim: ResolvedField | undefined,
+  order: 'byValue' | 'byName',
+): AnalyticsQuery | null {
+  if (!dim) return null;
+  const pm = roles.primaryMeasure;
+  const workflow = pm?.workflow.dto.id ?? dim.workflow.dto.id;
+  return {
+    workflow,
+    ...scope,
+    groupBy: [group(dim, workflow)],
+    metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'v' } : { agg: 'count', alias: 'v' }],
+    ...(order === 'byValue' ? { sortBy: 'v', desc: true } : { sortBy: 'group0', desc: false }),
+  };
+}
+
+export function cohortQuery(
+  roles: SchoolsRoles,
+  scope: SchoolsScope,
+  config: SchoolsConfig,
+): AnalyticsQuery | null {
+  const [a1, a2] = roles.cohortAxes;
+  if (!a1 || !a2) return null;
+  const pm = roles.primaryMeasure;
+  const workflow = pm?.workflow.dto.id ?? a1.workflow.dto.id;
+  return {
+    workflow,
+    ...scope,
+    groupBy: [group(a1, workflow), group(a2, workflow)],
+    metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'v' } : { agg: 'count', alias: 'v' }],
+    pageSize: config.cohortLimit,
+  };
+}
+
+/** Row counts by a dimension of its own workflow, most first or by name. */
+export function dimCountQuery(
+  scope: SchoolsScope,
+  dim: ResolvedField | undefined,
+  order: 'byValue' | 'byName',
+  limit?: number,
+): AnalyticsQuery | null {
+  if (!dim) return null;
+  return {
+    workflow: dim.workflow.dto.id,
+    ...scope,
+    groupBy: [{ field: dim.field }],
+    metrics: [{ agg: 'count', alias: 'n' }],
+    ...(order === 'byValue' ? { sortBy: 'n', desc: true } : { sortBy: 'group0', desc: false }),
+    ...(limit ? { pageSize: limit } : {}),
+  };
+}
+
+export function watchlistQuery(
+  roles: SchoolsRoles,
+  scope: SchoolsScope,
+  mode: WatchMode,
+  config: SchoolsConfig,
+): AnalyticsQuery | null {
+  const base = {
+    ...scope,
+    groupBy: [{ field: roles.subjectField }],
+    sortBy: 'm',
+    pageSize: config.watchLimit,
+  };
+  if (mode === 'incidents' && roles.incidents) {
+    const metrics: AnalyticsQuery['metrics'] = [{ agg: 'count', alias: 'm' }];
+    return { ...base, workflow: roles.incidents.dto.id, metrics, desc: true };
+  }
+  if (mode === 'risk' && roles.riskMeasure) {
+    const { workflow, field } = roles.riskMeasure;
+    const metrics: AnalyticsQuery['metrics'] = [{ agg: 'max', field, alias: 'm' }];
+    return { ...base, workflow: workflow.dto.id, metrics, desc: true };
+  }
+  if (!roles.primaryMeasure) return null;
+  const { workflow, field } = roles.primaryMeasure;
+  const metrics: AnalyticsQuery['metrics'] = [{ agg: 'avg', field, alias: 'm' }];
+  return { ...base, workflow: workflow.dto.id, metrics, desc: false };
+}
+
+export function directoryQuery(
+  roles: SchoolsRoles,
+  scope: SchoolsScope,
+  config: SchoolsConfig,
+): AnalyticsQuery | null {
+  const pm = roles.primaryMeasure;
+  const workflow = pm?.workflow.dto.id ?? roles.directory?.dto.id;
+  if (!workflow) return null;
+  return {
+    workflow,
+    ...scope,
+    groupBy: [{ field: roles.subjectField }],
+    metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'avg' } : { agg: 'count', alias: 'n' }],
+    sortBy: 'group0',
+    desc: false,
+    pageSize: config.directoryRead,
+  };
+}
+
+export function facetRows(
+  res: AnalyticsResult | null | undefined,
+  metricKey: string,
+  field: string | undefined,
+  filters: readonly QueryFilter[],
+  fixed = false,
+): FacetRow[] {
+  if (!field) return [];
+  const active = new Set(filters.filter((f) => f.field === field).map((f) => f.value ?? ''));
+  const severity = field.toLowerCase().includes('sev');
+  return (res?.rows ?? [])
+    .filter((r) => !!r.keys[0]?.trim())
+    .map((r) => {
+      const key = r.keys[0]!;
+      const v = r.values[metricKey] ?? r.count ?? 0;
+      return {
+        key,
+        value: v,
+        formatted: fixed ? v.toFixed(2) : NUM.format(v),
+        active: active.has(key),
+        badgeTone:
+          severity && key === 'High' ? 'danger' : severity && key === 'Medium' ? 'warn' : 'neutral',
+      };
+    });
+}
+
+export function watchlistRows(
+  res: AnalyticsResult | null | undefined,
+  mode: WatchMode,
+  passThreshold: number,
+  config: SchoolsConfig,
+) {
+  return (res?.rows ?? [])
+    .filter((r) => !!r.keys[0])
+    .map((r) => {
+      const val = r.values['m'] ?? r.count ?? 0;
+      return {
+        id: r.keys[0]!,
+        metricText: mode === 'primary' ? val.toFixed(1) : NUM.format(Math.round(val)),
+        flagged:
+          (mode === 'primary' && val < passThreshold) ||
+          (mode === 'risk' && val >= config.riskFlag) ||
+          (mode === 'incidents' && val >= config.incidentFlag),
+        count: r.count ?? 0,
+      };
+    });
+}
+
+export function directoryRows(
+  res: AnalyticsResult | null | undefined,
+  search: string,
+  config: SchoolsConfig,
+) {
+  const q = search.trim().toLowerCase();
+  return (res?.rows ?? [])
+    .filter((r) => !!r.keys[0] && (!q || r.keys[0].toLowerCase().includes(q)))
+    .slice(0, config.directoryShown)
+    .map((r) => ({
+      id: r.keys[0]!,
+      avgPrimary: r.values['avg'] ?? null,
+      count: r.count ?? 0,
+    }));
 }

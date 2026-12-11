@@ -3,11 +3,10 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { getDaphLicenseToken, listLicenses, putLicense } from '../api/generated/functions';
-import { LicensesDto, ProductLicenseDto } from '../api/generated/models';
+import type { Licenses, ProductLicense } from '../data/models/fleet';
 import { getLicensePublicKeys } from './keys';
 import { LicenseCheck, verifyLicense } from './verifier';
+import { LicensesRepository } from '../data/licenses.repository';
 
 /** daph's major version. A license covers versions up to its max_major. */
 export const DAPH_MAJOR = 4;
@@ -32,12 +31,12 @@ export interface LicenseRefusal {
  */
 @Injectable({ providedIn: 'root' })
 export class LicenseService {
-  private readonly api = inject(Api);
+  private readonly repo = inject(LicensesRepository);
 
   /** daph's license, once read. */
   readonly daph = signal<DaphLicense | null>(null);
   /** fbmcp-c's answer to GET /api/v1/licenses, once read. */
-  readonly server = signal<LicensesDto | null>(null);
+  readonly server = signal<Licenses | null>(null);
   /** The last 402 from fbmcp-c. */
   readonly refusal = signal<LicenseRefusal | null>(null);
 
@@ -59,9 +58,9 @@ export class LicenseService {
     await Promise.all([this.ensureDaph(), this.loadServer()]);
   }
 
-  async loadServer(): Promise<LicensesDto | null> {
+  async loadServer(): Promise<Licenses | null> {
     try {
-      const s = await this.api.invoke(listLicenses);
+      const s = await this.repo.licenses();
       this.server.set(s);
       return s;
     } catch {
@@ -70,9 +69,9 @@ export class LicenseService {
   }
 
   /** Stores a license in fbmcp-c (admins only). Throws fbmcp-c's reason when it is refused. */
-  async upload(product: 'fbmcp-c' | 'daph', token: string): Promise<ProductLicenseDto> {
+  async upload(product: 'fbmcp-c' | 'daph', token: string): Promise<ProductLicense> {
     try {
-      const dto = await this.api.invoke(putLicense, { product, body: { token: token.trim() } });
+      const dto = await this.repo.store(product, token.trim());
       await this.reload();
       return dto;
     } catch (e) {
@@ -106,7 +105,7 @@ export class LicenseService {
     const file = await readFileToken();
     if (file) found.push({ check: this.check(file), source: 'file' });
     try {
-      const { token } = await this.api.invoke(getDaphLicenseToken);
+      const token = await this.repo.daphToken();
       if (token) found.push({ check: this.check(token), source: 'server' });
     } catch {
       // fbmcp-c unreachable: the license alone decides.

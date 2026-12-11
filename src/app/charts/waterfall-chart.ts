@@ -72,14 +72,14 @@ interface PositionedBar extends WaterfallItem {
       background: transparent;
       text-align: left;
       cursor: pointer;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .row:hover {
       background: var(--hover);
     }
     .row[data-kind='subtotal'],
     .row[data-kind='total'] {
-      font-weight: 600;
+      font-weight: var(--fw-strong);
       background: var(--bg);
     }
     .lbl {
@@ -127,14 +127,14 @@ interface PositionedBar extends WaterfallItem {
     }
     .val {
       text-align: right;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .neg-txt {
       color: var(--danger);
     }
     .pct {
       text-align: right;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
     }
     @media (max-width: 640px) {
       .row {

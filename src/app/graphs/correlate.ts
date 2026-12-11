@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { RowDto } from '../api/generated/models';
+import type { Row } from '../data/models/records';
 import { formatDuration } from './rules';
 
 // The pure parts of related lines: the records around one line.
@@ -48,7 +48,7 @@ export function lastPages(total: number, pageSize: number): number[] {
 
 /** One related line, with its time from the line in the drawer. */
 export interface RelatedLine {
-  row: RowDto;
+  row: Row;
   /** Milliseconds from the line in the drawer; null when the row has no time. */
   offsetMs: number | null;
   /** The line in the drawer itself. */
@@ -56,7 +56,7 @@ export interface RelatedLine {
 }
 
 /** Milliseconds since the epoch of a row's time; NaN without one. */
-export function rowMs(r: RowDto): number {
+export function rowMs(r: Row): number {
   return r.ts ? Date.parse(r.ts) : NaN;
 }
 
@@ -65,21 +65,21 @@ export function rowMs(r: RowDto): number {
  * first, as fbmcp-c lists them) and `after` the nearest after it; only the `keep` nearest of each side stay.
  */
 export function mergeAround(
-  anchor: RowDto,
-  before: readonly RowDto[],
-  after: readonly RowDto[],
+  anchor: Row,
+  before: readonly Row[],
+  after: readonly Row[],
   keep = AROUND_PAGE,
 ): RelatedLine[] {
   const at = rowMs(anchor);
   const seen = new Set<string>([String(anchor.id)]);
-  const pick = (list: readonly RowDto[]) =>
+  const pick = (list: readonly Row[]) =>
     list.filter((r) => {
       const id = String(r.id);
       if (seen.has(id) || sameLine(r, anchor)) return false;
       seen.add(id);
       return true;
     });
-  const near = (list: RowDto[]) =>
+  const near = (list: Row[]) =>
     list.sort((a, b) => Math.abs(rowMs(a) - at) - Math.abs(rowMs(b) - at)).slice(0, keep);
   const rows = [...near(pick(before)), anchor, ...near(pick(after))];
   return rows
@@ -96,7 +96,7 @@ export function mergeAround(
 }
 
 /** The same record listed under another id (a second request): same run, file and line. */
-function sameLine(a: RowDto, b: RowDto): boolean {
+function sameLine(a: Row, b: Row): boolean {
   return a.runId === b.runId && a.file === b.file && a.line === b.line && a.workflow === b.workflow;
 }
 
@@ -111,7 +111,7 @@ export function formatOffset(ms: number | null): string {
  * The attributes that can link a line to other workflows' lines: text values such as a transaction or session id.
  * Numbers (durations, counts) and long text (messages) rarely name the same thing in two workflows.
  */
-export function linkableAttrs(r: RowDto): { name: string; value: string }[] {
+export function linkableAttrs(r: Row): { name: string; value: string }[] {
   const out: { name: string; value: string }[] = [];
   for (const [name, v] of Object.entries((r.attrs ?? {}) as Record<string, unknown>)) {
     if (typeof v !== 'string') continue;

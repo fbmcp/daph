@@ -1,60 +1,16 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import {
-  getWorkflow,
-  listWorkflows,
-  runSandbox,
-  storeWorkflowConfig,
-} from '../api/generated/functions';
-import { ConfigChange, JsonObject, RowDto, SandboxRunResponse } from '../api/generated/models';
 import { RowDrawer } from '../graphs/row-drawer';
 import { RowsTable } from '../graphs/rows-table';
 import { formatDuration, OUTCOME_TOKEN, isOutcome } from '../graphs/rules';
-import { ConfigEditor, configParseError } from '../settings/config-editor';
+import { ConfigEditor } from '../settings/config-editor';
 import { SegPill } from '../ui/seg-pill';
-import {
-  configDiff,
-  filterLines,
-  headline,
-  limitNote,
-  inputProblem,
-  isWorkflowId,
-  needsMachineName,
-  resultRows,
-  stoppedText,
-  terminalLines,
-  truncatedNote,
-  VERDICT_TEXT,
-  VerdictFilter,
-  versionWarning,
-  whyNot,
-  withId,
-} from './sandbox-model';
+import { VERDICT_TEXT, whyNot } from './sandbox-model';
+import { SandboxEvent, SandboxPageBloc, SaveAs, sizeText, Tab } from './sandbox-page.bloc';
 import { SandboxService } from './sandbox-service';
-
-type Tab = 'files' | 'lines' | 'matches' | 'rules' | 'summary';
-
-/** The workflow a config came from: saving makes its next revision. */
-interface Base {
-  workflowId: string;
-  revision: number | string;
-  eTag: string;
-  text: string;
-}
-
-const LINES_SHOWN = 500;
 
 /**
  * The workflow sandbox: run a config on a pasted sample or an uploaded file through
@@ -64,6 +20,7 @@ const LINES_SHOWN = 500;
 @Component({
   selector: 'app-sandbox-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [SandboxPageBloc],
   imports: [ConfigEditor, RowsTable, RowDrawer, RouterLink, SegPill],
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
   template: `
@@ -112,7 +69,7 @@ const LINES_SHOWN = 500;
       <section class="panel save fade-in">
         <div class="panel-head">
           <h2>Save</h2>
-          <button class="btn ghost small" (click)="saving.set(null)">Cancel</button>
+          <button class="btn ghost small" (click)="closeSave()">Cancel</button>
         </div>
         <div class="save-body">
           @if (base(); as b) {
@@ -165,7 +122,8 @@ const LINES_SHOWN = 500;
     <div class="grid">
       <section class="panel">
         <app-config-editor
-          [(text)]="text"
+          [text]="text()"
+          (textChange)="edit({ text: $event })"
           height="440px"
           [status]="base() ? 'From ' + base()!.workflowId + ' r' + base()!.revision : 'Not saved'"
         >
@@ -174,7 +132,7 @@ const LINES_SHOWN = 500;
               <span class="muted">Start from</span>
               <select (change)="startFrom($any($event.target).value)">
                 <option value="">{{ base()?.workflowId ?? '—' }}</option>
-                @for (w of workflows.value()?.items ?? []; track w.id) {
+                @for (w of workflows.value() ?? []; track w.id) {
                   @if (w.id !== base()?.workflowId) {
                     <option [value]="w.id">{{ w.id }}</option>
                   }
@@ -197,10 +155,10 @@ const LINES_SHOWN = 500;
       <section class="panel logs">
         <div class="panel-head">
           <div class="seg" appSegPill role="group" aria-label="Input">
-            <button [class.on]="inputMode() === 'paste'" (click)="inputMode.set('paste')">
+            <button [class.on]="inputMode() === 'paste'" (click)="edit({ inputMode: 'paste' })">
               Paste
             </button>
-            <button [class.on]="inputMode() === 'upload'" (click)="inputMode.set('upload')">
+            <button [class.on]="inputMode() === 'upload'" (click)="edit({ inputMode: 'upload' })">
               Upload file
             </button>
           </div>
@@ -214,14 +172,14 @@ const LINES_SHOWN = 500;
               spellcheck="false"
               wrap="off"
               [value]="pasted()"
-              (input)="pasted.set($any($event.target).value)"
+              (input)="edit({ pasted: $any($event.target).value })"
             ></textarea>
             <label class="field inline">
               <span class="muted">File name</span>
               <input
                 class="mono"
                 [value]="fileName()"
-                (input)="fileName.set($any($event.target).value)"
+                (input)="edit({ fileName: $any($event.target).value })"
                 title="The name the pasted data gets. A name ending in .zip is the archive's name, as archive-name sources see it in production; any other name is the file's."
               />
             </label>
@@ -232,7 +190,9 @@ const LINES_SHOWN = 500;
                 <span class="mono">{{ f.name }}</span>
                 <span class="faint">{{ size(f.size) }}</span>
               } @else {
-                <span class="muted">Choose a CSV, Excel workbook, log file, or ZIP/CAB archive</span>
+                <span class="muted"
+                  >Choose a CSV, Excel workbook, log file, or ZIP/CAB archive</span
+                >
               }
             </label>
           }
@@ -242,7 +202,7 @@ const LINES_SHOWN = 500;
               <input
                 class="mono"
                 [value]="machineName()"
-                (input)="machineName.set($any($event.target).value)"
+                (input)="edit({ machineName: $any($event.target).value })"
                 placeholder="source-01"
                 title="The config takes the source from the machine name; the sandbox runs on the server, so give the one to test."
               />
@@ -293,7 +253,7 @@ const LINES_SHOWN = 500;
           <div class="panel-head tabs-head">
             <div class="seg" appSegPill role="tablist" aria-label="Result">
               @for (t of tabs; track t.id) {
-                <button role="tab" [class.on]="tab() === t.id" (click)="tab.set(t.id)">
+                <button role="tab" [class.on]="tab() === t.id" (click)="edit({ tab: t.id })">
                   {{ t.label }}
                 </button>
               }
@@ -372,7 +332,7 @@ const LINES_SHOWN = 500;
               <div class="lines-bar">
                 <div class="seg" appSegPill role="group" aria-label="Verdict">
                   @for (v of verdicts(); track v.id) {
-                    <button [class.on]="verdict() === v.id" (click)="verdict.set(v.id)">
+                    <button [class.on]="verdict() === v.id" (click)="edit({ verdict: v.id })">
                       {{ v.label }} <span class="faint">{{ v.count }}</span>
                     </button>
                   }
@@ -381,7 +341,7 @@ const LINES_SHOWN = 500;
                   class="search"
                   placeholder="Find text"
                   [value]="lineText()"
-                  (input)="lineText.set($any($event.target).value)"
+                  (input)="edit({ lineText: $any($event.target).value })"
                 />
               </div>
               @if (r.lines?.truncated) {
@@ -398,7 +358,12 @@ const LINES_SHOWN = 500;
                     <div class="body">
                       <!-- prettier-ignore -->
                       <!-- No whitespace inside: .text keeps it (pre-wrap) and it would indent the line. -->
-                      <div class="mono text">{{ l.text }}@if (l.textTruncated) {<span class="faint">…</span>}</div>
+                      <div class="mono text">
+                        {{ l.text }}
+                        @if (l.textTruncated) {
+                          <span class="faint">…</span>
+                        }
+                      </div>
                       @if (why(l); as w) {
                         <div class="why">
                           @if (w.path) {
@@ -459,7 +424,7 @@ const LINES_SHOWN = 500;
                       <tr
                         class="clickable"
                         [class.on]="rule() === c.name"
-                        (click)="rule.set(rule() === c.name ? undefined : c.name)"
+                        (click)="edit({ rule: rule() === c.name ? undefined : c.name })"
                       >
                         <td class="mono">{{ c.name }}</td>
                         <td>{{ c.kind }}</td>
@@ -578,7 +543,7 @@ const LINES_SHOWN = 500;
     }
 
     @if (openRow(); as row) {
-      <app-row-drawer [given]="row" (closed)="openRow.set(null)" />
+      <app-row-drawer [given]="row" (closed)="edit({ openRow: null })" />
     }
   `,
   styles: `
@@ -624,7 +589,7 @@ const LINES_SHOWN = 500;
     .start {
       padding: 8px 16px;
       border-bottom: 1px solid var(--line);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .start label {
       display: flex;
@@ -635,7 +600,7 @@ const LINES_SHOWN = 500;
       margin: 0;
       padding: 8px 16px 8px 32px;
       border-bottom: 1px solid var(--line);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--s4);
     }
     .issues .bad {
@@ -653,7 +618,7 @@ const LINES_SHOWN = 500;
     .paste {
       min-height: 300px;
       resize: vertical;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       padding: 8px;
       border: 1px solid var(--line);
       border-radius: var(--r-sm);
@@ -664,7 +629,7 @@ const LINES_SHOWN = 500;
       display: flex;
       flex-direction: column;
       gap: 4px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .field.inline {
       flex-direction: row;
@@ -677,7 +642,7 @@ const LINES_SHOWN = 500;
       min-width: 220px;
     }
     .hint {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .drop {
       display: flex;
@@ -695,7 +660,7 @@ const LINES_SHOWN = 500;
       gap: 12px;
     }
     .small-text {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .result {
       margin-top: 16px;
@@ -731,7 +696,7 @@ const LINES_SHOWN = 500;
       margin-top: 16px;
     }
     h3 {
-      font-size: 13px;
+      font-size: var(--fs-sm);
       margin-bottom: 6px;
     }
     .num {
@@ -760,7 +725,7 @@ const LINES_SHOWN = 500;
       gap: 12px;
       padding: 6px 16px 6px 13px;
       border-bottom: 1px solid var(--line);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       border-left: 3px solid transparent;
     }
     .line[data-v='matched'] {
@@ -798,8 +763,8 @@ const LINES_SHOWN = 500;
     .chip {
       padding: 1px 8px;
       border: 1px solid var(--line);
-      border-radius: 999px;
-      font-size: 11.5px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-xs);
     }
     .dot {
       display: inline-block;
@@ -831,7 +796,7 @@ const LINES_SHOWN = 500;
       padding: 6px 0;
       border-bottom: 1px solid var(--line);
       word-break: break-all;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .path {
       color: var(--fg-2);
@@ -850,7 +815,7 @@ const LINES_SHOWN = 500;
   `,
 })
 export class SandboxPage {
-  private readonly api = inject(Api);
+  private readonly bloc = inject(SandboxPageBloc);
   protected readonly sandbox = inject(SandboxService);
 
   protected readonly tabs: { id: Tab; label: string }[] = [
@@ -863,277 +828,101 @@ export class SandboxPage {
   protected readonly outcomes = ['completed', 'failed', 'timeout', 'abandoned'] as const;
   protected readonly verdictText = VERDICT_TEXT;
 
-  protected readonly text = signal('{}');
-  protected readonly base = signal<Base | null>(null);
-  protected readonly inputMode = signal<'paste' | 'upload'>('paste');
-  protected readonly pasted = signal('');
-  protected readonly fileName = signal('paste.log');
-  protected readonly file = signal<File | null>(null);
-  protected readonly machineName = signal('');
-  protected readonly running = signal(false);
-  protected readonly result = signal<SandboxRunResponse | null>(null);
-  protected readonly notice = signal<{
-    kind: 'ok' | 'error';
-    text: string;
-    link?: string[];
-  } | null>(null);
-  protected readonly saving = signal<{
-    as: 'revision' | 'new';
-    name: string;
-    busy: boolean;
-  } | null>(null);
-
-  protected readonly tab = signal<Tab>('lines');
-  protected readonly verdict = signal<VerdictFilter>('all');
-  protected readonly lineText = signal('');
-  protected readonly rule = signal<string | undefined>(undefined);
-  protected readonly openRow = signal<RowDto | null>(null);
-
-  protected readonly workflows = resource({
-    loader: () => this.api.invoke(listWorkflows, { PageSize: 500 }),
-  });
-
-  protected readonly parseError = computed(() => configParseError(this.text()));
-  private readonly config = computed(() =>
-    this.parseError() ? null : (JSON.parse(this.text() || '{}') as Record<string, unknown>),
-  );
-  protected readonly askMachine = computed(() => needsMachineName(this.config()));
-
-  /** Config edits, input or a result that a navigation would lose. */
-  protected readonly dirty = computed(
-    () =>
-      this.text() !== (this.base()?.text ?? '{}') ||
-      this.pasted() !== '' ||
-      this.file() !== null ||
-      this.result() !== null,
-  );
-
-  protected readonly maxBytes = computed(() =>
-    Number(this.sandbox.status()?.maxUploadBytes ?? 5242880),
-  );
-  protected readonly maxText = computed(() => this.size(this.maxBytes()));
-  protected readonly inputNote = computed(() =>
-    inputProblem(
-      { file: this.inputMode() === 'upload' ? this.file() : null, text: this.pasted() },
-      this.maxBytes(),
-    ),
-  );
-  protected readonly canRun = computed(
-    () =>
-      this.sandbox.runnable() &&
-      !this.running() &&
-      !this.parseError() &&
-      this.inputNote() === null &&
-      (!this.askMachine() || this.machineName().trim() !== ''),
-  );
-
-  protected readonly versionNote = computed(() => {
-    const s = this.sandbox.status();
-    return s ? versionWarning(s.engineVersion, s.agentVersions) : null;
-  });
-
-  protected readonly issues = computed(() => this.result()?.issues ?? []);
-  protected readonly stopped = computed(() => {
-    const r = this.result();
-    return r ? stoppedText(r) : null;
-  });
-  protected readonly terminals = computed(() => terminalLines(this.result()?.run?.terminals ?? []));
-  protected readonly limit = computed(() => {
-    const r = this.result();
-    return r ? limitNote(r) : null;
-  });
-  protected readonly head = computed(() => {
-    const r = this.result();
-    return r ? headline(r) : '';
-  });
-  protected readonly rows = computed(() => resultRows(this.result() ?? {}));
-  protected readonly rowsNote = computed(() =>
-    truncatedNote(this.rows().rows.length, this.result()?.rowsTotal, 'matched rows'),
-  );
-  protected readonly flowsNote = computed(() =>
-    truncatedNote(this.rows().ruleRows.length, this.result()?.ruleRowsTotal, 'flows'),
-  );
-
-  protected readonly verdicts = computed(() => {
-    const l = this.result()?.lines;
-    const n = (v: unknown) => Number(v ?? 0);
-    return [
-      { id: 'all' as const, label: 'All', count: n(l?.total) },
-      { id: 'matched' as const, label: 'Matched', count: n(l?.matched) },
-      { id: 'stepOnly' as const, label: 'Rule step only', count: n(l?.stepOnly) },
-      { id: 'notMatched' as const, label: 'Not matched', count: n(l?.notMatched) },
-      { id: 'malformed' as const, label: 'Malformed', count: n(l?.malformed) },
-    ];
-  });
-  private readonly filteredLines = computed(() =>
-    filterLines(this.result()?.lines?.lines ?? [], this.verdict(), this.lineText()),
-  );
-  protected readonly shownLines = computed(() => this.filteredLines().slice(0, LINES_SHOWN));
-  protected readonly moreLines = computed(() => this.filteredLines().length - LINES_SHOWN);
-
-  protected readonly ruleFlows = computed(() => {
-    const r = this.rule();
-    const all = this.rows().ruleRows;
-    return r ? all.filter((x) => x.rule === r) : all;
-  });
-
-  protected readonly summaryKeys = computed(() => {
-    const keys = new Set<string>();
-    for (const s of this.result()?.run?.summary ?? [])
-      Object.keys(s.group).forEach((k) => keys.add(k));
-    return [...keys];
-  });
-
-  protected readonly changes = computed<ConfigChange[]>(() => {
-    const b = this.base();
-    const c = this.config();
-    if (!b || !c) return [];
-    return configDiff(JSON.parse(b.text), c);
-  });
-
-  protected readonly canSave = computed(() => {
-    const s = this.saving();
-    if (!s || this.parseError()) return false;
-    return s.as === 'new' ? isWorkflowId(s.name) : this.changes().length > 0;
-  });
+  protected readonly text = this.bloc.text;
+  protected readonly base = this.bloc.base;
+  protected readonly inputMode = this.bloc.inputMode;
+  protected readonly pasted = this.bloc.pasted;
+  protected readonly fileName = this.bloc.fileName;
+  protected readonly file = this.bloc.file;
+  protected readonly machineName = this.bloc.machineName;
+  protected readonly running = this.bloc.running;
+  protected readonly result = this.bloc.result;
+  protected readonly notice = this.bloc.notice;
+  protected readonly saving = this.bloc.saving;
+  protected readonly tab = this.bloc.tab;
+  protected readonly verdict = this.bloc.verdict;
+  protected readonly lineText = this.bloc.lineText;
+  protected readonly rule = this.bloc.rule;
+  protected readonly openRow = this.bloc.openRow;
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly parseError = this.bloc.parseError;
+  protected readonly askMachine = this.bloc.askMachine;
+  protected readonly dirty = this.bloc.dirty;
+  protected readonly maxBytes = this.bloc.maxBytes;
+  protected readonly maxText = this.bloc.maxText;
+  protected readonly inputNote = this.bloc.inputNote;
+  protected readonly canRun = this.bloc.canRun;
+  protected readonly versionNote = this.bloc.versionNote;
+  protected readonly issues = this.bloc.issues;
+  protected readonly stopped = this.bloc.stopped;
+  protected readonly terminals = this.bloc.terminals;
+  protected readonly limit = this.bloc.limit;
+  protected readonly head = this.bloc.head;
+  protected readonly rows = this.bloc.rows;
+  protected readonly rowsNote = this.bloc.rowsNote;
+  protected readonly flowsNote = this.bloc.flowsNote;
+  protected readonly verdicts = this.bloc.verdicts;
+  protected readonly shownLines = this.bloc.shownLines;
+  protected readonly moreLines = this.bloc.moreLines;
+  protected readonly ruleFlows = this.bloc.ruleFlows;
+  protected readonly summaryKeys = this.bloc.summaryKeys;
+  protected readonly changes = this.bloc.changes;
+  protected readonly canSave = this.bloc.canSave;
 
   constructor() {
-    void this.sandbox.check(true);
-    const h = this.sandbox.take();
-    if (h) {
-      this.base.set({
-        workflowId: h.workflowId,
-        revision: h.revision,
-        eTag: h.eTag,
-        text: h.savedText,
-      });
-      this.text.set(h.text);
-    }
+    this.bloc.add({ type: 'opened', handoff: this.sandbox.take() });
   }
 
   protected beforeUnload(e: BeforeUnloadEvent): void {
     if (this.dirty()) e.preventDefault();
   }
 
-  /** Loads another workflow's latest config as the starting point. */
-  protected async startFrom(id: string): Promise<void> {
-    if (!id) return;
+  protected edit(edit: Extract<SandboxEvent, { type: 'edited' }>['edit']): void {
+    this.bloc.add({ type: 'edited', edit });
+  }
+
+  protected startFrom(workflowId: string): void {
+    if (!workflowId) return;
     if (this.dirty() && !confirm('Replace the config in the sandbox? Your edits are lost.')) return;
-    try {
-      const rev = await this.api.invoke(getWorkflow, { workflowId: id });
-      const t = JSON.stringify(rev.config, null, 2);
-      this.base.set({ workflowId: id, revision: rev.revision, eTag: rev.eTag, text: t });
-      this.text.set(t);
-      this.result.set(null);
-      this.notice.set(null);
-    } catch {
-      this.notice.set({ kind: 'error', text: 'The workflow could not be loaded.' });
-    }
+    this.bloc.add({ type: 'startPicked', workflowId });
   }
 
   protected pick(files: FileList | null): void {
-    this.file.set(files?.[0] ?? null);
+    this.edit({ file: files?.[0] ?? null });
   }
 
-  protected async run(): Promise<void> {
-    if (!this.canRun()) return;
-    this.running.set(true);
-    this.notice.set(null);
-    this.openRow.set(null);
-    const upload = this.inputMode() === 'upload';
-    try {
-      const r = await this.api.invoke(runSandbox, {
-        body: {
-          config: this.text(),
-          machineName: this.askMachine() ? this.machineName().trim() : null,
-          fileName: upload ? null : this.fileName().trim() || null,
-          text: upload ? null : this.pasted(),
-          file: upload ? this.file() : null,
-        },
-      });
-      this.result.set(r);
-      this.rule.set(undefined);
-      if (r.status === 'ok') this.tab.set((r.lines?.lines?.length ?? 0) > 0 ? 'lines' : 'files');
-    } catch (e) {
-      const err = e as HttpErrorResponse;
-      this.notice.set({ kind: 'error', text: runError(err) });
-      if (err.status === 503) void this.sandbox.check(true);
-    } finally {
-      this.running.set(false);
-    }
+  protected run(): void {
+    this.bloc.add({ type: 'runPressed' });
   }
 
   protected discard(): void {
-    if (!confirm('Clear the config edits, the input and the result?')) return;
-    this.text.set(this.base()?.text ?? '{}');
-    this.pasted.set('');
-    this.file.set(null);
-    this.machineName.set('');
-    this.result.set(null);
-    this.notice.set(null);
-    this.saving.set(null);
-    this.openRow.set(null);
+    if (confirm('Clear the config edits, the input and the result?'))
+      this.bloc.add({ type: 'discarded' });
   }
 
   protected openSave(): void {
-    const b = this.base();
-    const id = (this.config()?.['id'] as string | undefined) ?? '';
-    this.saving.set({ as: b ? 'revision' : 'new', name: b ? '' : id, busy: false });
+    this.bloc.add({ type: 'saveOpened' });
   }
 
-  protected saveAs(as: 'revision' | 'new'): void {
-    this.saving.update((s) => (s ? { ...s, as } : s));
+  protected closeSave(): void {
+    this.bloc.add({ type: 'saveClosed' });
+  }
+
+  protected saveAs(as: SaveAs): void {
+    this.bloc.add({ type: 'saveAsPicked', as });
   }
 
   protected saveName(name: string): void {
-    this.saving.update((s) => (s ? { ...s, name: name.trim() } : s));
+    this.bloc.add({ type: 'nameTyped', name });
   }
 
-  protected async save(): Promise<void> {
-    const s = this.saving();
-    const config = this.config();
-    if (!s || !config || !this.canSave()) return;
-    const b = this.base();
-    const workflowId = s.as === 'new' ? s.name : b!.workflowId;
-    this.saving.set({ ...s, busy: true });
-    try {
-      const rev = await this.api.invoke(storeWorkflowConfig, {
-        workflowId,
-        // A revision only on top of the one loaded; a new workflow only if the id is free.
-        ...(s.as === 'new' ? { 'If-None-Match': '*' } : { 'If-Match': b!.eTag }),
-        body: { config: withId(config, workflowId) as JsonObject },
-      });
-      const t = JSON.stringify(rev.config, null, 2);
-      this.base.set({ workflowId, revision: rev.revision, eTag: rev.eTag, text: t });
-      this.text.set(t);
-      this.saving.set(null);
-      this.notice.set({
-        kind: 'ok',
-        text: `Saved as revision ${rev.revision} of ${workflowId}. Agents pick it up on their next sync.`,
-        link: ['/settings/workflows', workflowId],
-      });
-    } catch (e) {
-      this.saving.set({ ...s, busy: false });
-      const err = e as HttpErrorResponse;
-      this.notice.set({
-        kind: 'error',
-        text:
-          err.status === 412
-            ? s.as === 'new'
-              ? `A workflow named ${workflowId} exists already. Pick another id, or start from it.`
-              : `${workflowId} changed since you loaded it. Copy your edits, start from it again, and reapply them.`
-            : err.status === 400
-              ? 'The config was refused: ' + problemText(err.error)
-              : err.status === 403
-                ? 'Your role cannot change workflows (operator needed).'
-                : 'The config could not be saved.',
-      });
-    }
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
   }
 
   protected open(id: string): void {
     const all = [...this.rows().rows, ...this.rows().ruleRows];
-    this.openRow.set(all.find((r) => String(r.id) === id) ?? null);
+    this.edit({ openRow: all.find((r) => String(r.id) === id) ?? null });
   }
 
   protected why(l: Parameters<typeof whyNot>[0]) {
@@ -1151,9 +940,7 @@ export class SandboxPage {
   }
 
   protected size(bytes: number): string {
-    return bytes >= 1024 * 1024
-      ? `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`
-      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return sizeText(bytes);
   }
 
   protected ms(v: number | string | undefined): string {
@@ -1172,31 +959,4 @@ export class SandboxPage {
   hasUnsaved(): boolean {
     return this.dirty();
   }
-}
-
-function runError(err: HttpErrorResponse): string {
-  const detail = (err.error as { detail?: string } | null)?.detail;
-  switch (err.status) {
-    case 400:
-      return 'The request was refused: ' + problemText(err.error);
-    case 403:
-      return 'The sandbox is for operators. Your role cannot run it.';
-    case 413:
-      return detail ? `Too large: ${detail}.` : 'The input is too large.';
-    case 429:
-      return detail ? `Slow down: ${detail}.` : 'Too many runs; wait a minute.';
-    case 503:
-      return detail ? `The sandbox cannot run: ${detail}.` : 'The sandbox cannot run now.';
-    default:
-      return 'The run could not be started.';
-  }
-}
-
-function problemText(error: unknown): string {
-  const e = error as { errors?: Record<string, string[]>; detail?: string; title?: string } | null;
-  if (e?.errors)
-    return Object.entries(e.errors)
-      .map(([k, v]) => `${k}: ${v.join(', ')}`)
-      .join('; ');
-  return e?.detail ?? e?.title ?? 'invalid';
 }

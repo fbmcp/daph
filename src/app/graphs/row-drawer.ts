@@ -6,26 +6,18 @@ import {
   Component,
   computed,
   inject,
+  OnChanges,
   input,
-  linkedSignal,
   output,
-  resource,
-  signal,
 } from '@angular/core';
-import { RowDto } from '../api/generated/models';
-import { DataService } from '../core/data';
-import { datasetOf } from '../core/dataset';
+import type { Row } from '../data/models/records';
+import { RowDrawerBloc } from './row-drawer.bloc';
 import {
   AROUND_PAGE,
-  aroundWindows,
   formatOffset,
-  lastPages,
-  linkableAttrs,
   MAX_COUNTED,
-  mergeAround,
   RelatedBy,
   relatedKey,
-  rowMs,
   WindowId,
   WINDOWS,
 } from './correlate';
@@ -38,6 +30,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
 @Component({
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [RowDrawerBloc],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="backdrop" (click)="closed.emit()"></div>
@@ -189,7 +182,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
                     role="radio"
                     [class.on]="window() === w.id"
                     [attr.aria-checked]="window() === w.id"
-                    (click)="window.set(w.id)"
+                    (click)="bloc.add({ type: 'windowPicked', window: w.id })"
                   >
                     {{ w.label }}
                   </button>
@@ -244,7 +237,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     .subject-link {
       margin-left: 8px;
       font-family: var(--ub-font);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .backdrop {
       position: fixed;
@@ -291,8 +284,8 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
     h3 {
       margin: 24px 0 8px;
-      font-size: 12.5px;
-      font-weight: 500;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .raw {
@@ -307,14 +300,14 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
     .masked-note {
       margin: 6px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .tag {
       margin-left: 6px;
       padding: 0 6px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       border: 1px solid var(--line);
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
     }
     .facts {
@@ -343,10 +336,10 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       align-items: center;
       height: 22px;
       padding: 0 8px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       border: 1px solid var(--line-strong);
       font-family: var(--ub-mono);
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-2);
     }
     .lvl[data-kind='error'] {
@@ -401,7 +394,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
     .timeline li.failed .step-name {
       color: var(--danger);
-      font-weight: 600;
+      font-weight: var(--fw-strong);
     }
     .step-head {
       display: flex;
@@ -410,28 +403,28 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       flex-wrap: wrap;
     }
     .step-name {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .mode {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       padding: 0 6px;
     }
     .when {
       margin-left: auto;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .raw.small {
       margin-top: 6px;
       padding: 6px 10px;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .where {
       display: block;
       margin-top: 4px;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       word-break: break-all;
     }
     .related-bar {
@@ -447,7 +440,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
     .rel-note {
       margin: 10px 0 6px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .rel-list {
       list-style: none;
@@ -457,7 +450,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       border-radius: var(--r-sm);
       max-height: 360px;
       overflow: auto;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .rel-list li {
       border-bottom: 1px solid var(--line);
@@ -468,7 +461,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     .rel-list li.anchor {
       display: grid;
       background: color-mix(in srgb, var(--fg) 6%, transparent);
-      font-weight: 600;
+      font-weight: var(--fw-strong);
     }
     .rel-row,
     .rel-list li.anchor {
@@ -518,118 +511,40 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
     }
   `,
 })
-export class RowDrawer {
+export class RowDrawer implements OnChanges {
   readonly rowId = input<string>('');
   /** What a source is called in the row's workflow, e.g. "Site". */
   readonly sourceLabel = input('Source');
   /** The row itself: nothing is loaded, and the terminal is not a link (there is no stored data to narrow). */
-  readonly given = input<RowDto>();
+  readonly given = input<Row>();
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
   /** A related line was clicked: open it in the drawer instead. */
   readonly openRow = output<string>();
 
-  private readonly data = inject(DataService);
-  private readonly workflows = resource({ loader: () => this.data.workflows() });
-  /** What a row of this workflow is called, capitalised: "Grade", else "Record". */
-  protected rowName(workflow: string | null | undefined): string {
-    const w = (this.workflows.value() ?? []).find((x) => x.id === workflow);
-    const one = w ? datasetOf(w).labels?.one : undefined;
-    const name = one ?? 'record';
-    return name.charAt(0).toUpperCase() + name.slice(1);
-  }
-  protected readonly row = resource({
-    params: () => ({ id: this.rowId(), given: this.given() }),
-    loader: ({ params }) =>
-      params.given ? Promise.resolve(params.given) : this.data.row(params.id),
-  });
-
-  /** The config of a rule row's rule, for its step order and modes (the row's attributes alone otherwise). */
-  private readonly ruleDto = resource({
-    params: () =>
-      this.row.hasValue() && this.row.value().rule && !this.given() ? this.row.value() : undefined,
-    loader: async ({ params: r }) =>
-      (await this.data.rules(r.workflow)).find((x) => x.name === r.rule),
-  });
-
+  protected readonly bloc = inject(RowDrawerBloc);
+  protected readonly row = this.bloc.row;
+  protected readonly related = this.bloc.related;
+  protected readonly relatedBy = this.bloc.relatedBy;
+  protected readonly relatedChoices = this.bloc.relatedChoices;
+  protected readonly window = this.bloc.window;
   protected readonly String = String;
   protected readonly windows = WINDOWS;
   protected readonly aroundPage = AROUND_PAGE;
   protected readonly maxCounted = MAX_COUNTED;
   protected readonly relatedKey = relatedKey;
-  protected readonly window = signal<WindowId>('5m');
 
-  /** The ways this line links to others: its source, and each attribute that can name the same thing elsewhere. */
-  protected readonly relatedChoices = computed(() => {
-    if (this.given() || !this.row.hasValue()) return [];
-    const r = this.row.value();
-    if (Number.isNaN(rowMs(r))) return []; // No time: no window around it.
-    const out: { key: string; label: string; by: RelatedBy }[] = [];
-    if (r.terminal) {
-      const by: RelatedBy = { kind: 'source', terminal: r.terminal };
-      out.push({ key: relatedKey(by), label: `Same source (${r.terminal})`, by });
-    }
-    // A flow's attributes (outcome, failed step) belong to its rule: they name nothing in other workflows.
-    // Masked values are not the real ones: they would match nothing, and filtering on them is refused.
-    for (const a of r.rule ? [] : linkableAttrs(r).filter((x) => !r.masked.includes(x.name))) {
-      const by: RelatedBy = { kind: 'attr', name: a.name, value: a.value };
-      out.push({ key: relatedKey(by), label: `Same ${a.name}: ${a.value}`, by });
-    }
-    return out;
-  });
-
-  /** The choice in use. A new line keeps it when it has the same attribute, else uses the source. */
-  protected readonly relatedBy = linkedSignal<{ key: string; by: RelatedBy }[], RelatedBy | null>({
-    source: this.relatedChoices,
-    computation: (list, prev) =>
-      (prev?.value && list.find((c) => c.key === relatedKey(prev.value!))?.by) ??
-      list[0]?.by ??
-      null,
-  });
-
-  protected pickRelated(key: string): void {
-    const c = this.relatedChoices().find((x) => x.key === key);
-    if (c) this.relatedBy.set(c.by);
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', rowId: this.rowId(), given: this.given() });
   }
 
-  /** The lines of every workflow near this one in time, on its source or with its attribute value. */
-  protected readonly related = resource({
-    params: () => {
-      const by = this.relatedBy();
-      if (!by || !this.row.hasValue() || this.given()) return undefined;
-      const seconds = WINDOWS.find((w) => w.id === this.window())!.seconds;
-      return { row: this.row.value(), by, seconds };
-    },
-    loader: async ({ params: { row, by, seconds } }) => {
-      const w = aroundWindows(rowMs(row), seconds);
-      const filter =
-        by.kind === 'source'
-          ? { Terminal: by.terminal }
-          : { Attrs: JSON.stringify({ [by.name]: by.value }) };
-      const ask = (win: { From: string; To: string }, page: number) =>
-        this.data.rows({ ...filter, ...win, Page: page, PageSize: AROUND_PAGE });
-      const [before, afterFirst] = await Promise.all([ask(w.before, 1), ask(w.after, 1)]);
-      const afterTotal = Number(afterFirst.total);
-      // Newest first: the lines right after this one are on the last pages. A capped total has no last page.
-      const capped = afterTotal >= MAX_COUNTED;
-      let after = afterFirst.items;
-      if (capped) after = [];
-      else {
-        const pages = lastPages(afterTotal, AROUND_PAGE);
-        if (pages[0] !== 1)
-          after = (await Promise.all(pages.map((p) => ask(w.after, p)))).flatMap((x) => x.items);
-      }
-      const lines = mergeAround(row, before.items, after);
-      const total = Number(before.total) + afterTotal;
-      return {
-        lines,
-        total,
-        capped,
-        more: Number(before.total) > AROUND_PAGE || afterTotal > AROUND_PAGE,
-        workflows: new Set(lines.map((l) => l.row.workflow)).size,
-      };
-    },
-  });
+  protected rowName(workflow: string | null | undefined): string {
+    return this.bloc.rowName(workflow);
+  }
+
+  protected pickRelated(key: string): void {
+    this.bloc.add({ type: 'relatedPicked', key });
+  }
 
   protected offset(ms: number | null): string {
     return formatOffset(ms);
@@ -637,18 +552,18 @@ export class RowDrawer {
 
   protected timeline(): TimelineStep[] {
     if (!this.row.hasValue()) return [];
-    return ruleTimeline(this.row.value(), this.ruleDto.value());
+    return ruleTimeline(this.row.value(), this.bloc.ruleDto.value());
   }
 
-  protected ruleSummary(r: RowDto) {
-    return summarizeRuleRow(r, this.ruleDto.value());
+  protected ruleSummary(r: Row) {
+    return summarizeRuleRow(r, this.bloc.ruleDto.value());
   }
 
   protected dur(ms: number): string {
     return formatDuration(ms);
   }
 
-  protected entries(r: RowDto): Entry[] {
+  protected entries(r: Row): Entry[] {
     return Object.entries(r.attrs as Record<string, unknown>).map(([name, v]) => entry(name, v));
   }
 }

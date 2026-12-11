@@ -1,29 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
-import { Api } from '../api/generated/api';
-import { getWorkflow, listWorkflows, storeWorkflowConfig } from '../api/generated/functions';
-import type { JsonObject, WorkflowDto } from '../api/generated/models';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Me } from '../core/me';
-import {
-  GroupDraft,
-  groupChanges,
-  groupProblem,
-  groupRemoval,
-  MAX_SHARED_GROUP_NAME,
-  SharedGroup,
-  sharedGroups,
-  workflowGroup,
-} from '../core/shared-groups';
+import { MAX_SHARED_GROUP_NAME, SharedGroup, workflowGroup } from '../core/shared-groups';
+import { GroupsBloc } from './groups.bloc';
 
 /**
  * Settings > Groups: the shared `dataset.group` labels on workflows. A group is a filter on the dashboards, not a
@@ -33,6 +14,7 @@ import {
 @Component({
   selector: 'app-groups-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [GroupsBloc],
   template: `
     <div class="intro">
       <div>
@@ -204,7 +186,7 @@ import {
     .problem {
       margin: 0 0 12px;
       color: var(--danger);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .actions {
       display: flex;
@@ -222,142 +204,46 @@ import {
   `,
 })
 export class GroupsSettings {
-  private readonly api = inject(Api);
+  private readonly bloc = inject(GroupsBloc);
   protected readonly me = inject(Me);
   protected readonly maxName = MAX_SHARED_GROUP_NAME;
   protected readonly workflowGroup = workflowGroup;
 
-  private readonly version = signal(0);
-  protected readonly list = resource({
-    params: () => ({ v: this.version() }),
-    loader: () => this.api.invoke(listWorkflows, { PageSize: 500 }),
-  });
-
-  protected readonly workflows = computed<WorkflowDto[]>(() => this.list.value()?.items ?? []);
-  protected readonly groups = computed(() => sharedGroups(this.workflows()));
-
-  protected readonly draft = signal<GroupDraft | null>(null);
-  protected readonly problem = signal<string | null>(null);
-  protected readonly saving = signal(false);
-  protected readonly message = signal<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  protected readonly list = this.bloc.list;
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly groups = this.bloc.groups;
+  protected readonly draft = computed(() => this.bloc.state().draft);
+  protected readonly problem = computed(() => this.bloc.state().problem);
+  protected readonly saving = computed(() => this.bloc.state().saving);
+  protected readonly message = computed(() => this.bloc.state().message);
 
   protected startNew(): void {
-    if (!this.me.canChangeWorkflows()) return;
-    this.problem.set(null);
-    this.message.set(null);
-    this.draft.set({ original: null, name: '', workflows: [] });
+    if (this.me.canChangeWorkflows()) this.bloc.add({ type: 'draftOpened', group: null });
   }
 
-  protected edit(g: SharedGroup): void {
-    this.problem.set(null);
-    this.message.set(null);
-    this.draft.set({ original: g.name, name: g.name, workflows: [...g.workflows] });
+  protected edit(group: SharedGroup): void {
+    this.bloc.add({ type: 'draftOpened', group });
   }
 
   protected cancel(): void {
-    this.draft.set(null);
-    this.problem.set(null);
+    this.bloc.add({ type: 'draftClosed' });
   }
 
   protected setName(name: string): void {
-    const d = this.draft();
-    if (d) this.draft.set({ ...d, name });
+    this.bloc.add({ type: 'nameTyped', name });
   }
 
   protected toggle(id: string, checked: boolean): void {
-    const d = this.draft();
-    if (!d) return;
-    const set = new Set(d.workflows);
-    if (checked) set.add(id);
-    else set.delete(id);
-    this.draft.set({ ...d, workflows: [...set] });
+    this.bloc.add({ type: 'workflowToggled', id, checked });
   }
 
-  protected async save(): Promise<void> {
-    const d = this.draft();
-    if (!d) return;
-    const name = d.name.trim();
-    const problem = groupProblem(this.groups(), name, d.workflows, d.original);
-    if (problem) {
-      this.problem.set(problem);
-      return;
-    }
-    const changes = groupChanges(this.workflows(), { ...d, name });
-    if (!changes.size) {
-      this.cancel();
-      return;
-    }
-    if (
-      await this.apply(changes, d.original ? `Group “${name}” saved.` : `Group “${name}” created.`)
-    )
-      this.draft.set(null);
+  protected save(): void {
+    this.bloc.add({ type: 'savePressed' });
   }
 
-  protected async remove(g: SharedGroup): Promise<void> {
-    if (
-      !confirm(
-        `Delete “${g.name}”? Its ${g.workflows.length} workflow${g.workflows.length === 1 ? '' : 's'} become ungrouped.`,
-      )
-    )
-      return;
-    await this.apply(groupRemoval(this.workflows(), g.name), `Group “${g.name}” deleted.`);
+  protected remove(group: SharedGroup): void {
+    const n = group.workflows.length;
+    if (confirm(`Delete “${group.name}”? Its ${n} workflow${n === 1 ? '' : 's'} become ungrouped.`))
+      this.bloc.add({ type: 'deleteConfirmed', group });
   }
-
-  private async apply(changes: Map<string, string | null>, done: string): Promise<boolean> {
-    this.saving.set(true);
-    this.problem.set(null);
-    this.message.set(null);
-    let saved = 0;
-    const errors: string[] = [];
-    for (const [id, group] of changes) {
-      try {
-        await this.writeGroup(id, group);
-        saved++;
-      } catch (e) {
-        errors.push(`${id}: ${errorText(e)}`);
-      }
-    }
-    this.version.update((v) => v + 1);
-    this.saving.set(false);
-    if (errors.length) {
-      this.message.set({
-        kind: 'error',
-        text: `${saved} of ${changes.size} workflows saved. ${errors.join('; ')}`,
-      });
-      return false;
-    }
-    this.message.set({ kind: 'ok', text: `${done} ${saved} workflows updated.` });
-    return true;
-  }
-
-  /** Sets one workflow's `dataset.group` as a new revision; a 412 is retried once on the newer revision. */
-  private async writeGroup(id: string, group: string | null): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const rev = await this.api.invoke(getWorkflow, { workflowId: id });
-      const config = structuredClone(rev.config) as Record<string, unknown>;
-      const dataset = (config['dataset'] as Record<string, unknown> | undefined) ?? {};
-      if (group === null) delete dataset['group'];
-      else dataset['group'] = group;
-      config['dataset'] = dataset;
-      try {
-        await this.api.invoke(storeWorkflowConfig, {
-          workflowId: id,
-          'If-Match': rev.eTag,
-          body: { config: config as JsonObject },
-        });
-        return;
-      } catch (e) {
-        if (attempt === 0 && e instanceof HttpErrorResponse && e.status === 412) continue;
-        throw e;
-      }
-    }
-  }
-}
-
-function errorText(e: unknown): string {
-  if (e instanceof HttpErrorResponse) {
-    if (e.status === 403) return 'your role cannot change workflows';
-    if (e.status === 412) return 'changed meanwhile; reload and try again';
-  }
-  return 'could not save';
 }

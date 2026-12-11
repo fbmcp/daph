@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import type { OverviewWorkflowDto, SummaryTotalDto } from '../../api/generated/models';
+import type { DayTotal, WorkflowOverview } from '../../data/overview';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import {
   adaptiveMonitoringFacets,
@@ -10,6 +10,7 @@ import {
   buildMonitoringKpis,
   buildMonitoringTimeline,
   buildMonitoringVerdict,
+  DEFAULT_MONITORING_CONFIG,
 } from './monitoring-model';
 
 describe('monitoring-model', () => {
@@ -64,14 +65,14 @@ describe('monitoring-model', () => {
     } as never,
   ])[0]!;
 
-  const overview: OverviewWorkflowDto[] = [
+  const overview: WorkflowOverview[] = [
     {
       workflow: 'monitoring-crashes',
       last24h: 12,
       days: [{ day: '2025-05-09', matched: 2 }],
       terminals24h: [{ terminal: '0891', count: 10 }],
       terminalBaseline: [{ terminal: '0891', count: 1 }],
-    } as unknown as OverviewWorkflowDto,
+    } as unknown as WorkflowOverview,
     {
       workflow: 'monitoring-errors',
       last24h: 1200,
@@ -84,7 +85,7 @@ describe('monitoring-model', () => {
         { terminal: '0891', count: 100 },
         { terminal: '0890', count: 190 },
       ],
-    } as unknown as OverviewWorkflowDto,
+    } as unknown as WorkflowOverview,
   ];
 
   it('builds role-grouped KPI cards and critical fleet cards', () => {
@@ -110,9 +111,9 @@ describe('monitoring-model', () => {
   });
 
   it('builds multi-signal timeline ChartData', () => {
-    const totals: SummaryTotalDto[] = [
-      { workflow: 'monitoring-errors', day: '2025-05-09', matched: 100 } as unknown as SummaryTotalDto,
-      { workflow: 'monitoring-errors', day: '2025-05-10', matched: 500 } as unknown as SummaryTotalDto,
+    const totals: DayTotal[] = [
+      { workflow: 'monitoring-errors', day: '2025-05-09', matched: 100 } as unknown as DayTotal,
+      { workflow: 'monitoring-errors', day: '2025-05-10', matched: 500 } as unknown as DayTotal,
     ];
     const chart = buildMonitoringTimeline(totals, ['monitoring-errors']);
     expect(chart?.x.length).toBe(2);
@@ -120,27 +121,27 @@ describe('monitoring-model', () => {
   });
 
   it('computes KPI totals from dailyTotals for multi-day or custom windows even when last24h is 0', () => {
-    const zeroLast24hOverview: OverviewWorkflowDto[] = [
+    const zeroLast24hOverview: WorkflowOverview[] = [
       {
         workflow: 'monitoring-crashes',
         last24h: 0,
         days: [{ day: '2025-05-12', matched: 2 }],
         terminals24h: [],
         terminalBaseline: [],
-      } as unknown as OverviewWorkflowDto,
+      } as unknown as WorkflowOverview,
       overview[1]!,
     ];
-    const dailyTotals: SummaryTotalDto[] = [
+    const dailyTotals: DayTotal[] = [
       {
         workflow: 'monitoring-crashes',
         day: '2025-05-12',
         matched: 2,
-      } as unknown as SummaryTotalDto,
+      } as unknown as DayTotal,
       {
         workflow: 'monitoring-errors',
         day: '2025-05-12',
         matched: 2045,
-      } as unknown as SummaryTotalDto,
+      } as unknown as DayTotal,
     ];
     const kpis = buildMonitoringKpis(ws, zeroLast24hOverview, [], dailyTotals, {
       label: '30d',
@@ -151,5 +152,19 @@ describe('monitoring-model', () => {
     expect(crashes.value).toBe('2');
     expect(crashes.tone).toBe('warn');
     expect(crashes.sub).toContain('30d');
+  });
+
+  it('lets a workflow override the fleet thresholds, and the component override the workflow', () => {
+    const state = (
+      ...args: Parameters<typeof buildFleetCards> extends [unknown, unknown, unknown, ...infer R]
+        ? R
+        : never
+    ) => buildFleetCards(overview, [], [], ...args)[0]!.state;
+    const lenient = () => ({ terminalMinExtra: 100_000, eventsMinExtra: 100_000 });
+    expect(state()).toBe('critical');
+    expect(state(undefined, lenient)).toBe('healthy');
+    expect(
+      state({ ...DEFAULT_MONITORING_CONFIG, thresholds: { terminalMinExtra: 200 } }, lenient),
+    ).toBe('critical');
   });
 });

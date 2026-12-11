@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import type { QueryResponseDto } from '../../api/generated/models';
+import type { AnalyticsResult } from '../../data/query';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import { buildCohortGrid, buildSchoolsKpis, resolveSchoolsRoles } from './schools-model';
 
@@ -80,7 +80,7 @@ describe('schools-model', () => {
         { keys: ['< 2 h', 'Math'], values: { avg_score: 9.8 }, count: 35 },
       ],
       overall: { avg_score: 11.4 },
-    } as unknown as QueryResponseDto;
+    } as unknown as AnalyticsResult;
 
     const grid = buildCohortGrid(
       res,

@@ -7,38 +7,16 @@ import {
   computed,
   inject,
   input,
-  resource,
-  signal,
+  OnChanges,
 } from '@angular/core';
-import type { WorkflowDto } from '../api/generated/models';
+import type { Workflow } from '../data/models/workflows';
 import { formatShare } from '../charts/format';
-import { Cohort } from '../filters/cohort';
-import { FilterState } from '../filters/filter-state';
-import { cohortSentence } from '../filters/global-filter';
-import { DataService } from '../core/data';
-import { datasetOf, linkedBy, plural } from '../core/dataset';
 import { Tip } from '../ui/tip';
-import {
-  Answer,
-  answer,
-  chunkColumns,
-  MAX_JOIN_COLUMNS,
-  Column,
-  columnsOf,
-  formatMetric,
-  Group,
-  Scale,
-  toRequest,
-} from './compare';
+import { Answer, formatMetric, Group, Scale } from './compare';
+import { ComparePanelBloc, Option } from './compare-panel.bloc';
 
 const MAX_SUBJECTS = 30;
 let nextCompareId = 0;
-
-/** One candidate for "look at", already compared against the chosen grouping. */
-interface Option {
-  column: Column;
-  answer: Answer;
-}
 
 /**
  * Asks one question across linked workflows: pick what to group
@@ -49,6 +27,7 @@ interface Option {
 @Component({
   selector: 'app-compare-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ComparePanelBloc],
   imports: [Tip],
   template: `
     <section class="panel wrap">
@@ -58,9 +37,6 @@ interface Option {
           <span class="faint hint">{{ hint() }}</span>
         }
       </div>
-      @if (cohortNote(); as n) {
-        <p class="faint cohort-note">{{ n }}</p>
-      }
       @if (columns().length > 1) {
         <div class="controls">
           <div class="control">
@@ -68,7 +44,7 @@ interface Option {
             <select
               [id]="'compare-x-' + uid"
               class="input"
-              (change)="x.set($any($event.target).value)"
+              (change)="pickGrouping($any($event.target).value)"
             >
               @for (c of columns(); track c.name) {
                 <option [value]="c.name" [selected]="c.name === xCol()?.name">{{ c.label }}</option>
@@ -82,7 +58,7 @@ interface Option {
               class="input"
               [value]="yCol()?.name ?? ''"
               [disabled]="screen.isLoading() || !visibleOptions().length"
-              (change)="y.set($any($event.target).value)"
+              (change)="pickMeasure($any($event.target).value)"
             >
               @if (screen.isLoading()) {
                 <option value="">Checking relationships…</option>
@@ -117,7 +93,7 @@ interface Option {
               type="checkbox"
               [id]="'compare-rel-' + uid"
               [checked]="onlyRelated()"
-              (change)="onlyRelated.set($any($event.target).checked)"
+              (change)="setOnlyRelated($any($event.target).checked)"
             />
             <label [for]="'compare-rel-' + uid">
               Only related
@@ -135,7 +111,7 @@ interface Option {
           <p class="muted note">
             No fields show a clear relationship with {{ xShort() }}.
             @if (onlyRelated()) {
-              <button type="button" class="btn small" (click)="onlyRelated.set(false)">
+              <button type="button" class="btn small" (click)="setOnlyRelated(false)">
                 Show all fields
               </button>
             }
@@ -342,7 +318,7 @@ interface Option {
       margin-bottom: 18px;
     }
     .hint {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .controls {
       display: flex;
@@ -350,7 +326,7 @@ interface Option {
       gap: 12px 16px;
       padding: 10px 16px;
       border-bottom: 1px solid var(--line);
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .control {
       display: flex;
@@ -381,28 +357,28 @@ interface Option {
     }
     .verdict-head {
       margin: 0 0 2px;
-      font-size: 14px;
+      font-size: var(--fs-md);
       line-height: 1.4;
     }
     .verdict-detail {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       line-height: 1.45;
     }
     .verdict-caution {
       margin: 6px 0 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--warn);
       line-height: 1.4;
     }
     .verdict-meta {
       margin: 6px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .note {
       margin: 0;
       padding: 10px 16px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .table-wrap {
       overflow-x: auto;
@@ -417,7 +393,7 @@ interface Option {
     .groups {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .groups th,
     .groups td {
@@ -428,19 +404,19 @@ interface Option {
       vertical-align: middle;
     }
     .groups thead th {
-      font-size: 12px;
-      font-weight: 500;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .groups tbody th {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .r {
       text-align: right !important;
     }
     .pct {
       margin-left: 6px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .pick {
       cursor: pointer;
@@ -495,7 +471,7 @@ interface Option {
       justify-content: space-between;
       align-items: center;
       margin-inline: 6px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
       line-height: 1;
       padding-bottom: 4px;
@@ -565,13 +541,13 @@ interface Option {
       background: var(--hover);
     }
     .who-head {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       margin-bottom: 6px;
     }
     .chip {
       display: inline-block;
       margin: 2px 8px 2px 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .legend-bar {
       display: flex;
@@ -580,7 +556,7 @@ interface Option {
       align-items: center;
       gap: 8px 16px;
       padding: 8px 16px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .legend-items {
       display: flex;
@@ -655,25 +631,25 @@ interface Option {
         content: var(--col-n) ': ';
         font-family: var(--ub-font);
         color: var(--fg-2);
-        font-size: 12px;
+        font-size: var(--fs-xs);
       }
       .groups tbody td.col-avg::before {
         content: var(--col-avg) ': ';
         font-family: var(--ub-font);
         color: var(--fg-2);
-        font-size: 12px;
+        font-size: var(--fs-xs);
       }
       .groups tbody td.col-iqr::before {
         content: var(--col-iqr) ': ';
         font-family: var(--ub-font);
         color: var(--fg-2);
-        font-size: 12px;
+        font-size: var(--fs-xs);
       }
       .groups tbody td.col-any::before {
         content: var(--col-any) ': ';
         font-family: var(--ub-font);
         color: var(--fg-2);
-        font-size: 12px;
+        font-size: var(--fs-xs);
       }
       .viz-col {
         width: auto;
@@ -682,140 +658,51 @@ interface Option {
     }
   `,
 })
-export class ComparePanel {
+export class ComparePanel implements OnChanges {
   /** The subject field the workflows share. */
   readonly field = input.required<string>();
-  readonly workflows = input.required<readonly WorkflowDto[]>();
+  readonly workflows = input.required<readonly Workflow[]>();
 
-  private readonly data = inject(DataService);
-  private readonly cohort = inject(Cohort);
-  private readonly filters = inject(FilterState);
-  /** What the top bar's conditions did to the comparison, in words; empty without conditions. */
-  protected readonly cohortNote = signal('');
+  private readonly bloc = inject(ComparePanelBloc);
   protected readonly uid = ++nextCompareId;
   protected readonly most = MAX_SUBJECTS;
   protected readonly sharePct = formatShare;
 
-  protected readonly x = signal('');
-  protected readonly y = signal('');
-  protected readonly open = signal<string | null>(null);
+  protected readonly open = this.bloc.open;
+  protected readonly onlyRelated = this.bloc.onlyRelated;
+  protected readonly singular = this.bloc.singular;
+  protected readonly many = this.bloc.many;
+  protected readonly columns = this.bloc.columns;
+  protected readonly numeric = this.bloc.numeric;
+  protected readonly xCol = this.bloc.xCol;
+  protected readonly yCol = this.bloc.yCol;
+  protected readonly screen = this.bloc.screen;
+  protected readonly relatedOptions = this.bloc.relatedOptions;
+  protected readonly unrelatedOptions = this.bloc.unrelatedOptions;
+  protected readonly visibleOptions = this.bloc.visibleOptions;
+  protected readonly currentAnswer = this.bloc.currentAnswer;
 
-  private readonly linked = computed(() => linkedBy(this.workflows(), this.field()));
-  protected readonly singular = computed(() => {
-    const l = this.linked()[0];
-    const label =
-      (l ? datasetOf(this.workflows().find((w) => w.id === l.id)).subject?.label : 'subject') ??
-      'subject';
-    return label.toLowerCase();
-  });
-  protected readonly many = computed(() => {
-    const l = this.linked()[0];
-    const label =
-      (l ? datasetOf(this.workflows().find((w) => w.id === l.id)).subject?.label : 'subject') ??
-      'subject';
-    return plural(label).toLowerCase();
-  });
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'inputsChanged', field: this.field(), workflows: this.workflows() });
+  }
 
-  /** Everything the linked workflows can say about one subject. */
-  protected readonly columns = computed<Column[]>(() =>
-    this.linked().flatMap((l) => {
-      const w = this.workflows().find((x) => x.id === l.id);
-      return w ? columnsOf(l.id, datasetOf(w), { one: l.one, many: l.many }) : [];
-    }),
-  );
-  protected readonly numeric = computed(() => this.columns().filter((c) => c.numeric));
+  protected pickGrouping(column: string): void {
+    this.bloc.add({ type: 'groupingPicked', column });
+  }
 
-  protected readonly onlyRelated = signal(true);
+  protected pickMeasure(column: string): void {
+    this.bloc.add({ type: 'measurePicked', column });
+  }
 
-  /** Every number that could be looked at for the chosen grouping. */
-  private readonly candidates = computed(() => {
-    const xc = this.xCol();
-    return this.numeric().filter((c) => c.name !== xc?.name);
-  });
-
-  /** Every candidate compared against the grouping, related ones first, strongest first. */
-  protected readonly screen = resource({
-    params: () => {
-      const x = this.xCol();
-      const candidates = this.candidates();
-      return x && candidates.length
-        ? {
-            x,
-            candidates,
-            field: this.field(),
-            many: this.many(),
-            // The top bar's time and conditions: a change reads the join again.
-            filter: JSON.stringify(this.filters.filter()),
-          }
-        : undefined;
-    },
-    loader: async ({ params }): Promise<Option[]> => {
-      // Each condition adds a column to the request, and a request holds 8 columns.
-      const conditions = Math.min(this.filters.filter().where.length, 5);
-      const batches = chunkColumns(params.candidates, MAX_JOIN_COLUMNS - 1 - conditions);
-      const narrowed = await Promise.all(
-        batches.map((batch) =>
-          this.cohort.narrow({ columns: [params.x, ...batch].map(toRequest) }),
-        ),
-      );
-      this.cohortNote.set(cohortSentence(narrowed[0]?.query));
-      const dtos = await Promise.all(narrowed.map((n) => this.data.join(n.request)));
-      const options: Option[] = [];
-      batches.forEach((batch, i) => {
-        for (const column of batch) {
-          options.push({ column, answer: answer(dtos[i].items, params.x, column, params.many) });
-        }
-      });
-      this.open.set(null);
-      const related = options
-        .filter((o) => o.answer.relevance.related)
-        .sort((a, b) => b.answer.relevance.score - a.answer.relevance.score);
-      return [...related, ...options.filter((o) => !o.answer.relevance.related)];
-    },
-  });
-
-  protected readonly relatedOptions = computed(() =>
-    (this.screen.value() ?? []).filter((o) => o.answer.relevance.related),
-  );
-  protected readonly unrelatedOptions = computed(() =>
-    (this.screen.value() ?? []).filter((o) => !o.answer.relevance.related),
-  );
-  protected readonly visibleOptions = computed(() =>
-    this.onlyRelated() ? this.relatedOptions() : (this.screen.value() ?? []),
-  );
-
-  /** The pick if it is still on offer, else the strongest related field, else a sensible start. */
-  private readonly selectedOption = computed<Option | null>(() => {
-    if (this.screen.isLoading()) return null;
-    const visible = this.visibleOptions();
-    const picked = visible.find((o) => o.column.name === this.y());
-    if (picked) return picked;
-    if (this.onlyRelated()) return visible[0] ?? null;
-    return (
-      this.relatedOptions()[0] ??
-      visible.find(
-        (o) => o.column.kind === 'count' && o.column.workflow !== this.xCol()?.workflow,
-      ) ??
-      visible[0] ??
-      null
-    );
-  });
-  protected readonly yCol = computed(() => this.selectedOption()?.column);
-  protected readonly currentAnswer = computed(() => this.selectedOption()?.answer ?? null);
+  protected setOnlyRelated(onlyRelated: boolean): void {
+    this.bloc.add({ type: 'onlyRelatedSet', onlyRelated });
+  }
 
   protected optionLabel(o: Option): string {
     return o.answer.relevance.related
       ? `${o.column.label} — ${o.answer.relevance.tier}`
       : o.column.label;
   }
-
-  protected readonly xCol = computed(() => {
-    const cs = this.columns();
-    const picked = cs.find((c) => c.name === this.x());
-    if (picked) return picked;
-    const firstMeasure = cs.find((c) => c.kind === 'mean');
-    return firstMeasure ?? cs[0];
-  });
 
   protected readonly xShort = computed(() => {
     const c = this.xCol();
@@ -842,7 +729,7 @@ export class ComparePanel {
   }
 
   protected toggle(label: string): void {
-    this.open.update((o) => (o === label ? null : label));
+    this.bloc.add({ type: 'groupToggled', label });
   }
 
   protected fmt(v: number): string {

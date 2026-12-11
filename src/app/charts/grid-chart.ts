@@ -85,7 +85,7 @@ const numbers = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
     .corner,
     .head,
     .side {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-2);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -93,7 +93,7 @@ const numbers = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
     }
     .corner {
       color: var(--fg-3);
-      font-size: 10.5px;
+      font-size: var(--fs-2xs);
       align-self: end;
     }
     .head {
@@ -110,7 +110,7 @@ const numbers = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
       place-items: center;
       min-height: 30px;
       border-radius: 4px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       font-variant-numeric: tabular-nums;
       color: var(--fg);
     }
@@ -122,7 +122,7 @@ const numbers = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
     }
     .cap {
       margin: 8px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
   `,
 })

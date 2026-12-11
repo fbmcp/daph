@@ -12,22 +12,20 @@ import {
   effect,
   ElementRef,
   inject,
+  OnChanges,
   input,
   output,
-  resource,
   signal,
   viewChild,
 } from '@angular/core';
-import { DashboardTile } from '../api/generated/models';
+import type { DashboardTile } from '../data/dashboard-types';
 import { seriesVar } from '../charts/palette';
 import { CohortChart, CohortData } from '../charts/cohort-chart';
 import { GridChart, GridData } from '../charts/grid-chart';
 import { DataTable, HeatmapChart, HistogramChart, PieChart } from '../charts/shape-charts';
 import { histogramBins } from '../charts/shapes';
 import { ChartData, TimeChart } from '../charts/time-chart';
-import { DataService } from '../core/data';
-import { DataClock } from '../core/data-clock';
-import { Comparison, compareToUsual } from '../overview/attention';
+import { Comparison, compareToUsual, thresholdOverrides } from '../overview/attention';
 import {
   bucketUnit,
   bucketValues,
@@ -52,9 +50,8 @@ import {
   TILE_HEIGHT,
   TILE_WIDTHS,
 } from './tile-data';
-import { TileLoader } from './tile-loader';
 import { distributionBars, measureText } from '../graphs/measures';
-import { MeasureDistributionDto } from '../api/generated/models';
+import type { MeasureDistribution } from '../data/models/analytics';
 import { isMeasureKind, rankBarPct, rankMax, spreadAxis, spreadPos } from './tile-measures';
 import { specWorkflows, workflowsText } from './spec';
 import { StatusTile } from './status-tile';
@@ -62,9 +59,12 @@ import { WorkflowHeatmap } from '../graphs/workflow-heatmap';
 import { Tip } from '../ui/tip';
 
 /** One AI tile: reads its spec's data from fbmcp-c and draws it. Used on the dashboard and in answers. */
+import { TileBloc } from './tile.bloc';
+
 @Component({
   selector: 'app-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [TileBloc],
   imports: [
     TimeChart,
     PieChart,
@@ -222,7 +222,7 @@ import { Tip } from '../ui/tip';
 
     @if (status()) {
       <div class="body" #body>
-        <app-status-tile [spec]="tile().spec" />
+        <app-status-tile [spec]="tile().spec" [config]="thresholds()" />
       </div>
     } @else {
       <div
@@ -617,15 +617,15 @@ import { Tip } from '../ui/tip';
     }
     h3 {
       margin: 0;
-      font-size: 13.5px;
-      font-weight: 500;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .sub,
     .small {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .tools {
       display: flex;
@@ -707,17 +707,17 @@ import { Tip } from '../ui/tip';
       left: 50%;
       transform: translate(-50%, -50%);
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--fg);
       color: var(--bg);
-      font-size: 12px;
+      font-size: var(--fs-xs);
       pointer-events: none;
     }
     :host(.full) {
       padding: 20px 24px 24px;
     }
     :host(.full) h3 {
-      font-size: 17px;
+      font-size: var(--fs-lg);
     }
     :host(.full) .big {
       font-size: 56px;
@@ -738,14 +738,14 @@ import { Tip } from '../ui/tip';
     }
     .big {
       font-size: 34px;
-      font-weight: 500;
+      font-weight: var(--fw-medium);
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
     }
     .chip {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       padding: 1px 8px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--hover);
       color: var(--fg-2);
     }
@@ -801,7 +801,7 @@ import { Tip } from '../ui/tip';
     }
     .spread-q {
       margin: 6px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .rank-list {
       list-style: none;
@@ -816,7 +816,7 @@ import { Tip } from '../ui/tip';
       grid-template-columns: minmax(64px, 40%) 1fr auto auto;
       align-items: center;
       gap: 10px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .name {
       overflow: hidden;
@@ -827,7 +827,7 @@ import { Tip } from '../ui/tip';
       grid-template-columns: minmax(64px, 30%) 1fr auto 52px;
     }
     .spread-list .n {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       text-align: right;
     }
     .range .ref {
@@ -878,14 +878,14 @@ import { Tip } from '../ui/tip';
     }
     .delta {
       min-width: 48px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
     }
     .legend {
       display: flex;
       flex-wrap: wrap;
       gap: 4px 12px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-2);
     }
     .legend span {
@@ -895,14 +895,14 @@ import { Tip } from '../ui/tip';
     }
     .note {
       margin: 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .err {
       margin: 0;
     }
   `,
 })
-export class TileCard {
+export class TileCard implements OnChanges {
   readonly tile = input.required<DashboardTile>();
   /** On the dashboard: a drag handle, a width grip and the tile menu. Not in answers or the expanded view. */
   readonly editable = input(false);
@@ -930,6 +930,8 @@ export class TileCard {
   /** Another user's shared dashboard: the tile can be looked at and opened, not changed. */
   readonly locked = input(false);
   protected readonly status = computed(() => isStatus(this.tile().spec.kind));
+  /** The tile's own thresholds; computed, so the same spec gives the status tile the same object. */
+  protected readonly thresholds = computed(() => thresholdOverrides(this.tile().spec.thresholds));
   /** What the tile keeps of its own against the dashboard's filter bar; a lock says so. */
   readonly kept = input<readonly string[]>([]);
 
@@ -944,8 +946,9 @@ export class TileCard {
     { edge: 'se', title: 'Drag to change the size' },
   ] as const;
 
+  private readonly bloc = inject(TileBloc);
   /** The size while a grip is dragged; null otherwise. */
-  protected readonly preview = signal<{ width: number; height: number | null } | null>(null);
+  protected readonly preview = this.bloc.preview;
   protected readonly shownWidth = computed(
     () => this.preview()?.width ?? clampWidth(this.tile().width),
   );
@@ -973,18 +976,7 @@ export class TileCard {
   );
   private readonly plotBox = viewChild<ElementRef<HTMLElement>>('plotBox');
 
-  private readonly loader = inject(TileLoader);
-  private readonly clock = inject(DataClock);
-  private readonly data = inject(DataService);
-
-  protected readonly view = resource({
-    // New data from fbmcp-c's live stream bumps the version, and the tile reads again.
-    params: () =>
-      isStatus(this.tile().spec.kind)
-        ? undefined
-        : { spec: this.tile().spec, v: this.data.version(), at: this.clock.at() },
-    loader: ({ params }) => this.loader.load(params.spec, params.at),
-  });
+  protected readonly view = this.bloc.view;
 
   protected readonly width = computed(() => clampWidth(this.tile().width));
 
@@ -993,6 +985,10 @@ export class TileCard {
   /** The grid rows the tile spans on the dashboard. */
   protected readonly span = computed(() => rowSpan(this.shownHeight(), this.contentHeight()));
   private readonly bodyEl = viewChild<ElementRef<HTMLElement>>('body');
+
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', spec: this.tile().spec });
+  }
 
   constructor() {
     // A tile stretches to its grid area, as tall as the rows it spans. What it needs is its height less the stretch
@@ -1070,7 +1066,7 @@ export class TileCard {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const box = this.host.nativeElement.getBoundingClientRect();
     this.drag = { edge, x: e.clientX, y: e.clientY, px: box.width, py: box.height, column, gap };
-    this.preview.set({ width: this.width(), height: this.shownHeight() });
+    this.bloc.add({ type: 'resizing', size: { width: this.width(), height: this.shownHeight() } });
   }
 
   protected resizeMove(e: PointerEvent): void {
@@ -1085,20 +1081,20 @@ export class TileCard {
     if (d.edge !== 'e') {
       height = clampHeight(Math.round((d.py + e.clientY - d.y + GRID_GAP) / ROW_PX));
     }
-    this.preview.set({ width, height });
+    this.bloc.add({ type: 'resizing', size: { width, height } });
   }
 
   protected endResize(): void {
     const p = this.preview();
     this.drag = null;
-    this.preview.set(null);
+    this.bloc.add({ type: 'resizeEnded' });
     if (p && (p.width !== this.width() || p.height !== clampHeight(this.tile().height)))
       this.resize.emit(p);
   }
 
   protected cancelResize(): void {
     this.drag = null;
-    this.preview.set(null);
+    this.bloc.add({ type: 'resizeEnded' });
   }
 
   protected sizeLabel(p: { width: number; height: number | null }): string {
@@ -1222,10 +1218,10 @@ export class TileCard {
     return `Nothing to show: ${s.workflow ?? s.dimensionWorkflow} has no ${what}. Check that the measure and the dimension belong to these workflows.`;
   }
   protected readonly pos = spreadPos;
-  protected spreadBars(d: MeasureDistributionDto) {
+  protected spreadBars(d: MeasureDistribution) {
     return distributionBars(d.points);
   }
-  protected spreadTable(d: MeasureDistributionDto): { head: string[]; rows: string[][] } {
+  protected spreadTable(d: MeasureDistribution): { head: string[]; rows: string[][] } {
     const row = (name: string, v: number | string | null) => [name, measureText(v)];
     return {
       head: ['Statistic', 'Value'],

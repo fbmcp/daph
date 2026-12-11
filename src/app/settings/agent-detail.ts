@@ -7,24 +7,18 @@ import {
   computed,
   inject,
   input,
-  resource,
-  signal,
+  OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import {
-  createCredential,
-  getAgent,
-  listCredentials,
-  revokeCredential,
-} from '../api/generated/functions';
 import { credentialState } from './admin-model';
+import { AgentDetailBloc } from './agent-detail.bloc';
 import { relativeTime } from './format';
 
 /** One agent: what it reports about itself, and the tokens that let it call fbmcp-c. */
 @Component({
   selector: 'app-agent-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AgentDetailBloc],
   imports: [RouterLink],
   template: `
     <a class="back faint" routerLink="/settings/agents">← Agents</a>
@@ -87,7 +81,7 @@ import { relativeTime } from './format';
           <code class="mono">{{ f }}</code>
           <div class="row">
             <button class="btn small" (click)="copy(f)">{{ copied() ? 'Copied' : 'Copy' }}</button>
-            <button class="btn small ghost" (click)="fresh.set(null)">I have saved it</button>
+            <button class="btn small ghost" (click)="dismiss()">I have saved it</button>
           </div>
         </div>
       }
@@ -199,14 +193,14 @@ import { relativeTime } from './format';
       display: flex;
       flex-direction: column;
       gap: 6px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .make .field.name {
       flex: 1;
       min-width: 200px;
     }
     .make .label {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .make .btn {
       margin-top: 25px;
@@ -239,22 +233,20 @@ import { relativeTime } from './format';
     }
   `,
 })
-export class AgentDetail {
+export class AgentDetail implements OnChanges {
   /** From the route: /settings/agents/:agentId. */
   readonly agentId = input.required<string>();
 
-  private readonly api = inject(Api);
+  private readonly bloc = inject(AgentDetailBloc);
   protected readonly ago = relativeTime;
   protected readonly state = credentialState;
 
-  protected readonly agent = resource({
-    params: () => this.agentId(),
-    loader: ({ params }) => this.api.invoke(getAgent, { agentId: params }),
-  });
-  protected readonly creds = resource({
-    params: () => this.agentId(),
-    loader: ({ params }) => this.api.invoke(listCredentials, { agentId: params }),
-  });
+  protected readonly agent = this.bloc.agent;
+  protected readonly creds = this.bloc.creds;
+  protected readonly fresh = computed(() => this.bloc.state().fresh);
+  protected readonly copied = computed(() => this.bloc.state().copied);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
 
   /** The licenses the agent reports, one chip each. */
   protected readonly licenses = computed(() => {
@@ -265,57 +257,25 @@ export class AgentDetail {
     }));
   });
 
-  /** A token that was just made: shown once. */
-  protected readonly fresh = signal<string | null>(null);
-  protected readonly copied = signal(false);
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
-
-  protected async make(name: string, days: string): Promise<void> {
-    if (!name.trim()) {
-      this.error.set('Give the token a name first, such as the machine it is for.');
-      return;
-    }
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      const expiresAt = days
-        ? new Date(Date.now() + Number(days) * 86_400_000).toISOString()
-        : null;
-      const made = await this.api.invoke(createCredential, {
-        agentId: this.agentId(),
-        body: { name: name.trim(), expiresAt },
-      });
-      this.fresh.set(made.token);
-      this.copied.set(false);
-      this.creds.reload();
-    } catch {
-      this.error.set('The token could not be made. Making tokens needs the admin role.');
-    } finally {
-      this.busy.set(false);
-    }
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', agentId: this.agentId() });
   }
 
-  protected async revoke(id: string, name: string): Promise<void> {
-    if (!confirm(`Revoke “${name}”? The agent using it is refused from then on.`)) return;
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      await this.api.invoke(revokeCredential, { credentialId: id });
-      this.creds.reload();
-    } catch {
-      this.error.set('The token could not be revoked. Revoking tokens needs the admin role.');
-    } finally {
-      this.busy.set(false);
-    }
+  protected make(name: string, days: string): void {
+    const expiresAt = days ? new Date(Date.now() + Number(days) * 86_400_000).toISOString() : null;
+    this.bloc.add({ type: 'makePressed', name, expiresAt });
   }
 
-  protected async copy(token: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(token);
-      this.copied.set(true);
-    } catch {
-      // Clipboard access can be refused; the token stays on screen to select by hand.
-    }
+  protected dismiss(): void {
+    this.bloc.add({ type: 'freshDismissed' });
+  }
+
+  protected revoke(id: string, name: string): void {
+    if (confirm(`Revoke “${name}”? The agent using it is refused from then on.`))
+      this.bloc.add({ type: 'revokeConfirmed', id });
+  }
+
+  protected copy(token: string): void {
+    this.bloc.add({ type: 'copyPressed', token });
   }
 }

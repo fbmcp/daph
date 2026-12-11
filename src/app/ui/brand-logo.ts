@@ -142,7 +142,7 @@ export class BrandLogo {
       });
     });
 
-    // Keep hop peaks within ~16px so the chip never clips past the top edge of the 56px header.
+    // Keep hop peaks within ~16px so the chip never clips past the top edge of the 64px header.
     this.activeAnims.push(
       chip.animate(
         [

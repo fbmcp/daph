@@ -1,16 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
+import { WorkspaceSwitcherBloc } from './workspace-switcher.bloc';
 
 /**
  * Top-bar workspace switcher: displays the active workspace + domain preset pill,
@@ -19,10 +13,11 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
 @Component({
   selector: 'app-workspace-switcher',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [WorkspaceSwitcherBloc],
   imports: [RouterLink],
   host: {
     '(document:click)': 'close($event)',
-    '(document:keydown.escape)': 'open.set(false)',
+    '(document:keydown.escape)': 'hide()',
   },
   template: `
     <div class="switcher">
@@ -31,7 +26,7 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
         class="trigger"
         [attr.aria-expanded]="open()"
         aria-haspopup="listbox"
-        (click)="open.set(!open())"
+        (click)="toggle()"
       >
         @if (active(); as ws) {
           <span class="dot" [style.background]="'var(' + presetToken(ws.preset) + ')'"></span>
@@ -70,8 +65,8 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
             <p class="empty muted">No workspaces configured yet.</p>
           }
           <div class="divider"></div>
-          <a class="action" routerLink="/workspaces" (click)="open.set(false)">All workspaces</a>
-          <a class="action primary-act" routerLink="/settings/workflows/new" (click)="open.set(false)">
+          <a class="action" routerLink="/workspaces" (click)="hide()">All workspaces</a>
+          <a class="action primary-act" routerLink="/settings/workflows/new" (click)="hide()">
             + Set up data ingestion
           </a>
         </div>
@@ -93,9 +88,11 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
       border-radius: var(--r-sm);
       background: var(--surface);
       color: var(--fg);
-      font-size: 13px;
+      font-size: var(--fs-sm);
       cursor: pointer;
-      transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+      transition:
+        border-color var(--t-fast) var(--ease),
+        background var(--t-fast) var(--ease);
     }
     .trigger:hover {
       border-color: var(--line-strong);
@@ -108,22 +105,22 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
       flex-shrink: 0;
     }
     .title {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
       max-width: 180px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .pill {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       padding: 1px 6px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--bg);
       border: 1px solid var(--line);
       color: var(--fg-2);
     }
     .caret {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
     }
     .menu {
@@ -158,7 +155,7 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
     }
     .item.current {
       background: var(--hover);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .info {
       display: flex;
@@ -166,18 +163,18 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
       min-width: 0;
     }
     .name {
-      font-size: 13px;
+      font-size: var(--fs-sm);
       color: var(--fg);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .meta {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .empty {
       margin: 8px 10px;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .divider {
       height: 1px;
@@ -189,7 +186,7 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
       padding: 7px 10px;
       border-radius: var(--r-sm);
       text-decoration: none;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--fg-2);
     }
     .action:hover {
@@ -198,16 +195,16 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
     }
     .primary-act {
       color: var(--fg);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
   `,
 })
 export class WorkspaceSwitcher {
-  private readonly router = inject(Router);
+  private readonly bloc = inject(WorkspaceSwitcherBloc);
   readonly workspaces = input<readonly WorkspaceDef[]>([]);
   readonly activeSlug = input<string | null>(null);
 
-  protected readonly open = signal(false);
+  protected readonly open = this.bloc.open;
   protected readonly active = computed(
     () => this.workspaces().find((w) => w.slug === this.activeSlug()) ?? null,
   );
@@ -220,12 +217,19 @@ export class WorkspaceSwitcher {
     return PRESET_META[p].badgeToken;
   }
 
+  protected toggle(): void {
+    this.bloc.add({ type: 'buttonPressed' });
+  }
+
+  protected hide(): void {
+    this.bloc.add({ type: 'closed' });
+  }
+
   protected select(ws: WorkspaceDef): void {
-    this.open.set(false);
-    void this.router.navigate(['/w', ws.slug]);
+    this.bloc.add({ type: 'workspacePicked', slug: ws.slug });
   }
 
   protected close(e: Event): void {
-    if (!(e.target as Element).closest('.switcher')) this.open.set(false);
+    if (!(e.target as Element).closest('.switcher')) this.hide();
   }
 }

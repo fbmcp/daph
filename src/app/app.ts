@@ -1,44 +1,26 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  Injector,
-  resource,
-  signal,
-} from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
-import { forgetChat } from './ai/ai-chat';
-import { AssistService } from './ai/assist';
-import { Api } from './api/generated/api';
-import { AuthApi } from './auth-api/auth-api';
-import { getMe } from './auth-api/generated/functions';
-import { signOut } from './core/auth';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AppBloc } from './app.bloc';
 import { portalName } from './core/brand';
 import { PORTAL_CONFIG } from './core/config';
-import { DataService } from './core/data';
 import { Kiosk } from './core/kiosk';
-import { LiveService } from './core/live';
-import { ThemeService } from './core/theme';
-import { UsageTracker } from './core/usage';
+import { ThemeChoice, ThemeService } from './core/theme';
 import { LicenseBanner } from './license/license-banner';
-import { SandboxService } from './sandbox/sandbox-service';
 import { BrandLogo } from './ui/brand-logo';
-import { resolveWorkspaces } from './workspaces/shared/workspace-resolver';
+import { CommandBar, CommandTrigger } from './shell/command-bar';
 import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
 
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AppBloc],
   host: {
     '[class.kiosk]': 'kiosk.active()',
-    '(document:click)': 'closeMenu($event)',
-    '(document:keydown.escape)': 'menuOpen.set(false)',
+    '(document:click)': 'clicked($event)',
+    '(document:keydown.escape)': 'closeMenu()',
   },
   imports: [
     RouterOutlet,
@@ -47,95 +29,47 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     BrandLogo,
     LicenseBanner,
     WorkspaceSwitcher,
+    CommandBar,
+    CommandTrigger,
   ],
   template: `
     @if (!kiosk.active()) {
       <header class="top">
-        <a class="brand" routerLink="/workspaces" [attr.aria-label]="portal + ' home'">
-          @if (brand.logo) {
-            <img class="brand-img" [class.has-dark]="!!brand.logoDark" [src]="brand.logo" alt="" />
-            @if (brand.logoDark) {
-              <img class="brand-img dark" [src]="brand.logoDark" alt="" />
+        <div class="left">
+          <a class="brand" routerLink="/workspaces" [attr.aria-label]="portal + ' home'">
+            @if (brand.logo) {
+              <img
+                class="brand-img"
+                [class.has-dark]="!!brand.logoDark"
+                [src]="brand.logo"
+                alt=""
+              />
+              @if (brand.logoDark) {
+                <img class="brand-img dark" [src]="brand.logoDark" alt="" />
+              }
+              @if (brand.name) {
+                <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
+              }
+            } @else {
+              <app-brand-logo [name]="portal" />
             }
-            @if (brand.name) {
-              <span class="brand-name" aria-hidden="true">{{ brand.name }}</span>
-            }
-          } @else {
-            <app-brand-logo [name]="portal" />
-          }
-        </a>
+          </a>
+          <span class="divider" aria-hidden="true"></span>
+          <app-workspace-switcher
+            [workspaces]="workspaces()"
+            [activeSlug]="activeWorkspaceSlug()"
+          />
+          <nav>
+            <a routerLink="/workspaces" routerLinkActive="active">Home</a>
+            <a routerLink="/dashboards" routerLinkActive="active">Boards</a>
+          </nav>
+        </div>
 
-        <app-workspace-switcher [workspaces]="workspaces()" [activeSlug]="activeWorkspaceSlug()" />
-
-        <nav>
-          <a routerLink="/workspaces" routerLinkActive="active">Workspaces</a>
-          <a routerLink="/dashboards" routerLinkActive="active">Custom Boards</a>
-          <a routerLink="/settings" routerLinkActive="active">Settings</a>
-        </nav>
+        <div class="center">
+          <app-command-trigger />
+        </div>
 
         <div class="right">
-          @if (aiAvailable()) {
-            <a
-              class="btn small ask"
-              routerLink="/dashboards"
-              [queryParams]="{ ask: 1 }"
-              title="Ask the assistant a question in plain words"
-              >Ask</a
-            >
-          }
-          <button
-            class="btn ghost icon theme-btn"
-            [attr.data-theme-choice]="theme.choice()"
-            (click)="theme.cycle()"
-            [attr.aria-label]="'Theme: ' + theme.choice()"
-            [title]="'Theme: ' + theme.choice()"
-          >
-            @switch (theme.choice()) {
-              @case ('light') {
-                <svg
-                  class="theme-icon"
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path
-                    d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-                  />
-                </svg>
-              }
-              @case ('dark') {
-                <svg
-                  class="theme-icon"
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                >
-                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
-                </svg>
-              }
-              @default {
-                <svg
-                  class="theme-icon"
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                >
-                  <rect x="3" y="4" width="18" height="13" rx="2" />
-                  <path d="M8 21h8M12 17v4" />
-                </svg>
-              }
-            }
-          </button>
           @if (userName(); as name) {
             <div class="account">
               <button
@@ -143,21 +77,42 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
                 aria-label="Account"
                 [title]="name"
                 [attr.aria-expanded]="menuOpen()"
-                (click)="menuOpen.set(!menuOpen())"
+                (click)="toggleMenu()"
               >
                 <span class="avatar">{{ initials() }}</span>
               </button>
               @if (menuOpen()) {
                 <div class="menu fade-in">
-                  <span class="menu-name mono">{{ name }}</span>
-                  <button class="btn small" (click)="signOut()">Sign out</button>
+                  <div class="menu-who">
+                    <span class="avatar big">{{ initials() }}</span>
+                    <span class="menu-name">{{ name }}</span>
+                  </div>
+                  <span class="eyebrow">Theme</span>
+                  <div class="seg theme" role="group" aria-label="Theme">
+                    @for (t of themes; track t) {
+                      <button
+                        type="button"
+                        [class.on]="theme.choice() === t"
+                        [attr.aria-pressed]="theme.choice() === t"
+                        (click)="theme.set(t)"
+                      >
+                        {{ t === 'system' ? 'Auto' : t === 'light' ? 'Light' : 'Dark' }}
+                      </button>
+                    }
+                  </div>
+                  <span class="menu-sep"></span>
+                  <a class="menu-link" routerLink="/settings" (click)="closeMenu()">Settings</a>
+                  <button type="button" class="menu-link" (click)="signOut()">Sign out</button>
                 </div>
               }
             </div>
+          } @else {
+            <a class="btn ghost small" routerLink="/settings">Settings</a>
           }
         </div>
       </header>
       <app-license-banner />
+      <app-command-bar />
     }
     <main>
       <router-outlet />
@@ -173,46 +128,60 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       position: sticky;
       top: 0;
       z-index: 10;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(200px, 360px) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--sp-5);
+      height: var(--topbar-h);
+      padding: 0 var(--sp-6);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      backdrop-filter: saturate(180%) blur(14px);
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    }
+    .left {
       display: flex;
       align-items: center;
-      gap: 20px;
-      height: 56px;
-      padding: 0 24px;
-      background: color-mix(in srgb, var(--bg) 86%, transparent);
-      backdrop-filter: saturate(180%) blur(12px);
-      border-bottom: 1px solid var(--line);
+      gap: var(--sp-3);
+      min-width: 0;
+    }
+    .center {
+      display: flex;
+      justify-content: center;
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
+      flex: none;
       text-decoration: none;
-      font-weight: 500;
-      font-size: 16px;
-      letter-spacing: -0.02em;
+      font-weight: var(--fw-strong);
+      font-size: var(--fs-lg);
+      letter-spacing: var(--tracking-tight);
       color: var(--fg);
     }
     .brand-name {
       white-space: nowrap;
     }
-    @media (max-width: 640px) {
-      .brand-name {
-        display: none;
-      }
+    .divider {
+      flex: none;
+      width: 1px;
+      height: 20px;
+      background: var(--line-strong);
     }
     nav {
       display: flex;
-      gap: 4px;
+      gap: 2px;
       min-width: 0;
       overflow-x: auto;
       scrollbar-width: none;
     }
     nav a {
       flex: none;
-      padding: 6px 10px;
-      border-radius: var(--r-sm);
+      padding: 6px 12px;
+      border-radius: var(--r-pill);
       text-decoration: none;
       color: var(--fg-2);
+      font-weight: var(--fw-medium);
       transition:
         color var(--t-fast) var(--ease),
         background var(--t-fast) var(--ease);
@@ -223,41 +192,20 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     }
     nav a.active {
       color: var(--fg);
-      font-weight: 500;
+      background: var(--hover);
     }
     .right {
-      flex: none;
-      margin-left: auto;
       display: flex;
+      justify-content: flex-end;
       align-items: center;
-      gap: 8px;
-    }
-    .ask {
-      text-decoration: none;
-    }
-    .icon {
-      width: 32px;
-      padding: 0;
-      justify-content: center;
-    }
-    .theme-btn .theme-icon {
-      animation: theme-pop 320ms cubic-bezier(0.34, 1.45, 0.64, 1);
-    }
-    @keyframes theme-pop {
-      from {
-        opacity: 0;
-        transform: rotate(-40deg) scale(0.65);
-      }
-      to {
-        opacity: 1;
-        transform: rotate(0deg) scale(1);
-      }
+      gap: var(--sp-2);
     }
     .user {
       border: 0;
       background: none;
       padding: 0;
       cursor: pointer;
+      border-radius: 50%;
     }
     .account {
       position: relative;
@@ -265,116 +213,131 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     }
     .menu {
       position: absolute;
-      top: calc(100% + 8px);
+      top: calc(100% + 10px);
       right: 0;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 8px;
-      min-width: 190px;
-      padding: 12px;
+      align-items: stretch;
+      gap: var(--sp-2);
+      min-width: 240px;
+      padding: var(--sp-3);
       border: 1px solid var(--line);
-      border-radius: var(--r-md);
+      border-radius: var(--r-lg);
       background: var(--surface);
       box-shadow: var(--shadow-pop);
     }
+    .menu-who {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: var(--sp-1) var(--sp-1) var(--sp-2);
+    }
     .menu-name {
-      font-weight: 500;
+      font-weight: var(--fw-strong);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .menu .eyebrow {
+      padding: 0 var(--sp-1);
+    }
+    .theme {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .menu-sep {
+      height: 1px;
+      margin: var(--sp-1) 0;
+      background: var(--line);
+    }
+    .menu-link {
+      display: block;
+      padding: var(--sp-2);
+      border: 0;
+      border-radius: var(--r-sm);
+      background: none;
+      text-align: left;
+      text-decoration: none;
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .menu-link:hover {
+      background: var(--hover);
     }
     .avatar {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
       background: var(--accent);
       color: var(--accent-fg);
-      font-size: 12px;
-      font-weight: 500;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-strong);
+    }
+    .avatar.big {
+      width: 40px;
+      height: 40px;
+      font-size: var(--fs-sm);
     }
     main {
       flex: 1;
       width: 100%;
-      max-width: 1480px;
+      max-width: var(--content-max);
       margin: 0 auto;
-      padding: 20px 24px 48px;
+      padding: var(--sp-6) var(--sp-6) var(--sp-8);
     }
     :host(.kiosk) main {
       max-width: none;
-      padding: 16px 24px 24px;
+      padding: var(--sp-4) var(--sp-5) var(--sp-5);
     }
-    @media (max-width: 640px) {
+    @media (max-width: 1024px) {
       .top {
-        gap: 12px;
-        padding: 0 16px;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: var(--sp-3);
+        padding: 0 var(--sp-4);
       }
-      .ask {
+      .divider,
+      nav {
         display: none;
       }
       main {
-        padding: 20px 16px 48px;
+        padding: var(--sp-5) var(--sp-4) var(--sp-7);
+      }
+    }
+    @media (max-width: 640px) {
+      .brand-name {
+        display: none;
       }
     }
   `,
 })
 export class App {
+  private readonly bloc = inject(AppBloc);
   protected readonly theme = inject(ThemeService);
   protected readonly kiosk = inject(Kiosk);
-  private readonly router = inject(Router);
   protected readonly brand = inject(PORTAL_CONFIG).brand;
   protected readonly portal = portalName(this.brand);
-  protected readonly aiAvailable = inject(AssistService).available;
-  private readonly injector = inject(Injector);
-  private readonly api = inject(Api);
-  private readonly auth = inject(AuthApi);
-  private readonly data = inject(DataService);
-  private readonly sandbox = inject(SandboxService);
-  private readonly usage = inject(UsageTracker);
+  protected readonly themes: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 
-  private readonly workflows = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.data.workflows(),
-  });
-  protected readonly workspaces = computed(() =>
-    this.workflows.hasValue() ? resolveWorkspaces(this.workflows.value()) : [],
-  );
+  protected readonly workspaces = this.bloc.workspaces;
+  protected readonly activeWorkspaceSlug = this.bloc.activeWorkspaceSlug;
+  protected readonly userName = this.bloc.userName;
+  protected readonly initials = this.bloc.initials;
+  protected readonly menuOpen = this.bloc.menuOpen;
 
-  private readonly currentUrl = signal(this.router.url);
-  protected readonly activeWorkspaceSlug = computed(() => {
-    const m = /^\/w\/([^/?#]+)/.exec(this.currentUrl());
-    return m ? decodeURIComponent(m[1]!) : null;
-  });
-
-  private readonly me = resource({ loader: () => this.auth.invoke(getMe) });
-  protected readonly userName = computed(() => (this.me.hasValue() ? this.me.value().userName : null));
-  protected readonly initials = computed(() =>
-    (this.userName() ?? '')
-      .split(/[.\s_-]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]!.toUpperCase())
-      .join(''),
-  );
-  protected readonly menuOpen = signal(false);
-
-  constructor() {
-    void this.sandbox.check();
-    effect(() => {
-      if (this.me.hasValue()) this.usage.start();
-    });
-    inject(LiveService).start();
-    void inject(AssistService).check();
-    this.router.events
-      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe((e) => this.currentUrl.set(e.urlAfterRedirects));
+  protected toggleMenu(): void {
+    this.bloc.add({ type: 'menuToggled' });
   }
 
-  protected closeMenu(e: Event): void {
-    if (!(e.target as Element).closest('.account')) this.menuOpen.set(false);
+  protected closeMenu(): void {
+    this.bloc.add({ type: 'menuClosed' });
+  }
+
+  protected clicked(e: Event): void {
+    if (!(e.target as Element).closest('.account')) this.closeMenu();
   }
 
   protected signOut(): void {
-    forgetChat();
-    signOut(this.injector);
+    this.bloc.add({ type: 'signOutPressed' });
   }
 }

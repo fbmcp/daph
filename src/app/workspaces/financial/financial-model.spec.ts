@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import type { QueryResponseDto } from '../../api/generated/models';
+import type { AnalyticsResult } from '../../data/query';
 import {
   buildFinancialKpis,
   buildSessionHeatmap,
@@ -30,7 +30,7 @@ describe('financial-model', () => {
         count: 1,
       },
     ],
-  } as unknown as QueryResponseDto;
+  } as unknown as AnalyticsResult;
 
   it('parses candles, computes SMA, market stats, drawdown, and KPIs', () => {
     const candles = parseCandles(sampleRes);

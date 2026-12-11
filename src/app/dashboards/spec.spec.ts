@@ -3,7 +3,8 @@
 
 import { chartsOfSpec } from './tile-data';
 import { describe, expect, it } from 'vitest';
-import { RuleDto, TileSpec } from '../api/generated/models';
+import type { TileSpec } from '../data/dashboard-types';
+import type { RuleDto } from '../api/generated/models';
 import {
   applyFilters,
   customDays,
@@ -718,5 +719,25 @@ describe('the tile form’s workflow picker', () => {
     const all = formSpec({ ...f, ...pickedFields([]) });
     expect(all.workflow).toBeUndefined();
     expect(all.workflows).toBeUndefined();
+  });
+});
+
+describe('tile thresholds', () => {
+  it('survive editing, and only the kinds that compare take them', () => {
+    const thresholds = { eventsRatio: 4, failMin: 2 };
+    const attention = specToForm({ kind: 'attention', title: 'Needs attention', thresholds });
+    expect(formSpec(attention).thresholds).toEqual(thresholds);
+    expect(formSpec({ ...attention, kind: 'workflows', range: 'today' }).thresholds).toEqual({
+      eventsRatio: 4,
+    });
+    expect('thresholds' in formSpec({ ...attention, kind: 'total', range: 'today' })).toBe(false);
+    expect('thresholds' in formSpec({ ...attention, thresholds: {} })).toBe(false);
+    const stored = specToForm({ kind: 'attention', title: 'a', thresholds: null });
+    expect('thresholds' in formSpec(stored)).toBe(false);
+  });
+
+  it('are carried through the filter bar', () => {
+    const spec = { kind: 'attention', title: 'a', thresholds: { failMin: 2 } } as const;
+    expect(applyFilters(spec, { workflows: ['atm'] }).spec.thresholds).toEqual({ failMin: 2 });
   });
 });

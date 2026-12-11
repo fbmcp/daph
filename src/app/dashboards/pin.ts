@@ -8,17 +8,11 @@ import {
   ElementRef,
   inject,
   input,
-  linkedSignal,
-  signal,
+  OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { checkTile } from '../api/generated/functions';
-import { DashboardStore } from './dashboard-store';
+import { NEW, PinBloc } from './pin.bloc';
 import { newTileId, PinOption } from './spec';
-import { defaultWidth } from './tile-data';
-
-const NEW = '__new__';
 
 /**
  * "Pin": keeps what Explore shows as a tile on a dashboard. The user picks
@@ -28,10 +22,11 @@ const NEW = '__new__';
 @Component({
   selector: 'app-pin',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [PinBloc],
   imports: [RouterLink],
   host: {
     '(document:click)': 'outside($event)',
-    '(document:keydown.escape)': 'open.set(false)',
+    '(document:keydown.escape)': 'close()',
   },
   template: `
     <button
@@ -53,7 +48,12 @@ const NEW = '__new__';
           <legend class="faint">What</legend>
           @for (o of options(); track o.label; let i = $index) {
             <label class="choice">
-              <input type="radio" name="pin-what" [checked]="pick() === i" (change)="pick.set(i)" />
+              <input
+                type="radio"
+                name="pin-what"
+                [checked]="pick() === i"
+                (change)="pickOption(i)"
+              />
               <span>
                 {{ o.label }}
                 <span class="faint mono small">{{ o.spec.title }}</span>
@@ -63,7 +63,7 @@ const NEW = '__new__';
         </fieldset>
         <label class="field">
           <span class="faint">Dashboard</span>
-          <select class="input" (change)="target.set($any($event.target).value)">
+          <select class="input" (change)="pickTarget($any($event.target).value)">
             @for (d of ownLists(); track d.id) {
               <option [value]="d.id" [selected]="target() === d.id">{{ d.title }}</option>
             }
@@ -76,7 +76,7 @@ const NEW = '__new__';
             aria-label="New dashboard name"
             placeholder="Dashboard name"
             [value]="newName()"
-            (input)="newName.set($any($event.target).value)"
+            (input)="typeName($any($event.target).value)"
           />
         }
         @if (error(); as e) {
@@ -89,7 +89,7 @@ const NEW = '__new__';
           </p>
         }
         <div class="actions">
-          <button class="btn ghost small" (click)="open.set(false)">Close</button>
+          <button class="btn ghost small" (click)="close()">Close</button>
           <button class="btn primary small" [disabled]="busy()" (click)="pin()">
             {{ busy() ? 'Pinning…' : 'Pin' }}
           </button>
@@ -129,7 +129,7 @@ const NEW = '__new__';
     }
     .title {
       margin: 0;
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     fieldset {
       display: flex;
@@ -142,13 +142,13 @@ const NEW = '__new__';
     legend,
     .field > span {
       margin-bottom: 4px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .choice {
       display: flex;
       align-items: flex-start;
       gap: 8px;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       cursor: pointer;
     }
     .choice input {
@@ -159,7 +159,7 @@ const NEW = '__new__';
       flex-direction: column;
     }
     .small {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .field {
       display: flex;
@@ -173,82 +173,62 @@ const NEW = '__new__';
     .error,
     .ok {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .error {
       color: var(--danger);
     }
     .ok b {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
   `,
 })
-export class Pin {
+export class Pin implements OnChanges {
+  private readonly bloc = inject(PinBloc);
+  private readonly host = inject(ElementRef<HTMLElement>);
+
   /** What the current view can become. */
   readonly options = input.required<PinOption[]>();
 
-  protected readonly store = inject(DashboardStore);
-  private readonly api = inject(Api);
-  private readonly host = inject(ElementRef<HTMLElement>);
   protected readonly NEW = NEW;
+  protected readonly open = computed(() => this.bloc.state().open);
+  protected readonly pick = computed(() => this.bloc.state().pick);
+  protected readonly target = computed(() => this.bloc.state().target);
+  protected readonly newName = computed(() => this.bloc.state().newName);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
+  protected readonly done = computed(() => this.bloc.state().done);
+  protected readonly ownLists = this.bloc.ownLists;
 
-  protected readonly open = signal(false);
-  protected readonly pick = linkedSignal({ source: this.options, computation: () => 0 });
-  protected readonly target = signal<string>(NEW);
-  protected readonly newName = signal('');
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly done = signal<{ id: string; title: string } | null>(null);
-  protected readonly ownLists = computed(() => this.store.list().filter((d) => d.mine));
-  private readonly chosen = computed(() => this.options()[this.pick()] ?? this.options()[0]);
-
-  protected async toggle(): Promise<void> {
-    this.open.set(!this.open());
-    this.error.set(null);
-    this.done.set(null);
-    if (!this.open()) return;
-    // The dashboards list: read once per visit, and again if it failed.
-    if (!this.store.list().length) await this.store.load(this.store.current()?.id ?? null);
-    // Only the user's own dashboards take pins; shared ones of others are read-only.
-    const list = this.store.list().filter((d) => d.mine);
-    if (this.target() === NEW || !list.some((d) => d.id === this.target()))
-      this.target.set(
-        (this.store.current()?.mine ? this.store.current()?.id : undefined) ?? list[0]?.id ?? NEW,
-      );
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'inputsChanged', options: this.options() });
   }
 
-  protected async pin(): Promise<void> {
-    const option = this.chosen();
-    if (!option || this.busy()) return;
-    this.busy.set(true);
-    this.error.set(null);
-    this.done.set(null);
-    try {
-      const spec = await this.api.invoke(checkTile, { body: option.spec });
-      const tile = { id: newTileId(), spec, width: defaultWidth(spec) };
-      if (this.target() === NEW) {
-        const name = this.newName().trim() || spec.title;
-        const d = await this.store.create(name, [tile]);
-        if (!d) throw new Error(this.store.error() ?? 'The dashboard could not be made.');
-        this.target.set(d.id);
-        this.done.set({ id: d.id, title: d.title });
-      } else {
-        this.store.select(this.target());
-        const ok = await this.store.addTile(tile);
-        if (!ok) throw new Error(this.store.error() ?? 'The tile could not be saved.');
-        const d = this.store.current()!;
-        this.done.set({ id: d.id, title: d.title });
-      }
-    } catch (e) {
-      this.error.set(
-        e instanceof Error && e.message ? e.message : 'fbmcp-c did not accept this tile.',
-      );
-    } finally {
-      this.busy.set(false);
-    }
+  protected toggle(): void {
+    this.bloc.add({ type: 'buttonPressed' });
+  }
+
+  protected close(): void {
+    this.bloc.add({ type: 'closed' });
+  }
+
+  protected pickOption(index: number): void {
+    this.bloc.add({ type: 'optionPicked', index });
+  }
+
+  protected pickTarget(target: string): void {
+    this.bloc.add({ type: 'targetPicked', target });
+  }
+
+  protected typeName(name: string): void {
+    this.bloc.add({ type: 'nameTyped', name });
+  }
+
+  protected pin(): void {
+    this.bloc.add({ type: 'pinPressed', tileId: newTileId() });
   }
 
   protected outside(e: Event): void {
-    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.open.set(false);
+    if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close();
   }
 }

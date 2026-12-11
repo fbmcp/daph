@@ -42,6 +42,12 @@ describe('heatRows', () => {
     expect(row.cells[0]).toMatchObject({ level: 'none', alpha: 0 });
   });
 
+  it('takes a tile’s own events thresholds', () => {
+    const c = chart({ a: [500, 500, 500, 2000] });
+    expect(heatRows(c, undefined, { eventsRatio: 5 })[0].score).toBe(0);
+    expect(heatRows(c, undefined, { eventsRatio: 3 })[0].score).toBe(4);
+  });
+
   it('needs enough extra events, scaled to the bucket', () => {
     // Twice the usual day, but only 10 more: not enough for a day.
     expect(heatRows(chart({ a: [10, 10, 10, 20] }))[0].score).toBe(0);

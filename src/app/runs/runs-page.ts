@@ -1,40 +1,22 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
-  effect,
   inject,
   input,
-  linkedSignal,
-  resource,
-  signal,
-  untracked,
+  OnChanges,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import {
-  createWork,
-  listAgents,
-  listRuns,
-  listWork,
-  listWorkflows,
-} from '../api/generated/functions';
-import { WorkItemDto } from '../api/generated/models';
-import { LiveService } from '../core/live';
+import { RouterLink } from '@angular/router';
+import type { WorkItem } from '../data/models/runs';
 import { relativeTime } from '../settings/format';
 import { LiveScope } from '../ui/live-scope';
 import { SegPill } from '../ui/seg-pill';
-import { pageCount } from '../settings/admin-model';
 import { rowsPerSecond, runDurationMs } from './run-stats';
+import { RUNS_STEP, RunsBloc } from './runs-page.bloc';
 import { duration, WorkStatus } from './status';
-
-/** Runs shown at first, and added by each "Show more". */
-const RUNS_STEP = 200;
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -49,6 +31,7 @@ const FILTERS = [
 @Component({
   selector: 'app-runs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [RunsBloc],
   // Closing or reloading the page while a run is being started would drop the request.
   host: { '(window:beforeunload)': 'holdWhileStarting($event)' },
   imports: [RouterLink, WorkStatus, SegPill, LiveScope],
@@ -70,7 +53,7 @@ const FILTERS = [
       <section class="panel form fade-in">
         <div class="panel-head">
           <h2>New run</h2>
-          <button class="btn ghost small" (click)="formOpen.set(false)">Close</button>
+          <button class="btn ghost small" (click)="closeForm()">Close</button>
         </div>
         <form (submit)="start($event)" class="fields">
           <label>
@@ -80,7 +63,7 @@ const FILTERS = [
               [class.data]="wfChoice()"
               required
               [value]="wfChoice()"
-              (change)="wfChoice.set($any($event.target).value)"
+              (change)="choose($any($event.target).value)"
             >
               <option value="" disabled>Pick a workflow</option>
               @for (w of workflows.value() ?? []; track w.id) {
@@ -201,11 +184,11 @@ const FILTERS = [
           <div class="pager">
             <span class="faint">{{ past.value().total }} runs</span>
             <span class="grow"></span>
-            <button class="btn small" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+            <button class="btn small" [disabled]="page() <= 1" (click)="turn(page() - 1)">
               Newer
             </button>
             <span class="faint">{{ page() }} / {{ pages() }}</span>
-            <button class="btn small" [disabled]="page() >= pages()" (click)="page.set(page() + 1)">
+            <button class="btn small" [disabled]="page() >= pages()" (click)="turn(page() + 1)">
               Older
             </button>
           </div>
@@ -274,9 +257,7 @@ const FILTERS = [
           </table>
           @if (hidden() > 0) {
             <div style="padding: 12px 16px">
-              <button class="btn" (click)="size.set(size() + RUNS_STEP)">
-                Show more ({{ hidden() }} older)
-              </button>
+              <button class="btn" (click)="showMore()">Show more ({{ hidden() }} older)</button>
             </div>
           }
         } @else {
@@ -326,7 +307,7 @@ const FILTERS = [
       display: flex;
       flex-direction: column;
       gap: 6px;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--fg-2);
     }
     .fields em {
@@ -369,7 +350,7 @@ const FILTERS = [
       background: transparent;
       color: var(--fg-2);
       cursor: pointer;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .seg button.on {
       color: var(--accent-fg);
@@ -423,7 +404,7 @@ const FILTERS = [
         content: attr(data-label);
         display: block;
         font-family: var(--ub-font);
-        font-size: 11px;
+        font-size: var(--fs-2xs);
         color: var(--fg-3);
       }
       td.none {
@@ -432,40 +413,35 @@ const FILTERS = [
     }
   `,
 })
-export class RunsPage {
+export class RunsPage implements OnChanges {
   readonly status = input<string>();
   /** `history`: every run the server has, paged, instead of the live work list. */
   readonly view = input<string>();
 
-  private readonly api = inject(Api);
-  private readonly router = inject(Router);
-  private readonly live = inject(LiveService);
+  private readonly bloc = inject(RunsBloc);
   protected readonly filters = FILTERS;
   protected readonly RUNS_STEP = RUNS_STEP;
   protected readonly ago = relativeTime;
-
-  /** How many runs to load: one more step each time "Show more" is pressed, back to one step per filter. */
-  protected readonly size = linkedSignal<string | undefined, number>({
-    source: () => this.status(),
-    computation: () => RUNS_STEP,
-  });
-
-  protected readonly list = resource({
-    params: () => ({ status: this.status(), size: this.size() }),
-    loader: ({ params }) =>
-      this.api.invoke(listWork, { Status: params.status, PageSize: params.size }),
-  });
-
-  protected readonly history = computed(() => this.view() === 'history');
-  protected readonly page = signal(1);
-  protected readonly past = resource({
-    params: () => (this.history() ? { page: this.page() } : undefined),
-    loader: ({ params }) => this.api.invoke(listRuns, { Page: params.page, PageSize: 25 }),
-  });
-  protected readonly pages = computed(() =>
-    this.past.hasValue() ? pageCount(this.past.value().total, 25) : 1,
-  );
   protected readonly runMs = runDurationMs;
+
+  protected readonly list = this.bloc.list;
+  protected readonly history = this.bloc.history;
+  protected readonly past = this.bloc.past;
+  protected readonly pages = this.bloc.pages;
+  protected readonly items = this.bloc.items;
+  protected readonly hidden = this.bloc.hidden;
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly agents = this.bloc.agents;
+  protected readonly size = computed(() => this.bloc.state().size);
+  protected readonly page = computed(() => this.bloc.state().page);
+  protected readonly formOpen = computed(() => this.bloc.state().formOpen);
+  protected readonly wfChoice = computed(() => this.bloc.state().wfChoice);
+  protected readonly starting = computed(() => this.bloc.state().starting);
+  protected readonly formError = computed(() => this.bloc.state().formError);
+
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'urlRead', status: this.status(), view: this.view() });
+  }
 
   protected perSecond(rows: number | string, ms: number | null): string {
     const v = rowsPerSecond(Number(rows), ms);
@@ -477,147 +453,54 @@ export class RunsPage {
     return duration(from, new Date(ms).toISOString());
   }
 
-  /** Runs the server has that are not shown yet. */
-  protected readonly hidden = computed(() =>
-    this.list.hasValue() ? Math.max(0, Number(this.list.value().total) - this.size()) : 0,
-  );
-
-  /** The loaded list with live changes applied: changed items replace theirs, new ones go on top. */
-  private readonly changes = signal(new Map<string, WorkItemDto>());
-  protected readonly items = computed(() => {
-    const base = this.list.hasValue() ? this.list.value().items : [];
-    const changed = this.changes();
-    const status = this.status();
-    const merged = base.map((w) => changed.get(w.workId) ?? w);
-    const fresh = [...changed.values()].filter((w) => !base.some((b) => b.workId === w.workId));
-    return [...fresh.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...merged].filter(
-      (w) => !status || w.status === status,
-    );
-  });
-
-  // The ticking "Took" column of running work.
-  private readonly tick = signal(Date.now());
-
-  protected readonly formOpen = signal(false);
-  protected readonly wfChoice = signal('');
-  protected readonly starting = signal(false);
-
   /** Asks the browser to confirm leaving while a run is still being sent to the server. */
   protected holdWhileStarting(e: BeforeUnloadEvent): void {
     if (this.starting()) e.preventDefault();
   }
-  protected readonly formError = signal<string | null>(null);
-  private requestId = '';
 
-  protected readonly workflows = resource({
-    params: () => (this.formOpen() ? true : undefined),
-    loader: () => this.api.invoke(listWorkflows, { PageSize: 500 }).then((p) => p.items),
-  });
-  protected readonly agents = resource({
-    params: () => (this.formOpen() ? true : undefined),
-    loader: () => this.api.invoke(listAgents),
-  });
-
-  constructor() {
-    effect(() => {
-      const w = this.live.work();
-      if (w) untracked(() => this.changes.update((m) => new Map(m).set(w.workId, w)));
-    });
-    effect(() => {
-      this.list.value();
-      untracked(() => this.changes.set(new Map()));
-    });
-    const t = setInterval(() => this.tick.set(Date.now()), 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(t));
-  }
-
-  protected took(w: WorkItemDto): string {
-    this.tick();
+  protected took(w: WorkItem): string {
+    // Running work counts up: the tick makes this read again each second.
+    this.bloc.state().now;
     return w.claimedAt ? duration(w.claimedAt, w.finishedAt) : '—';
   }
 
-  protected setView(v: string): void {
-    this.page.set(1);
-    void this.router.navigate([], {
-      queryParams: { view: v || null },
-      queryParamsHandling: 'merge',
-    });
+  protected setView(view: string): void {
+    this.bloc.add({ type: 'viewPicked', view });
   }
 
-  protected setStatus(id: string): void {
-    void this.router.navigate([], { queryParams: { status: id || null } });
+  protected setStatus(status: string): void {
+    this.bloc.add({ type: 'statusPicked', status });
+  }
+
+  protected showMore(): void {
+    this.bloc.add({ type: 'moreAsked' });
+  }
+
+  protected turn(page: number): void {
+    this.bloc.add({ type: 'pageTurned', page });
   }
 
   protected open(workId: string): void {
-    void this.router.navigate(['/settings/runs', workId]);
+    this.bloc.add({ type: 'runPicked', workId });
   }
 
   protected openForm(): void {
-    // One id per form: pressing Start twice (or a retried request) creates the work only once.
-    this.requestId = crypto.randomUUID();
-    this.formError.set(null);
-    this.formOpen.set(true);
+    this.bloc.add({ type: 'formOpened', requestId: crypto.randomUUID() });
+  }
+
+  protected closeForm(): void {
+    this.bloc.add({ type: 'formClosed' });
+  }
+
+  protected choose(workflowId: string): void {
+    this.bloc.add({ type: 'workflowChosen', workflowId });
   }
 
   protected start(e: Event): void {
     e.preventDefault();
   }
 
-  protected async submit(
-    rev: string,
-    agent: string,
-    archivesText: string,
-    setsText: string,
-  ): Promise<void> {
-    const archives = lines(archivesText);
-    const sets = lines(setsText);
-    if (!this.wfChoice()) return this.formError.set('Pick a workflow.');
-    if (archives.length === 0) return this.formError.set('Give at least one archive.');
-    if (rev && !/^\d+$/.test(rev))
-      return this.formError.set('The revision is a number, or empty for the latest.');
-    const bad = sets.find((s) => !/^[A-Za-z0-9_.[\]-]+=/.test(s));
-    if (bad) return this.formError.set(`"${bad.split('=')[0]}" is not NAME=value.`);
-    this.starting.set(true);
-    this.formError.set(null);
-    try {
-      const w = await this.api.invoke(createWork, {
-        body: {
-          workflowId: this.wfChoice(),
-          revision: rev ? Number(rev) : null,
-          archives,
-          sets: sets.length ? sets : null,
-          targetAgentId: agent || null,
-          requestId: this.requestId,
-        },
-      });
-      void this.router.navigate(['/settings/runs', w.workId]);
-    } catch (err) {
-      const status = (err as HttpErrorResponse).status;
-      this.formError.set(
-        status === 403
-          ? 'Starting runs needs the operator role.'
-          : status === 400
-            ? 'The run was refused: ' + problemText((err as HttpErrorResponse).error)
-            : 'The run could not be started.',
-      );
-    } finally {
-      this.starting.set(false);
-    }
+  protected submit(revision: string, agent: string, archives: string, sets: string): void {
+    this.bloc.add({ type: 'submitted', draft: { revision, agent, archives, sets } });
   }
-}
-
-function lines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-}
-
-function problemText(error: unknown): string {
-  const e = error as { errors?: Record<string, string[]>; detail?: string; title?: string } | null;
-  if (e?.errors)
-    return Object.entries(e.errors)
-      .map(([k, v]) => `${k}: ${v.join(', ')}`)
-      .join('; ');
-  return e?.detail ?? e?.title ?? 'invalid';
 }

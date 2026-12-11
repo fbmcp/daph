@@ -1,17 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { plural } from '../../core/dataset';
-import { DrillContext, DrillDimFilter, DrillRange } from './drill-context';
+import { DrillDimFilter, DrillRange } from './drill-context';
+import { DrillBreadcrumbBloc } from './drill-breadcrumb.bloc';
 import { WorkspaceDef } from './workspace-resolver';
 
 const PRESET_RANGES: Record<WorkspaceDef['preset'], readonly DrillRange[]> = {
@@ -38,6 +31,7 @@ const RANGE_LABELS: Record<DrillRange, string> = {
 @Component({
   selector: 'app-drill-breadcrumb-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [DrillBreadcrumbBloc],
   template: `
     <div class="bar" role="region" aria-label="Dashboard filters and drill-down context">
       <div class="controls">
@@ -102,8 +96,10 @@ const RANGE_LABELS: Record<DrillRange, string> = {
             <select
               class="input small mono"
               [attr.aria-label]="plural(workspace().entityLabel) + ' filter'"
-              [value]="drill.state().entity ?? ''"
-              (change)="drill.setEntity($any($event.target).value || undefined)"
+              [value]="bloc.url().entity ?? ''"
+              (change)="
+                bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
+              "
             >
               <option value="">All ({{ entities().length }})</option>
               @for (e of entities(); track e) {
@@ -117,8 +113,8 @@ const RANGE_LABELS: Record<DrillRange, string> = {
           <button
             type="button"
             class="btn small"
-            [class.primary]="drill.state().compare"
-            (click)="drill.toggleCompare()"
+            [class.primary]="bloc.url().compare"
+            (click)="bloc.add({ type: 'compareToggled' })"
           >
             {{ compareLabel() }}
           </button>
@@ -206,46 +202,64 @@ const RANGE_LABELS: Record<DrillRange, string> = {
 
       @if (hasChips()) {
         <div class="chips" aria-label="Active drill-down dimensions">
-          @if (drill.state().entity; as ent) {
+          @if (bloc.url().entity; as ent) {
             <span class="chip accent mono">
               <span>{{ plural(workspace().entityLabel) }}: {{ ent }}</span>
               <button
                 type="button"
                 [attr.aria-label]="'Clear ' + plural(workspace().entityLabel)"
-                (click)="drill.setEntity(undefined)"
+                (click)="bloc.add({ type: 'entityPicked' })"
               >
                 ✕
               </button>
             </span>
           }
-          @for (wf of drill.state().workflows; track wf) {
-            <span class="chip mono">
-              <span>Signal: {{ wf }}</span>
+          <!-- A few picked workflows get a chip each; more fold into one chip, so the line never grows. -->
+          @if (bloc.url().workflows.length <= MAX_WORKFLOW_CHIPS) {
+            @for (wf of bloc.url().workflows; track wf) {
+              <span class="chip mono">
+                <span>Workflow: {{ wf }}</span>
+                <button
+                  type="button"
+                  [attr.aria-label]="'Remove workflow ' + wf"
+                  (click)="bloc.add({ type: 'workflowRemoved', workflow: wf })"
+                >
+                  ✕
+                </button>
+              </span>
+            }
+          } @else {
+            <span class="chip" [title]="bloc.url().workflows.join(', ')">
+              <span>{{ bloc.url().workflows.length }} workflows</span>
               <button
                 type="button"
-                [attr.aria-label]="'Remove workflow ' + wf"
-                (click)="drill.toggleWorkflow(wf)"
+                aria-label="Show all workflows"
+                (click)="bloc.add({ type: 'workflowsCleared' })"
               >
                 ✕
               </button>
             </span>
           }
-          @for (flt of drill.state().filters; track $index; let i = $index) {
+          @for (flt of bloc.url().filters; track $index; let i = $index) {
             <span class="chip mono">
               <span>{{ formatFilter(flt) }}</span>
               <button
                 type="button"
                 aria-label="Remove dimension filter"
-                (click)="drill.removeFilter(i)"
+                (click)="bloc.add({ type: 'filterRemoved', index: i })"
               >
                 ✕
               </button>
             </span>
           }
-          @if (drill.state().focus; as foc) {
+          @if (bloc.url().focus; as foc) {
             <span class="chip mono">
               <span>Focus: {{ foc }}</span>
-              <button type="button" aria-label="Clear focus" (click)="drill.setFocus(undefined)">
+              <button
+                type="button"
+                aria-label="Clear focus"
+                (click)="bloc.add({ type: 'focusCleared' })"
+              >
                 ✕
               </button>
             </span>
@@ -260,17 +274,12 @@ const RANGE_LABELS: Record<DrillRange, string> = {
   styles: `
     :host {
       display: block;
-      margin-bottom: 16px;
     }
+    /* The scope line: no box, it sits on the page like a toolbar. */
     .bar {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding: 10px 14px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      background: var(--surface);
-      box-shadow: var(--shadow-card);
+      gap: var(--sp-2);
     }
     .controls {
       display: flex;
@@ -280,20 +289,23 @@ const RANGE_LABELS: Record<DrillRange, string> = {
     }
     .seg-group {
       display: inline-flex;
+      padding: 3px;
       border: 1px solid var(--line);
-      border-radius: var(--r-sm);
-      overflow: hidden;
-      background: var(--bg);
+      border-radius: var(--r-pill);
+      background: var(--surface);
     }
     .seg-group button {
       border: 0;
+      border-radius: var(--r-pill);
       background: transparent;
-      padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 500;
+      padding: 4px 12px;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
       cursor: pointer;
-      transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+      transition:
+        background var(--t-fast) var(--ease),
+        color var(--t-fast) var(--ease);
     }
     .seg-group button:hover {
       color: var(--fg);
@@ -307,10 +319,11 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 6px;
+      height: 34px;
+      padding: 0 12px;
       border: 1px solid var(--line);
-      border-radius: var(--r-sm);
-      background: var(--bg);
+      border-radius: var(--r-pill);
+      background: var(--surface);
     }
     .date-range.active {
       border-color: var(--accent);
@@ -319,13 +332,13 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       border: 0;
       background: transparent;
       color: var(--fg);
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       padding: 2px 2px;
       width: 118px;
       outline: none;
     }
     .date-sep {
-      font-size: 11px;
+      font-size: var(--fs-2xs);
     }
     .date-clear {
       border: 0;
@@ -333,7 +346,7 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       color: var(--fg-2);
       cursor: pointer;
       padding: 0 3px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       line-height: 1;
     }
     .date-clear:hover {
@@ -343,19 +356,20 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .entity-pick select {
       min-width: 130px;
-      padding: 4px 8px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
     }
     .chips {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 6px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--line);
+      padding-top: 2px;
     }
     .chip {
       display: inline-flex;
@@ -363,9 +377,9 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       gap: 6px;
       padding: 2px 8px;
       border: 1px solid var(--line-strong);
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--bg);
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .chip.accent {
       border-color: var(--accent);
@@ -382,7 +396,7 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       opacity: 0.7;
       cursor: pointer;
       padding: 0 2px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
     }
     .chip button:hover {
       opacity: 1;
@@ -417,11 +431,13 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       border-radius: var(--r-sm);
       background: var(--bg);
       padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 500;
+      font-size: var(--fs-xs);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
       cursor: pointer;
-      transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+      transition:
+        background var(--t-fast) var(--ease),
+        color var(--t-fast) var(--ease);
     }
     .reset-action:hover:not(:disabled) {
       color: var(--fg);
@@ -436,7 +452,7 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       border: 0;
       background: transparent;
       color: var(--fg-2);
-      font-size: 12px;
+      font-size: var(--fs-xs);
       cursor: pointer;
       text-decoration: underline;
     }
@@ -446,7 +462,8 @@ const RANGE_LABELS: Record<DrillRange, string> = {
   `,
 })
 export class DrillBreadcrumbBar {
-  protected readonly drill = inject(DrillContext);
+  protected readonly MAX_WORKFLOW_CHIPS = 3;
+  protected readonly bloc = inject(DrillBreadcrumbBloc);
   protected readonly plural = plural;
 
   readonly workspace = input.required<WorkspaceDef>();
@@ -464,16 +481,14 @@ export class DrillBreadcrumbBar {
   readonly forward = output<void>();
   readonly resetAll = output<void>();
 
-  private readonly draft = signal<{ from: string; to: string } | null>(null);
+  private readonly draft = computed(() => this.bloc.state().draft);
 
   protected readonly ranges = computed(() => PRESET_RANGES[this.workspace().preset]);
   protected readonly activeRange = computed(
-    () => this.drill.state().range ?? this.workspace().defaultRange,
+    () => this.bloc.url().range ?? this.workspace().defaultRange,
   );
-  protected readonly bounds = computed(() => this.drill.bounds(this.workspace().defaultRange));
-  protected readonly isCustomZoom = computed(
-    () => !!(this.drill.state().from && this.drill.state().to),
-  );
+  protected readonly bounds = computed(() => this.bloc.bounds(this.workspace().defaultRange));
+  protected readonly isCustomZoom = computed(() => !!(this.bloc.url().from && this.bloc.url().to));
 
   protected readonly fromDateInput = computed(() => {
     const d = this.draft();
@@ -495,10 +510,9 @@ export class DrillBreadcrumbBar {
 
   /** Shown only when a custom zoom has sub-day precision (e.g. hourly chart drag). */
   protected readonly subDayZoomLabel = computed(() => {
-    const s = this.drill.state();
+    const s = this.bloc.url();
     if (!s.from || !s.to) return null;
-    const isWholeDay =
-      s.from.endsWith('T00:00:00.000Z') && s.to.endsWith('T00:00:00.000Z');
+    const isWholeDay = s.from.endsWith('T00:00:00.000Z') && s.to.endsWith('T00:00:00.000Z');
     if (isWholeDay) return null;
     const fmt = (iso: string) =>
       new Date(iso).toLocaleString('en-GB', {
@@ -512,67 +526,42 @@ export class DrillBreadcrumbBar {
   });
 
   protected readonly hasChips = computed(() => {
-    const s = this.drill.state();
+    const s = this.bloc.url();
     return !!(s.entity || s.workflows.length || s.filters.length || s.focus);
   });
 
-  protected pickPreset(r: DrillRange): void {
-    this.draft.set(null);
-    this.drill.setRange(r);
+  protected pickPreset(range: DrillRange): void {
+    this.bloc.add({ type: 'rangePicked', range });
   }
 
   protected clearDates(): void {
-    this.draft.set(null);
-    this.drill.clearZoom();
+    this.bloc.add({ type: 'datesCleared' });
   }
 
   protected onBack(): void {
-    this.draft.set(null);
+    this.bloc.add({ type: 'draftDropped' });
     this.back.emit();
   }
 
   protected onForward(): void {
-    this.draft.set(null);
+    this.bloc.add({ type: 'draftDropped' });
     this.forward.emit();
   }
 
+  /** A dashboard that shows Reset resets its own state; otherwise the bar resets the scope. */
   protected onReset(): void {
-    this.draft.set(null);
     if (this.showReset()) {
+      this.bloc.add({ type: 'draftDropped' });
       this.resetAll.emit();
     } else {
-      this.drill.reset();
+      this.bloc.add({ type: 'resetPressed' });
     }
   }
 
-  protected onDateChange(which: 'from' | 'to', value: string): void {
-    const curFrom = this.fromDateInput();
-    const curTo = this.toDateInput();
-    let from = which === 'from' ? value : curFrom;
-    let to = which === 'to' ? value : curTo;
-
-    if (!from && !to) {
-      this.clearDates();
-      return;
-    }
-    if (!from) from = to;
-    if (!to) to = from;
-    if (from > to) {
-      if (which === 'from') to = from;
-      else from = to;
-    }
-
-    const fromMs = Date.parse(`${from}T00:00:00.000Z`);
-    const toMs = Date.parse(`${to}T00:00:00.000Z`);
-    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
-      this.draft.set({ from, to });
-      return;
-    }
-    this.draft.set(null);
-    this.drill.zoom(
-      new Date(fromMs).toISOString(),
-      new Date(toMs + 86_400_000).toISOString(),
-    );
+  protected onDateChange(edited: 'from' | 'to', value: string): void {
+    const from = edited === 'from' ? value : this.fromDateInput();
+    const to = edited === 'to' ? value : this.toDateInput();
+    this.bloc.add({ type: 'datesEdited', from, to, edited });
   }
 
   protected rangeLabel(r: DrillRange): string {

@@ -1,24 +1,41 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { OverviewWorkflowDto, SummaryTotalDto } from '../../api/generated/models';
 import { ChartData } from '../../charts/time-chart';
 import { plural } from '../../core/dataset';
-import { compareToUsual } from '../../overview/attention';
-import { KpiCardItem, KpiTone } from '../shared/kpi-ribbon';
+import type { DayTotal, WorkflowOverview } from '../../data/overview';
+import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
+import { compareToUsual, resolveThresholds, Thresholds } from '../../overview/attention';
+import { FacetRow } from '../../ui/widgets/facet-panel';
+import type { FleetHealthState, FleetTerminalCard } from '../../ui/widgets/fleet-grid';
+import { KpiCardItem, KpiTone } from '../../ui/widgets/kpi-ribbon';
 import { listSlot, WorkspaceDef } from '../shared/workspace-resolver';
 
-export type FleetHealthState = 'critical' | 'elevated' | 'quiet' | 'healthy';
+export type { FleetHealthState, FleetTerminalCard };
 
-export interface FleetTerminalCard {
-  terminal: string;
-  state: FleetHealthState;
-  events24h: number;
-  usualDay: number;
-  ratio: number | null;
-  worstWorkflow: string | null;
-  spark: number[];
+/** The Monitoring dashboard's tunable values. */
+export interface MonitoringConfig {
+  /** Wins over each workflow's own attention thresholds. */
+  thresholds: Partial<Thresholds>;
+  /** A source is quiet when its usual day has at least this many events… */
+  quietMinUsual: number;
+  /** …and the last 24 hours hold at most this share of them. */
+  quietShare: number;
+  /** The most values the subsystem and facet breakdowns list. */
+  subsystemLimit: number;
+  facetLimit: number;
+  /** The most time buckets the rule charts read. */
+  ruleBuckets: number;
 }
+
+export const DEFAULT_MONITORING_CONFIG: MonitoringConfig = {
+  thresholds: {},
+  quietMinUsual: 200,
+  quietShare: 0.1,
+  subsystemLimit: 25,
+  facetLimit: 30,
+  ruleBuckets: 120,
+};
 
 export interface MonitoringVerdict {
   tone: KpiTone;
@@ -52,10 +69,11 @@ export interface MonitoringKpiWindow {
 /** Builds the top severity KPI ribbon for a Monitoring workspace. */
 export function buildMonitoringKpis(
   ws: WorkspaceDef,
-  overviewWfs: readonly OverviewWorkflowDto[],
+  overviewWfs: readonly WorkflowOverview[],
   activeWfs: readonly string[],
-  dailyTotals?: readonly SummaryTotalDto[],
+  dailyTotals?: readonly DayTotal[],
   window?: MonitoringKpiWindow,
+  config: MonitoringConfig = DEFAULT_MONITORING_CONFIG,
 ): KpiCardItem[] {
   const byId = new Map(overviewWfs.map((o) => [o.workflow, o]));
   const useLive24h = window ? window.useLive24h : true;
@@ -142,7 +160,13 @@ export function buildMonitoringKpis(
   const out: KpiCardItem[] = [];
   for (const [role, b] of roleBuckets.entries()) {
     const perDay = useLive24h ? b.count : b.count / effectiveDays;
-    const cmp = compareToUsual(perDay, b.usual);
+    // A card of one workflow takes that workflow's thresholds.
+    const only = b.ids.length === 1 ? ws.workflows.find((w) => w.dto.id === b.ids[0]) : undefined;
+    const cmp = compareToUsual(
+      perDay,
+      b.usual,
+      resolveThresholds(only?.dto.thresholds, config.thresholds),
+    );
     const tone: KpiTone =
       cmp?.tone === 'up'
         ? 'danger'
@@ -173,9 +197,12 @@ export function buildMonitoringKpis(
 
 /** Computes per-terminal fleet health cards from overview & daily summaries. */
 export function buildFleetCards(
-  overviewWfs: readonly OverviewWorkflowDto[],
-  dailyTotals: readonly SummaryTotalDto[],
+  overviewWfs: readonly WorkflowOverview[],
+  dailyTotals: readonly DayTotal[],
   activeWfs: readonly string[],
+  config: MonitoringConfig = DEFAULT_MONITORING_CONFIG,
+  /** A workflow's own thresholds, as its config holds them. */
+  overridesOf: (workflow: string) => object | null | undefined = () => null,
 ): FleetTerminalCard[] {
   const wfFilter = activeWfs.length ? new Set(activeWfs) : null;
   const termMap = new Map<
@@ -214,7 +241,8 @@ export function buildFleetCards(
       const entry = ensure(term);
       entry.events24h += n;
       const base = baseMap.get(term) ?? 0;
-      const r = base > 0 ? n / base : n >= 200 ? 10 : 1;
+      const t = resolveThresholds(overridesOf(ov.workflow), config.thresholds);
+      const r = base > 0 ? n / base : n >= t.terminalMinExtra ? 10 : 1;
       if (r > entry.worstRatio) {
         entry.worstRatio = r;
         entry.worstWf = ov.workflow;
@@ -238,12 +266,20 @@ export function buildFleetCards(
   for (const [terminal, e] of termMap.entries()) {
     const ratio = e.usualDay > 0 ? e.events24h / e.usualDay : null;
     const extra = e.events24h - e.usualDay;
+    // The thresholds of the workflow that stands out most on this source, else the portal's.
+    const t = resolveThresholds(e.worstWf ? overridesOf(e.worstWf) : null, config.thresholds);
     let state: FleetHealthState = 'healthy';
-    if ((ratio !== null && ratio >= 4 && extra >= 200) || (e.usualDay === 0 && e.events24h >= 200)) {
+    if (
+      (ratio !== null && ratio >= t.terminalRatio && extra >= t.terminalMinExtra) ||
+      (e.usualDay === 0 && e.events24h >= t.terminalMinExtra)
+    ) {
       state = 'critical';
-    } else if (ratio !== null && ratio >= 2 && extra >= 100) {
+    } else if (ratio !== null && ratio >= t.eventsRatio && extra >= t.eventsMinExtra) {
       state = 'elevated';
-    } else if (e.usualDay >= 200 && e.events24h <= e.usualDay * 0.1) {
+    } else if (
+      e.usualDay >= config.quietMinUsual &&
+      e.events24h <= e.usualDay * config.quietShare
+    ) {
       state = 'quiet';
     }
     const spark = sortedDays.map((d) => e.byDay.get(d) ?? 0);
@@ -314,12 +350,7 @@ export function adaptiveMonitoringFacets(
   const out: { field: string; label: string }[] = [];
 
   for (const w of target) {
-    const configured = listSlot(w, 'facets', [
-      'fault_class',
-      'module',
-      'component',
-      'function',
-    ]);
+    const configured = listSlot(w, 'facets', ['fault_class', 'module', 'component', 'function']);
     for (const f of configured) {
       if (f === 'area' || seen.has(f)) continue;
       if (!w.dataset.fields[f]) continue;
@@ -332,7 +363,7 @@ export function adaptiveMonitoringFacets(
 
 /** Shapes daily summary totals into uPlot `ChartData` for the multi-signal timeline. */
 export function buildMonitoringTimeline(
-  totals: readonly SummaryTotalDto[],
+  totals: readonly DayTotal[],
   workflowIds: readonly string[],
 ): ChartData | null {
   const daysSet = new Set<string>();
@@ -348,9 +379,7 @@ export function buildMonitoringTimeline(
   const days = [...daysSet].sort();
   if (!days.length) return null;
 
-  const x = Float64Array.from(
-    days.map((d) => Math.floor(Date.parse(d + 'T00:00:00Z') / 1000)),
-  );
+  const x = Float64Array.from(days.map((d) => Math.floor(Date.parse(d + 'T00:00:00Z') / 1000)));
   const seriesWfs = workflowIds.length
     ? workflowIds.filter((id) => byWfDay.has(id))
     : [...byWfDay.keys()].sort();
@@ -364,4 +393,119 @@ export function buildMonitoringTimeline(
       counts: Float64Array.from(days.map((d) => byWfDay.get(wf)?.get(d) ?? 0)),
     })),
   };
+}
+
+/** What of the URL the dashboard's reads depend on. */
+export interface MonitoringScope {
+  from?: string;
+  to?: string;
+  entity?: string;
+  filters: QueryFilter[];
+}
+
+/** The window the KPI cards describe. */
+export function kpiWindow(
+  bounds: { from?: string; to?: string; range: string; seconds: number; custom: boolean },
+  entity: string | undefined,
+): MonitoringKpiWindow {
+  let label = bounds.range;
+  if (bounds.custom && bounds.from && bounds.to) {
+    const day = (ms: number) =>
+      new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const a = Date.parse(bounds.from);
+    const b = Date.parse(bounds.to) - 1;
+    label = Number.isFinite(a) && Number.isFinite(b) ? `${day(a)} – ${day(b)}` : 'custom';
+  }
+  return {
+    label,
+    days: Math.max(1, Math.round(bounds.seconds / 86_400)),
+    useLive24h: !bounds.custom && bounds.range === '24h' && !entity,
+    entity,
+  };
+}
+
+/** The picked facet while the active workflows have it, else the one most of them share. */
+export function activeFacetField(
+  ws: WorkspaceDef,
+  activeWfs: readonly string[],
+  facets: readonly { field: string }[],
+  picked: string | null,
+): string {
+  if (picked && facets.some((f) => f.field === picked)) return picked;
+  if (activeWfs.length > 1 && facets.length > 1) {
+    const active = ws.workflows.filter((w) => activeWfs.includes(w.dto.id));
+    const coverage = (field: string) => active.filter((w) => !!w.dataset.fields[field]).length;
+    return facets.reduce((best, f) => (coverage(f.field) > coverage(best.field) ? f : best)).field;
+  }
+  return facets[0]?.field ?? 'fault_class';
+}
+
+/** Event counts per value of `field`, in the active workflows. The field's own filter is left out. */
+export function facetQuery(
+  workflows: readonly string[],
+  field: string,
+  scope: MonitoringScope,
+  limit: number,
+): AnalyticsQuery | null {
+  if (!workflows[0] || !field) return null;
+  const entity: QueryFilter[] = scope.entity
+    ? [{ field: '@source', op: 'eq', value: scope.entity }]
+    : [];
+  return {
+    workflow: workflows[0],
+    ...(workflows.length > 1 ? { workflows: [...workflows] } : {}),
+    from: scope.from,
+    to: scope.to,
+    filters: [...entity, ...scope.filters.filter((f) => f.field !== field)],
+    groupBy: [{ field }],
+    metrics: [{ agg: 'count', alias: 'n' }],
+    sortBy: 'n',
+    desc: true,
+    pageSize: limit,
+  };
+}
+
+const COUNT = new Intl.NumberFormat();
+const countOf = (r: AnalyticsResult['rows'][number]) => r.values['n'] ?? r.count;
+
+export function facetRows(
+  res: AnalyticsResult | undefined,
+  field: string,
+  filters: readonly QueryFilter[],
+): FacetRow[] {
+  const active = new Set(filters.filter((f) => f.field === field).map((f) => f.value ?? ''));
+  return (res?.rows ?? [])
+    .filter((r) => !!r.keys[0]?.trim())
+    .map((r) => {
+      const key = r.keys[0]!;
+      const value = countOf(r);
+      return { key, value, formatted: COUNT.format(value), active: active.has(key) };
+    });
+}
+
+/** Says how many events have no value, when some do not. */
+export function facetFootnote(res: AnalyticsResult | undefined, label: string): string | undefined {
+  const missing = (res?.rows ?? [])
+    .filter((r) => !r.keys[0]?.trim())
+    .reduce((sum, r) => sum + countOf(r), 0);
+  return missing > 0
+    ? `${COUNT.format(missing)} events without ${label.toLowerCase()} (not shown)`
+    : undefined;
+}
+
+/** The rule a URL focus names (`rule:<workflow>:<name>`), if it names one. */
+export function ruleFocus(focus: string | undefined) {
+  const [kind, workflow, ...name] = focus?.split(':') ?? [];
+  if (kind !== 'rule') return null;
+  return { key: focus!, workflow, rule: name.length ? name.join(':') : undefined };
+}
+
+/** The exact-match picks the log stream can filter by. */
+export function rowAttrs(filters: readonly QueryFilter[]): Record<string, string> | undefined {
+  const attrs: Record<string, string> = {};
+  for (const f of filters) {
+    if (f.op === 'eq' && f.value !== undefined && !f.field.startsWith('@'))
+      attrs[f.field] = f.value;
+  }
+  return Object.keys(attrs).length ? attrs : undefined;
 }

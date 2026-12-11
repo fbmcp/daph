@@ -73,12 +73,7 @@ describe('hotels-model', () => {
     expect(roles.cancelFlag?.field).toBe('is_canceled');
     expect(roles.segmentDims.map((d) => d.field)).toContain('channel');
 
-    const kpis = buildHotelsKpis(
-      extractPnlTotals({ total_revenue: 250_000 }),
-      'USD',
-      false,
-      1200,
-    );
+    const kpis = buildHotelsKpis(extractPnlTotals({ total_revenue: 250_000 }), 'USD', false, 1200);
     expect(kpis.map((k) => k.id)).toEqual(['revenue', 'records']);
     expect(kpis[0]!.value).toBe('$250.0k');
   });

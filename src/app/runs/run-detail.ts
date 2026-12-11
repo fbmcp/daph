@@ -1,26 +1,20 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
-  effect,
   inject,
   input,
-  signal,
-  untracked,
+  OnChanges,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { Api } from '../api/generated/api';
-import { cancelWork, getRun, getWork, listRunEvents, retryWork } from '../api/generated/functions';
-import { RunDetailDto, RunEventDto, WorkItemDto } from '../api/generated/models';
-import { LiveService } from '../core/live';
+import { RouterLink } from '@angular/router';
+import type { RunEvent } from '../data/models/runs';
 import { relativeTime } from '../settings/format';
 import { Sparkline } from '../ui/sparkline';
 import { formatBytes, formatCount, formatPct, readRunStats } from './run-stats';
+import { RunDetailBloc } from './run-detail.bloc';
 import { active, duration, WorkStatus } from './status';
 
 const numberFormat = new Intl.NumberFormat();
@@ -29,6 +23,7 @@ const numberFormat = new Intl.NumberFormat();
 @Component({
   selector: 'app-run-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [RunDetailBloc],
   imports: [RouterLink, WorkStatus, Sparkline],
   template: `
     <a routerLink="/settings/runs" class="back muted">← Runs</a>
@@ -198,7 +193,7 @@ const numberFormat = new Intl.NumberFormat();
       display: inline-block;
       margin-bottom: 12px;
       text-decoration: none;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .head {
       display: flex;
@@ -208,7 +203,7 @@ const numberFormat = new Intl.NumberFormat();
       flex-wrap: wrap;
     }
     .rev {
-      font-size: 14px;
+      font-size: var(--fs-md);
     }
     .sub {
       margin: 4px 0 0;
@@ -232,12 +227,12 @@ const numberFormat = new Intl.NumberFormat();
       padding: 14px 20px 18px;
     }
     .metrics dt {
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--fg-2);
     }
     .metrics dd {
       margin: 2px 0 0;
-      font-size: 20px;
+      font-size: var(--fs-xl);
       font-weight: 300;
       font-variant-numeric: tabular-nums;
     }
@@ -267,7 +262,7 @@ const numberFormat = new Intl.NumberFormat();
       border-left: 1px solid var(--line);
     }
     .label {
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       color: var(--fg-2);
     }
     .value {
@@ -277,7 +272,7 @@ const numberFormat = new Intl.NumberFormat();
     }
     .of {
       margin-left: 4px;
-      font-size: 15px;
+      font-size: var(--fs-lg);
       color: var(--fg-3);
     }
     .bar {
@@ -305,7 +300,7 @@ const numberFormat = new Intl.NumberFormat();
       align-items: start;
     }
     .hint {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .events {
       list-style: none;
@@ -326,7 +321,7 @@ const numberFormat = new Intl.NumberFormat();
       padding: 20px 16px;
     }
     .t {
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .detail {
       color: var(--fg-2);
@@ -336,7 +331,7 @@ const numberFormat = new Intl.NumberFormat();
     }
     [data-type='run.result'] .type,
     [data-type='run.started'] .type {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .facts {
       display: grid;
@@ -356,15 +351,15 @@ const numberFormat = new Intl.NumberFormat();
     }
     h3 {
       margin: 4px 16px 6px;
-      font-size: 12.5px;
-      font-weight: 500;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
     }
     .archives {
       list-style: none;
       margin: 0;
       padding: 0 16px 14px;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .archives li {
       padding: 3px 0;
@@ -388,22 +383,18 @@ const numberFormat = new Intl.NumberFormat();
     }
   `,
 })
-export class RunDetail {
+export class RunDetail implements OnChanges {
   readonly workId = input.required<string>();
 
-  private readonly api = inject(Api);
-  private readonly live = inject(LiveService);
-  private readonly router = inject(Router);
+  private readonly bloc = inject(RunDetailBloc);
   protected readonly ago = relativeTime;
 
-  protected readonly work = signal<WorkItemDto | null>(null);
-  protected readonly events = signal<RunEventDto[]>([]);
-  protected readonly following = signal(false);
-  protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
-  private readonly now = signal(Date.now());
-  private abort?: AbortController;
-  private followedRun: string | null = null;
+  protected readonly work = computed(() => this.bloc.state().work);
+  protected readonly events = computed(() => this.bloc.state().events);
+  protected readonly following = computed(() => this.bloc.state().following);
+  protected readonly busy = computed(() => this.bloc.state().busy);
+  protected readonly error = computed(() => this.bloc.state().error);
+  private readonly detailRead = computed(() => this.bloc.state().detail);
 
   protected readonly canCancel = computed(() => {
     const w = this.work();
@@ -412,10 +403,8 @@ export class RunDetail {
 
   protected readonly checked = computed(() => checkedArchives(this.events()));
 
-  /** The run and its result as the server has them: where the agent's own numbers come from. */
-  private readonly runDetail = signal<RunDetailDto | null>(null);
   protected readonly stats = computed(() =>
-    readRunStats(this.runDetail()?.run ?? null, this.runDetail()?.result ?? null, this.events()),
+    readRunStats(this.detailRead()?.run ?? null, this.detailRead()?.result ?? null, this.events()),
   );
   protected readonly cpuLine = computed(() =>
     this.stats()
@@ -430,9 +419,6 @@ export class RunDetail {
   protected readonly count = formatCount;
   protected readonly bytes = formatBytes;
   protected readonly pct = formatPct;
-  /** Whether the run has reported its result: the numbers are final from then on. */
-  private readonly resulted = computed(() => this.events().some((e) => e.type === 'run.result'));
-
   protected readonly progress = computed(() => {
     const ev = this.events();
     const w = this.work();
@@ -452,121 +438,21 @@ export class RunDetail {
 
   protected readonly took = computed(() => {
     const w = this.work();
-    this.now();
+    this.bloc.state().now;
     return w ? duration(w.claimedAt, w.finishedAt) : '—';
   });
 
-  constructor() {
-    effect(() => {
-      const id = this.workId();
-      untracked(() => void this.load(id));
-    });
-    // The work stream keeps the state (claimed, finished, cancelled) current.
-    effect(() => {
-      const w = this.live.work();
-      if (w && w.workId === untracked(() => this.workId())) untracked(() => this.setWork(w));
-    });
-    // Read the run again when it starts and when its result arrives: the result holds the final numbers.
-    effect(() => {
-      const runId = this.work()?.runId;
-      this.resulted();
-      if (runId) untracked(() => void this.loadDetail(runId));
-    });
-    const t = setInterval(() => this.now.set(Date.now()), 1000);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(t);
-      this.abort?.abort();
-    });
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', workId: this.workId() });
   }
 
-  private async load(workId: string): Promise<void> {
-    this.abort?.abort();
-    this.followedRun = null;
-    this.work.set(null);
-    this.runDetail.set(null);
-    this.events.set([]);
-    this.error.set(null);
-    try {
-      this.setWork(await this.api.invoke(getWork, { workId }));
-    } catch (e) {
-      this.error.set(
-        (e as HttpErrorResponse).status === 404
-          ? 'There is no such run.'
-          : 'The run could not be loaded.',
-      );
-    }
+  protected cancel(): void {
+    if (confirm('Cancel this run? A running agent stops at its next check.'))
+      this.bloc.add({ type: 'cancelConfirmed' });
   }
 
-  private async loadDetail(runId: string): Promise<void> {
-    try {
-      const d = await this.api.invoke(getRun, { runId });
-      if (this.work()?.runId === runId) this.runDetail.set(d);
-    } catch {
-      // The run may not have reported yet; the numbers then come from its events alone.
-    }
-  }
-
-  private setWork(w: WorkItemDto): void {
-    this.work.set(w);
-    if (w.runId && w.runId !== this.followedRun) void this.follow(w.runId);
-  }
-
-  /** The events so far, then the live stream from the last one on, until the run's result. */
-  private async follow(runId: string): Promise<void> {
-    this.followedRun = runId;
-    this.abort?.abort();
-    const abort = (this.abort = new AbortController());
-    try {
-      const past = await this.api.invoke(listRunEvents, { runId, limit: 5000 });
-      if (abort.signal.aborted) return;
-      this.events.set(past);
-      if (past.some((e) => e.type === 'run.result') || !active(this.work()!)) return;
-      this.following.set(true);
-      const after = past.length ? Number(past[past.length - 1].seq) : 0;
-      await this.live.runEvents(runId, after, abort.signal, (e) =>
-        this.events.update((list) => (list.some((x) => x.seq === e.seq) ? list : [...list, e])),
-      );
-    } catch {
-      // The run may not have reported yet; the work stream brings it back here when it does.
-      this.followedRun = null;
-    } finally {
-      if (this.abort === abort) this.following.set(false);
-    }
-  }
-
-  protected async cancel(): Promise<void> {
-    const w = this.work();
-    if (!w || !confirm('Cancel this run? A running agent stops at its next check.')) return;
-    this.busy.set(true);
-    try {
-      this.setWork(await this.api.invoke(cancelWork, { workId: w.workId }));
-    } catch (e) {
-      this.error.set(
-        (e as HttpErrorResponse).status === 403
-          ? 'Cancelling needs the operator role.'
-          : 'The run could not be cancelled.',
-      );
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected async retry(): Promise<void> {
-    const w = this.work();
-    if (!w) return;
-    this.busy.set(true);
-    try {
-      const next = await this.api.invoke(retryWork, { workId: w.workId });
-      void this.router.navigate(['/settings/runs', next.workId]);
-    } catch (e) {
-      this.error.set(
-        (e as HttpErrorResponse).status === 403
-          ? 'Starting runs needs the operator role.'
-          : 'The run could not be started again.',
-      );
-    } finally {
-      this.busy.set(false);
-    }
+  protected retry(): void {
+    this.bloc.add({ type: 'retryPressed' });
   }
 
   protected fmt(n: number): string {
@@ -600,12 +486,12 @@ export class RunDetail {
     );
   }
 
-  protected detail(e: RunEventDto): string {
+  protected detail(e: RunEvent): string {
     return eventDetail(e);
   }
 }
 
-export function checkedArchives(events: readonly RunEventDto[]): Set<string> {
+export function checkedArchives(events: readonly RunEvent[]): Set<string> {
   const out = new Set<string>();
   for (const e of events) {
     if (e.type !== 'archive.checked') continue;
@@ -616,7 +502,7 @@ export function checkedArchives(events: readonly RunEventDto[]): Set<string> {
   return out;
 }
 
-export function eventDetail(e: RunEventDto): string {
+export function eventDetail(e: RunEvent): string {
   const d = data(e);
   switch (e.type) {
     case 'run.started': {
@@ -653,7 +539,7 @@ export function eventDetail(e: RunEventDto): string {
   }
 }
 
-function data(e: RunEventDto): Record<string, unknown> {
+function data(e: RunEvent): Record<string, unknown> {
   return (e.data ?? {}) as Record<string, unknown>;
 }
 

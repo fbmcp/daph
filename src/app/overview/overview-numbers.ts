@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { inject, Injectable } from '@angular/core';
-import { OverviewRuleWindowDto, WorkflowDto } from '../api/generated/models';
+import type { OverviewRuleWindow } from '../data/models/rules';
+import type { Workflow } from '../data/models/workflows';
 import { Dataset, datasetOf, isTimed } from '../core/dataset';
-import { DataService } from '../core/data';
+import { AnalyticsRepository } from '../data/analytics.repository';
+import { WorkflowsRepository } from '../data/workflows.repository';
 import { isoParam } from '../graphs/view';
 import { RuleNumbers, RuleWindow, thresholdsOf, usualDay, WorkflowNumbers } from './attention';
 
@@ -17,7 +19,7 @@ export interface WorkflowCard extends WorkflowNumbers {
   rules: RuleNumbers[];
   dataset: Dataset;
   /** The committed snapshot of a snapshot workflow. */
-  snapshot: WorkflowDto['snapshot'];
+  snapshot: Workflow['snapshot'];
 }
 
 /**
@@ -26,13 +28,14 @@ export interface WorkflowCard extends WorkflowNumbers {
  */
 @Injectable({ providedIn: 'root' })
 export class OverviewNumbers {
-  private readonly data = inject(DataService);
+  private readonly analyticsRepo = inject(AnalyticsRepository);
+  private readonly workflowsRepo = inject(WorkflowsRepository);
 
   /** Every workflow's numbers at `now` (epoch seconds), or only those of `only`: one request to fbmcp-c. */
   async load(now: number, only?: string): Promise<WorkflowCard[]> {
     const [o, list] = await Promise.all([
-      this.data.overview({ at: isoParam(now), workflow: only }),
-      this.data.workflows(),
+      this.analyticsRepo.overview({ at: isoParam(now), workflow: only }),
+      this.workflowsRepo.workflows(),
     ]);
     const byId = new Map(list.map((w) => [w.id, w]));
     return o.workflows
@@ -73,7 +76,7 @@ export class OverviewNumbers {
 }
 
 /** The server's numbers for one rule in one window, as plain numbers. */
-function ruleWindow(w: OverviewRuleWindowDto): RuleWindow {
+function ruleWindow(w: OverviewRuleWindow): RuleWindow {
   return {
     count: Number(w.count),
     completed: Number(w.completed),

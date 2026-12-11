@@ -3,23 +3,16 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { Api } from '../api/generated/api';
-import {
-  createDashboard,
-  deleteDashboard,
-  getDashboard,
-  listDashboards,
-  storeDashboardShares,
-  updateDashboard,
-} from '../api/generated/functions';
-import {
+import { DashboardsRepository } from '../data/dashboards.repository';
+import type {
+  TileSpec,
   DashboardDto,
   DashboardFilters,
   DashboardShareDto,
   DashboardTile,
   DashboardVisibility,
   TileChart,
-} from '../api/generated/models';
+} from '../data/dashboard-types';
 import { cleanFolder } from './folders';
 import { newTileId } from './spec';
 
@@ -43,7 +36,7 @@ export function canEdit(d: Pick<DashboardDto, 'access'> | null | undefined): boo
  */
 @Injectable({ providedIn: 'root' })
 export class DashboardStore {
-  private readonly api = inject(Api);
+  private readonly repo = inject(DashboardsRepository);
 
   readonly list = signal<DashboardDto[]>([]);
   readonly current = signal<DashboardDto | null>(null);
@@ -55,7 +48,7 @@ export class DashboardStore {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const list = await this.api.invoke(listDashboards);
+      const list = await this.repo.list();
       this.list.set(list);
       this.saved = new Map(list.map((d) => [d.id, d]));
       const pick = list.find((d) => d.id === id) ?? list[0] ?? null;
@@ -73,7 +66,7 @@ export class DashboardStore {
     filters: DashboardFilters | null = null,
   ): Promise<DashboardDto | null> {
     try {
-      const d = await this.api.invoke(createDashboard, { body: { title, tiles, filters } });
+      const d = await this.repo.create({ title, tiles, filters });
       this.saved.set(d.id, d);
       this.list.update((l) => [...l, d]);
       this.current.set(d);
@@ -82,6 +75,11 @@ export class DashboardStore {
       this.error.set(message(e));
       return null;
     }
+  }
+
+  /** The tile's spec as fbmcp-c accepts it; fails when it does not. */
+  check(spec: TileSpec): Promise<TileSpec> {
+    return this.repo.checkTile(spec);
   }
 
   select(id: string): void {
@@ -169,10 +167,7 @@ export class DashboardStore {
     const d = this.current();
     if (!d) return false;
     try {
-      await this.api.invoke(storeDashboardShares, {
-        dashboardId: d.id,
-        body: { shares: shares.map((s) => ({ ...s, name: null })) },
-      });
+      await this.repo.storeShares(d.id, shares);
       const next = { ...(this.saved.get(d.id) ?? d), sharedWith: shares.length };
       this.saved.set(d.id, next);
       this.put({ ...d, sharedWith: shares.length });
@@ -227,7 +222,7 @@ export class DashboardStore {
     const d = this.current();
     if (!d) return;
     try {
-      await this.api.invoke(deleteDashboard, { dashboardId: d.id });
+      await this.repo.remove(d.id);
       const rest = this.list().filter((x) => x.id !== d.id);
       this.list.set(rest);
       this.current.set(rest[0] ?? null);
@@ -279,18 +274,14 @@ export class DashboardStore {
         ...changed,
       };
       try {
-        const saved = await this.api.invoke(updateDashboard, {
-          dashboardId: d.id,
-          'If-Match': d.eTag,
-          body,
-        });
+        const saved = await this.repo.update(d.id, d.eTag, body);
         this.saved.set(saved.id, saved);
         if (this.pending === 1) this.put(saved);
         this.error.set(null);
         return true;
       } catch (e) {
         if (e instanceof HttpErrorResponse && e.status === 412 && attempt === 0) {
-          d = await this.api.invoke(getDashboard, { dashboardId: d.id });
+          d = await this.repo.get(d.id);
           this.saved.set(d.id, d);
           continue;
         }

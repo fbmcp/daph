@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { RowDto } from '../api/generated/models';
-import { Histogram } from '../core/data';
+import { Histogram } from '../data/histogram';
 import {
   DAY,
   dailyChart,

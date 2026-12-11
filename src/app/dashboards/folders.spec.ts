@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import type { DashboardDto } from '../api/generated/models';
+import type { DashboardDto } from '../data/dashboard-types';
 import { cleanFolder, folderNames, groupByFolder, MAX_FOLDER } from './folders';
 
 const d = (id: string, folder?: string | null) => ({ id, title: id, folder }) as DashboardDto;

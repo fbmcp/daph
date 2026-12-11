@@ -5,10 +5,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
-  linkedSignal,
+  OnChanges,
   output,
-  signal,
 } from '@angular/core';
 import {
   fieldKind,
@@ -20,6 +20,7 @@ import {
   Schema,
   setAt,
 } from './config-schema';
+import { ConfigNodeBloc } from './config-node.bloc';
 
 /** One change of the form: the value at `path` (undefined: remove it). */
 export interface ConfigEdit {
@@ -39,17 +40,13 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
 @Component({
   selector: 'app-config-node',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfigNodeBloc],
   template: `
     @switch (kind()) {
       @case ('object') {
         <div class="group" [class.root]="depth() === 0">
           @if (depth() > 0) {
-            <button
-              type="button"
-              class="head"
-              [attr.aria-expanded]="open()"
-              (click)="open.set(!open())"
-            >
+            <button type="button" class="head" [attr.aria-expanded]="open()" (click)="toggle()">
               <span class="caret">{{ open() ? '▾' : '▸' }}</span>
               <span class="name mono">{{ label() }}</span>
               @if (node().description; as d) {
@@ -182,7 +179,7 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
                 placeholder="JSON"
                 [value]="draft() ?? json()"
                 (input)="jsonEdit($any($event.target).value)"
-                (blur)="draft.set(null)"
+                (blur)="leaveJson()"
               ></textarea>
               @if (jsonError(); as e) {
                 <span class="error">{{ e }}</span>
@@ -225,10 +222,10 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
       color: var(--fg-3);
     }
     .name {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .hint {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -236,7 +233,7 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
     }
     .set {
       margin-left: auto;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
     }
     .body {
@@ -262,7 +259,7 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
       min-width: 0;
       gap: 4px 12px;
       align-items: start;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .label {
       padding-top: 6px;
@@ -272,11 +269,11 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
     .error {
       grid-column: 2;
       color: var(--danger);
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .none {
       margin: 0;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     .field .input {
       width: 100%;
@@ -288,7 +285,7 @@ const HIDDEN_AT_ROOT = new Set(['$schema', 'revision']);
     }
   `,
 })
-export class ConfigNode {
+export class ConfigNode implements OnChanges {
   readonly root = input.required<Schema>();
   /** This node's schema (a `$ref` is followed here). */
   readonly schema = input.required<Schema>({ alias: 'node' });
@@ -303,18 +300,15 @@ export class ConfigNode {
   protected readonly node = computed(() => resolve(this.root(), this.schema()));
   protected readonly kind = computed(() => fieldKind(this.node()));
   protected readonly label = computed(() => this.name() || 'config');
-  /** Objects open when they hold something (and the root always). */
-  protected readonly draft = signal<string | null>(null);
-  protected readonly jsonError = signal<string | null>(null);
+  private readonly bloc = inject(ConfigNodeBloc);
+  protected readonly draft = this.bloc.draft;
+  protected readonly jsonError = this.bloc.jsonError;
 
   protected readonly isSet = computed(() => {
     const v = this.value();
     return v !== undefined && v !== null && !(typeof v === 'object' && !Object.keys(v).length);
   });
-  /** Open without a click when it is the root, a list item, or already holds something; the user's click wins after. */
-  protected readonly open = linkedSignal(
-    () => this.depth() === 0 || this.startOpen() || (this.depth() < 3 && this.isSet()),
-  );
+  protected readonly open = this.bloc.open;
   protected readonly locked = computed(() => this.depth() === 1 && this.name() === 'id');
   protected readonly text = computed(() => {
     const v = this.value();
@@ -351,6 +345,21 @@ export class ConfigNode {
     }));
   });
 
+  ngOnChanges(): void {
+    // Open without a click when it is the root, a list item, or already holds something.
+    const openByDefault =
+      this.depth() === 0 || this.startOpen() || (this.depth() < 3 && this.isSet());
+    this.bloc.add({ type: 'inputsChanged', openByDefault });
+  }
+
+  protected toggle(): void {
+    this.bloc.add({ type: 'openToggled' });
+  }
+
+  protected leaveJson(): void {
+    this.bloc.add({ type: 'jsonLeft' });
+  }
+
   protected firstSentence(text: string): string {
     const end = text.search(/[.!?](\s|$)/);
     return end < 0 ? text : text.slice(0, end + 1);
@@ -373,9 +382,8 @@ export class ConfigNode {
   }
 
   protected jsonEdit(text: string): void {
-    this.draft.set(text);
+    this.bloc.add({ type: 'jsonTyped', text });
     const r = parseJsonField(text);
-    this.jsonError.set(r.error ?? null);
     if (!r.error) this.edit.emit({ path: this.path(), value: r.value });
   }
 

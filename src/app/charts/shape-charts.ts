@@ -96,7 +96,7 @@ export interface Slice {
       flex: 1;
       max-height: 100%;
       overflow-y: auto;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     li {
       display: grid;
@@ -217,7 +217,7 @@ export class PieChart {
       overflow: hidden;
     }
     .cap {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
     }
   `,
@@ -294,7 +294,7 @@ export class HistogramChart {
     .row,
     .tick,
     .scale span {
-      font-size: 10.5px;
+      font-size: var(--fs-2xs);
       color: var(--fg-3);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -400,13 +400,13 @@ export class HeatmapChart {
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
     th {
       position: sticky;
       top: 0;
       background: var(--surface);
-      font-weight: 500;
+      font-weight: var(--fw-medium);
       color: var(--fg-3);
       text-align: right;
       padding: 4px 8px;

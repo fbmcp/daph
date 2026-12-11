@@ -1,0 +1,417 @@
+// Copyright (c) 2026 Ioannis Brant-Ioannidis
+// SPDX-License-Identifier: MIT
+
+// The settings, runs, sandbox, usage and license pages, drawn with their real repositories and BLoCs against a
+// fake fbmcp-c.
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, signal, Type } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AssistService } from '../ai/assist';
+import { Api } from '../api/generated/api';
+import * as api from '../api/generated/functions';
+import { AuthApi } from '../auth-api/auth-api';
+import { PORTAL_CONFIG, parseConfig } from '../core/config';
+import { LiveService } from '../core/live';
+
+vi.hoisted(() => {
+  window.matchMedia ??= () =>
+    ({ matches: false, addEventListener() {}, removeEventListener() {} }) as never;
+});
+
+type Answer = (params: never) => unknown;
+
+const workflow = (id: string, group?: string) => ({
+  id,
+  latestRevision: 1,
+  updatedAt: '2026-01-01T00:00:00Z',
+  dataset: group ? { group } : null,
+  thresholds: null,
+});
+const revision = (id: string, eTag = 'e1') => ({
+  workflowId: id,
+  revision: 1,
+  eTag,
+  config: { id, schemaVersion: 1 },
+  source: 'portal',
+  updatedBy: 'a',
+  updatedAt: '2026-01-01T00:00:00Z',
+  warnings: [],
+});
+const work = (status: string) => ({
+  workId: 'w1',
+  workflowId: 'atm',
+  status,
+  createdAt: '2026-01-01T00:00:00Z',
+  archives: ['a.zip'],
+  setNames: [],
+});
+
+async function open<T>(
+  component: Type<T>,
+  answers: [unknown, Answer][],
+  inputs: Record<string, unknown> = {},
+) {
+  const table = new Map(answers);
+  const calls: { fn: unknown; params: Record<string, unknown> }[] = [];
+  const invoke = vi.fn(async (fn: unknown, params: Record<string, unknown> = {}) => {
+    calls.push({ fn, params });
+    const answer = table.get(fn);
+    if (!answer) throw new HttpErrorResponse({ status: 404 });
+    return answer(params as never);
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: '**', component: Blank }]),
+      { provide: Api, useValue: { invoke, rootUrl: '' } },
+      { provide: AuthApi, useValue: { invoke: async () => ({ roles: ['admin'] }) } },
+      { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
+      {
+        provide: LiveService,
+        useValue: {
+          state: signal('live'),
+          work: signal(null),
+          finished: signal(0),
+          runEvents: async () => {},
+        },
+      },
+      {
+        provide: AssistService,
+        useValue: {
+          configured: true,
+          info: async () => ({ enabled: true }),
+          settings: async () => ({ enabled: false, provider: 'openai', model: '', cloud: false }),
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(component);
+  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+  await settle(fixture);
+  const el = fixture.nativeElement as HTMLElement;
+  const button = (label: string) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim().includes(label))!;
+  const sent = (fn: unknown) => calls.filter((c) => c.fn === fn).map((c) => c.params);
+  return { fixture, el, button, sent };
+}
+
+@Component({ template: '' })
+class Blank {}
+
+/** Waits for loads that start other loads. */
+async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    await fixture.whenStable();
+    await new Promise((done) => setTimeout(done));
+  }
+}
+
+function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+}
+
+describe('settings, runs and license pages', () => {
+  it('lists the activity and the workflows', async () => {
+    const { ActivitySettings } = await import('./activity');
+    const { el } = await open(ActivitySettings, [
+      [api.listActivity, () => ({ total: 0, items: [] })],
+    ]);
+    expect(el.textContent).toContain('0 changes');
+  });
+
+  it('lists the workflows', async () => {
+    const { WorkflowsSettings } = await import('./workflows');
+    const { el } = await open(WorkflowsSettings, [
+      [api.listWorkflows, () => ({ items: [workflow('atm-1')] })],
+    ]);
+    expect(el.textContent).toContain('atm-1');
+  });
+
+  it('shows a token once, until it is dismissed', async () => {
+    const { AgentDetail } = await import('./agent-detail');
+    const { fixture, el, button } = await open(
+      AgentDetail,
+      [
+        [api.getAgent, () => ({ id: 'a1', displayName: 'A', licenses: {} })],
+        [api.listCredentials, () => []],
+        [api.createCredential, () => ({ token: 'secret-token' })],
+      ],
+      { agentId: 'a1' },
+    );
+    type(el.querySelector<HTMLInputElement>('form input')!, 'laptop');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(el.textContent).toContain('secret-token');
+
+    button('I have saved it').click();
+    await settle(fixture);
+    expect(el.textContent).not.toContain('secret-token');
+  });
+
+  it('reads the agents again after enrolling one', async () => {
+    const { AgentsSettings } = await import('./agents');
+    const agents: object[] = [];
+    const { fixture, el, button } = await open(AgentsSettings, [
+      [api.listAgents, () => [...agents]],
+      [
+        api.createAgent,
+        () => agents.push({ id: 'agent-7', displayName: 'Seven', workflows: [], disabled: false }),
+      ],
+    ]);
+    button('Enroll an agent').click();
+    await settle(fixture);
+    type(el.querySelector<HTMLInputElement>('form input')!, 'agent-7');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(el.textContent).toContain('Seven');
+  });
+
+  it('saves a group, retrying once on a newer revision, and shows it', async () => {
+    const { GroupsSettings } = await import('./groups');
+    let group: string | undefined;
+    let tries = 0;
+    const { fixture, el, button, sent } = await open(GroupsSettings, [
+      [api.listWorkflows, () => ({ items: [workflow('atm', group)] })],
+      [api.getWorkflow, () => revision('atm', `e${tries + 1}`)],
+      [
+        api.storeWorkflowConfig,
+        () => {
+          if (tries++ === 0) throw new HttpErrorResponse({ status: 412 });
+          group = 'Cash';
+          return revision('atm', 'e3');
+        },
+      ],
+    ]);
+    button('New group').click();
+    await settle(fixture);
+    type(el.querySelector<HTMLInputElement>('input:not([type=checkbox])')!, 'Cash');
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    await settle(fixture);
+    (el.querySelector('form') ?? el).dispatchEvent(new Event('submit'));
+    if (!sent(api.storeWorkflowConfig).length) button('Save').click();
+    await settle(fixture);
+
+    expect(sent(api.storeWorkflowConfig).map((p) => p['If-Match'])).toEqual(['e1', 'e2']);
+    expect(el.textContent).toContain('1 workflows updated');
+    expect(el.textContent).toContain('Cash');
+  });
+
+  it('saves a workflow on top of the revision it loaded', async () => {
+    const { WorkflowEditor } = await import('./workflow-editor');
+    const { fixture, el, button, sent } = await open(
+      WorkflowEditor,
+      [
+        [api.getWorkflow, () => revision('atm')],
+        [api.listWorkflowRevisions, () => []],
+        [api.listWorkflows, () => ({ items: [workflow('atm')] })],
+        [api.storeWorkflowConfig, () => ({ ...revision('atm', 'e2'), revision: 2 })],
+      ],
+      { workflowId: 'atm' },
+    );
+    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":2}');
+    await settle(fixture);
+    button('Save').click();
+    await settle(fixture);
+    expect(sent(api.storeWorkflowConfig)[0]).toMatchObject({ 'If-Match': 'e1' });
+    expect(el.textContent).toContain('Saved as revision 2');
+  });
+
+  it('shows the audit trail, the usage and the AI model form', async () => {
+    const { AuditSettings } = await import('./audit');
+    const audit = await open(AuditSettings, [[api.listAuditChains, () => []]]);
+    expect(audit.el.textContent).not.toContain('could not be loaded');
+    TestBed.resetTestingModule();
+
+    const { UsagePage } = await import('../usage/usage-page');
+    const usage = await open(
+      UsagePage,
+      [
+        [
+          api.getUsage,
+          () => ({ sessions: 0, totalSeconds: 0, users: [], days: [], pages: [], actions: [] }),
+        ],
+      ],
+      { range: '7d' },
+    );
+    expect(usage.sent(api.getUsage)).toHaveLength(1);
+    TestBed.resetTestingModule();
+
+    const { AiModelSettings } = await import('./ai-model');
+    const ai = await open(AiModelSettings, []);
+    ai.button('Cloud API').click();
+    await settle(ai.fixture);
+    expect(ai.el.querySelector<HTMLInputElement>('input.mono')!.value).toContain('opencode.ai');
+  });
+
+  it('sends one request id for a run, however often Start is pressed', async () => {
+    const { RunsPage } = await import('../runs/runs-page');
+    const { fixture, el, button, sent } = await open(RunsPage, [
+      [api.listWork, () => ({ total: 0, items: [] })],
+      [api.listWorkflows, () => ({ items: [workflow('atm')] })],
+      [api.listAgents, () => []],
+      [
+        api.createWork,
+        () => {
+          throw new HttpErrorResponse({ status: 500 });
+        },
+      ],
+    ]);
+    button('New run').click();
+    await settle(fixture);
+    const select = el.querySelector('select')!;
+    select.value = 'atm';
+    select.dispatchEvent(new Event('change'));
+    el.querySelector('textarea')!.value = '/data/a.zip';
+    for (let i = 0; i < 2; i++) {
+      button('Start run').click();
+      await settle(fixture);
+    }
+    const ids = sent(api.createWork).map((p) => (p['body'] as { requestId: string }).requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+    expect(el.textContent).toContain('The run could not be started.');
+  });
+
+  it('cancels and retries a run', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { RunDetail } = await import('../runs/run-detail');
+    const running = await open(
+      RunDetail,
+      [
+        [api.getWork, () => work('pending')],
+        [api.cancelWork, () => ({ ...work('cancelled'), finishedAt: '2026-01-01T00:01:00Z' })],
+        [api.retryWork, () => ({ ...work('pending'), workId: 'w2' })],
+      ],
+      { workId: 'w1' },
+    );
+    running.button('Cancel').click();
+    await settle(running.fixture);
+    expect(running.sent(api.cancelWork)).toEqual([{ workId: 'w1' }]);
+
+    running.button('again').click();
+    await settle(running.fixture);
+    expect(running.sent(api.retryWork)).toEqual([{ workId: 'w1' }]);
+  });
+
+  it('saves a new sandbox workflow only if the id is free', async () => {
+    const { SandboxPage } = await import('../sandbox/sandbox-page');
+    const { fixture, el, button, sent } = await open(SandboxPage, [
+      [api.getSandboxStatus, () => ({ available: true, maxUploadBytes: 1000, agentVersions: [] })],
+      [api.listWorkflows, () => ({ items: [] })],
+      [api.storeWorkflowConfig, () => revision('mine')],
+    ]);
+    // The editor is CodeMirror, which jsdom cannot type into: send what it sends.
+    const { SandboxPageBloc } = await import('../sandbox/sandbox-page.bloc');
+    const bloc = fixture.debugElement.injector.get(SandboxPageBloc);
+    bloc.add({ type: 'edited', edit: { text: '{"id":"mine"}' } });
+    await settle(fixture);
+    button('Save as workflow').click();
+    await settle(fixture);
+    el.querySelector<HTMLButtonElement>('.save-body button.primary')!.click();
+    await settle(fixture);
+    expect(sent(api.storeWorkflowConfig)[0]).toMatchObject({
+      workflowId: 'mine',
+      'If-None-Match': '*',
+    });
+    expect(el.textContent).toContain('Saved as revision 1 of mine');
+  });
+
+  it('draws the license pages', async () => {
+    const { LicensesSettings } = await import('./licenses');
+    const settings = await open(LicensesSettings, []);
+    expect(settings.el.textContent!.length).toBeGreaterThan(0);
+    TestBed.resetTestingModule();
+
+    const { LicensePage } = await import('../license/license-page');
+    const page = await open(LicensePage, []);
+    expect(page.el.textContent!.length).toBeGreaterThan(0);
+  });
+
+  it('reads audit entries once while one is opened as JSON', async () => {
+    const { AuditSettings } = await import('./audit');
+    const { fixture, sent } = await open(AuditSettings, [
+      [api.listAuditChains, () => []],
+      [api.listAuditEntries, () => ({ total: 0, items: [] })],
+    ]);
+    const { AuditBloc } = await import('./audit.bloc');
+    const bloc = fixture.debugElement.injector.get(AuditBloc);
+    bloc.add({ type: 'agentPicked', agentId: 'a1' });
+    await settle(fixture);
+    bloc.add({ type: 'rawToggled', seq: 1 });
+    await settle(fixture);
+    expect(sent(api.listAuditEntries)).toHaveLength(1);
+  });
+
+  it('keeps a typed threshold and saves it', async () => {
+    const { WorkflowThresholds } = await import('./workflow-thresholds');
+    const { fixture, el, button, sent } = await open(
+      WorkflowThresholds,
+      [
+        [api.listWorkflows, () => ({ items: [workflow('atm')] })],
+        [api.storeWorkflowThresholds, () => ({})],
+      ],
+      { workflowId: 'atm' },
+    );
+    const ratio = el.querySelector<HTMLInputElement>('input')!;
+    type(ratio, '4');
+    await settle(fixture);
+    expect(ratio.value).toBe('4');
+    button('Save').click();
+    await settle(fixture);
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(sent(api.storeWorkflowThresholds)[0]).toMatchObject({
+      body: { thresholds: { eventsRatio: 4 } },
+    });
+    expect(sent(api.listWorkflows)).toHaveLength(1);
+  });
+
+  it('asks for a comparison once, however much is typed', async () => {
+    const { WorkflowEditor } = await import('./workflow-editor');
+    const { fixture, el, sent } = await open(
+      WorkflowEditor,
+      [
+        [api.getWorkflow, () => ({ ...revision('atm'), revision: 2 })],
+        [api.listWorkflowRevisions, () => []],
+        [api.listWorkflows, () => ({ items: [workflow('atm')] })],
+        [api.diffWorkflowRevisions, () => []],
+      ],
+      { workflowId: 'atm' },
+    );
+    const { EditorBloc } = await import('./workflow-editor.bloc');
+    const bloc = fixture.debugElement.injector.get(EditorBloc);
+    bloc.add({ type: 'compareToggled', revision: 1 });
+    await settle(fixture);
+    type(el.querySelector('textarea')!, '{"id":"atm"}');
+    await settle(fixture);
+    expect(sent(api.diffWorkflowRevisions)).toHaveLength(1);
+  });
+
+  it('reads the workflows again after a write, also a refused one', async () => {
+    let refuse = false;
+    const invoke = vi.fn(async (fn: unknown) => {
+      if (fn === api.listWorkflows) return { items: [] };
+      if (refuse) throw new HttpErrorResponse({ status: 403 });
+      return {};
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: Api, useValue: { invoke } }],
+    });
+    const { WorkflowsRepository } = await import('../data/workflows.repository');
+    const repo = TestBed.inject(WorkflowsRepository);
+    const reads = () => invoke.mock.calls.filter((c) => c[0] === api.listWorkflows).length;
+
+    await repo.workflows();
+    await repo.storeThresholds('atm', {});
+    await repo.workflows();
+    expect(reads()).toBe(2);
+
+    refuse = true;
+    await expect(repo.storeThresholds('atm', {})).rejects.toBeDefined();
+    await repo.workflows();
+    expect(reads()).toBe(3);
+  });
+});

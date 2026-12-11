@@ -54,7 +54,7 @@ why an entry did not match.
 ## Appearance
 
 Appearance picks the theme: system, light or dark. The choice is stored in the browser and applied before the first
-paint. The theme button in the top bar cycles through the same three choices.
+paint. The account menu in the top bar offers the same three choices.
 
 ## Licenses
 

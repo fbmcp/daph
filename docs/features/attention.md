@@ -1,7 +1,7 @@
 # Attention signals
 
-The portal answers "which workflow needs a look?" with a small set of signals. They drive the **verdict and KPI
-ribbon** of the Monitoring dashboard, the **Attention tile** of a custom dashboard, the **fleet** cards and the rule
+The portal answers "which workflow needs a look?" with a small set of signals. They drive the **Needs a look** list
+and the workspace cards on **Home**, the **verdict and KPI ribbon** of the Monitoring dashboard, the **Attention tile** of a custom dashboard, the **fleet** cards and the rule
 and run sections.
 
 ## The usual day and the clock
@@ -22,17 +22,26 @@ The windows count back from the newest ingested data, not from the clock:
 A workflow can override any threshold in its editor. fbmcp-c stores the overrides and returns them with the workflow;
 a missing key uses the default.
 
-| Signal        | Listed when                                                                                                          | Score     |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- | --------- |
-| Events spike  | The last 24 hours have at least 2× the usual day, and at least 100 events more. Names the terminal that dominates.   | the ratio |
-| Terminal      | A terminal has at least 4× its own usual day, and at least 200 events more. Not repeated when the spike names it.    | the ratio |
-| Flows fail    | The failed and timed-out share is at least 2× the usual share, with at least 20 of them.                             | the ratio |
-| Flows slow    | p95 is at least 1.5× the usual p95, over at least 20 timed flows.                                                    | the ratio |
-| Agent offline | An enabled agent is offline, or unseen for 15 minutes.                                                               | first     |
-| Run failed    | A run failed or was abandoned in the last 24 hours; three or more become one item.                                   | after     |
+| Signal        | Listed when                                                                                                        | Score     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ | --------- |
+| Events spike  | The last 24 hours have at least 2× the usual day, and at least 100 events more. Names the terminal that dominates. | the ratio |
+| Terminal      | A terminal has at least 4× its own usual day, and at least 200 events more. Not repeated when the spike names it.  | the ratio |
+| Flows fail    | The failed and timed-out share is at least 2× the usual share, with at least 20 of them.                           | the ratio |
+| Flows slow    | p95 is at least 1.5× the usual p95, over at least 20 timed flows.                                                  | the ratio |
+| Agent offline | An enabled agent is offline, or unseen for 15 minutes.                                                             | first     |
+| Run failed    | A run failed or was abandoned in the last 24 hours; three or more become one item.                                 | after     |
+
+The Monitoring dashboard's fleet cards use the same terminal and events thresholds, and take the overrides of the
+workflow that stands out most on that terminal.
 
 At most 8 items are shown, worst first. A workflow's own thresholds override the defaults; the heatmap and the
 all-workflows totals keep the defaults.
+
+A dashboard tile can set its own thresholds under "Thresholds for this tile".
+
+- The "What needs attention" tile takes all of them, and they win over each workflow's own.
+- The "Every workflow against its usual" tile takes the two events thresholds. Its "×" change labels use them over
+  each workflow's own. Its heatmap cells use them over the defaults, and never use a workflow's own.
 
 ## Where the numbers come from
 

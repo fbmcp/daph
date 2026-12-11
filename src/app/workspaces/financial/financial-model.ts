@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import type { QueryResponseDto } from '../../api/generated/models';
+import type { AnalyticsQuery, AnalyticsResult, TimeBucket } from '../../data/query';
 import type { OhlcvCandle } from '../../charts/candlestick-chart';
 import type { GridData } from '../../charts/grid-chart';
-import { KpiCardItem } from '../shared/kpi-ribbon';
+import { KpiCardItem } from '../../ui/widgets/kpi-ribbon';
 import {
   stringSlot,
   workflowByRole,
@@ -25,6 +25,30 @@ export interface FinancialRoles {
   currency: string;
 }
 
+export interface FinancialConfig {
+  /** Symbols the screener reads, by quote volume. */
+  screenerLimit: number;
+  /** Symbols on the ticker tape. */
+  tapeSize: number;
+  candleLimit: number;
+  outlierCount: number;
+  /** Hours shown on each side of a picked candle. */
+  zoomHalfHours: number;
+  /** Peak-to-trough falls, in percent, that colour the risk card. */
+  drawdownWarnPct: number;
+  drawdownDangerPct: number;
+}
+
+export const DEFAULT_FINANCIAL_CONFIG: FinancialConfig = {
+  screenerLimit: 200,
+  tapeSize: 8,
+  candleLimit: 500,
+  outlierCount: 8,
+  zoomHalfHours: 12,
+  drawdownWarnPct: 10,
+  drawdownDangerPct: 25,
+};
+
 export function resolveFinancialRoles(ws: WorkspaceDef): FinancialRoles {
   const ohlcv = workflowByRole(ws, 'ohlcv') ?? ws.workflows[0];
   return {
@@ -41,8 +65,8 @@ export function resolveFinancialRoles(ws: WorkspaceDef): FinancialRoles {
   };
 }
 
-/** Converts a `@time`-grouped `QueryResponseDto` into sorted `OhlcvCandle[]`. */
-export function parseCandles(res: QueryResponseDto | null | undefined): OhlcvCandle[] {
+/** Converts a `@time`-grouped query answer into sorted `OhlcvCandle[]`. */
+export function parseCandles(res: AnalyticsResult | null | undefined): OhlcvCandle[] {
   if (!res?.rows.length) return [];
   const out: OhlcvCandle[] = [];
   for (const r of res.rows) {
@@ -151,9 +175,7 @@ export function formatAssetPrice(v: number, currency: string): string {
   const sym = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '';
   const suffix = sym ? '' : ` ${currency}`;
   const formatted =
-    v >= 100
-      ? v.toLocaleString(undefined, { maximumFractionDigits: 2 })
-      : v.toFixed(4);
+    v >= 100 ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v.toFixed(4);
   return `${sym}${formatted}${suffix}`;
 }
 
@@ -162,6 +184,7 @@ export function buildFinancialKpis(
   stats: MarketStats | null,
   currency: string,
   spark: readonly number[],
+  config: FinancialConfig = DEFAULT_FINANCIAL_CONFIG,
 ): KpiCardItem[] {
   if (!stats) return [];
   const up = stats.returnPct >= 0;
@@ -206,7 +229,12 @@ export function buildFinancialKpis(
       value: `${stats.volatilityPct.toFixed(2)}%`,
       delta: `DD −${stats.maxDrawdownPct.toFixed(1)}%`,
       sub: 'Per-bar return σ & peak-to-trough',
-      tone: stats.maxDrawdownPct >= 25 ? 'danger' : stats.maxDrawdownPct >= 10 ? 'warn' : 'neutral',
+      tone:
+        stats.maxDrawdownPct >= config.drawdownDangerPct
+          ? 'danger'
+          : stats.maxDrawdownPct >= config.drawdownWarnPct
+            ? 'warn'
+            : 'neutral',
       clickable: false,
     },
   ];
@@ -245,4 +273,95 @@ export function buildSessionHeatmap(candles: readonly OhlcvCandle[]): GridData |
     n: cnts.map((row) => row.map((n) => (n > 0 ? n : null))),
     overall: grandCnt > 0 ? Number((grandSum / grandCnt).toFixed(1)) : null,
   };
+}
+
+/** Each symbol's open, close, return and volume over the range, by quote volume. */
+export function screenerQuery(
+  roles: FinancialRoles,
+  range: { from?: string; to?: string },
+  config: FinancialConfig,
+): AnalyticsQuery | null {
+  const workflow = roles.ohlcv?.dto.id;
+  if (!workflow) return null;
+  return {
+    workflow,
+    ...range,
+    groupBy: [{ field: roles.symbolField }],
+    metrics: [
+      { agg: 'first', field: roles.openField, alias: 'o' },
+      { agg: 'max', field: roles.highField, alias: 'h' },
+      { agg: 'min', field: roles.lowField, alias: 'l' },
+      { agg: 'last', field: roles.closeField, alias: 'c' },
+      { agg: 'sum', field: roles.quoteVolumeField, alias: 'qv' },
+      { agg: 'sum', field: roles.tradesField, alias: 'tr' },
+    ],
+    sortBy: 'qv',
+    desc: true,
+    pageSize: config.screenerLimit,
+  };
+}
+
+export function candlesQuery(
+  roles: FinancialRoles,
+  symbol: string,
+  bucket: TimeBucket,
+  range: { from?: string; to?: string },
+  config: FinancialConfig,
+): AnalyticsQuery | null {
+  const workflow = roles.ohlcv?.dto.id;
+  if (!workflow || !symbol) return null;
+  return {
+    workflow,
+    ...range,
+    timeBucket: bucket,
+    filters: [{ field: roles.symbolField, op: 'eq', value: symbol }],
+    groupBy: [{ field: '@time', bucket }],
+    metrics: [
+      { agg: 'first', field: roles.openField, alias: 'o' },
+      { agg: 'max', field: roles.highField, alias: 'h' },
+      { agg: 'min', field: roles.lowField, alias: 'l' },
+      { agg: 'last', field: roles.closeField, alias: 'c' },
+      { agg: 'sum', field: roles.volumeField, alias: 'v' },
+      { agg: 'sum', field: roles.quoteVolumeField, alias: 'qv' },
+      { agg: 'sum', field: roles.tradesField, alias: 'tr' },
+    ],
+    sortBy: 'group0',
+    desc: false,
+    pageSize: config.candleLimit,
+  };
+}
+
+export interface ScreenerRow {
+  symbol: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  returnPct: number;
+  quoteVol: number;
+  trades: number;
+}
+
+export function screenerRows(res: AnalyticsResult | null | undefined): ScreenerRow[] {
+  return (res?.rows ?? [])
+    .filter((r) => !!r.keys[0])
+    .map((r) => {
+      const open = r.values['o'] ?? 0;
+      const close = r.values['c'] ?? 0;
+      return {
+        symbol: r.keys[0]!,
+        open,
+        high: r.values['h'] ?? close,
+        low: r.values['l'] ?? close,
+        close,
+        returnPct: open > 0 ? ((close - open) / open) * 100 : 0,
+        quoteVol: r.values['qv'] ?? 0,
+        trades: r.values['tr'] ?? 0,
+      };
+    });
+}
+
+/** The candles with the largest moves, up or down. */
+export function outlierCandles(candles: readonly OhlcvCandle[], count: number): OhlcvCandle[] {
+  return [...candles].sort((a, b) => Math.abs(b.returnPct) - Math.abs(a.returnPct)).slice(0, count);
 }

@@ -4,7 +4,7 @@
 // Pure helpers for shared workflow groups: the `dataset.group` label on each workflow. A group is a filter on the
 // dashboards, not a workspace; the workflow config is the source of truth.
 
-import type { WorkflowDto } from '../api/generated/models';
+import type { Workflow } from '../data/models/workflows';
 import { datasetOf } from './dataset';
 
 /** A shared group with its workflows, sorted by name. */
@@ -23,7 +23,7 @@ export function workflowGroup(w: { dataset?: unknown }): string | null {
 }
 
 /** Every shared group a workflow list defines, with the workflows in each. Workflows without a group are left out. */
-export function sharedGroups(workflows: readonly WorkflowDto[]): SharedGroup[] {
+export function sharedGroups(workflows: readonly Workflow[]): SharedGroup[] {
   const byName = new Map<string, string[]>();
   for (const w of workflows) {
     const name = workflowGroup(w);
@@ -69,7 +69,7 @@ export interface GroupDraft {
  * the members the draft dropped; adding a workflow that was in another group moves it.
  */
 export function groupChanges(
-  all: readonly WorkflowDto[],
+  all: readonly Workflow[],
   draft: GroupDraft,
 ): Map<string, string | null> {
   const current = new Map(all.map((w) => [w.id, workflowGroup(w)]));
@@ -85,9 +85,6 @@ export function groupChanges(
 }
 
 /** The changes that delete a group: every member becomes ungrouped. */
-export function groupRemoval(
-  all: readonly WorkflowDto[],
-  name: string,
-): Map<string, string | null> {
+export function groupRemoval(all: readonly Workflow[], name: string): Map<string, string | null> {
   return new Map(all.filter((w) => workflowGroup(w) === name).map((w) => [w.id, null] as const));
 }

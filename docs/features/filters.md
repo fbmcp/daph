@@ -7,8 +7,8 @@ restore the same view.
 
 The Workbench narrows one workflow:
 
-- **Metric, aggregation and group by** are the query itself: one measure (or row count), one aggregation and zero,
-  one or two dimensions.
+- **Metric, aggregation and group by** are the query itself, written as one sentence: one measure (or row count), one
+  aggregation and zero, one or two dimensions.
 - **Filters** are chips. A chip tests a field with equality, inequality, contains, a numeric range, is empty or is
   present. "Clear all" removes them.
 - **Matching records** uses the same filters plus a text search, kept in the URL.
@@ -16,8 +16,9 @@ The Workbench narrows one workflow:
 ## The Monitoring dashboard
 
 The dashboard keeps its scope in the URL: the range or zoom, the selected workflows, the entity, a picked facet, rule
-and outcome. A click on a KPI, a bucket, a fleet card or a facet updates that state, and the breadcrumb shows the path
-with back, forward and reset.
+and outcome. A click on a KPI, a bucket, a fleet card or a facet updates that state, so the browser's back and forward
+move through it. The breadcrumb's own back and forward move through the view's picks (including the Why tab and the
+records being open), and reset clears both.
 
 The workflow filter offers the saved **workflow groups** or an explicit set of workflows.
 

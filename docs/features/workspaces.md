@@ -1,12 +1,31 @@
-# Workspaces: dashboards and the Workbench
+# Workspaces: home, dashboards and the Workbench
 
-The portal opens on **Workspaces**: one card per workspace. A workspace is a set of workflows that describe the same
-domain, grouped by `dataset.dashboard` or inferred from the dataset. Each card opens `/w/{slug}`.
+## Home
+
+The portal opens on **Home** (`/workspaces`). It answers "what needs me today?" before anything else:
+
+- **A greeting and one sentence**, such as "3 things need a look in the last 24 hours" or "No spikes in the last 24 hours".
+- **Needs a look.** Everything that is far from its usual day, worst first: event spikes, rules, runs and agents. Each
+  line says why and links to the page to act on it. See [attention.md](attention.md).
+- **Your data.** One card per workspace: the events of the last 24 hours, the change against the usual day, a
+  sparkline of the last two weeks, and whether anything in it needs a look.
+
+Home reads three answers in all (the overview, the recent runs and the agents), however many workspaces there are.
+It no longer jumps straight into the dashboard when there is only one workspace.
+
+A workspace is a set of workflows that describe the same domain, grouped by `dataset.dashboard` or inferred from the
+dataset. Each card opens `/w/{slug}`.
 
 A workspace has two views, switched in its header:
 
 - **Dashboard**: built for the workspace's preset.
 - **Workbench**: ad-hoc slicing and dicing, plus the matching records.
+
+## Finding things: the command bar
+
+The search box in the top bar (or Cmd-K / Ctrl-K) opens the **command bar**. Typing filters every workspace, its
+Workbench, the custom boards and the settings pages; Enter opens the highlighted one. When AI mode is on, the first
+line asks the assistant the typed question, and its answer streams in the chat beside the custom boards.
 
 ## Presets
 
@@ -17,24 +36,43 @@ fields and shape.
 Every dashboard keeps the selected workflows, range, entity and filters in the URL, so a link or a Back step restores
 the same view.
 
+## The dashboard layout
+
+Every preset uses the same order, top to bottom, so each dashboard reads the same way:
+
+1. **Scope.** Range, entity, history (back, forward, reset) and the workflow filter in one line. It stays under the top
+   bar while the page scrolls on wide screens.
+2. **The answer.** A sentence on whether the workflows need a look, then the headline figures.
+3. **01 · Over time.** The main chart, full width.
+4. **02 · Why.** What is behind the figures.
+5. **03 · Records.** The matching rows, narrowed by everything above.
+
+The presets differ only in the figures, the chart and the breakdowns they consider meaningful.
+
 ## The Monitoring dashboard
 
-For timed event workflows, top to bottom:
+For timed event workflows:
 
-- **Breadcrumb and history.** The current workspace, entity and time; back, forward and reset.
-- **Workflow filter.** A saved group or the workflow picker narrows every panel.
-- **Verdict and KPI ribbon.** A sentence on whether the workflows need a look, then clickable KPI chips.
-- **Timeline.** One bar chart over the range; drag to zoom, click a bucket to slice every panel.
-- **Entity fleet.** One card per terminal or source with a sparkline, its state and its latest events. Click a card to
-  isolate that entity.
-- **Facets.** Value and rule facets; a click adds a filter chip.
-- **Flows.** Rule cards, outcome counts, durations and the slowest terminals. See [rules.md](rules.md).
-- **Matching records.** The rows table and the row drawer, filtered by everything above.
+- **Scope.** The breadcrumb, the Group dropdown and the workflow picker. Up to three picked workflows show as chips;
+  more fold into one "N workflows" chip. Back and forward undo the view's own picks
+  (scale, fleet filter, the Why tab, facet tab, rule chart); the browser's buttons undo the scope. Reset clears both.
+- **Verdict and KPIs.** A sentence on whether the workflows need a look, then one strip of
+  clickable figures.
+- **Over time.** One bar chart over the range; drag to zoom, click a bucket to slice every panel.
+- **Why**, one tab at a time:
+  - **Terminals** (the entity label): one card per source with a sparkline, its state and latest events. Click a card
+    to isolate that entity.
+  - **Breakdown**: value facets; a click adds a filter chip.
+  - **Flows**, when a rule can be plotted: rule outcomes and durations. See [rules.md](rules.md).
+- **Records.** Folded until "Show records" is pressed. A text search or an opened row opens it by itself. The row
+  drawer shows one row with its context.
 
 ## The Workbench
 
 The Workbench analyzes one workflow at a time:
 
+- **The question as a sentence.** "Show _duration_ as _average_ grouped by _terminal_ then by _none_": each
+  underlined word is a picker.
 - **Metric and aggregation.** A measure and an aggregation: average, sum, min, max, p50, p90, first, last or count.
 - **Group by.** One dimension for bars, a table or a grid; two dimensions for a grid.
 - **Visualization.** Auto picks a line chart for time series, a grid for two dimensions, bars or a table otherwise.

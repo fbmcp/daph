@@ -4,7 +4,7 @@
 import { DestroyRef, inject, Injectable, Injector, signal } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { firstValueFrom } from 'rxjs';
-import { RunEventDto, WorkItemDto } from '../api/generated/models';
+import type { RunEvent, WorkItem } from '../data/models/runs';
 import { PORTAL_CONFIG } from './config';
 import { readSse, SseError, SseMessage } from './sse';
 
@@ -24,7 +24,7 @@ export class LiveService {
 
   readonly state = signal<LiveState>('off');
   /** The latest work item change. */
-  readonly work = signal<WorkItemDto | null>(null);
+  readonly work = signal<WorkItem | null>(null);
   /** Bumped whenever a work item finishes, is cancelled or abandoned: new data may have arrived. */
   readonly finished = signal(0);
 
@@ -39,7 +39,7 @@ export class LiveService {
     this.abort = new AbortController();
     void this.follow('/api/v1/stream/work', null, this.abort.signal, (m) => {
       if (m.event !== 'work') return;
-      const w = JSON.parse(m.data) as WorkItemDto;
+      const w = JSON.parse(m.data) as WorkItem;
       this.work.set(w);
       if (w.finishedAt) this.finished.update((n) => n + 1);
     });
@@ -59,16 +59,16 @@ export class LiveService {
     runId: string,
     afterSeq: number,
     signal: AbortSignal,
-    onEvent: (e: RunEventDto) => void,
+    onEvent: (e: RunEvent) => void,
   ): Promise<void> {
     await this.follow(
       `/api/v1/stream/runs/${encodeURIComponent(runId)}`,
       afterSeq > 0 ? String(afterSeq) : null,
       signal,
       (m) => {
-        if (m.event === 'run-event') onEvent(JSON.parse(m.data) as RunEventDto);
+        if (m.event === 'run-event') onEvent(JSON.parse(m.data) as RunEvent);
       },
-      (m) => m.event === 'run-event' && (JSON.parse(m.data) as RunEventDto).type === 'run.result',
+      (m) => m.event === 'run-event' && (JSON.parse(m.data) as RunEvent).type === 'run.result',
     );
   }
 

@@ -1,17 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  output,
-  resource,
-  signal,
-} from '@angular/core';
-import { DataService } from '../core/data';
-import { DashboardStore } from './dashboard-store';
-import { newTileId, Template, templates } from './spec';
+import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { templates } from './spec';
+import { TemplateChooserBloc } from './template-chooser.bloc';
 
 /**
  * "New dashboard": start empty, or from tiles made for the user's workflows.
@@ -19,6 +12,7 @@ import { newTileId, Template, templates } from './spec';
 @Component({
   selector: 'app-template-chooser',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [TemplateChooserBloc],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="scrim fade-in" (click)="closed.emit()"></div>
@@ -32,7 +26,11 @@ import { newTileId, Template, templates } from './spec';
       } @else {
         <div class="choices">
           @for (c of choices.value() ?? blank; track c.id) {
-            <button class="choice" [disabled]="creating()" (click)="create(c)">
+            <button
+              class="choice"
+              [disabled]="bloc.state().creating"
+              (click)="bloc.add({ type: 'picked', template: c })"
+            >
               <b>{{ c.title }}</b>
               <span class="muted">{{ c.description }}</span>
               <span class="faint">{{
@@ -75,12 +73,12 @@ import { newTileId, Template, templates } from './spec';
     }
     .chooser h2 {
       margin: 0;
-      font-size: 17px;
-      font-weight: 500;
+      font-size: var(--fs-lg);
+      font-weight: var(--fw-medium);
     }
     .chooser p {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .choices {
       display: grid;
@@ -98,7 +96,7 @@ import { newTileId, Template, templates } from './spec';
       background: var(--surface);
       color: inherit;
       font: inherit;
-      font-size: 13px;
+      font-size: var(--fs-sm);
       text-align: left;
       cursor: pointer;
     }
@@ -106,7 +104,7 @@ import { newTileId, Template, templates } from './spec';
       border-color: var(--line-strong);
     }
     .choice b {
-      font-weight: 500;
+      font-weight: var(--fw-medium);
     }
     .choice-skel {
       height: 120px;
@@ -118,30 +116,13 @@ import { newTileId, Template, templates } from './spec';
   `,
 })
 export class TemplateChooser {
+  protected readonly bloc = inject(TemplateChooserBloc);
   readonly closed = output<void>();
 
-  private readonly store = inject(DashboardStore);
-  private readonly data = inject(DataService);
-  protected readonly creating = signal(false);
   protected readonly blank = templates([], []);
-  /** The templates, made from the workflows and their rules. */
-  protected readonly choices = resource({
-    loader: async () => {
-      const wfs = (await this.data.workflows()).map((w) => w.id).sort();
-      const rules = await this.data.rules().catch(() => []);
-      return templates(wfs, rules);
-    },
-  });
+  protected readonly choices = this.bloc.choices;
 
-  /** Makes a dashboard from a template, with its own tile ids. */
-  protected async create(t: Template): Promise<void> {
-    if (this.creating()) return;
-    this.creating.set(true);
-    const n = this.store.list().length + 1;
-    const title = t.id === 'blank' ? (n === 1 ? 'My dashboard' : `Dashboard ${n}`) : t.title;
-    const tiles = t.tiles.map((x) => ({ id: newTileId(), spec: x.spec, width: x.width }));
-    const d = await this.store.create(title, tiles);
-    this.creating.set(false);
-    if (d) this.closed.emit();
+  constructor() {
+    this.bloc.created.pipe(takeUntilDestroyed()).subscribe(() => this.closed.emit());
   }
 }

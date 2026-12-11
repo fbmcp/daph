@@ -114,7 +114,7 @@ const numberFormat = new Intl.NumberFormat();
     }
     .axis {
       min-height: 18px;
-      font-size: 11px;
+      font-size: var(--fs-2xs);
     }
     .ticks {
       display: flex;
@@ -126,7 +126,7 @@ const numberFormat = new Intl.NumberFormat();
       border: 0;
       background: none;
       color: var(--fg-2);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
       text-align: left;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -153,7 +153,7 @@ const numberFormat = new Intl.NumberFormat();
       outline-offset: 1px;
     }
     .num {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       text-align: right;
       white-space: nowrap;
     }
@@ -161,9 +161,9 @@ const numberFormat = new Intl.NumberFormat();
       text-align: right;
     }
     .change {
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       padding: 1px 6px;
-      border-radius: 999px;
+      border-radius: var(--r-pill);
       background: var(--hover);
       color: var(--fg-2);
       white-space: nowrap;
@@ -178,14 +178,14 @@ const numberFormat = new Intl.NumberFormat();
     }
     .none-found {
       margin: 8px 0;
-      font-size: 13px;
+      font-size: var(--fs-sm);
     }
     .key {
       display: flex;
       flex-wrap: wrap;
       gap: 6px 16px;
       margin: 12px 0 0;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
     }
     .key span {
       display: inline-flex;

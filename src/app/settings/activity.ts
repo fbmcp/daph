@@ -1,13 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, resource, signal } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { listActivity } from '../api/generated/functions';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ActivityBloc, PAGE_SIZE } from './activity.bloc';
 import { actionLabel, pageCount } from './admin-model';
 import { relativeTime } from './format';
 
-const PAGE_SIZE = 25;
 const TARGETS = [
   { id: '', label: 'Everything' },
   { id: 'dashboard', label: 'Dashboards' },
@@ -20,6 +18,7 @@ const TARGETS = [
 @Component({
   selector: 'app-activity-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ActivityBloc],
   template: `
     <div class="intro">
       <h2>Activity</h2>
@@ -67,11 +66,11 @@ const TARGETS = [
         <div class="pager">
           <span class="faint">{{ list.value().total }} changes</span>
           <span class="spacer"></span>
-          <button class="btn small" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
+          <button class="btn small" [disabled]="page() <= 1" (click)="turn(page() - 1)">
             Newer
           </button>
           <span class="faint">{{ page() }} / {{ pages() }}</span>
-          <button class="btn small" [disabled]="page() >= pages()" (click)="page.set(page() + 1)">
+          <button class="btn small" [disabled]="page() >= pages()" (click)="turn(page() + 1)">
             Older
           </button>
         </div>
@@ -103,29 +102,23 @@ const TARGETS = [
   `,
 })
 export class ActivitySettings {
-  private readonly api = inject(Api);
+  private readonly bloc = inject(ActivityBloc);
   protected readonly targets = TARGETS;
   protected readonly ago = relativeTime;
   protected readonly label = actionLabel;
-  protected readonly target = signal('');
-  protected readonly page = signal(1);
-
-  protected readonly list = resource({
-    params: () => ({ target: this.target(), page: this.page() }),
-    loader: ({ params }) =>
-      this.api.invoke(listActivity, {
-        TargetType: params.target || undefined,
-        Page: params.page,
-        PageSize: PAGE_SIZE,
-      }),
-  });
+  protected readonly target = computed(() => this.bloc.state().target);
+  protected readonly page = computed(() => this.bloc.state().page);
+  protected readonly list = this.bloc.list;
 
   protected pages(): number {
     return this.list.hasValue() ? pageCount(this.list.value().total, PAGE_SIZE) : 1;
   }
 
-  protected setTarget(id: string): void {
-    this.target.set(id);
-    this.page.set(1);
+  protected setTarget(target: string): void {
+    this.bloc.add({ type: 'targetPicked', target });
+  }
+
+  protected turn(page: number): void {
+    this.bloc.add({ type: 'pageTurned', page });
   }
 }

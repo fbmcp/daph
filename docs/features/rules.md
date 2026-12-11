@@ -39,16 +39,16 @@ The terminal filter narrows everything in the view. The workflow filter picks wh
 
 ## Where the numbers come from
 
-| What                               | Request                                                        |
-| ---------------------------------- | -------------------------------------------------------------- |
-| The rules                          | `GET /rules`, once, or with one workflow                       |
-| The rules' numbers                 | `GET /rules/totals` by workflow, and by workflow and outcome   |
-| The same, for the period before    | The same two requests over the period before                   |
-| Outcomes over time, 3 days or more | `GET /rules/totals` by day and outcome                         |
-| Outcomes over time, under 3 days   | `GET /rules/histogram` by outcome                              |
-| Duration over time                 | `GET /rules/durations`                                         |
-| Rankings                           | `GET /rules/totals` by terminal, and by terminal and outcome   |
-| The flows                          | `GET /rows` with the rule and its attributes                   |
+| What                               | Request                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| The rules                          | `GET /rules`, once, or with one workflow                     |
+| The rules' numbers                 | `GET /rules/totals` by workflow, and by workflow and outcome |
+| The same, for the period before    | The same two requests over the period before                 |
+| Outcomes over time, 3 days or more | `GET /rules/totals` by day and outcome                       |
+| Outcomes over time, under 3 days   | `GET /rules/histogram` by outcome                            |
+| Duration over time                 | `GET /rules/durations`                                       |
+| Rankings                           | `GET /rules/totals` by terminal, and by terminal and outcome |
+| The flows                          | `GET /rows` with the rule and its attributes                 |
 
 Totals are always asked per workflow, because two workflows can have rules of the same name. Rule charts use buckets
 of at least a minute.

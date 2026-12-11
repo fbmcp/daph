@@ -40,16 +40,29 @@ export interface OhlcvCandle {
     <div class="readout mono">
       @if (hovered(); as c) {
         <span class="faint">{{ formatTs(c.ts) }}</span>
-        <span>O <strong>{{ fmtPrice(c.open) }}</strong></span>
-        <span>H <strong>{{ fmtPrice(c.high) }}</strong></span>
-        <span>L <strong>{{ fmtPrice(c.low) }}</strong></span>
-        <span>C <strong [class.up]="c.close >= c.open" [class.dn]="c.close < c.open">{{ fmtPrice(c.close) }}</strong></span>
+        <span
+          >O <strong>{{ fmtPrice(c.open) }}</strong></span
+        >
+        <span
+          >H <strong>{{ fmtPrice(c.high) }}</strong></span
+        >
+        <span
+          >L <strong>{{ fmtPrice(c.low) }}</strong></span
+        >
+        <span
+          >C
+          <strong [class.up]="c.close >= c.open" [class.dn]="c.close < c.open">{{
+            fmtPrice(c.close)
+          }}</strong></span
+        >
         <span [class.up]="c.returnPct >= 0" [class.dn]="c.returnPct < 0">
           {{ c.returnPct >= 0 ? '+' : '' }}{{ c.returnPct.toFixed(2) }}%
         </span>
         <span class="faint">Vol {{ fmtCompact(c.volume) }}</span>
       } @else {
-        <span class="faint">Hover a candle for open/high/low/close/volume · drag across chart to zoom</span>
+        <span class="faint"
+          >Hover a candle for open/high/low/close/volume · drag across chart to zoom</span
+        >
       }
     </div>
     <div class="host" #host></div>
@@ -62,7 +75,7 @@ export interface OhlcvCandle {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      font-size: 11.5px;
+      font-size: var(--fs-xs);
       margin-bottom: 6px;
       min-height: 18px;
     }
@@ -149,8 +162,8 @@ export class CandlestickChart {
     const dnColor = token('--danger') || '#dc2626';
     const fg2 = token('--fg-2') || '#666';
     const lineColor = token('--line') || '#e5e5e5';
-    const s1Color = token('--s1') || '#0d6efd';
-    const s2Color = token('--s2') || '#fd7e14';
+    const s1Color = token('--s1') || '#257de0';
+    const s2Color = token('--s2') || '#f47230';
 
     const xs = list.map((c) => c.ts);
     const closes = list.map((c) => c.close);
@@ -295,9 +308,7 @@ export class CandlestickChart {
   }
 
   protected fmtPrice(v: number): string {
-    return v >= 100
-      ? v.toLocaleString(undefined, { maximumFractionDigits: 2 })
-      : v.toFixed(4);
+    return v >= 100 ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : v.toFixed(4);
   }
 
   protected fmtCompact(v: number): string {

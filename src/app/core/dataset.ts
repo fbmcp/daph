@@ -1,4 +1,5 @@
-import type { TileSpec, WorkflowDto } from '../api/generated/models';
+import type { TileSpec } from '../data/dashboard-types';
+import type { Workflow } from '../data/models/workflows';
 
 /** What a workflow's rows are: things that happen, one row per thing, or values read over time. */
 export type DatasetShape = 'events' | 'records' | 'measurements';
@@ -172,7 +173,7 @@ function orderOf(raw: unknown): Record<string, string[]> {
 }
 
 /** Reads a workflow's dataset. A workflow without one is a plain events workflow. */
-export function datasetOf(w: Pick<WorkflowDto, 'dataset'> | undefined): Dataset {
+export function datasetOf(w: Pick<Workflow, 'dataset'> | undefined): Dataset {
   const d = (w?.dataset ?? {}) as Record<string, unknown>;
   const shape = SHAPES.includes(d['shape'] as DatasetShape)
     ? (d['shape'] as DatasetShape)
@@ -252,7 +253,7 @@ export interface LinkedWorkflow {
 
 /** The workflows whose dataset names `field` as its subject, by id. */
 export function linkedBy(
-  workflows: readonly Pick<WorkflowDto, 'id' | 'dataset'>[],
+  workflows: readonly Pick<Workflow, 'id' | 'dataset'>[],
   field: string,
 ): LinkedWorkflow[] {
   if (!field) return [];

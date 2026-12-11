@@ -13,7 +13,6 @@ import {
   input,
   model,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
 import { json } from '@codemirror/lang-json';
@@ -22,7 +21,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { SegPill } from '../ui/seg-pill';
 import { ConfigForm } from './config-form';
-import { Schema } from './config-schema';
+import { ConfigEditorBloc } from './config-editor.bloc';
 
 /**
  * A workflow config as a form or as JSON: both edit the same text, so a change in one shows in the other.
@@ -31,6 +30,7 @@ import { Schema } from './config-schema';
 @Component({
   selector: 'app-config-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ConfigEditorBloc],
   imports: [ConfigForm, SegPill],
   template: `
     <div class="panel-head">
@@ -57,7 +57,7 @@ import { Schema } from './config-schema';
       display: block;
     }
     .status {
-      font-size: 12px;
+      font-size: var(--fs-xs);
       color: var(--fg-3);
     }
     .status.bad {
@@ -68,7 +68,7 @@ import { Schema } from './config-schema';
     }
     .editor :is(.cm-editor) {
       height: var(--cm-height, 560px);
-      font-size: 12.5px;
+      font-size: var(--fs-sm);
     }
   `,
 })
@@ -87,9 +87,9 @@ export class ConfigEditor {
   private readonly editorEl = viewChild.required<ElementRef<HTMLDivElement>>('editor');
   private view?: EditorView;
 
-  protected readonly mode = signal<'form' | 'json'>('form');
-  /** fbmcp-w's workflow schema, loaded when the editor first shows (it is 35 KB). */
-  protected readonly schema = signal<Schema | null>(null);
+  private readonly bloc = inject(ConfigEditorBloc);
+  protected readonly mode = this.bloc.mode;
+  protected readonly schema = this.bloc.schema;
   readonly parseError = computed(() => configParseError(this.text()));
   /** The text as an object, for the form; empty while the text does not parse. */
   protected readonly config = computed(() =>
@@ -97,9 +97,6 @@ export class ConfigEditor {
   );
 
   constructor() {
-    void import('./workflow.schema.json').then((m) =>
-      this.schema.set(m.default as unknown as Schema),
-    );
     afterNextRender(() => {
       this.view = new EditorView({
         parent: this.editorEl().nativeElement,
@@ -140,7 +137,7 @@ export class ConfigEditor {
   }
 
   protected setMode(mode: 'form' | 'json'): void {
-    this.mode.set(mode);
+    this.bloc.add({ type: 'modePicked', mode });
     // The JSON editor measured itself while hidden.
     if (mode === 'json') queueMicrotask(() => this.view?.requestMeasure());
   }

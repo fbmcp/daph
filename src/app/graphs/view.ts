@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { RowDto, SummaryTotalDto } from '../api/generated/models';
+import type { SummaryTotal } from '../data/models/analytics';
+import type { Row } from '../data/models/records';
 import { ChartData } from '../charts/time-chart';
-import type { DataService, Histogram } from '../core/data';
+import type { AnalyticsRepository } from '../data/analytics.repository';
+import type { Histogram } from '../data/histogram';
 
 export const DAY = 86_400;
 
@@ -45,7 +47,7 @@ export function resolveRange(
 
 /** Daily totals as one series per group (workflow), from summaries grouped by day. */
 export function dailyChart(
-  groups: { label: string; totals: SummaryTotalDto[] }[],
+  groups: { label: string; totals: SummaryTotal[] }[],
   range: Range,
 ): ChartData {
   const start = Math.floor(range.from / DAY) * DAY;
@@ -154,7 +156,7 @@ export function dateParam(seconds: number): string {
  * - When summaries have `lastTs` but no `day` (workflow didn't group by event_date), returns the
  *   latest 24 hours ending at `lastTs` so the row histogram renders immediately.
  */
-export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): Range | null {
+export function latestWindow(totals: SummaryTotal[], presetSeconds: number): Range | null {
   let latestDay = -Infinity;
   let latestTs = -Infinity;
   for (const row of totals) {
@@ -185,7 +187,7 @@ export function latestWindow(totals: SummaryTotalDto[], presetSeconds: number): 
  * can hold logs that are months old, so pages that show recent days use it to point at the days that have data.
  */
 export async function newestDataEnd(
-  data: Pick<DataService, 'totals'>,
+  data: Pick<AnalyticsRepository, 'totals'>,
   workflow?: string,
 ): Promise<number | null> {
   const rows = await data.totals({ Workflow: workflow || undefined, By: 'day' });
@@ -251,7 +253,7 @@ function scalarText(v: unknown): string | null {
 }
 
 /** Extracts a scannable level, primary message, and key=value preview chips from a row. */
-export function summarizeRow(r: RowDto): RowSummary {
+export function summarizeRow(r: Row): RowSummary {
   const attrs = (r.attrs ?? {}) as Record<string, unknown>;
 
   let level = '';

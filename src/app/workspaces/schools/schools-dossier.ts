@@ -6,13 +6,11 @@ import {
   Component,
   inject,
   input,
+  OnChanges,
   output,
-  resource,
 } from '@angular/core';
-import { Api } from '../../api/generated/api';
-import { searchRows } from '../../api/generated/functions';
-import type { RowDto } from '../../api/generated/models';
 import { WorkspaceDef } from '../shared/workspace-resolver';
+import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
 
 /**
  * Slide-over 360° Entity Dossier for the Subjects dashboard (e.g. one subject across directory, scores, wellbeing & incidents).
@@ -21,6 +19,7 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
 @Component({
   selector: 'app-schools-dossier',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [SchoolsDossierBloc],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="backdrop" (click)="closed.emit()"></div>
@@ -30,20 +29,27 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
           <span class="faint mono">{{ workspace().entityLabel }} 360° Dossier</span>
           <h2 class="mono">{{ entityId() }}</h2>
         </div>
-        <button type="button" class="btn ghost icon" aria-label="Close dossier" (click)="closed.emit()">
+        <button
+          type="button"
+          class="btn ghost icon"
+          aria-label="Close dossier"
+          (click)="closed.emit()"
+        >
           ✕
         </button>
       </header>
 
       <div class="d-body">
-        @if (sections.isLoading()) {
+        @if (bloc.loading()) {
           <div class="skeleton" style="height: 220px"></div>
         } @else {
-          @for (sec of sections.value() ?? []; track sec.workflowId) {
+          @for (sec of bloc.sections(); track sec.workflowId) {
             <section class="sec">
               <div class="sec-head">
                 <h3>{{ sec.title }}</h3>
-                <span class="faint mono">{{ sec.rows.length }} {{ sec.rows.length === 1 ? 'record' : 'records' }}</span>
+                <span class="faint mono"
+                  >{{ sec.rows.length }} {{ sec.rows.length === 1 ? 'record' : 'records' }}</span
+                >
               </div>
               @if (sec.rows.length) {
                 @if (sec.role === 'directory' || sec.role === 'survey') {
@@ -73,7 +79,10 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
                   </ul>
                 }
               } @else {
-                <p class="muted empty">No {{ sec.title.toLowerCase() }} records for this {{ workspace().entityLabel.toLowerCase() }}.</p>
+                <p class="muted empty">
+                  No {{ sec.title.toLowerCase() }} records for this
+                  {{ workspace().entityLabel.toLowerCase() }}.
+                </p>
               }
             </section>
           }
@@ -110,7 +119,7 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
     }
     .d-head h2 {
       margin-top: 2px;
-      font-size: 18px;
+      font-size: var(--fs-xl);
     }
     .d-body {
       flex: 1;
@@ -133,15 +142,15 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
       margin-bottom: 10px;
     }
     .sec-head h3 {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-strong);
     }
     .kv {
       display: grid;
       grid-template-columns: minmax(120px, 160px) 1fr;
       gap: 6px 12px;
       margin: 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .kv dt {
       display: flex;
@@ -153,7 +162,7 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
       word-break: break-word;
     }
     .pii-tag {
-      font-size: 9.5px;
+      font-size: var(--fs-2xs);
       padding: 0 4px;
       border-radius: 4px;
       border: 1px solid var(--warn);
@@ -178,7 +187,7 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
       background: var(--surface);
       text-align: left;
       cursor: pointer;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
     .mini-row:hover {
       background: var(--hover);
@@ -191,12 +200,12 @@ import { WorkspaceDef } from '../shared/workspace-resolver';
     }
     .empty {
       margin: 4px 0 0;
-      font-size: 12px;
+      font-size: var(--fs-xs);
     }
   `,
 })
-export class SchoolsDossier {
-  private readonly api = inject(Api);
+export class SchoolsDossier implements OnChanges {
+  protected readonly bloc = inject(SchoolsDossierBloc);
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly subjectField = input.required<string>();
@@ -204,43 +213,16 @@ export class SchoolsDossier {
   readonly closed = output<void>();
   readonly openRow = output<string>();
 
-  protected readonly sections = resource({
-    params: () => ({
-      id: this.entityId(),
-      field: this.subjectField(),
-      wfs: this.workspace().workflows,
-    }),
-    loader: async ({ params }) => {
-      const attrs = JSON.stringify({ [params.field]: params.id });
-      const results = await Promise.all(
-        params.wfs.map(async (w) => {
-          try {
-            const page = await this.api.invoke(searchRows, {
-              Workflow: w.dto.id,
-              Attrs: attrs,
-              PageSize: 50,
-            });
-            return {
-              workflowId: w.dto.id,
-              role: w.role,
-              title: w.dto.description?.split(':')[0] ?? w.dto.id,
-              rows: page.items ?? [],
-            };
-          } catch {
-            return {
-              workflowId: w.dto.id,
-              role: w.role,
-              title: w.dto.id,
-              rows: [] as RowDto[],
-            };
-          }
-        }),
-      );
-      return results;
-    },
-  });
+  ngOnChanges(): void {
+    this.bloc.add({
+      type: 'opened',
+      workspace: this.workspace(),
+      subjectField: this.subjectField(),
+      subject: this.entityId(),
+    });
+  }
 
-  protected attrEntries(row: RowDto): { key: string; val: string; masked: boolean }[] {
+  protected attrEntries(row: DossierRow): { key: string; val: string; masked: boolean }[] {
     const maskedSet = new Set(row.masked ?? []);
     const attrs = (row.attrs ?? {}) as Record<string, unknown>;
     return Object.entries(attrs).map(([key, v]) => ({
@@ -250,7 +232,7 @@ export class SchoolsDossier {
     }));
   }
 
-  protected summarize(row: RowDto): string {
+  protected summarize(row: DossierRow): string {
     const a = (row.attrs ?? {}) as Record<string, unknown>;
     if (a['subject'] && a['period'] && a['score'] !== undefined) {
       return `${a['subject']} · ${a['period']} — Score ${a['score']}`;

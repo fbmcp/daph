@@ -4,10 +4,7 @@
   "type": "object",
   "properties": {
     "$schema": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "description": "Optional link to the JSON Schema, for editors. Ignored by fbmcp-w."
     },
     "schemaVersion": {
@@ -23,10 +20,7 @@
       "description": "Set by fbmcp-w when it writes the file. The history is authoritative. Not part of the hash."
     },
     "description": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "extract": {
       "type": "object",
@@ -66,15 +60,7 @@
           "additionalProperties": false
         },
         "kind": {
-          "enum": [
-            "zip",
-            "cab",
-            "zipWithCab",
-            "cabWithZip",
-            "cabWithCab",
-            "file",
-            "xlsx"
-          ],
+          "enum": ["zip", "cab", "zipWithCab", "cabWithZip", "cabWithCab", "file", "xlsx"],
           "description": "zip, cab or a nested kind for archives; file when each input is the file to parse; xlsx for Excel workbooks."
         },
         "sheets": {
@@ -85,24 +71,15 @@
           "description": "kind xlsx: globs on the sheet names to read. Empty: every sheet."
         },
         "format": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "Instead of kind: the inputs' format name (\"zip\", \"cab\")."
         },
         "innerFormat": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "Instead of kind: the inner archives' format name, for nested archives."
         },
         "folder": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "The folder in the archive to look in. Null or \"\" is the root."
         },
         "match": {
@@ -143,34 +120,20 @@
           "type": "object",
           "properties": {
             "innerDetect": {
-              "enum": [
-                "extension",
-                "magic"
-              ]
+              "enum": ["extension", "magic"]
             },
             "innerFolder": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "The folder of the outer archive to look for inner archives in. Null is anywhere."
             },
             "innerZipMode": {
-              "enum": [
-                "stream",
-                "materialize"
-              ]
+              "enum": ["stream", "materialize"]
             }
           },
           "additionalProperties": false
         },
         "strategy": {
-          "enum": [
-            "auto",
-            "locations",
-            "callback",
-            "folder"
-          ]
+          "enum": ["auto", "locations", "callback", "folder"]
         },
         "callback": {
           "type": "object",
@@ -198,19 +161,10 @@
           "type": "object",
           "properties": {
             "layout": {
-              "enum": [
-                "perArchive",
-                "relativeToFolder",
-                "flat"
-              ]
+              "enum": ["perArchive", "relativeToFolder", "flat"]
             },
             "overwrite": {
-              "enum": [
-                "replace",
-                "skip",
-                "error",
-                "rename"
-              ]
+              "enum": ["replace", "skip", "error", "rename"]
             },
             "skipTimestamps": {
               "type": "boolean"
@@ -227,11 +181,7 @@
           "description": "Settings for the folder strategy. Files go to a temporary run folder that is deleted afterwards."
         },
         "ioMode": {
-          "enum": [
-            "auto",
-            "read",
-            "map"
-          ]
+          "enum": ["auto", "read", "map"]
         },
         "hints": {
           "type": "object",
@@ -292,12 +242,7 @@
         "settings": {
           "type": "object",
           "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean",
-              "array"
-            ],
+            "type": ["string", "number", "boolean", "array"],
             "items": {
               "type": "string"
             }
@@ -331,110 +276,63 @@
               "description": "0 means no limit."
             },
             "encoding": {
-              "enum": [
-                "auto",
-                "utf8",
-                "utf16le",
-                "utf16be"
-              ]
+              "enum": ["auto", "utf8", "utf16le", "utf16be"]
             }
           },
           "additionalProperties": false
         },
         "filter": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "all": {
-              "type": [
-                "boolean",
-                "null"
-              ],
+              "type": ["boolean", "null"],
               "description": "true: keep every record."
             },
             "none": {
-              "type": [
-                "boolean",
-                "null"
-              ],
+              "type": ["boolean", "null"],
               "description": "true: keep no record."
             },
             "timeRange": {
-              "type": [
-                "object",
-                "null"
-              ],
+              "type": ["object", "null"],
               "properties": {
                 "from": {
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
+                  "type": ["string", "integer"]
                 },
                 "to": {
-                  "type": [
-                    "string",
-                    "integer"
-                  ]
+                  "type": ["string", "integer"]
                 }
               },
               "additionalProperties": false,
               "description": "Records with a time in [from, to). ISO 8601 strings or nanoseconds since 1970."
             },
             "contains": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "equals": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "prefix": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "exists": {
-              "type": [
-                "boolean",
-                "null"
-              ],
+              "type": ["boolean", "null"],
               "description": "true: the attribute exists. Needs attribute."
             },
             "regex": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "A PCRE2 regular expression."
             },
             "and": {
-              "type": [
-                "array",
-                "null"
-              ],
+              "type": ["array", "null"],
               "items": {
                 "type": "object",
                 "properties": {
                   "all": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ],
+                    "type": ["boolean", "null"],
                     "description": "true: keep every record."
                   },
                   "none": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ],
+                    "type": ["boolean", "null"],
                     "description": "true: keep no record."
                   },
                   "timeRange": {
@@ -443,68 +341,41 @@
                     "additionalProperties": false
                   },
                   "contains": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "equals": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "prefix": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "exists": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ],
+                    "type": ["boolean", "null"],
                     "description": "true: the attribute exists. Needs attribute."
                   },
                   "regex": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "description": "A PCRE2 regular expression."
                   },
                   "and": {
                     "$ref": "#/properties/parse/properties/filter/properties/and"
                   },
                   "or": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
+                    "type": ["array", "null"],
                     "items": {
                       "$ref": "#/properties/parse/properties/filter/properties/and/items",
                       "additionalProperties": false
                     }
                   },
                   "not": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
+                    "type": ["object", "null"],
                     "properties": {
                       "all": {
-                        "type": [
-                          "boolean",
-                          "null"
-                        ],
+                        "type": ["boolean", "null"],
                         "description": "true: keep every record."
                       },
                       "none": {
-                        "type": [
-                          "boolean",
-                          "null"
-                        ],
+                        "type": ["boolean", "null"],
                         "description": "true: keep no record."
                       },
                       "timeRange": {
@@ -513,35 +384,20 @@
                         "additionalProperties": false
                       },
                       "contains": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": ["string", "null"]
                       },
                       "equals": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": ["string", "null"]
                       },
                       "prefix": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
+                        "type": ["string", "null"]
                       },
                       "exists": {
-                        "type": [
-                          "boolean",
-                          "null"
-                        ],
+                        "type": ["boolean", "null"],
                         "description": "true: the attribute exists. Needs attribute."
                       },
                       "regex": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
+                        "type": ["string", "null"],
                         "description": "A PCRE2 regular expression."
                       },
                       "and": {
@@ -555,10 +411,7 @@
                         "additionalProperties": false
                       },
                       "attribute": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
+                        "type": ["string", "null"],
                         "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
                       },
                       "caseInsensitive": {
@@ -569,10 +422,7 @@
                     "additionalProperties": false
                   },
                   "attribute": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
                   },
                   "caseInsensitive": {
@@ -591,10 +441,7 @@
               "additionalProperties": false
             },
             "attribute": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
             },
             "caseInsensitive": {
@@ -624,11 +471,7 @@
       "type": "object",
       "properties": {
         "duplicateAttributes": {
-          "enum": [
-            "first",
-            "last",
-            "array"
-          ]
+          "enum": ["first", "last", "array"]
         }
       },
       "additionalProperties": false,
@@ -638,33 +481,19 @@
       "type": "object",
       "properties": {
         "source": {
-          "enum": [
-            "none",
-            "machineName",
-            "archiveName",
-            "archiveFile"
-          ],
+          "enum": ["none", "machineName", "archiveName", "archiveFile"],
           "description": "none, machineName (this computer), archiveName (regex on the archive's file name), archiveFile (regex on a file inside an archive)."
         },
         "pattern": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "archiveName and archiveFile: the regex. The terminal is its group 'terminal', or group 1."
         },
         "file": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "archiveFile: the file inside the archive. With '/' it is a path glob below the root; without, a file name glob matched in every folder."
         },
         "archive": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "match": {
               "type": "string",
@@ -679,26 +508,11 @@
           "description": "archiveFile: the archive that holds the file, when it is not the log archive itself."
         },
         "kind": {
-          "enum": [
-            "zip",
-            "cab",
-            "zipWithCab",
-            "cabWithZip",
-            "cabWithCab",
-            "file",
-            "xlsx",
-            null
-          ],
+          "enum": ["zip", "cab", "zipWithCab", "cabWithZip", "cabWithCab", "file", "xlsx", null],
           "description": "archiveFile: the holding archive's kind. Null uses extract.kind with its nested settings."
         },
         "encoding": {
-          "enum": [
-            "auto",
-            "utf8",
-            "utf16le",
-            "utf16be",
-            "latin1"
-          ]
+          "enum": ["auto", "utf8", "utf16le", "utf16be", "latin1"]
         },
         "maxFileKb": {
           "type": "integer",
@@ -708,17 +522,10 @@
           "type": "object",
           "properties": {
             "action": {
-              "enum": [
-                "fail",
-                "empty",
-                "value"
-              ]
+              "enum": ["fail", "empty", "value"]
             },
             "value": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "The terminal reported with action 'value'."
             }
           },
@@ -763,17 +570,11 @@
                 "description": "The parsed attribute to derive the value from."
               },
               "regex": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "A regex on the attribute's value. The value is group 'value', or group 1. Empty: the attribute as it is."
               },
               "rules": {
-                "type": [
-                  "array",
-                  "null"
-                ],
+                "type": ["array", "null"],
                 "items": {
                   "type": "object",
                   "properties": {
@@ -791,10 +592,7 @@
                 "description": "Labels for the value: the first rule whose regex matches the attribute (or the regex capture) gives the value."
               },
               "fallback": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "The value when the attribute is missing or no regex or rule matches. Empty: such a row is not counted."
               },
               "maxLength": {
@@ -815,10 +613,7 @@
       "description": "Workflow-defined categories of findings: a value derived per row is counted per UTC day and reported apart from the rows."
     },
     "rules": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "properties": {
         "entries": {
           "type": "array",
@@ -830,17 +625,11 @@
                 "description": "Unique within the workflow: lower-case letters, digits, '_' and '-', at most 64, starting with a letter."
               },
               "kind": {
-                "enum": [
-                  "duration",
-                  "sequence"
-                ],
+                "enum": ["duration", "sequence"],
                 "description": "duration: the time from a start step to an end step. sequence: 2-32 steps in order."
               },
               "description": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Shown in the portal."
               },
               "by": {
@@ -851,18 +640,11 @@
                 "description": "The correlation key: which lines belong to the same instance. terminal, archive, file, or attrs.<key>. A line without an attrs key is not used (counted as unkeyed)."
               },
               "within": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "The longest an instance may stay open, for example \"30s\" or \"5m\" (units ms, s, m, h). Past it, the instance ends as timeout. Null: no limit."
               },
               "onRestart": {
-                "enum": [
-                  "restart",
-                  "parallel",
-                  "ignore"
-                ],
+                "enum": ["restart", "parallel", "ignore"],
                 "description": "When step 1 comes again while an instance is open for the same key. restart: the open one is abandoned. parallel: both stay open; the next step goes to the oldest. ignore: the new start is ignored."
               },
               "steps": {
@@ -871,27 +653,18 @@
                   "type": "object",
                   "properties": {
                     "name": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "description": "Unique within the rule; same pattern as rule names. Default: step1, step2, …."
                     },
                     "filter": {
                       "type": "object",
                       "properties": {
                         "all": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ],
+                          "type": ["boolean", "null"],
                           "description": "true: keep every record."
                         },
                         "none": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ],
+                          "type": ["boolean", "null"],
                           "description": "true: keep no record."
                         },
                         "timeRange": {
@@ -900,35 +673,20 @@
                           "additionalProperties": false
                         },
                         "contains": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "equals": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "prefix": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "exists": {
-                          "type": [
-                            "boolean",
-                            "null"
-                          ],
+                          "type": ["boolean", "null"],
                           "description": "true: the attribute exists. Needs attribute."
                         },
                         "regex": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "description": "A PCRE2 regular expression."
                         },
                         "and": {
@@ -942,10 +700,7 @@
                           "additionalProperties": false
                         },
                         "attribute": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
+                          "type": ["string", "null"],
                           "description": "For contains, equals, prefix, exists, regex: the attribute to test. Left out: the raw record."
                         },
                         "caseInsensitive": {
@@ -957,11 +712,7 @@
                       "description": "The fbmp filter of the step's line, in the same format as parse.filter."
                     },
                     "mode": {
-                      "enum": [
-                        "required",
-                        "expected",
-                        "forbidden"
-                      ],
+                      "enum": ["required", "expected", "forbidden"],
                       "description": "required: the instance waits for this line. expected: missing when the next required step comes → failed. forbidden: seen before the next required step → failed."
                     }
                   },
@@ -983,10 +734,7 @@
                       "description": "The parsed attribute to copy."
                     },
                     "as": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
+                      "type": ["string", "null"],
                       "description": "The column name. Default: <step>_<attr>."
                     }
                   },
@@ -995,10 +743,7 @@
                 "description": "Attributes copied from a step's line into the rule row."
               },
               "rows": {
-                "type": [
-                  "boolean",
-                  "null"
-                ],
+                "type": ["boolean", "null"],
                 "description": "Whether each instance becomes a rule row. Null: true."
               },
               "keepStepText": {
@@ -1027,31 +772,18 @@
       "description": "Business rules: counts, durations and sequences of step lines, found next to parse.filter. Requires schemaVersion 3."
     },
     "dataset": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "properties": {
         "shape": {
-          "enum": [
-            "events",
-            "records",
-            "measurements"
-          ],
+          "enum": ["events", "records", "measurements"],
           "description": "events (something happened at a time; the default), records (one thing as it is, no time axis) or measurements (a value measured at a time or for a period)."
         },
         "mode": {
-          "enum": [
-            "append",
-            "snapshot"
-          ],
+          "enum": ["append", "snapshot"],
           "description": "append (every run adds its rows; the default) or snapshot (every successful run is the whole dataset and replaces the workflow's earlier runs in fbmcp-c). snapshot needs a report reporter to fbmcp-c's /ingest/rows."
         },
         "key": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "The field that identifies one thing, for example a student id. It must be a report attribute with role id."
         },
         "fields": {
@@ -1060,50 +792,25 @@
             "oneOf": [
               {
                 "type": "string",
-                "enum": [
-                  "id",
-                  "dimension",
-                  "measure",
-                  "time",
-                  "text",
-                  "personal"
-                ]
+                "enum": ["id", "dimension", "measure", "time", "text", "personal"]
               },
               {
                 "type": "object",
-                "required": [
-                  "role"
-                ],
+                "required": ["role"],
                 "additionalProperties": false,
                 "properties": {
                   "role": {
                     "type": "string",
-                    "enum": [
-                      "id",
-                      "dimension",
-                      "measure",
-                      "time",
-                      "text",
-                      "personal"
-                    ]
+                    "enum": ["id", "dimension", "measure", "time", "text", "personal"]
                   },
                   "label": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "unit": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "format": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "enum": [
                       "plain",
                       "currency",
@@ -1115,33 +822,12 @@
                     ]
                   },
                   "defaultAgg": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "enum": [
-                      "avg",
-                      "sum",
-                      "min",
-                      "max",
-                      "p50",
-                      "p90",
-                      "p95",
-                      "count",
-                      null
-                    ]
+                    "type": ["string", "null"],
+                    "enum": ["avg", "sum", "min", "max", "p50", "p90", "p95", "count", null]
                   },
                   "polarity": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "enum": [
-                      "higherBetter",
-                      "lowerBetter",
-                      "neutral",
-                      null
-                    ]
+                    "type": ["string", "null"],
+                    "enum": ["higherBetter", "lowerBetter", "neutral", null]
                   }
                 }
               }
@@ -1150,17 +836,11 @@
           "description": "Report or derived attributes and their role (shorthand string or object with role, label, unit, format, defaultAgg, polarity). Personal fields are masked by fbmcp-c and may not be counted."
         },
         "group": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "Optional logical group name (1-64 characters). Requires schemaVersion 5."
         },
         "source": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "label": {
               "type": "string",
@@ -1171,10 +851,7 @@
           "description": "How the portal names the source of each row (the terminal column)."
         },
         "labels": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "one": {
               "type": "string",
@@ -1189,10 +866,7 @@
           "description": "What the portal calls one row and many rows, for example grade and grades. Without it the portal says event and events."
         },
         "subject": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "field": {
               "type": "string",
@@ -1221,70 +895,34 @@
           "description": "The order of a dimension's values, lowest first, for example mother_education: [none, primary, secondary, higher]. The portal lists those values in that order instead of by size. A field that is not here keeps the value order of the data (numbers in names such as \"2-5 h\" are ordered by the portal). Each field must have role dimension; at most 64 values per field."
         },
         "dashboard": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "properties": {
             "preset": {
-              "enum": [
-                "monitoring",
-                "schools",
-                "hotels",
-                "financial",
-                "real-estate"
-              ],
+              "enum": ["monitoring", "schools", "hotels", "financial", "real-estate"],
               "description": "The dedicated dashboard preset for this workspace: monitoring, schools, hotels, financial, or real-estate."
             },
             "role": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "Semantic role of this workflow inside its workspace, e.g. errors, crashes, directory, assessments, pnl, operations, transactions, ohlcv. 1-32 characters."
             },
             "title": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "Optional display title for the workspace. Defaults to dataset.group or workflow id. 1-64 characters."
             },
             "defaultRange": {
-              "enum": [
-                "24h",
-                "7d",
-                "30d",
-                "90d",
-                "12m",
-                "all",
-                null
-              ],
+              "enum": ["24h", "7d", "30d", "90d", "12m", "all", null],
               "description": "Default time window when opening the dashboard."
             },
             "severity": {
-              "enum": [
-                "critical",
-                "high",
-                "medium",
-                "low",
-                "info",
-                null
-              ],
+              "enum": ["critical", "high", "medium", "low", "info", null],
               "description": "Visual severity tier for monitoring workflows."
             },
             "currency": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "description": "Currency code or unit for company/financial dashboards, e.g. EUR, USD, USDT. 1-12 characters."
             },
             "slots": {
-              "type": [
-                "object",
-                "null"
-              ],
+              "type": ["object", "null"],
               "description": "Preset-specific semantic column bindings mapping dataset fields into dashboard widgets."
             }
           },
@@ -1296,10 +934,7 @@
       "description": "What the rows are and what each field is for, so the portal shows charts that fit. Null: events. Requires schemaVersion 4."
     },
     "derive": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": ["array", "null"],
       "items": {
         "type": "object",
         "properties": {
@@ -1308,62 +943,38 @@
             "description": "Derived attribute name."
           },
           "fromAttr": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Source parsed or earlier derived attribute name."
           },
           "fromFile": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Regex with (?<value>...) or capture group 1 applied to the file name."
           },
           "fromArchive": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Regex with (?<value>...) or capture group 1 applied to the outer archive file name."
           },
           "fromPath": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Regex with (?<value>...) or capture group 1 applied to the inner path inside the archive."
           },
           "fromSheet": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Regex with (?<value>...) or capture group 1 applied to the XLSX sheet name."
           },
           "regex": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Optional regex capture (?<value>...) or group 1 applied after reading the source value."
           },
           "map": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "additionalProperties": {
               "type": "string"
             },
             "description": "Exact lookup map replacing matched keys with display values."
           },
           "rules": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "$ref": "#/properties/categories/properties/entries/items/properties/rules/items",
               "additionalProperties": false
@@ -1371,25 +982,16 @@
             "description": "Ordered regex classification rules (first match wins)."
           },
           "buckets": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "type": "object",
               "properties": {
                 "min": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
+                  "type": ["number", "null"],
                   "description": "Inclusive lower bound."
                 },
                 "max": {
-                  "type": [
-                    "number",
-                    "null"
-                  ],
+                  "type": ["number", "null"],
                   "description": "Exclusive upper bound."
                 },
                 "label": {
@@ -1402,17 +1004,11 @@
             "description": "Numeric range buckets [min, max) assigning a band label."
           },
           "expr": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Safe arithmetic expression over numeric attributes, e.g. \"(close - open) / open * 100\"."
           },
           "fallback": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Fallback value when missing or unmatched. Empty drops the derived value."
           },
           "maxLength": {

@@ -140,21 +140,51 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
   monitoring: [
     { key: 'subsystem', label: 'Subsystem field', hint: 'e.g. area' },
     { key: 'symptom', label: 'Symptom / fault class', hint: 'e.g. fault_class' },
-    { key: 'facets', label: 'Technical drill facets', hint: 'e.g. module, component, function', multi: true },
+    {
+      key: 'facets',
+      label: 'Technical drill facets',
+      hint: 'e.g. module, component, function',
+      multi: true,
+    },
     { key: 'message', label: 'Raw detail / message', hint: 'e.g. detail' },
   ],
   schools: [
     { key: 'hierarchy', label: 'Site / group hierarchy', hint: 'e.g. site, group', multi: true },
     { key: 'primaryMeasure', label: 'Primary score', hint: 'e.g. score' },
-    { key: 'cohortFactors', label: 'Cohort comparison factors', hint: 'e.g. hours, support', multi: true },
-    { key: 'surveyMeasures', label: 'Wellbeing / survey measures', hint: 'e.g. wellbeing, support', multi: true },
+    {
+      key: 'cohortFactors',
+      label: 'Cohort comparison factors',
+      hint: 'e.g. hours, support',
+      multi: true,
+    },
+    {
+      key: 'surveyMeasures',
+      label: 'Wellbeing / survey measures',
+      hint: 'e.g. wellbeing, support',
+      multi: true,
+    },
   ],
   hotels: [
     { key: 'entity', label: 'Entity identifier', hint: 'e.g. entity_id', required: true },
     { key: 'totalRevenue', label: 'Total revenue measure', hint: 'e.g. total_revenue' },
-    { key: 'profit', label: 'Profit measures', hint: 'e.g. gross_profit, ebitda, net_income', multi: true },
-    { key: 'unitEconomics', label: 'Unit economics', hint: 'e.g. utilisation, unit_price', multi: true },
-    { key: 'segments', label: 'Commercial segments', hint: 'e.g. market_segment, distribution_channel', multi: true },
+    {
+      key: 'profit',
+      label: 'Profit measures',
+      hint: 'e.g. gross_profit, ebitda, net_income',
+      multi: true,
+    },
+    {
+      key: 'unitEconomics',
+      label: 'Unit economics',
+      hint: 'e.g. utilisation, unit_price',
+      multi: true,
+    },
+    {
+      key: 'segments',
+      label: 'Commercial segments',
+      hint: 'e.g. market_segment, distribution_channel',
+      multi: true,
+    },
   ],
   financial: [
     { key: 'symbol', label: 'Series dimension', hint: 'e.g. series', required: true },
@@ -172,7 +202,12 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
     { key: 'propertyType', label: 'Type', hint: 'e.g. type' },
     { key: 'tenure', label: 'Status', hint: 'e.g. status' },
     { key: 'newBuild', label: 'Build status', hint: 'e.g. build_status' },
-    { key: 'geography', label: 'Geographic hierarchy', hint: 'e.g. county, district, town, postcode', multi: true },
+    {
+      key: 'geography',
+      label: 'Geographic hierarchy',
+      hint: 'e.g. county, district, town, postcode',
+      multi: true,
+    },
   ],
 };
 
@@ -239,7 +274,13 @@ export function inferSlotsFromColumns(
     if (hier.length) out['hierarchy'] = hier;
     const pm = pick('grade', 'score', 'rating');
     if (pm) out['primaryMeasure'] = pm;
-    const cf = pickAll(['study_time', 'school_support', 'family_support', 'extra_curricular', 'sex']);
+    const cf = pickAll([
+      'study_time',
+      'school_support',
+      'family_support',
+      'extra_curricular',
+      'sex',
+    ]);
     if (cf.length) out['cohortFactors'] = cf;
     const sm = pickAll(['health', 'family_relationship', 'free_time', 'going_out']);
     if (sm.length) out['surveyMeasures'] = sm;
@@ -252,7 +293,13 @@ export function inferSlotsFromColumns(
     if (prof.length) out['profit'] = prof;
     const ue = pickAll(['occupancy', 'adr', 'revpar', 'trevpar', 'goppar', 'gop_margin']);
     if (ue.length) out['unitEconomics'] = ue;
-    const seg = pickAll(['market_segment', 'distribution_channel', 'country', 'meal', 'deposit_type']);
+    const seg = pickAll([
+      'market_segment',
+      'distribution_channel',
+      'country',
+      'meal',
+      'deposit_type',
+    ]);
     if (seg.length) out['segments'] = seg;
   } else if (preset === 'real-estate') {
     const pr = pick('price', 'sale_price', 'amount');
@@ -336,12 +383,7 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
     else if (typeof v === 'string' && v.trim()) cleanSlots[k] = v.trim();
   }
 
-  const defaultRange =
-    d.preset === 'monitoring'
-      ? '30d'
-      : d.preset === 'financial'
-        ? '90d'
-        : 'all';
+  const defaultRange = d.preset === 'monitoring' ? '30d' : d.preset === 'financial' ? '90d' : 'all';
 
   return {
     schemaVersion: 6,

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { DashboardTile } from '../api/generated/models';
+import type { DashboardTile } from '../data/dashboard-types';
 
 /** One question and its answer. */
 export interface Turn {

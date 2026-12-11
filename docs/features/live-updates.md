@@ -4,10 +4,10 @@ fbmcp-c pushes changes as Server-Sent Events, and daph reads them with `fetch`.
 
 ## Two streams
 
-| Stream                      | Opened by                | Event                                        | Used for                                    |
-| --------------------------- | ------------------------ | -------------------------------------------- | ------------------------------------------- |
-| `/api/v1/stream/work`       | The app shell, once      | `work`: a changed work item                  | Runs list, run detail state, the Live badge |
-| `/api/v1/stream/runs/{id}`  | The run page, while going| `run-event`: one run event; ends at the result | Run detail's events                       |
+| Stream                     | Opened by                 | Event                                          | Used for                                    |
+| -------------------------- | ------------------------- | ---------------------------------------------- | ------------------------------------------- |
+| `/api/v1/stream/work`      | The app shell, once       | `work`: a changed work item                    | Runs list, run detail state, the Live badge |
+| `/api/v1/stream/runs/{id}` | The run page, while going | `run-event`: one run event; ends at the result | Run detail's events                         |
 
 The live service exposes three signals: the stream's state, the latest work change, and a counter bumped when a work
 item finishes.

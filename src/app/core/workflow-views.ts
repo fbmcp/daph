@@ -3,10 +3,10 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Api } from '../api/generated/api';
-import { getWorkflow, storeWorkflowConfig } from '../api/generated/functions';
-import type { JsonObject, TileSpec } from '../api/generated/models';
-import { DataService } from './data';
+import type { TileSpec } from '../data/dashboard-types';
+import type { JsonObject } from '../data/models/workflows';
+import { RequestCache } from '../data/request-cache';
+import { WorkflowsRepository } from '../data/workflows.repository';
 
 /** The most views a workflow may have (fbmcp-c's `WorkflowViews.Max`). */
 export const MAX_VIEWS = 20;
@@ -83,35 +83,28 @@ function refusal(e: unknown): string {
  */
 @Injectable({ providedIn: 'root' })
 export class WorkflowViews {
-  private readonly api = inject(Api);
-  private readonly data = inject(DataService);
+  private readonly repo = inject(WorkflowsRepository);
+  private readonly requestCache = inject(RequestCache);
 
   /** Resolves with the new revision; rejects with an Error whose message the user can read. */
   async change(workflowId: string, edit: ViewsEdit): Promise<number> {
-    for (let attempt = 0; ; attempt++) {
-      let rev;
-      try {
-        rev = await this.api.invoke(getWorkflow, { workflowId });
-      } catch (e) {
-        throw new Error(refusal(e));
-      }
-      const next = editViews(rev.config, edit);
-      if (typeof next === 'string') throw new Error(next);
-      try {
-        const saved = await this.api.invoke(storeWorkflowConfig, {
-          workflowId,
-          'If-Match': rev.eTag,
-          body: { config: next },
-        });
-        // The workflow list carries the dataset, and so the views: read it again.
-        this.data.invalidate();
-        return Number(saved.revision);
-      } catch (e) {
-        if (e instanceof HttpErrorResponse && e.status === 412 && attempt === 0) continue;
-        if (e instanceof HttpErrorResponse && e.status === 412)
-          throw new Error('The workflow kept changing while saving. Try again.');
-        throw new Error(refusal(e));
-      }
+    try {
+      const saved = await this.repo.editConfig(workflowId, (config) => {
+        const next = editViews(config, edit);
+        if (typeof next === 'string') throw new Refused(next);
+        return next;
+      });
+      // The workflow list carries the dataset, and so the views: read it again.
+      this.requestCache.invalidate();
+      return Number(saved.revision);
+    } catch (e) {
+      if (e instanceof Refused) throw e;
+      if (e instanceof HttpErrorResponse && e.status === 412)
+        throw new Error('The workflow kept changing while saving. Try again.');
+      throw new Error(refusal(e));
     }
   }
 }
+
+/** A change the views' own rules refuse, with the reason. */
+class Refused extends Error {}

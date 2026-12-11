@@ -5,11 +5,11 @@ chart is drawn from a few hundred numbers that fbmcp-c computes.
 
 ## The rule
 
-| Chart                            | Source                                  | Numbers received                        |
-| -------------------------------- | --------------------------------------- | --------------------------------------- |
-| Matches, range of 3 days or more | Daily summaries, one request per workflow| days × workflows                        |
-| Matches, shorter range           | The row histogram                        | at most 400 buckets × at most 8 series  |
-| Terminal ranking, shorter range  | The row histogram with one bucket        | at most 20                              |
+| Chart                            | Source                                    | Numbers received                       |
+| -------------------------------- | ----------------------------------------- | -------------------------------------- |
+| Matches, range of 3 days or more | Daily summaries, one request per workflow | days × workflows                       |
+| Matches, shorter range           | The row histogram                         | at most 400 buckets × at most 8 series |
+| Terminal ranking, shorter range  | The row histogram with one bucket         | at most 20                             |
 
 Rows are read only for the records table, one page at a time (25, 50 or 100), and for one opened row.
 

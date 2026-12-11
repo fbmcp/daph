@@ -1,26 +1,18 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  resource,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { DataService } from '../core/data';
 import type { DashboardPreset } from '../core/dataset';
 import { Kiosk } from '../core/kiosk';
-import { Me } from '../core/me';
-import { UploadDialog } from '../ui/upload-dialog';
+import { UploadDialog } from '../upload/upload-dialog';
 import { HotelsDashboard } from './hotels/hotels-dashboard';
 import { FinancialDashboard } from './financial/financial-dashboard';
 import { SchoolsDashboard } from './schools/schools-dashboard';
 import { MonitoringDashboard } from './monitoring/monitoring-dashboard';
 import { RealEstateDashboard } from './real-estate/real-estate-dashboard';
-import { PRESET_META, resolveWorkspaces } from './shared/workspace-resolver';
+import { PRESET_META } from './shared/workspace-resolver';
+import { WorkspaceShellBloc } from './workspace-shell.bloc';
 import { WorkspaceWorkbench } from './workspace-workbench';
 
 /**
@@ -30,6 +22,7 @@ import { WorkspaceWorkbench } from './workspace-workbench';
 @Component({
   selector: 'app-workspace-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [WorkspaceShellBloc],
   imports: [
     RouterLink,
     RouterLinkActive,
@@ -50,23 +43,24 @@ import { WorkspaceWorkbench } from './workspace-workbench';
       @if (!kiosk.active()) {
         <header class="ws-head">
           <div class="ws-title">
-            <span class="preset-pill">
+            <span class="eyebrow preset">
               <span
                 class="dot"
                 [style.background]="'var(' + presetMeta(ws.preset).badgeToken + ')'"
               ></span>
               {{ presetMeta(ws.preset).label }}
+              @if (ws.inferred) {
+                ·
+                <a
+                  class="inferred-link"
+                  [routerLink]="['/settings/workflows', ws.workflows[0]!.dto.id]"
+                  title="Lock in a dashboard preset in workflow settings"
+                >
+                  inferred, configure
+                </a>
+              }
             </span>
             <h1>{{ ws.title }}</h1>
-            @if (ws.inferred) {
-              <a
-                class="inferred-link faint"
-                [routerLink]="['/settings/workflows', ws.workflows[0]!.dto.id]"
-                title="Lock in a dashboard preset in workflow settings"
-              >
-                Preset inferred · configure ›
-              </a>
-            }
           </div>
 
           <div class="ws-actions">
@@ -81,7 +75,7 @@ import { WorkspaceWorkbench } from './workspace-workbench';
               <a [routerLink]="['/w', ws.slug, 'workbench']" routerLinkActive="on">Workbench</a>
             </nav>
             @if (canUpload()) {
-              <button type="button" class="btn small" (click)="uploadDlg.open()">Upload data</button>
+              <button type="button" class="btn" (click)="uploadDlg.open()">Upload data</button>
             }
           </div>
         </header>
@@ -97,21 +91,24 @@ import { WorkspaceWorkbench } from './workspace-workbench';
       @if (mode() === 'workbench') {
         <app-workspace-workbench [workspace]="ws" />
       } @else {
-        @switch (ws.preset) {
-          @case ('monitoring') {
-            <app-monitoring-dashboard [workspace]="ws" />
-          }
-          @case ('schools') {
-            <app-schools-dashboard [workspace]="ws" />
-          }
-          @case ('hotels') {
-            <app-hotels-dashboard [workspace]="ws" />
-          }
-          @case ('financial') {
-            <app-financial-dashboard [workspace]="ws" />
-          }
-          @case ('real-estate') {
-            <app-real-estate-dashboard [workspace]="ws" />
+        <!-- Tracked by slug: another workspace gets a new dashboard, so its BLoC starts over. -->
+        @for (current of [ws]; track current.slug) {
+          @switch (ws.preset) {
+            @case ('monitoring') {
+              <app-monitoring-dashboard [workspace]="ws" />
+            }
+            @case ('schools') {
+              <app-schools-dashboard [workspace]="ws" />
+            }
+            @case ('hotels') {
+              <app-hotels-dashboard [workspace]="ws" />
+            }
+            @case ('financial') {
+              <app-financial-dashboard [workspace]="ws" />
+            }
+            @case ('real-estate') {
+              <app-real-estate-dashboard [workspace]="ws" />
+            }
           }
         }
       }
@@ -126,30 +123,30 @@ import { WorkspaceWorkbench } from './workspace-workbench';
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .ws-head {
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 16px;
+      gap: var(--sp-4);
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin-bottom: var(--sp-6);
     }
     .ws-title {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: var(--sp-2);
+      min-width: 0;
     }
-    .preset-pill {
+    .ws-title h1 {
+      font-size: var(--fs-3xl);
+    }
+    .preset {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 2px 9px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      background: var(--surface);
-      font-size: 11.5px;
-      font-weight: 500;
     }
     .dot {
       width: 7px;
@@ -157,52 +154,56 @@ import { WorkspaceWorkbench } from './workspace-workbench';
       border-radius: 50%;
     }
     .inferred-link {
-      font-size: 12px;
-      text-decoration: none;
+      color: inherit;
     }
     .inferred-link:hover {
       color: var(--fg);
-      text-decoration: underline;
     }
     .ws-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: var(--sp-2);
     }
     .sub-nav {
       display: inline-flex;
+      padding: 3px;
       border: 1px solid var(--line);
-      border-radius: var(--r-sm);
-      overflow: hidden;
+      border-radius: var(--r-pill);
       background: var(--surface);
     }
     .sub-nav a {
-      padding: 5px 12px;
+      padding: 6px 16px;
+      border-radius: var(--r-pill);
       text-decoration: none;
-      font-size: 12.5px;
+      font-weight: var(--fw-medium);
       color: var(--fg-2);
+      transition:
+        color var(--t-fast) var(--ease),
+        background var(--t-fast) var(--ease);
     }
     .sub-nav a:hover {
       color: var(--fg);
-      background: var(--hover);
     }
     .sub-nav a.on {
       background: var(--accent);
       color: var(--accent-fg);
-      font-weight: 500;
     }
     .missing {
-      padding: 24px;
+      padding: var(--sp-6);
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 10px;
+      gap: var(--sp-3);
+    }
+    @media (max-width: 640px) {
+      .ws-title h1 {
+        font-size: var(--fs-2xl);
+      }
     }
   `,
 })
-export class WorkspaceShell {
-  private readonly data = inject(DataService);
-  private readonly me = inject(Me);
+export class WorkspaceShell implements OnChanges {
+  private readonly bloc = inject(WorkspaceShellBloc);
   protected readonly kiosk = inject(Kiosk);
 
   /** Route param `:workspace` slug. */
@@ -210,34 +211,21 @@ export class WorkspaceShell {
   /** Route data `mode`: `'dashboard'` (default) or `'workbench'`. */
   readonly mode = input<'dashboard' | 'workbench'>('dashboard');
 
-  protected readonly uploadStatus = resource({ loader: () => this.data.portalUploadStatus() });
-  protected readonly workflows = resource({
-    params: () => ({ v: this.data.version() }),
-    loader: () => this.data.workflows(),
-  });
+  protected readonly workflows = this.bloc.workflows;
+  protected readonly uploadStatus = this.bloc.uploadStatus;
+  protected readonly active = this.bloc.active;
+  protected readonly wsDtos = this.bloc.wsDtos;
+  protected readonly canUpload = this.bloc.canUpload;
 
-  protected readonly allWorkspaces = computed(() =>
-    this.workflows.hasValue() ? resolveWorkspaces(this.workflows.value()) : [],
-  );
-
-  protected readonly active = computed(
-    () => this.allWorkspaces().find((w) => w.slug === this.workspace()) ?? null,
-  );
-
-  protected readonly wsDtos = computed(() => this.active()?.workflows.map((w) => w.dto) ?? []);
-
-  protected readonly canUpload = computed(
-    () =>
-      this.me.canChangeWorkflows() &&
-      !!this.uploadStatus.value()?.available &&
-      this.wsDtos().length > 0,
-  );
+  ngOnChanges(): void {
+    this.bloc.add({ type: 'opened', slug: this.workspace() });
+  }
 
   protected presetMeta(preset: DashboardPreset) {
     return PRESET_META[preset];
   }
 
   protected refresh(): void {
-    this.data.invalidate();
+    this.bloc.add({ type: 'refreshPressed' });
   }
 }
