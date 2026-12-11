@@ -4,6 +4,7 @@
 import { inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
+import { DetectionSettings } from '../core/detection-settings';
 import { AgentsRepository } from '../data/agents.repository';
 import type { TileSpec } from '../data/dashboard-types';
 import { RequestCache } from '../data/request-cache';
@@ -46,6 +47,7 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
   private readonly requestCache = inject(RequestCache);
   private readonly numbers = inject(OverviewNumbers);
   private readonly clock = inject(DataClock);
+  private readonly detection = inject(DetectionSettings);
 
   /** One line per item: a tone dot, the text, a short note on the right, and where it leads. */
   readonly view = resource({
@@ -58,7 +60,8 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
             thresholds: config,
             // All workflows (empty), one, or a set.
             wfs: specWorkflows(spec),
-            limit: Number(spec.limit ?? 8),
+            limit: Number(spec.limit ?? this.detection.values().overviewMaxItems),
+            d: this.detection.values(),
             v: this.requestCache.version(),
             at: this.clock.at(),
           };
@@ -72,7 +75,7 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
         return agents
           .filter((a) => !a.disabled)
           .map((a) => {
-            const on = isOnline(a, now);
+            const on = isOnline(a, now, params.d.agentStaleMinutes * 60);
             return {
               text: a.displayName || a.id,
               side: on ? 'online' : `seen ${ago(a.lastSeenAt, now)}`,
@@ -111,26 +114,33 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
           ),
         this.agents.agents(),
       ]);
-      const items = attention([
-        ...cards.map((c) =>
-          eventSignals({ ...c, thresholds: resolveThresholds(c.thresholds, params.thresholds) }),
-        ),
-        ...cards.flatMap((c) =>
-          c.rules.map((r) =>
-            ruleSignals({
-              ...r,
-              thresholds: resolveThresholds(r.thresholds, params.thresholds),
-            }),
+      const items = attention(
+        [
+          ...cards.map((c) =>
+            eventSignals(
+              { ...c, thresholds: resolveThresholds(c.thresholds, params.thresholds) },
+              params.d.terminalShare,
+            ),
           ),
-        ),
-        runSignals(work, now),
-        agentSignals(
-          agents.filter(
-            (a) => !params.wfs.length || a.workflows.some((w) => params.wfs.includes(w)),
+          ...cards.flatMap((c) =>
+            c.rules.map((r) =>
+              ruleSignals({
+                ...r,
+                thresholds: resolveThresholds(r.thresholds, params.thresholds),
+              }),
+            ),
           ),
-          now,
-        ),
-      ]);
+          runSignals(work, now),
+          agentSignals(
+            agents.filter(
+              (a) => !params.wfs.length || a.workflows.some((w) => params.wfs.includes(w)),
+            ),
+            now,
+            params.d.agentStaleMinutes * 60,
+          ),
+        ],
+        params.d.overviewMaxItems,
+      );
       return items.slice(0, params.limit).map((i) => ({
         text: i.text,
         side: i.why,

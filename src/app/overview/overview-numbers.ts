@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { DetectionSettings } from '../core/detection-settings';
 import { inject, Injectable } from '@angular/core';
 import type { OverviewRuleWindow } from '../data/models/rules';
 import type { Workflow } from '../data/models/workflows';
@@ -30,6 +31,7 @@ export interface WorkflowCard extends WorkflowNumbers {
 export class OverviewNumbers {
   private readonly analyticsRepo = inject(AnalyticsRepository);
   private readonly workflowsRepo = inject(WorkflowsRepository);
+  private readonly detection = inject(DetectionSettings);
 
   /** Every workflow's numbers at `now` (epoch seconds), or only those of `only`: one request to fbmcp-c. */
   async load(now: number, only?: string): Promise<WorkflowCard[]> {
@@ -41,7 +43,7 @@ export class OverviewNumbers {
     return o.workflows
       .map((w): WorkflowCard => {
         const daily = w.days.map((d) => Number(d.matched));
-        const thresholds = thresholdsOf(w.thresholds);
+        const thresholds = thresholdsOf(w.thresholds, this.detection.thresholds());
         const dataset = datasetOf(byId.get(w.workflow));
         return {
           dataset,

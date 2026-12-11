@@ -1,11 +1,76 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
 import { Me } from '../core/me';
 import { SandboxService } from '../sandbox/sandbox-service';
+
+/** One link of the settings menu. */
+export interface SettingsLink {
+  path: string;
+  label: string;
+}
+
+/** A titled group of links. */
+export interface SettingsGroup {
+  title: string;
+  links: SettingsLink[];
+}
+
+/** What each role may see decides which links exist. */
+export interface SettingsAccess {
+  sandbox: boolean;
+  admin: boolean;
+  ai: boolean;
+}
+
+/** The menu: related pages under one title. A group with no link left for this user is not listed. */
+export function settingsGroups(a: SettingsAccess): SettingsGroup[] {
+  const groups: SettingsGroup[] = [
+    {
+      title: 'Data',
+      links: [
+        { path: 'workflows', label: 'Workflows' },
+        { path: 'groups', label: 'Groups' },
+        { path: 'runs', label: 'Runs' },
+        ...(a.sandbox ? [{ path: 'sandbox', label: 'Sandbox' }] : []),
+      ],
+    },
+    { title: 'Detection', links: [{ path: 'detection', label: 'Attention and limits' }] },
+    {
+      title: 'Fleet',
+      links: [
+        { path: 'agents', label: 'Agents' },
+        { path: 'licenses', label: 'Licenses' },
+      ],
+    },
+    {
+      title: 'Assistant',
+      links: a.ai
+        ? [
+            { path: 'ai-model', label: 'AI model' },
+            { path: 'ai-prompts', label: 'AI prompts' },
+          ]
+        : [],
+    },
+    {
+      title: 'Oversight',
+      links: [
+        { path: 'activity', label: 'Activity' },
+        ...(a.admin
+          ? [
+              { path: 'audit', label: 'Audit trail' },
+              { path: 'usage', label: 'Usage' },
+            ]
+          : []),
+      ],
+    },
+    { title: 'Personal', links: [{ path: 'appearance', label: 'Appearance' }] },
+  ];
+  return groups.filter((g) => g.links.length > 0);
+}
 
 @Component({
   selector: 'app-settings-page',
@@ -15,24 +80,14 @@ import { SandboxService } from '../sandbox/sandbox-service';
     <h1>Settings</h1>
     <div class="layout">
       <nav aria-label="Settings">
-        <a routerLink="workflows" routerLinkActive="active">Workflows</a>
-        <a routerLink="groups" routerLinkActive="active">Groups</a>
-        <a routerLink="agents" routerLinkActive="active">Agents</a>
-        <a routerLink="licenses" routerLinkActive="active">Licenses</a>
-        <a routerLink="runs" routerLinkActive="active">Runs</a>
-        @if (sandbox.visible()) {
-          <a routerLink="sandbox" routerLinkActive="active">Sandbox</a>
+        @for (g of groups(); track g.title) {
+          <div class="group" role="group" [attr.aria-label]="g.title">
+            <span class="group-title">{{ g.title }}</span>
+            @for (l of g.links; track l.path) {
+              <a [routerLink]="l.path" routerLinkActive="active">{{ l.label }}</a>
+            }
+          </div>
         }
-        <a routerLink="activity" routerLinkActive="active">Activity</a>
-        @if (isAdmin()) {
-          <a routerLink="audit" routerLinkActive="active">Audit trail</a>
-          <a routerLink="usage" routerLinkActive="active">Usage</a>
-        }
-        @if (aiMode) {
-          <a routerLink="ai-model" routerLinkActive="active">AI model</a>
-          <a routerLink="ai-prompts" routerLinkActive="active">AI prompts</a>
-        }
-        <a routerLink="appearance" routerLinkActive="active">Appearance</a>
       </nav>
       <div class="content fade-in">
         <router-outlet />
@@ -49,7 +104,19 @@ import { SandboxService } from '../sandbox/sandbox-service';
     nav {
       display: flex;
       flex-direction: column;
+      gap: 16px;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
       gap: 2px;
+    }
+    .group-title {
+      padding: 0 10px 4px;
+      font-size: var(--fs-xs);
+      color: var(--fg-3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
     }
     nav a {
       padding: 7px 10px;
@@ -76,7 +143,22 @@ import { SandboxService } from '../sandbox/sandbox-service';
       }
       nav {
         flex-direction: row;
+        gap: 12px;
         overflow-x: auto;
+      }
+      .group {
+        flex-direction: row;
+        align-items: center;
+        flex: none;
+        padding-left: 12px;
+        border-left: 1px solid var(--border);
+      }
+      .group:first-child {
+        padding-left: 0;
+        border-left: 0;
+      }
+      .group-title {
+        display: none;
       }
     }
   `,
@@ -88,4 +170,7 @@ export class SettingsPage {
   protected readonly sandbox = inject(SandboxService);
   /** The audit trail and Usage are for admins; the links show only for them. */
   protected readonly isAdmin = inject(Me).isAdmin;
+  protected readonly groups = computed(() =>
+    settingsGroups({ sandbox: this.sandbox.visible(), admin: this.isAdmin(), ai: this.aiMode }),
+  );
 }

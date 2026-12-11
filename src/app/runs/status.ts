@@ -29,15 +29,16 @@ export function workState(w: WorkItem): {
   }
 }
 
-/** An unfinished run that sent nothing for this long is not going on. fbmcp-c's `active=true` uses the same time. */
+/** An unfinished run that sent nothing for this long is not going on. The default of Settings › Detection, which fbmcp-c's `active=true` uses too. */
 const RUN_SILENCE_MS = 10 * 60_000;
 
 /** True while a run is ingesting: not finished, and heard from lately. */
 export function runGoing(
   r: Pick<Run, 'finishedAt' | 'lastEventAt' | 'createdAt'>,
   now: number,
+  silenceMs: number = RUN_SILENCE_MS,
 ): boolean {
-  return !r.finishedAt && now - Date.parse(r.lastEventAt ?? r.createdAt) < RUN_SILENCE_MS;
+  return !r.finishedAt && now - Date.parse(r.lastEventAt ?? r.createdAt) < silenceMs;
 }
 
 /** True while the work can still change: waiting or running. */

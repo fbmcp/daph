@@ -44,7 +44,8 @@ fbmcp-c hands work to agents. An operator starts a run from daph; the run become
 a lease. The agent reports progress, sends matched rows as compressed segments, and finishes with a result. daph
 follows the run live through a Server-Sent Events stream.
 
-Thresholds decide what "needs a look". A workflow can override them, and fbmcp-c stores that with the workflow. A
+Thresholds decide what "needs a look". Operators set them for everyone in Settings › Detection, and fbmcp-c stores
+them (reports and the usual-day length use them on the server too). A workflow can override them, and fbmcp-c stores that with the workflow. A
 dashboard tile can override them again; fbmcp-c checks the names, and fbmcp-assist may set them on a tile it proposes.
 daph applies them in the browser.
 

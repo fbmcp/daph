@@ -9,11 +9,12 @@ import {
   input,
   OnChanges,
 } from '@angular/core';
-import { DEFAULT_THRESHOLDS, THRESHOLD_FIELDS, Thresholds } from '../overview/attention';
+import { THRESHOLD_FIELDS, Thresholds } from '../overview/attention';
+import { DetectionSettings } from '../core/detection-settings';
 import { ThresholdsBloc } from './workflow-thresholds.bloc';
 
 /**
- * The anomaly thresholds of one workflow (the Overview's "needs attention"). Empty fields use the defaults, so only
+ * The anomaly thresholds of one workflow (the Overview's "needs attention"). Empty fields use the portal-wide values, so only
  * what a workflow needs differently is stored.
  */
 @Component({
@@ -31,7 +32,7 @@ import { ThresholdsBloc } from './workflow-thresholds.bloc';
             type="number"
             [min]="f.min"
             step="any"
-            [placeholder]="defaults[f.key]"
+            [placeholder]="defaults()[f.key]"
             [value]="draft()[f.key] ?? ''"
             (input)="set(f.key, $any($event.target).value)"
           />
@@ -70,7 +71,8 @@ export class WorkflowThresholds implements OnChanges {
 
   private readonly bloc = inject(ThresholdsBloc);
   protected readonly fields = THRESHOLD_FIELDS;
-  protected readonly defaults = DEFAULT_THRESHOLDS;
+  /** What an empty field uses: the portal-wide value (Settings › Detection). */
+  protected readonly defaults = inject(DetectionSettings).thresholds;
   protected readonly saving = computed(() => this.bloc.state().saving);
   protected readonly message = computed(() => this.bloc.state().message);
   protected readonly draft = computed(() => this.bloc.state().draft);

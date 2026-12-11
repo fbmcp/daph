@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { detectionStub } from '../../testing/detection-stub';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -54,6 +55,7 @@ function setup() {
       MonitoringBloc,
       { provide: DrillContext, useValue: drill },
       { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
+      detectionStub,
       { provide: AnalyticsRepository, useValue: analytics },
       { provide: RulesRepository, useValue: { rules: async () => [] } },
     ],

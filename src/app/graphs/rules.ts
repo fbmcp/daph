@@ -4,7 +4,7 @@
 import type { Row } from '../data/models/records';
 import type { Rule, RuleDurations, RuleDurationSeries, RuleTotal } from '../data/models/rules';
 import { ChartData } from '../charts/time-chart';
-import { Comparison, FAIL_MIN, FAIL_RATIO, SLOW_MIN, SLOW_RATIO } from '../overview/attention';
+import { Comparison, DEFAULT_THRESHOLDS, Thresholds } from '../overview/attention';
 import { Histogram } from '../data/histogram';
 import { DAY, Range } from './view';
 
@@ -270,9 +270,13 @@ const times = (ratio: number) => `${ratio.toFixed(ratio < 10 ? 1 : 0)}×`;
 
 /**
  * The share of flows that went wrong against the period before, as "3.1×". Red past the Overview's thresholds
- * (FAIL_RATIO times the share before, and FAIL_MIN such flows), green when it fell as far; grey otherwise.
+ * (`failRatio` times the share before, and `failMin` such flows), green when it fell as far; grey otherwise.
  */
-export function compareFailures(now: RuleCard, before: RuleCard | undefined): Comparison | null {
+export function compareFailures(
+  now: RuleCard,
+  before: RuleCard | undefined,
+  t: Thresholds = DEFAULT_THRESHOLDS,
+): Comparison | null {
   if (!now.count || !before?.count) return null;
   const n = failures(now);
   const b = failures(before);
@@ -282,31 +286,35 @@ export function compareFailures(now: RuleCard, before: RuleCard | undefined): Co
     if (n === 0) return null;
     return {
       label: 'new',
-      tone: n >= FAIL_MIN ? 'up' : 'none',
+      tone: n >= t.failMin ? 'up' : 'none',
       title: `${pct(share)}; before: none`,
     };
   }
   const ratio = share / usual;
   const tone =
-    ratio >= FAIL_RATIO && n >= FAIL_MIN
+    ratio >= t.failRatio && n >= t.failMin
       ? 'up'
-      : ratio <= 1 / FAIL_RATIO && b >= FAIL_MIN
+      : ratio <= 1 / t.failRatio && b >= t.failMin
         ? 'down'
         : 'none';
   return { label: times(ratio), tone, title: `${pct(share)} · before: ${pct(usual)}` };
 }
 
-/** The p95 duration against the period before, as "1.6×": red at SLOW_RATIO or more with SLOW_MIN timed flows. */
-export function compareP95(now: RuleCard, before: RuleCard | undefined): Comparison | null {
+/** The p95 duration against the period before, as "1.6×": red at `slowRatio` or more with `slowMin` timed flows. */
+export function compareP95(
+  now: RuleCard,
+  before: RuleCard | undefined,
+  t: Thresholds = DEFAULT_THRESHOLDS,
+): Comparison | null {
   const p = now.durations?.p95;
   const q = before?.durations?.p95;
   if (p === null || p === undefined || q === null || q === undefined || Number(q) <= 0) return null;
   const ratio = Number(p) / Number(q);
   const timed = Number(now.durations!.count);
   const tone =
-    ratio >= SLOW_RATIO && timed >= SLOW_MIN
+    ratio >= t.slowRatio && timed >= t.slowMin
       ? 'up'
-      : ratio <= 1 / SLOW_RATIO && timed >= SLOW_MIN
+      : ratio <= 1 / t.slowRatio && timed >= t.slowMin
         ? 'down'
         : 'none';
   return {

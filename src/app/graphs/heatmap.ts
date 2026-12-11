@@ -36,7 +36,7 @@ export interface HeatRow {
 
 /** A score for a cell with events where the row usually has none. */
 const NEW_SCORE = 100;
-/** A bucket shorter than a day needs at least this many extra events, so a quiet hour's few events stay grey. */
+/** By default, a bucket shorter than a day needs at least this many extra events, so a quiet hour's few events stay grey. */
 const MIN_EXTRA_FLOOR = 5;
 
 function median(values: number[]): number {
@@ -85,10 +85,11 @@ export function heatRows(
   c: ChartData,
   dayBefore?: ChartData,
   thresholds: Partial<Thresholds> = {},
+  minExtraFloor: number = MIN_EXTRA_FLOOR,
 ): HeatRow[] {
   const { eventsRatio, eventsMinExtra } = resolveThresholds(null, thresholds);
   const scaled = (eventsMinExtra * c.bucketSeconds) / DAY;
-  const minExtra = c.bucketSeconds >= DAY ? Math.max(1, scaled) : Math.max(MIN_EXTRA_FLOOR, scaled);
+  const minExtra = c.bucketSeconds >= DAY ? Math.max(1, scaled) : Math.max(minExtraFloor, scaled);
   return c.series
     .filter((s) => !s.other)
     .map((s): HeatRow => {

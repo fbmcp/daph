@@ -5,12 +5,13 @@ import { effect, inject, Injectable, resource, signal, untracked } from '@angula
 import { ResolveFn } from '@angular/router';
 import type { SummaryTotal } from '../data/models/analytics';
 import { RequestCache } from '../data/request-cache';
+import { DetectionSettings } from './detection-settings';
 import { AnalyticsRepository } from '../data/analytics.repository';
 
 const DAY = 86_400;
 
 /**
- * Data whose newest event is at most this old counts as live: the pages keep using the real time. Older data
+ * Data whose newest event is at most this old (by default; Settings › Detection) counts as live: the pages keep using the real time. Older data
  * (a feed that stopped, an archive of last year's logs) moves the pages' "now" to the end of that data.
  */
 export const LIVE_SLACK = 3600;
@@ -37,9 +38,13 @@ export function newestEvent(totals: readonly SummaryTotal[]): number | null {
  * The time the pages count back from, epoch seconds: the real time `now` while data is live, else the end of the
  * newest data (the second after its newest event, so it stays on that event's day). With no data at all it is `now`.
  */
-export function dataNow(newest: number | null | undefined, now: number): number {
+export function dataNow(
+  newest: number | null | undefined,
+  now: number,
+  slack: number = LIVE_SLACK,
+): number {
   if (newest === null || newest === undefined || !Number.isFinite(newest)) return now;
-  if (newest >= now - LIVE_SLACK) return now;
+  if (newest >= now - slack) return now;
   return Math.floor(newest) + 1;
 }
 
@@ -51,6 +56,7 @@ export function dataNow(newest: number | null | undefined, now: number): number 
 export class DataClock {
   private readonly requestCache = inject(RequestCache);
   private readonly analyticsRepo = inject(AnalyticsRepository);
+  private readonly detection = inject(DetectionSettings);
 
   private readonly totals = resource({
     params: () => ({ v: this.requestCache.version() }),
@@ -82,7 +88,7 @@ export class DataClock {
 
   /** The pages' "now" at the real time `now` (epoch seconds; default: the current time). */
   at(now = Math.floor(Date.now() / 1000)): number {
-    return dataNow(this.newest(), now);
+    return dataNow(this.newest(), now, this.detection.values().liveSlackMinutes * 60);
   }
 
   /** True when the pages show older data than the real time. */
@@ -97,5 +103,13 @@ export class DataClock {
   }
 }
 
-/** Route resolver: the page opens once the newest data is known. */
-export const dataClockReady: ResolveFn<true> = () => inject(DataClock).ready();
+/** Route resolver: the page opens once the newest data and the detection settings are known. */
+export const dataClockReady: ResolveFn<true> = () => {
+  const settings = inject(DetectionSettings).ready();
+  return inject(DataClock)
+    .ready()
+    .then(async () => {
+      await settings;
+      return true as const;
+    });
+};

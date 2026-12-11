@@ -5,7 +5,12 @@ import { ChartData } from '../../charts/time-chart';
 import { plural } from '../../core/dataset';
 import type { DayTotal, WorkflowOverview } from '../../data/overview';
 import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
-import { compareToUsual, resolveThresholds, Thresholds } from '../../overview/attention';
+import {
+  compareToUsual,
+  DEFAULT_THRESHOLDS,
+  resolveThresholds,
+  Thresholds,
+} from '../../overview/attention';
 import { FacetRow } from '../../ui/widgets/facet-panel';
 import type { FleetHealthState, FleetTerminalCard } from '../../ui/widgets/fleet-grid';
 import { KpiCardItem, KpiTone } from '../../ui/widgets/kpi-ribbon';
@@ -15,6 +20,8 @@ export type { FleetHealthState, FleetTerminalCard };
 
 /** The Monitoring dashboard's tunable values. */
 export interface MonitoringConfig {
+  /** The portal-wide thresholds (Settings › Detection): under each workflow's own. */
+  baseThresholds: Thresholds;
   /** Wins over each workflow's own attention thresholds. */
   thresholds: Partial<Thresholds>;
   /** A source is quiet when its usual day has at least this many events… */
@@ -29,6 +36,7 @@ export interface MonitoringConfig {
 }
 
 export const DEFAULT_MONITORING_CONFIG: MonitoringConfig = {
+  baseThresholds: DEFAULT_THRESHOLDS,
   thresholds: {},
   quietMinUsual: 200,
   quietShare: 0.1,
@@ -165,7 +173,7 @@ export function buildMonitoringKpis(
     const cmp = compareToUsual(
       perDay,
       b.usual,
-      resolveThresholds(only?.dto.thresholds, config.thresholds),
+      resolveThresholds(only?.dto.thresholds, config.thresholds, config.baseThresholds),
     );
     const tone: KpiTone =
       cmp?.tone === 'up'
@@ -247,7 +255,11 @@ export function buildFleetCards(
       const entry = ensure(term);
       entry.events24h += n;
       const base = baseMap.get(term) ?? 0;
-      const t = resolveThresholds(overridesOf(ov.workflow), config.thresholds);
+      const t = resolveThresholds(
+        overridesOf(ov.workflow),
+        config.thresholds,
+        config.baseThresholds,
+      );
       const r = base > 0 ? n / base : n >= t.terminalMinExtra ? 10 : 1;
       if (r > entry.worstRatio) {
         entry.worstRatio = r;
@@ -273,7 +285,11 @@ export function buildFleetCards(
     const ratio = e.usualDay > 0 ? e.events24h / e.usualDay : null;
     const extra = e.events24h - e.usualDay;
     // The thresholds of the workflow that stands out most on this source, else the portal's.
-    const t = resolveThresholds(e.worstWf ? overridesOf(e.worstWf) : null, config.thresholds);
+    const t = resolveThresholds(
+      e.worstWf ? overridesOf(e.worstWf) : null,
+      config.thresholds,
+      config.baseThresholds,
+    );
     let state: FleetHealthState = 'healthy';
     if (
       (ratio !== null && ratio >= t.terminalRatio && extra >= t.terminalMinExtra) ||

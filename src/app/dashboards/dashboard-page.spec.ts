@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { detectionStub } from '../testing/detection-stub';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -63,6 +64,7 @@ async function open() {
       { provide: Kiosk, useValue: { active: signal(false), rotate: signal(0) } },
       { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
       { provide: DataClock, useValue: { at: (now = 1_800_000_000) => now } },
+      detectionStub,
       { provide: WorkflowViews, useValue: {} },
       {
         provide: WorkflowGroupStore,

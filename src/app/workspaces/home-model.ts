@@ -9,6 +9,7 @@ import {
   Comparison,
   eventSignals,
   ruleSignals,
+  TERMINAL_SHARE,
   usualDay,
 } from '../overview/attention';
 import type { WorkflowCard } from '../overview/overview-numbers';
@@ -28,8 +29,14 @@ export interface WorkspaceSummary {
 }
 
 /** The event and rule signals of some workflows. */
-export function signalsOf(cards: readonly WorkflowCard[]): AttentionItem[] {
-  return [...cards.map(eventSignals), ...cards.flatMap((c) => c.rules.map(ruleSignals))]
+export function signalsOf(
+  cards: readonly WorkflowCard[],
+  terminalShare: number = TERMINAL_SHARE,
+): AttentionItem[] {
+  return [
+    ...cards.map((c) => eventSignals(c, terminalShare)),
+    ...cards.flatMap((c) => c.rules.map((r) => ruleSignals(r))),
+  ]
     .flat()
     .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
 }
@@ -46,12 +53,22 @@ export function sumAligned(series: readonly (readonly number[])[]): number[] {
 }
 
 /** A workspace's summary from the cards of its workflows. */
-export function summarize(ws: WorkspaceDef, cards: readonly WorkflowCard[]): WorkspaceSummary {
+export function summarize(
+  ws: WorkspaceDef,
+  cards: readonly WorkflowCard[],
+  terminalShare: number = TERMINAL_SHARE,
+): WorkspaceSummary {
   const ids = new Set(ws.workflows.map((w) => w.dto.id));
   const mine = cards.filter((c) => ids.has(c.id));
   const timed = mine.filter((c) => c.timed !== false);
   if (!timed.length) {
-    return { slug: ws.slug, last24h: null, change: null, spark: [], issues: signalsOf(mine) };
+    return {
+      slug: ws.slug,
+      last24h: null,
+      change: null,
+      spark: [],
+      issues: signalsOf(mine, terminalShare),
+    };
   }
   const days = sumAligned(timed.map((c) => c.days));
   const last24h = timed.reduce((n, c) => n + c.last24h, 0);
@@ -60,7 +77,7 @@ export function summarize(ws: WorkspaceDef, cards: readonly WorkflowCard[]): Wor
     last24h,
     change: compareToUsual(last24h, usualDay(days)),
     spark: [...days, last24h],
-    issues: signalsOf(mine),
+    issues: signalsOf(mine, terminalShare),
   };
 }
 

@@ -10,6 +10,7 @@ import {
   OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DetectionSettings } from '../core/detection-settings';
 import type { Run, WorkItem } from '../data/models/runs';
 import { relativeTime } from '../settings/format';
 import { LiveScope } from '../ui/live-scope';
@@ -448,6 +449,7 @@ export class RunsPage implements OnChanges {
   readonly view = input<string>();
 
   private readonly bloc = inject(RunsBloc);
+  private readonly detection = inject(DetectionSettings);
   protected readonly filters = FILTERS;
   protected readonly RUNS_STEP = RUNS_STEP;
   protected readonly ago = relativeTime;
@@ -496,7 +498,7 @@ export class RunsPage implements OnChanges {
   }
 
   protected going(r: Run): boolean {
-    return runGoing(r, this.bloc.state().now);
+    return runGoing(r, this.bloc.state().now, this.detection.values().runSilenceMinutes * 60_000);
   }
 
   protected elapsed(fromIso: string): string {

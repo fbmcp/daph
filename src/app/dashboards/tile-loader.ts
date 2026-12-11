@@ -19,6 +19,7 @@ import { RulesRepository } from '../data/rules.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { datasetOf } from '../core/dataset';
 import { DataClock } from '../core/data-clock';
+import { DetectionSettings } from '../core/detection-settings';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
 import { HeatRow, heatRows } from '../graphs/heatmap';
 import { dailyChart, histogramChart, mergeHistograms } from '../graphs/view';
@@ -120,6 +121,7 @@ export class TileLoader {
   private readonly rulesRepo = inject(RulesRepository);
   private readonly workflowsRepo = inject(WorkflowsRepository);
   private readonly clock = inject(DataClock);
+  private readonly detection = inject(DetectionSettings);
   private readonly recordsRepo = inject(RecordsRepository);
 
   /** `now` defaults to the newest data's time, so old logs fill the tiles. */
@@ -335,7 +337,9 @@ export class TileLoader {
         ]);
         const previous = previousTotals;
         const own = thresholdOverrides(spec.thresholds);
-        const all = heatRows(chart, dayBefore, own);
+        const settings = this.detection.values();
+        const base = this.detection.thresholds();
+        const all = heatRows(chart, dayBefore, { ...base, ...own }, settings.heatMinExtraFloor);
         const changes = new Map(
           all.map((r) => {
             const i = ids.indexOf(r.label);
@@ -344,7 +348,7 @@ export class TileLoader {
               compareToUsual(
                 r.total,
                 previous[i] ?? 0,
-                resolveThresholds(known[i]?.thresholds, own),
+                resolveThresholds(known[i]?.thresholds, own, base),
               ),
             ];
           }),

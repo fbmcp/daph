@@ -6,6 +6,8 @@ import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
 import { History, historyOf, record, redo, undo } from '../../core/bloc/history';
 import { DataClock } from '../../core/data-clock';
+import { DetectionSettings } from '../../core/detection-settings';
+import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { RequestCache } from '../../data/request-cache';
 import { RulesRepository } from '../../data/rules.repository';
@@ -126,13 +128,24 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly rules = inject(RulesRepository);
   private readonly cache = inject(RequestCache);
   private readonly clock = inject(DataClock);
+  private readonly detection = inject(DetectionSettings);
   private readonly drill = inject(DrillContext);
 
   readonly workspace = computed(() => this.state().workspace);
-  private readonly config = computed(() => ({
-    ...DEFAULT_MONITORING_CONFIG,
-    ...this.state().config,
-  }));
+  /** The built-in values, then the portal-wide settings (Settings › Detection), then what the dashboard is given. */
+  private readonly config = computed(() => {
+    const d = this.detection.values();
+    return {
+      ...DEFAULT_MONITORING_CONFIG,
+      baseThresholds: thresholdsIn(d),
+      quietMinUsual: d.quietMinUsual,
+      quietShare: d.quietShare,
+      subsystemLimit: d.subsystemLimit,
+      facetLimit: d.facetLimit,
+      ruleBuckets: d.ruleBuckets,
+      ...this.state().config,
+    };
+  });
   readonly url = this.drill.state;
   readonly ui = computed(() => this.state().ui.present);
   readonly canBack = computed(() => this.state().ui.past.length > 0);

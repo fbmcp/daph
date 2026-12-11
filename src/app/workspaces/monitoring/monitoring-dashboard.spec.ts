@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { detectionStub } from '../../testing/detection-stub';
 import { AssistService } from '../../ai/assist';
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -64,6 +65,7 @@ describe('MonitoringDashboard', () => {
         { provide: DrillContext, useValue: drill },
         { provide: AssistService, useValue: { available: signal(false) } },
         { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
+        detectionStub,
         {
           provide: WorkflowGroupStore,
           useValue: { groups: signal([]), error: signal(null), load: async () => {} },

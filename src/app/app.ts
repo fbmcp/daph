@@ -66,11 +66,10 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
           </nav>
         </div>
 
-        <div class="center">
-          <app-command-trigger />
-        </div>
-
         <div class="right">
+          <div class="center">
+            <app-command-trigger />
+          </div>
           <span role="status">
             @if (ingesting(); as what) {
               <a
@@ -143,7 +142,7 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       top: 0;
       z-index: 10;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(200px, 360px) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
       gap: var(--sp-5);
       height: var(--topbar-h);
@@ -161,6 +160,12 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     .center {
       display: flex;
       justify-content: center;
+      width: clamp(180px, 30vw, 360px);
+    }
+    @media (max-width: 640px) {
+      .center {
+        width: 36px;
+      }
     }
     .brand {
       display: flex;

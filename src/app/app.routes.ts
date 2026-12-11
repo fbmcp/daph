@@ -106,6 +106,11 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/agent-detail').then((m) => m.AgentDetail),
       },
       {
+        path: 'detection',
+        title: 'Detection · daph',
+        loadComponent: () => import('./settings/detection').then((m) => m.DetectionSettingsPage),
+      },
+      {
         path: 'activity',
         title: 'Activity · daph',
         loadComponent: () => import('./settings/activity').then((m) => m.ActivitySettings),

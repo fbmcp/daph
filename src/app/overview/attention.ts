@@ -9,7 +9,8 @@ import { workState } from '../runs/status';
 /**
  * What the Overview calls "needs attention". Every signal compares the
  * last 24 hours with the usual day: the average of the BASELINE_DAYS whole UTC days before today.
- * The thresholds are here, in one place, so the reasons the page gives are easy to check.
+ * The values below are the defaults; operators change them for everyone in Settings › Detection (overview/detection.ts),
+ * and fbmcp-c answers with its own copy of these defaults.
  */
 export const BASELINE_DAYS = 14;
 /** Events: at least twice the usual day, and at least this many more events. */
@@ -50,9 +51,12 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   slowMin: SLOW_MIN,
 };
 
-/** The defaults with a workflow's own values on top; values that are not numbers are ignored. */
-export function thresholdsOf(overrides: object | null | undefined): Thresholds {
-  const out = { ...DEFAULT_THRESHOLDS };
+/** `base` (default: the defaults) with a workflow's own values on top; values that are not numbers are ignored. */
+export function thresholdsOf(
+  overrides: object | null | undefined,
+  base: Thresholds = DEFAULT_THRESHOLDS,
+): Thresholds {
+  const out = { ...base };
   for (const [k, v] of Object.entries(overrides ?? {})) {
     if (k in out && typeof v === 'number' && Number.isFinite(v)) out[k as keyof Thresholds] = v;
   }
@@ -124,14 +128,15 @@ export function thresholdOverrides(overrides: object | null | undefined): Partia
 }
 
 /**
- * The one order thresholds come from: the defaults above, then the workflow's own, then what the component
- * showing them is configured with.
+ * The one order thresholds come from: the defaults above, the portal-wide settings (`base`, from Settings › Detection),
+ * then the workflow's own, then what the component showing them is configured with.
  */
 export function resolveThresholds(
   workflow: object | null | undefined,
   component: Partial<Thresholds> = {},
+  base: Thresholds = DEFAULT_THRESHOLDS,
 ): Thresholds {
-  return { ...thresholdsOf(workflow), ...component };
+  return { ...thresholdsOf(workflow, base), ...component };
 }
 
 /** An enabled agent unseen for this long counts as offline. */
@@ -235,7 +240,10 @@ export function usualDay(days: readonly number[]): number {
  * A workflow with far more events than usual, naming the terminal that holds most of the extra; and
  * terminals far above their own usual day that are not that terminal.
  */
-export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
+export function eventSignals(
+  w: WorkflowNumbers,
+  terminalShare: number = TERMINAL_SHARE,
+): AttentionItem[] {
   const out: AttentionItem[] = [];
   if (w.timed === false) return out;
   const t = w.thresholds ?? DEFAULT_THRESHOLDS;
@@ -251,7 +259,7 @@ export function eventSignals(w: WorkflowNumbers): AttentionItem[] {
       },
       undefined,
     );
-    if (top && top.extra > TERMINAL_SHARE * extra) named = top.terminal;
+    if (top && top.extra > terminalShare * extra) named = top.terminal;
     const ratio = w.last24h / usual;
     out.push({
       kind: 'events',
@@ -362,8 +370,12 @@ export function runSignals(work: readonly WorkItem[], now: number): AttentionIte
 }
 
 /** Enabled agents that are offline, or that have not been seen for a while. */
-export function agentSignals(agents: readonly Agent[], now: number): AttentionItem[] {
-  const off = agents.filter((a) => !a.disabled && !isOnline(a, now));
+export function agentSignals(
+  agents: readonly Agent[],
+  now: number,
+  staleSeconds: number = AGENT_STALE_SECONDS,
+): AttentionItem[] {
+  const off = agents.filter((a) => !a.disabled && !isOnline(a, now, staleSeconds));
   if (off.length === 0) return [];
   const names = off.map((a) => a.displayName || a.id);
   return [
@@ -384,11 +396,15 @@ export function agentSignals(agents: readonly Agent[], now: number): AttentionIt
   ];
 }
 
-/** Online, and seen in the last AGENT_STALE_SECONDS (an agent that stopped without saying so). */
-export function isOnline(a: Agent, now: number): boolean {
+/** Online, and seen in the last `staleSeconds` (an agent that stopped without saying so). */
+export function isOnline(
+  a: Agent,
+  now: number,
+  staleSeconds: number = AGENT_STALE_SECONDS,
+): boolean {
   if (!a.online) return false;
   if (!a.lastSeenAt) return true;
-  return now - Date.parse(a.lastSeenAt) / 1000 < AGENT_STALE_SECONDS;
+  return now - Date.parse(a.lastSeenAt) / 1000 < staleSeconds;
 }
 
 /**
@@ -432,12 +448,15 @@ export function compareToUsual(
   return { label: times(ratio), tone, title: `${change} · usually ${fmt(usual)}` };
 }
 
-/** Everything that needs attention, worst first, at most MAX_ITEMS. */
-export function attention(parts: readonly AttentionItem[][]): AttentionItem[] {
+/** Everything that needs attention, worst first, at most `max`. */
+export function attention(
+  parts: readonly AttentionItem[][],
+  max: number = MAX_ITEMS,
+): AttentionItem[] {
   return parts
     .flat()
     .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
-    .slice(0, MAX_ITEMS);
+    .slice(0, max);
 }
 
 /** "just now", "4 min ago", "3 h ago", "2 days ago"; "never" without a time. */

@@ -133,6 +133,10 @@ export type { GetSavedFilters$Params as GetSavedFilters$Params } from './fn/save
 export { getSavedFilters as getSavedFilters } from './fn/saved-filters/get-saved-filters';
 export type { StoreSavedFilters$Params as StoreSavedFilters$Params } from './fn/saved-filters/store-saved-filters';
 export { storeSavedFilters as storeSavedFilters } from './fn/saved-filters/store-saved-filters';
+export type { GetDetectionSettings$Params as GetDetectionSettings$Params } from './fn/settings/get-detection-settings';
+export { getDetectionSettings as getDetectionSettings } from './fn/settings/get-detection-settings';
+export type { StoreDetectionSettings$Params as StoreDetectionSettings$Params } from './fn/settings/store-detection-settings';
+export { storeDetectionSettings as storeDetectionSettings } from './fn/settings/store-detection-settings';
 export type { ListAssistantPrompts$Params as ListAssistantPrompts$Params } from './fn/assistant/list-assistant-prompts';
 export { listAssistantPrompts as listAssistantPrompts } from './fn/assistant/list-assistant-prompts';
 export type { GetAssistantPrompt$Params as GetAssistantPrompt$Params } from './fn/assistant/get-assistant-prompt';

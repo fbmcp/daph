@@ -7,6 +7,7 @@ import { AskPanel, explainQuestion } from '../ai/ask-panel';
 import { scopeOf } from '../ai/scope';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
+import { DetectionSettings } from '../core/detection-settings';
 import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
 import { RequestCache } from '../data/request-cache';
@@ -42,6 +43,7 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   private readonly runs = inject(RunsRepository);
   private readonly agents = inject(AgentsRepository);
   private readonly clock = inject(DataClock);
+  private readonly detection = inject(DetectionSettings);
   private readonly requestCache = inject(RequestCache);
   private readonly me = inject(Me);
   private readonly router = inject(Router);
@@ -51,7 +53,12 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   readonly workspaces = this.shared.workspaces;
 
   private readonly numbers = resource({
-    params: () => ({ at: this.clock.at(), v: this.requestCache.version() }),
+    // The settings are a param, so numbers read with the defaults are read again once the settings arrive.
+    params: () => ({
+      at: this.clock.at(),
+      v: this.requestCache.version(),
+      d: this.detection.values(),
+    }),
     loader: async ({ params }): Promise<HomeNumbers> => {
       // Agents and runs are live: the real time. Events count back from the newest data.
       const now = Math.floor(Date.now() / 1000);
@@ -61,14 +68,18 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
         this.runs.work(200).catch(() => []),
         this.agents.agents().catch(() => []),
       ]);
-      const items = attention([
-        signalsOf(cards),
-        runSignals(work, now),
-        agentSignals(
-          agents.filter((a) => !a.disabled),
-          now,
-        ),
-      ]);
+      const items = attention(
+        [
+          signalsOf(cards, params.d.terminalShare),
+          runSignals(work, now),
+          agentSignals(
+            agents.filter((a) => !a.disabled),
+            now,
+            params.d.agentStaleMinutes * 60,
+          ),
+        ],
+        params.d.overviewMaxItems,
+      );
       return { cards, items };
     },
   });
@@ -82,7 +93,8 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
     const map = new Map<string, WorkspaceSummary>();
     if (!this.numbers.hasValue()) return map;
     const cards = this.numbers.value().cards;
-    for (const ws of this.workspaces()) map.set(ws.slug, summarize(ws, cards));
+    for (const ws of this.workspaces())
+      map.set(ws.slug, summarize(ws, cards, this.detection.values().terminalShare));
     return map;
   });
 

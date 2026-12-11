@@ -1,8 +1,25 @@
 # Settings
 
-Settings holds the pages under `/settings`, listed in its side menu: Workflows, Groups, Agents, Licenses,
-[Runs](runs.md), [Sandbox](sandbox.md) (operators), Activity, Audit trail and [Usage](usage.md) (admins), AI model and
-AI prompts ([ai-mode.md](ai-mode.md)), and Appearance.
+Settings holds the pages under `/settings`. The side menu groups them under titles; a group with nothing left for the
+signed-in user is not listed (under 760 px the menu is one row, the groups divided by a line):
+
+- **Data:** Workflows, Groups, [Runs](runs.md), [Sandbox](sandbox.md) (operators).
+- **Detection:** Attention and limits (below).
+- **Fleet:** Agents, Licenses.
+- **Assistant:** AI model and AI prompts ([ai-mode.md](ai-mode.md)), when the assistant is configured.
+- **Oversight:** Activity, and Audit trail and [Usage](usage.md) (admins).
+- **Personal:** Appearance.
+
+## Detection
+
+Detection holds what the portal calls unusual, the same for everyone, in groups: Events, Terminals, Flows, The usual
+day, Agents and runs, Overview, Monitoring, and Charts and live data. Every field shows its default as a placeholder; an
+empty field uses it. Operators and admins can save (fbmcp-c refuses others with 403); everyone can read. "Use defaults"
+clears all values. Saving applies to every page at once: [attention.md](attention.md) lists what each value does.
+
+The values are stored in fbmcp-c (`/settings/detection`), not in the browser, because fbmcp-c uses some of them too:
+reports flag issues with the thresholds, the Overview answer uses the usual-day length, and "ingesting" uses the run
+silence. A workflow's own thresholds still win over these for that workflow.
 
 ## Workflows
 

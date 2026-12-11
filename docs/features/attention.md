@@ -19,8 +19,13 @@ The windows count back from the newest ingested data, not from the clock:
 
 ## Signals
 
+Every value below is a default that operators change for everyone in Settings › Detection ([settings.md](settings.md)).
+The order is: the built-in default, the portal-wide value, the workflow's own, then a component's own (a tile).
+
 A workflow can override any threshold in its editor. fbmcp-c stores the overrides and returns them with the workflow;
-a missing key uses the default.
+a missing key uses the portal-wide value. Besides the eight thresholds, Detection sets the share that names a terminal
+(0.5), the length of the usual day (14 days), when an agent is offline (15 minutes) and a run stopped (10 minutes), the
+most items listed (8), the Monitoring limits, the heatmap's fewest extra events (5) and when data counts as live (1 hour).
 
 | Signal        | Listed when                                                                                                        | Score     |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ | --------- |

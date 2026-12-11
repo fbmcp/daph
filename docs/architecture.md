@@ -81,8 +81,13 @@ flowchart LR
 - A BLoC reads analytics through `queryRead` (`workspaces/shared/query-read.ts`): it reads again only when the
   request or the data changes.
 - A tile stores its thresholds in its spec (`TileSpec.thresholds`, checked by fbmcp-c).
-- Attention thresholds come from one place, `resolveThresholds`: the defaults, then the workflow's own, then the
-  component's config. The Subjects pass mark resolves in the same order.
+- Attention thresholds come from one place, `resolveThresholds`: the defaults, then the portal-wide settings, then
+  the workflow's own, then the component's config. The Subjects pass mark resolves in the same order.
+- The portal-wide detection settings live in fbmcp-c (`/settings/detection`). `DetectionSettings`
+  (`core/detection-settings.ts`) reads them once and exposes `values()`; the data routes wait for it
+  (`dataClockReady`). The pure functions in `overview/attention.ts` take the values as parameters and default to the
+  built-in ones, so only the BLoCs and services that call them read the service. The Detection page is
+  `settings/detection.ts` with `DetectionBloc`; a save reloads the service and invalidates the request cache.
 - Monitoring keeps an undo history of its own picks in its state (`core/bloc/history.ts`). The browser's back and
   forward move through the URL; the dashboard's own buttons move through those picks.
 - The Rules · Flows section of the Schools, Hotels, Financial and Real estate dashboards is one shared component
