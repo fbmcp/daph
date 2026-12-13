@@ -50,10 +50,11 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
           responseType: 'code',
           silentRenew: true,
           useRefreshToken: true,
-          // The token goes only to fbmcp-c's operator API and fbmcp-a, never anywhere else.
+          // The token goes only to fbmcp-c's operator API, fbmcp-a and fbmcp-crud's API, never anywhere else.
           secureRoutes: [
             (config.apiUrl || window.location.origin) + '/api/',
             ...(config.authApiUrl ? [config.authApiUrl + '/v1/'] : []),
+            ...(config.crudUrl ? [config.crudUrl + '/api/'] : []),
           ],
           logLevel: LogLevel.Warn,
         },

@@ -10,6 +10,7 @@ import { DataClock } from '../core/data-clock';
 import { DetectionSettings } from '../core/detection-settings';
 import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
+import { HousesRepository } from '../data/houses.repository';
 import { RequestCache } from '../data/request-cache';
 import { RunsRepository } from '../data/runs.repository';
 import { agentSignals, attention, AttentionItem, runSignals } from '../overview/attention';
@@ -18,6 +19,7 @@ import {
   firstName,
   greeting,
   headline,
+  houseToday,
   signalsOf,
   summarize,
   WorkspaceSummary,
@@ -34,8 +36,8 @@ interface HomeNumbers {
 }
 
 /**
- * The home page: what needs a look today, then every workspace with its headline figure. Three requests in all
- * (the overview, the recent runs and the agents), however many workspaces there are.
+ * The home page: what needs a look today, then every workspace with its headline figure. Three requests
+ * (the overview, the recent runs and the agents), plus the houses summary where the deployment has houses.
  */
 @Injectable()
 export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
@@ -43,6 +45,7 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   private readonly numbersSource = inject(OverviewNumbers);
   private readonly runs = inject(RunsRepository);
   private readonly agents = inject(AgentsRepository);
+  private readonly houses = inject(HousesRepository);
   private readonly clock = inject(DataClock);
   private readonly detection = inject(DetectionSettings);
   private readonly requestCache = inject(RequestCache);
@@ -85,9 +88,41 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
     },
   });
 
+  /** Apart from the numbers above, so a slow houses service does not hold up the rest of Home. */
+  private readonly portfolio = resource({
+    params: () => (this.houses.available ? true : undefined),
+    loader: () => this.houses.summary().catch(() => null),
+  });
+
   readonly loading = computed(() => this.numbers.isLoading() && !this.numbers.hasValue());
   readonly failed = computed(() => !!this.numbers.error());
   readonly items = computed(() => (this.numbers.hasValue() ? this.numbers.value().items : []));
+
+  /** The real-estate workspace, where the user's own houses live (My houses). */
+  readonly realEstate = computed(
+    () => this.workspaces().find((w) => w.preset === 'real-estate') ?? null,
+  );
+
+  /** The user's houses, only when they have any and there is a workspace to open them in. */
+  readonly ownHouses = computed(() => {
+    const s = this.portfolio.hasValue() ? this.portfolio.value() : null;
+    return this.realEstate() && s?.houseCount ? { asOf: s.asOf, today: houseToday(s) } : null;
+  });
+
+  /** Every workspace is property sales: there is no pipeline to report as quiet. */
+  private readonly salesOnly = computed(() =>
+    this.workspaces().every((w) => w.preset === 'real-estate'),
+  );
+
+  /** Whether "Today" has something to say: a user of property sales without houses has nothing to check. */
+  readonly showToday = computed(
+    () =>
+      this.failed() ||
+      this.loading() ||
+      !!this.ownHouses() ||
+      this.items().length > 0 ||
+      !this.salesOnly(),
+  );
 
   /** One summary per workspace, by slug; empty until the numbers are in. */
   readonly summaries = computed(() => {
@@ -106,7 +141,13 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   });
 
   readonly headline = computed(() =>
-    this.numbers.hasValue() ? headline(this.items().length, this.workspaces().length) : '',
+    this.numbers.hasValue()
+      ? headline(
+          this.items().length + (this.ownHouses()?.today.length ?? 0),
+          this.workspaces().length,
+          !!this.ownHouses() || this.salesOnly(),
+        )
+      : '',
   );
 
   readonly today = new Date().toLocaleDateString(undefined, {

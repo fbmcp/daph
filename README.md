@@ -44,6 +44,7 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
   - [docs/features/workspaces.md](docs/features/workspaces.md): Home, the command bar, the domain dashboards and the Workbench.
   - [docs/features/design.md](docs/features/design.md): the design language, its tokens and the series colours.
   - [docs/features/attention.md](docs/features/attention.md): the signals behind the verdict, KPIs and fleet states.
+  - [docs/features/houses.md](docs/features/houses.md): My houses, the user's own houses in the real-estate workspace.
   - [docs/features/filters.md](docs/features/filters.md): filters and scope.
   - [docs/features/dashboards.md](docs/features/dashboards.md): custom dashboards and tiles.
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant, its notes per vertical, model size and ratings.

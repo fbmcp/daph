@@ -10,6 +10,7 @@ file changes.
   "apiUrl": "https://fbmcp-c.example:5443",
   "assistUrl": "https://fbmcp-assist.example:5100",
   "authApiUrl": "https://fbmcp-a.example:5120",
+  "crudUrl": "https://fbmcp-crud.example:5130",
   "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
 }
 ```
@@ -19,6 +20,7 @@ file changes.
 | `apiUrl`         | fbmcp-c's base URL, without `/api/v1`. Empty means the same origin, when fbmcp-c serves the portal. |
 | `assistUrl`      | fbmcp-assist's base URL, for AI mode. Empty means no AI mode. See [ai-mode.md](ai-mode.md).         |
 | `authApiUrl`     | fbmcp-a's base URL: the user's roles, and the realm's users for sharing.                            |
+| `crudUrl`        | fbmcp-crud's real-estate API, for My houses. Empty means no My houses. See [houses.md](houses.md).  |
 | `auth.authority` | The Keycloak realm URL.                                                                             |
 | `auth.clientId`  | The public OIDC client. Defaults to `fbmcp-portal`.                                                 |
 | `brand`          | Optional name, logo, accent color and fonts. See [branding.md](branding.md).                        |
@@ -39,7 +41,8 @@ The user's name in the top bar comes from fbmcp-a. Clicking it opens the account
 
 ## Where the token goes
 
-- Only to URLs under the operator API and fbmcp-a, and to fbmcp-assist. No other host ever gets it.
+- Only to URLs under the operator API and fbmcp-a, to fbmcp-assist, and to fbmcp-crud's `/api/`. No other host ever
+  gets it. The portal client adds the `fbmcp-crud` audience to the token, so fbmcp-crud accepts it.
 - The event streams send it in the `Authorization` header, never in the URL.
 - daph keeps nothing about the token in storage or logs. The only key it writes is the theme.
 

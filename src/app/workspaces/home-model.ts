@@ -12,6 +12,7 @@ import {
   TERMINAL_SHARE,
   usualDay,
 } from '../overview/attention';
+import type { PortfolioSummary, UpcomingItem } from '../data/models/houses';
 import type { WorkflowCard } from '../overview/overview-numbers';
 import { ruleWorkflowIds, type WorkspaceDef } from './shared/workspace-resolver';
 
@@ -106,13 +107,23 @@ export function firstName(userName: string | null): string | null {
   return first[0]!.toUpperCase() + first.slice(1).toLowerCase();
 }
 
+/** What the user's own houses need today: overdue maintenance, and today's arrivals, departures and tasks. */
+export function houseToday(s: PortfolioSummary): UpcomingItem[] {
+  return s.upcoming.filter((u) => u.overdue || u.date === s.asOf);
+}
+
 /**
- * The sentence under the greeting. It claims only what Home checks (spikes against the usual day), so it never
- * contradicts a dashboard that also counts sources that went quiet.
+ * The sentence under the greeting. It claims only what Home checks (the user's houses, and spikes against the usual
+ * day), so it never contradicts a dashboard that also counts sources that went quiet. `property` is for a user with
+ * houses or with only property sales, for whom spikes are not the news.
  */
-export function headline(issues: number, workspaces: number): string {
+export function headline(issues: number, workspaces: number, property = false): string {
   if (!workspaces) return 'No workspaces yet. Set up data ingestion to get your first dashboard.';
-  if (!issues) return 'No spikes in the last 24 hours: nothing is far above its usual day.';
+  if (!issues) {
+    return property
+      ? 'Nothing needs you today.'
+      : 'No spikes in the last 24 hours: nothing is far above its usual day.';
+  }
   const things = issues === 1 ? '1 thing needs' : `${issues} things need`;
-  return `${things} a look in the last 24 hours.`;
+  return `${things} a look ${property ? 'today' : 'in the last 24 hours'}.`;
 }

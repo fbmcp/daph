@@ -8,6 +8,7 @@ export interface WorkflowDto {
   description: (string | null);
   id: string;
   latestRevision: (number | string);
+  preset: string;
   snapshot: (null | SnapshotDto);
   thresholds: (null | JsonObject);
   updatedAt: string;

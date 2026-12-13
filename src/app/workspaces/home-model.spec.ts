@@ -89,6 +89,7 @@ describe('home model', () => {
   it('says how many things need a look', () => {
     expect(headline(0, 2)).toContain('No spikes');
     expect(headline(1, 2)).toBe('1 thing needs a look in the last 24 hours.');
+    expect(headline(0, 1, true)).toBe('Nothing needs you today.');
     expect(headline(3, 2)).toBe('3 things need a look in the last 24 hours.');
     expect(headline(0, 0)).toContain('No workspaces yet');
   });

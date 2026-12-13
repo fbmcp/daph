@@ -4,13 +4,20 @@
 
 The portal opens on **Home** (`/workspaces`). It answers "what needs me today?" before anything else:
 
-- **A greeting and one sentence**, such as "3 things need a look in the last 24 hours" or "No spikes in the last 24 hours".
-- **Needs a look.** Everything that is far from its usual day, worst first: event spikes, rules, runs and agents. Each
-  line says why and links to the page to act on it. See [attention.md](attention.md).
+- **A greeting and one sentence**, such as "3 things need a look in the last 24 hours". For a user with houses or
+  with only property sales it reads "Nothing needs you today" or "3 things need a look today".
+- **Needs a look.** First the user's own houses: overdue maintenance, and today's arrivals, departures and tasks. Then
+  everything that is far from its usual day, worst first: event spikes, rules, runs and agents. Each line links to the
+  page to act on it. See [attention.md](attention.md). The section is left out when every workspace is property sales,
+  the user has no houses and nothing spikes.
+- **Your houses.** The user's own houses this week, when they have any: arrivals, maintenance, this month's income, and what comes
+  after today.
+  See [houses.md](houses.md).
 - **Your data.** One card per workspace: the events of the last 24 hours, the change against the usual day, a
   sparkline of the last two weeks, and whether anything in it needs a look.
 
-Home reads three answers in all (the overview, the recent runs and the agents), however many workspaces there are.
+Home reads three answers (the overview, the recent runs and the agents), plus the houses summary where the deployment
+has houses, however many workspaces there are.
 It no longer jumps straight into the dashboard when there is only one workspace.
 
 A workspace is a set of workflows that describe the same domain, grouped by `dataset.dashboard` or inferred from the
@@ -20,7 +27,9 @@ A workflow can also run only rules and have no rows (`dataset.dashboard.role` is
 the user: it is left out of the pickers, the counts and the heatmap, and it makes no workspace on its own. Its rules
 show in the workspace of its `dashboard.title`, in the Flows section, like any other rule. See [rules.md](rules.md).
 
-A workspace has two views, switched in its header:
+The real-estate workspace also has the **My houses** sector, beside its analytics. See [houses.md](houses.md).
+
+A workspace's analytics has two views, switched in its header:
 
 - **Dashboard**: built for the workspace's preset.
 - **Workbench**: ad-hoc slicing and dicing, plus the matching records.

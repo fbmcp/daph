@@ -16,7 +16,8 @@ All repositories are siblings in one folder.
 | fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards, reports and audit copies. Serves the operator API. |
 | fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                 |
 | daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                        |
-| fbmcp-ai     | AI access: fbmcp-assist (AI mode) and the fbmcp-query, fbmcp-admin and local MCP servers.                                                       |
+| fbmcp-crud   | CRUD APIs per vertical (.NET 10, EF Core). Real estate: each user's houses, bookings, maintenance and money. Hotels and schools are skeletons.  |
+| fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`).      |
 | fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                      |
 | fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                        |
 
@@ -28,6 +29,7 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 - **fbmcp-a**: the user's roles and the realm's users.
 - **fbmcp-assist**: the AI mode chat, report drafting, the AI model settings and the assistant's usage. It reads each
   vertical's notes from fbmcp-c; daph edits them there.
+- **fbmcp-crud**: the real-estate API for My houses, with the same token (it carries the `fbmcp-crud` audience).
 - **Keycloak**: sign-in, through the public client `fbmcp-portal`.
 
 | Screen     | What it does                                                                                                           |
@@ -51,12 +53,41 @@ daph applies them in the browser.
 
 Workflow configs flow from fbmcp-c to agents only. Config edits in daph are new revisions, saved with a revision check.
 
+## Domains
+
+fbmcp serves five domains: monitoring, hotels, real-estate, schools and financial. A workflow's domain is its
+dashboard preset. fbmcp-c works it out the same way as daph, and returns it as `preset` on every workflow.
+
+```mermaid
+flowchart LR
+  c["fbmcp-c<br/>workflow.preset"]
+  q["fbmcp-query<br/>/mcp (all) · /mcp/{domain}"]
+  as["fbmcp-assist<br/>one vertical per domain"]
+  h["fbmcp-houses-mcp<br/>(real-estate)"]
+  cr["fbmcp-crud"]
+  p["Claude Code plugins<br/>fbmcp-ai/domains/{domain}"]
+  d["daph<br/>domain dashboards"]
+  d -- "AI mode on a domain's dashboard" --> as
+  as -- "MCP, that domain only" --> q
+  q -- "GET /api/v1/workflows?preset=" --> c
+  p -- MCP --> q
+  p -- "MCP (real-estate)" --> h
+  h --> cr
+```
+
+- **One endpoint per domain.** fbmcp-query's `/mcp/{domain}` has the same tools as `/mcp`, over that domain's
+  workflows only. It narrows what the user sees; fbmcp-c still checks every call.
+- **One pack per domain.** `fbmcp-ai/domains/<id>/` holds what the chat is told about the domain, its skills, its own
+  MCP servers and its Claude Code plugin. fbmcp-assist compiles the texts in.
+- **Same ids everywhere.** The domain id is daph's preset, fbmcp-c's `preset`, fbmcp-query's path and fbmcp-assist's
+  vertical.
+
 ## Sign-in and tokens
 
 The browser signs in to Keycloak with the authorization code flow and PKCE. fbmcp-a checks the token and resolves the
 user's roles: viewer, operator or admin.
 
-daph sends the token only to the operator API, fbmcp-a and fbmcp-assist. A token is never put in a URL or forwarded as
+daph sends the token only to the operator API, fbmcp-a, fbmcp-assist and fbmcp-crud. A token is never put in a URL or forwarded as
 is. Agents use their own tokens, issued by fbmcp-c.
 
 ## Licensing

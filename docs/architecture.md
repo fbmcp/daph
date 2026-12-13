@@ -12,10 +12,12 @@ flowchart LR
   daph -- "roles, users<br/>Bearer token" --> a["fbmcp-a"]
   daph -- "JSON + SSE<br/>Bearer token" --> c["fbmcp-c<br/>operator API /api/v1/"]
   daph -- "chat, model settings<br/>Bearer token" --> assist["fbmcp-assist"]
+  daph -- "My houses<br/>Bearer token" --> crud["fbmcp-crud<br/>real-estate API"]
 ```
 
 daph never talks to agents, the libraries or the database. Data goes through fbmcp-c; the user's roles and the realm's
 users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is no AI mode.
+fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no My houses.
 
 ## Screens
 
@@ -24,6 +26,7 @@ users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is 
 | `/workspaces`              | The hub: one card per workspace.                                                                               |
 | `/w/{workspace}`           | A workspace dashboard, shaped by its preset.                                                                   |
 | `/w/{workspace}/workbench` | The Workbench: ad-hoc queries and the matching records.                                                        |
+| `/w/{workspace}/houses`    | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                              |
 | `/dashboards[/{id}]`       | Custom dashboards and the AI chat.                                                                             |
 | `/reports[/{id}]`          | Reports: the list with templates, and the editor with PDF and DOCX export.                                     |
 | `/settings/...`            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage, theme. |
@@ -39,7 +42,7 @@ flowchart LR
   bloc -- state --> view
   bloc --> repo["Repositories<br/>data/"]
   repo --> service["Services<br/>generated clients, HttpClient, SSE"]
-  service --> backend(["fbmcp-c, fbmcp-a, fbmcp-assist"])
+  service --> backend(["fbmcp-c, fbmcp-a, fbmcp-assist, fbmcp-crud"])
 ```
 
 - **View**: draws its state and sends events.

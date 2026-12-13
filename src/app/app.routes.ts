@@ -42,6 +42,22 @@ export const routes: Routes = [
     loadComponent: workspaceShell,
   },
   {
+    path: 'w/:workspace/houses',
+    canActivate: [signedIn, licensed],
+    resolve: { dataClock: dataClockReady },
+    data: { mode: 'houses' },
+    title: 'My houses · daph',
+    loadComponent: workspaceShell,
+  },
+  {
+    path: 'w/:workspace/houses/:houseId',
+    canActivate: [signedIn, licensed],
+    resolve: { dataClock: dataClockReady },
+    data: { mode: 'house' },
+    title: 'House · daph',
+    loadComponent: workspaceShell,
+  },
+  {
     path: 'dashboards',
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },

@@ -10,10 +10,13 @@ describe('parseConfig', () => {
       apiUrl: 'https://api.example.com/',
       assistUrl: '',
       authApiUrl: 'https://auth.example.com/',
+      crudUrl: 'https://houses.example.com//',
       auth: { authority: 'https://kc', clientId: '' },
     });
     expect(c.apiUrl).toBe('https://api.example.com');
     expect(c.authApiUrl).toBe('https://auth.example.com');
+    expect(c.crudUrl).toBe('https://houses.example.com');
+    expect(parseConfig({}).crudUrl).toBe('');
     expect(c.auth.authority).toBe('https://kc');
     expect(parseConfig({}).auth.clientId).toBe('fbmcp-portal');
   });

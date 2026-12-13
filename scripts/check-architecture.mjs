@@ -15,8 +15,8 @@ const app = join(root, 'src', 'app');
 const listFile = join(root, 'scripts', 'architecture-exceptions.json');
 
 /** Where the generated clients live, and where they may be used besides there. */
-const GENERATED = /^(api\/generated|auth-api\/generated)\//;
-const SERVICES = /^(data|api|auth-api)\//;
+const GENERATED = /^(api\/generated|auth-api\/generated|crud-api\/generated)\//;
+const SERVICES = /^(data|api|auth-api|crud-api)\//;
 /** Wires the generated client's base URL at start-up. */
 const WIRING = new Set(['app.config.ts']);
 
@@ -31,7 +31,9 @@ const typesOnly = ({ typeKeyword, names, path }) =>
 
 /** An import that can call a backend: a generated client, or the wrapper of fbmcp-a's. */
 const callsBackend = (i) =>
-  i.path === 'auth-api/auth-api' ? !typesOnly(i) : GENERATED.test(i.path + '/') && !typesOnly(i);
+  i.path === 'auth-api/auth-api' || i.path === 'crud-api/crud-api'
+    ? !typesOnly(i)
+    : GENERATED.test(i.path + '/') && !typesOnly(i);
 
 const RULES = {
   'generated-client': {

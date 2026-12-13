@@ -12,6 +12,7 @@ import { PageOfOfWorkflowDto } from '../../models/page-of-of-workflow-dto';
 export interface ListWorkflows$Params {
   Page?: (number | string);
   PageSize?: (number | string);
+  preset?: string;
 }
 
 export function listWorkflows(http: HttpClient, rootUrl: string, params?: ListWorkflows$Params, context?: HttpContext): Observable<StrictHttpResponse<PageOfOfWorkflowDto>> {
@@ -19,6 +20,7 @@ export function listWorkflows(http: HttpClient, rootUrl: string, params?: ListWo
   if (params) {
     rb.query('Page', params.Page, {});
     rb.query('PageSize', params.PageSize, {});
+    rb.query('preset', params.preset, {});
   }
 
   return http.request(

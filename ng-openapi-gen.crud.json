@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/ng-openapi-gen/ng-openapi-gen-schema.json",
+  "input": "api/crud-real-estate.openapi.json",
+  "output": "src/app/crud-api/generated",
+  "ignoreUnusedModels": false,
+  "removeStaleFiles": true,
+  "services": false,
+  "enumStyle": "alias"
+}

@@ -2,6 +2,7 @@
   "apiUrl": "",
   "assistUrl": "",
   "authApiUrl": "",
+  "crudUrl": "",
   "auth": {
     "authority": "https://keycloak.example/realms/fbmcp",
     "clientId": "fbmcp-portal"

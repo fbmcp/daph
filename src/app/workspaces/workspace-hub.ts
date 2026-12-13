@@ -10,13 +10,18 @@ import { AttentionItem } from '../overview/attention';
 import { Sparkline } from '../ui/sparkline';
 import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
 import { WorkspaceHubBloc } from './workspace-hub.bloc';
+import { HomeHouses } from '../houses/home-houses';
+import { UpcomingList } from '../houses/upcoming-list';
 
-/** Home: what needs a look today, then one card per workspace with its headline figure. */
+/**
+ * Home: what needs a look today, the user's own houses this week (when there are any), then one card per workspace
+ * with its headline figure.
+ */
 @Component({
   selector: 'app-workspace-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [WorkspaceHubBloc],
-  imports: [RouterLink, Sparkline],
+  imports: [RouterLink, Sparkline, HomeHouses, UpcomingList],
   template: `
     <header class="head">
       <div>
@@ -63,67 +68,99 @@ import { WorkspaceHubBloc } from './workspace-hub.bloc';
         </div>
       </section>
     } @else {
-      <section class="section" aria-labelledby="look-title">
-        <div class="section-head">
-          <span class="eyebrow">01 · Needs a look</span>
-          <h2 id="look-title" class="section-title">Today</h2>
-        </div>
-        @if (bloc.failed()) {
-          <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
-        } @else if (bloc.loading()) {
-          <div class="skeleton list-skeleton"></div>
-        } @else if (bloc.items().length === 0) {
-          <div class="quiet">
-            <span class="ok-dot" aria-hidden="true"></span>
-            <div>
-              <strong>No spikes.</strong>
-              <p class="muted">
-                No workflow, rule, run or agent is far above its usual day in the last 24 hours.
-                Open a workspace to see which sources went quiet.
-              </p>
-            </div>
+      @if (bloc.showToday()) {
+        <section class="section" aria-labelledby="look-title">
+          <div class="section-head">
+            <span class="eyebrow">01 · Needs a look</span>
+            <h2 id="look-title" class="section-title">Today</h2>
           </div>
-        } @else {
-          <ul class="look">
-            @for (item of bloc.items(); track item.text) {
-              <li>
-                <a
-                  class="look-row"
-                  [routerLink]="item.link?.path ?? null"
-                  [queryParams]="item.link?.query ?? null"
-                  [class.static]="!item.link"
-                >
-                  <span class="tone" [class.warn]="item.kind === 'slow'" aria-hidden="true"></span>
-                  <span class="look-text">
-                    <span class="look-main">{{ item.text }}</span>
-                    <span class="look-why">{{ item.why }}</span>
-                  </span>
-                  @if (item.spark?.length) {
-                    <app-sparkline class="look-spark" [values]="item.spark!" />
-                  }
-                  @if (item.link) {
-                    <span class="arrow" aria-hidden="true">→</span>
-                  }
-                </a>
-                @if (ai()) {
-                  <button
-                    type="button"
-                    class="btn ghost small explain"
-                    title="Ask the assistant what is behind this"
-                    (click)="bloc.add({ type: 'explained', item })"
-                  >
-                    ✦ Explain
-                  </button>
+          @if (bloc.failed()) {
+            <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
+          } @else if (bloc.loading()) {
+            <div class="skeleton list-skeleton"></div>
+          } @else if (bloc.items().length === 0 && !bloc.ownHouses()?.today?.length) {
+            <div class="quiet">
+              <span class="ok-dot" aria-hidden="true"></span>
+              <div>
+                @if (bloc.ownHouses()) {
+                  <strong>Nothing needs you today.</strong>
+                  <p class="muted">
+                    No overdue maintenance, and no arrivals, departures or tasks today.
+                  </p>
+                } @else {
+                  <strong>No spikes.</strong>
+                  <p class="muted">
+                    No workflow, rule, run or agent is far above its usual day in the last 24 hours.
+                    Open a workspace to see which sources went quiet.
+                  </p>
                 }
-              </li>
+              </div>
+            </div>
+          } @else {
+            @if (bloc.ownHouses(); as own) {
+              @if (own.today.length) {
+                <div class="houses-today">
+                  <app-upcoming-list
+                    [items]="own.today"
+                    [today]="own.asOf"
+                    [slug]="bloc.realEstate()!.slug"
+                    [limit]="8"
+                    more="more on your houses"
+                  />
+                </div>
+              }
             }
-          </ul>
-        }
-      </section>
+            @if (bloc.items().length) {
+              <ul class="look">
+                @for (item of bloc.items(); track item.text) {
+                  <li>
+                    <a
+                      class="look-row"
+                      [routerLink]="item.link?.path ?? null"
+                      [queryParams]="item.link?.query ?? null"
+                      [class.static]="!item.link"
+                    >
+                      <span
+                        class="tone"
+                        [class.warn]="item.kind === 'slow'"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="look-text">
+                        <span class="look-main">{{ item.text }}</span>
+                        <span class="look-why">{{ item.why }}</span>
+                      </span>
+                      @if (item.spark?.length) {
+                        <app-sparkline class="look-spark" [values]="item.spark!" />
+                      }
+                      @if (item.link) {
+                        <span class="arrow" aria-hidden="true">→</span>
+                      }
+                    </a>
+                    @if (ai()) {
+                      <button
+                        type="button"
+                        class="btn ghost small explain"
+                        title="Ask the assistant what is behind this"
+                        (click)="bloc.add({ type: 'explained', item })"
+                      >
+                        ✦ Explain
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+        </section>
+      }
+
+      @if (bloc.realEstate(); as re) {
+        <app-home-houses [slug]="re.slug" [currency]="re.currency ?? 'GBP'" eyebrow="This week" />
+      }
 
       <section class="section" aria-labelledby="ws-title">
         <div class="section-head">
-          <span class="eyebrow">02 · Workspaces</span>
+          <span class="eyebrow">{{ bloc.showToday() ? '02' : '01' }} · Workspaces</span>
           <h2 id="ws-title" class="section-title">Your data</h2>
         </div>
         <div class="grid">
@@ -423,6 +460,12 @@ import { WorkspaceHubBloc } from './workspace-hub.bloc';
     }
     .open-link {
       font-weight: var(--fw-medium);
+    }
+    .houses-today {
+      padding: var(--sp-2) var(--sp-5);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
     }
     .preset-row {
       display: grid;

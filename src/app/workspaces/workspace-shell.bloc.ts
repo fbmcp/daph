@@ -13,6 +13,7 @@ import {
 import { Bloc } from '../core/bloc/bloc';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
+import { HousesRepository } from '../data/houses.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { WorkspaceStore } from './shared/workspace-store';
 import { ruleWorkflowIds } from './shared/workspace-resolver';
@@ -56,6 +57,14 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   readonly chatOpen = computed(() => this.state().chatOpen && this.ai());
 
   readonly workflows = this.shared.list;
+  /**
+   * The real-estate workspace has two sectors, My houses and Analytics, when the deployment has the houses API
+   * (`crudUrl`). Other workspaces have only their analytics.
+   */
+  readonly housesAvailable = inject(HousesRepository).available;
+  readonly hasHouses = computed(
+    () => this.housesAvailable && this.active()?.preset === 'real-estate',
+  );
   readonly uploadStatus = resource({ loader: () => this.repo.portalUploadStatus() });
   private readonly slug = computed(() => this.state().slug);
 

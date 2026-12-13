@@ -23,6 +23,12 @@ export interface PortalConfig {
    */
   authApiUrl: string;
 
+  /**
+   * fbmcp-crud's real-estate API: the signed-in user's own houses (My houses). Empty: no My houses in the real-estate
+   * workspace and none on Home.
+   */
+  crudUrl: string;
+
   /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
   auth: {
     authority: string;
@@ -40,6 +46,7 @@ export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
     apiUrl: (c.apiUrl ?? '').replace(/\/+$/, ''),
     assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
     authApiUrl: (c.authApiUrl ?? '').replace(/\/+$/, ''),
+    crudUrl: (c.crudUrl ?? '').replace(/\/+$/, ''),
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',
