@@ -1,0 +1,14 @@
+{
+  "apiUrl": "",
+  "assistUrl": "",
+  "auth": {
+    "authority": "https://keycloak.example/realms/fbmcp",
+    "clientId": "fbmcp-portal"
+  },
+  "brand": {
+    "name": "stayd",
+    "logo": "brand/logo.svg",
+    "logoDark": "brand/logo-dark.svg",
+    "favicon": "brand/favicon.svg"
+  }
+}

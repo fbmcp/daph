@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistEvent } from '../ai/assist';
+import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { DataClock } from '../core/data-clock';
 import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
@@ -87,6 +88,7 @@ function setup(
       { provide: AssistRepository, useValue: assist },
       { provide: TileLoader, useValue: tiles },
       { provide: DataClock, useValue: clock },
+      { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
     ],
   });
   const bloc = TestBed.inject(ReportEditorBloc);

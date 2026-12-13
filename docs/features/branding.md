@@ -49,18 +49,34 @@ sign-in page.
 Every key is optional. Without a `brand` section the portal looks like daph. A complete sample is in
 [`docs/examples/config.acne-corp.json`](../examples/config.acne-corp.json).
 
+## stayd
+
+The real-estate portal is sold as **stayd**. Its brand is in [`docs/examples/stayd/`](../examples/stayd/): a house mark
+in daph's style (`logo.svg`, `logo-dark.svg`, `favicon.svg`), with
+[`docs/examples/config.stayd.json`](../examples/config.stayd.json) as the matching `brand` section. The logo is the mark
+alone; `name` writes "stayd" next to it in the interface font, as daph's chip mark and wordmark do.
+
+In the Docker stack, copy the three SVGs into `brand/` and set:
+
+```
+BRAND_NAME=stayd
+BRAND_LOGO=logo.svg
+BRAND_LOGO_DARK=logo-dark.svg
+BRAND_FAVICON=favicon.svg
+```
+
 ## Keys
 
-| Key          | Meaning                                                                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | The portal's name, in the top bar, the browser tab, the license pages and the AI model settings. When the logo already shows the name, leave it out.    |
-| `logo`       | An image that replaces the daph chip mark in the top bar. With `name` set, the name is written next to it.                                              |
-| `logoDark`   | The logo for the dark theme. Without it, `logo` is used in both themes.                                                                                 |
-| `favicon`    | The browser tab icon.                                                                                                                                   |
-| `accent`     | The interface highlight color, black by default. It colors primary buttons, picked options, the user's avatar and chat messages, and run progress bars. |
-| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes.                                                                              |
-| `font`       | Replaces the interface font.                                                                                                                            |
-| `monoFont`   | Replaces the data font: values, names, ids, times and chart axes.                                                                                       |
+| Key          | Meaning                                                                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The portal's name, in the top bar, the browser tab, the license pages, the usage page, the AI model settings and exported reports. Without it, those say "daph". |
+| `logo`       | An image that replaces the daph chip mark in the top bar. With `name` set, the name is written next to it.                                                       |
+| `logoDark`   | The logo for the dark theme. Without it, `logo` is used in both themes.                                                                                          |
+| `favicon`    | The browser tab icon.                                                                                                                                            |
+| `accent`     | The interface highlight color, black by default. It colors primary buttons, picked options, the user's avatar and chat messages, and run progress bars.          |
+| `accentDark` | The accent in the dark theme. Without it, `accent` is used in both themes.                                                                                       |
+| `font`       | Replaces the interface font.                                                                                                                                     |
+| `monoFont`   | Replaces the data font: values, names, ids, times and chart axes.                                                                                                |
 
 A font is `{ "family": "...", "src": "..." }` or `{ "family": "...", "css": "..." }`:
 

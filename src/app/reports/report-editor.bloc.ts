@@ -5,6 +5,8 @@ import { computed, DestroyRef, inject, Injectable, resource } from '@angular/cor
 import { Router } from '@angular/router';
 import type { AssistEvent, ChatExtras, ReportOutline } from '../ai/assist';
 import { Bloc } from '../core/bloc/bloc';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 import { DataClock } from '../core/data-clock';
 import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
@@ -144,6 +146,8 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   private readonly tiles = inject(TileLoader);
   private readonly clock = inject(DataClock);
   private readonly router = inject(Router);
+  /** The portal's name in exported reports: the running header and the file's creator. */
+  private readonly portal = portalName(inject(PORTAL_CONFIG).brand);
 
   readonly info = resource({ loader: () => this.assist.info().catch(() => null) });
   readonly report = computed(() => this.state().report);
@@ -648,6 +652,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
           return dataUrl ? { dataUrl, height } : null;
         },
         at,
+        this.portal,
       );
       const blob =
         format === 'pdf'

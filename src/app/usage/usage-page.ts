@@ -10,6 +10,8 @@ import {
   OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { portalName } from '../core/brand';
+import { PORTAL_CONFIG } from '../core/config';
 import { relativeTime } from '../settings/format';
 import { SegPill } from '../ui/seg-pill';
 import { AiUsage } from './ai-usage';
@@ -28,8 +30,8 @@ import { fillDays } from './usage-days';
       <div>
         <h2>Usage</h2>
         <p class="muted">
-          Active time in daph: the tab was visible and the user was moving, clicking, scrolling or
-          typing. Page names and ids only. No text the user typed is recorded.
+          Active time in {{ portal }}: the tab was visible and the user was moving, clicking,
+          scrolling or typing. Page names and ids only. No text the user typed is recorded.
         </p>
       </div>
       <div class="seg" appSegPill role="tablist" aria-label="Time range">
@@ -353,6 +355,7 @@ import { fillDays } from './usage-days';
 })
 export class UsagePage implements OnChanges {
   private readonly bloc = inject(UsagePageBloc);
+  protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
 
   /** URL parameters: the range preset and the user picked. */
   readonly range = input<string>();
