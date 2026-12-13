@@ -23,6 +23,7 @@ import {
   WorkspaceSummary,
 } from './home-model';
 import { WorkspaceStore } from './shared/workspace-store';
+import { ruleWorkflowIds } from './shared/workspace-resolver';
 
 export type HubEvent = { type: 'explained'; item: AttentionItem };
 
@@ -143,7 +144,7 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
     await this.ask.ask(
       question,
       scopeOf(
-        { title: ws.title, preset: ws.preset, workflowIds: ws.workflows.map((w) => w.dto.id) },
+        { title: ws.title, preset: ws.preset, workflowIds: ruleWorkflowIds(ws) },
         { range: '24h', workflows: [], filters: [] },
       ),
     );

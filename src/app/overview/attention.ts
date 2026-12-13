@@ -315,7 +315,7 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
             : 'failed or timed out';
       out.push({
         kind: 'failures',
-        text: `${r.workflow} › ${r.name}: ${pct(share)} of flows ${how}`,
+        text: `${r.name}: ${pct(share)} of flows ${how}`,
         why: usual > 0 ? `usually ${pct(usual)}` : 'usually none',
         short: `${r.name}: ${pct(share)} ${how} (usually ${usual > 0 ? pct(usual) : 'none'})`,
         score: usual > 0 ? share / usual : t.failRatio * 2,
@@ -327,7 +327,7 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
     if (ratio >= t.slowRatio) {
       out.push({
         kind: 'slow',
-        text: `${r.workflow} › ${r.name}: 95% of flows took up to ${formatDuration(now.p95)}`,
+        text: `${r.name}: 95% of flows took up to ${formatDuration(now.p95)}`,
         why: `usually up to ${formatDuration(base.p95)}`,
         short: `${r.name} is slow: 95% took up to ${formatDuration(now.p95)} (usually ${formatDuration(base.p95)})`,
         score: ratio,

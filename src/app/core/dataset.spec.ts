@@ -1,4 +1,13 @@
-import { datasetOf, personalFields, plural, sourceLabel } from './dataset';
+import {
+  datasetOf,
+  isRulesOnly,
+  isTimed,
+  personalFields,
+  plural,
+  ruleOnly,
+  sourceLabel,
+  withRows,
+} from './dataset';
 
 describe('dataset', () => {
   const kyc = datasetOf({
@@ -93,5 +102,20 @@ describe('dataset', () => {
     expect(plural('Sources')).toBe('Sources');
     expect(plural('Branch')).toBe('Branches');
     expect(plural('Entity')).toBe('Entities');
+  });
+
+  it('knows a workflow that only runs rules, and does not count its events', () => {
+    const rules = datasetOf({ dataset: { dashboard: { preset: 'monitoring', role: 'rules' } } });
+    expect(isRulesOnly(rules)).toBe(true);
+    expect(isTimed(rules)).toBe(false);
+    expect(isRulesOnly(datasetOf({ dataset: { dashboard: { preset: 'monitoring' } } }))).toBe(
+      false,
+    );
+    const list = [
+      { id: 'a', dataset: null },
+      { id: 'b', dataset: { dashboard: { preset: 'monitoring', role: 'rules' } } },
+    ];
+    expect(withRows(list).map((w) => w.id)).toEqual(['a']);
+    expect(ruleOnly(list).map((w) => w.id)).toEqual(['b']);
   });
 });

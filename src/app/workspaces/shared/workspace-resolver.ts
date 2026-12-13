@@ -8,6 +8,7 @@ import {
   Dataset,
   DatasetDashboard,
   datasetOf,
+  isRulesOnly,
   isTimed,
   sourceLabel as datasetSourceLabel,
 } from '../../core/dataset';
@@ -83,7 +84,10 @@ export interface WorkspaceDef {
   /** What a row's source (`@source`) is called: the entity itself, or the file it came from when a subject field is the entity. */
   sourceLabel: string;
   subjectField?: string;
+  /** The workflows with rows: what the pickers, the numbers and the charts are made of. */
   workflows: WorkspaceWorkflow[];
+  /** The workflows that only run rules (no rows). They are not workflows to the user: only their rules show. */
+  ruleSets: WorkspaceWorkflow[];
 }
 
 const SEVERITY_ORDER: Record<DashboardSeverity, number> = {
@@ -242,8 +246,15 @@ export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[
       : inferPreset(bucket.items[0]!.dataset, bucket.items[0]!.dto.id);
     const inferred = bucket.items.every((x) => !x.explicitPreset);
 
+    const ruleSets = bucket.items
+      .filter((x) => isRulesOnly(x.dataset))
+      .sort((a, b) => a.dto.id.localeCompare(b.dto.id));
+    // A workspace is made of workflows with rows; rules alone make none.
+    const withRows = bucket.items.filter((x) => !isRulesOnly(x.dataset));
+    if (!withRows.length) continue;
+
     // Sort monitoring workflows by severity then id; others by role/id.
-    const sorted = [...bucket.items].sort((a, b) => {
+    const sorted = [...withRows].sort((a, b) => {
       if (preset === 'monitoring') {
         const diff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
         if (diff !== 0) return diff;
@@ -288,6 +299,7 @@ export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[
       sourceLabel,
       subjectField,
       workflows: sorted,
+      ruleSets,
     });
   }
 
@@ -295,6 +307,11 @@ export function resolveWorkspaces(workflows: readonly Workflow[]): WorkspaceDef[
     const p = PRESET_ORDER[a.preset] - PRESET_ORDER[b.preset];
     return p !== 0 ? p : a.title.localeCompare(b.title);
   });
+}
+
+/** Every workflow of a workspace that can hold rules: the ones with rows, then the ones that only run rules. */
+export function ruleWorkflowIds(ws: Pick<WorkspaceDef, 'workflows' | 'ruleSets'>): string[] {
+  return [...ws.workflows, ...ws.ruleSets].map((w) => w.dto.id);
 }
 
 /** Finds a workflow inside a workspace by its semantic role (falls back to first workflow). */

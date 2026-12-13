@@ -17,7 +17,7 @@ import { toQueryGrid, toQueryTimeChart } from '../graphs/query-model';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { RulesRepository } from '../data/rules.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
-import { datasetOf } from '../core/dataset';
+import { datasetOf, withRows } from '../core/dataset';
 import { DataClock } from '../core/data-clock';
 import { DetectionSettings } from '../core/detection-settings';
 import { dailyOutcomeChart, durationData, histogramOutcomeChart } from '../graphs/rules';
@@ -297,7 +297,7 @@ export class TileLoader {
       }
       case 'workflows': {
         // Every workflow, or only the tile's set.
-        const known = (await this.workflowsRepo.workflows())
+        const known = withRows(await this.workflowsRepo.workflows())
           .filter((w) => wfs.length < 2 || wfs.includes(w.id))
           .sort((a, b) => a.id.localeCompare(b.id));
         const ids = known.map((w) => w.id);

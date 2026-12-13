@@ -14,7 +14,7 @@ import {
 import type { DurationMetric, RuleChartMode } from '../../ui/widgets/rule-trend';
 import { DrillContext } from './drill-context';
 import { loaded, sameRequest } from './query-read';
-import type { WorkspaceDef } from './workspace-resolver';
+import { ruleWorkflowIds, type WorkspaceDef } from './workspace-resolver';
 
 /** How many buckets a rule chart asks for. */
 const RULE_BUCKETS = 120;
@@ -48,7 +48,10 @@ export class WorkspaceFlowsBloc extends Bloc<WorkspaceFlowsEvent, WorkspaceFlows
   private readonly drill = inject(DrillContext);
 
   private readonly workflowIds = computed(
-    () => this.state().workspace?.workflows.map((w) => w.dto.id) ?? [],
+    () => {
+      const ws = this.state().workspace;
+      return ws ? ruleWorkflowIds(ws) : [];
+    },
     { equal: sameRequest },
   );
   private readonly bounds = computed(() =>

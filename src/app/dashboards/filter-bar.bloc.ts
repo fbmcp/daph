@@ -7,6 +7,7 @@ import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { RequestCache } from '../data/request-cache';
+import { withRows } from '../core/dataset';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { newestDataEnd } from '../graphs/view';
 import {
@@ -49,7 +50,9 @@ export class FilterBarBloc extends Bloc<FilterBarEvent, FilterBarState> {
   readonly filters = computed(() => this.state().filters);
   private readonly workflows = resource({ loader: () => this.workflowsRepo.workflows() });
   readonly workflowIds = computed(() =>
-    (this.workflows.value() ?? []).map((w) => w.id).sort((a, b) => a.localeCompare(b)),
+    withRows(this.workflows.value() ?? [])
+      .map((w) => w.id)
+      .sort((a, b) => a.localeCompare(b)),
   );
   /** The time is two picked days (a fixed from–to), or about to be. */
   readonly custom = computed(

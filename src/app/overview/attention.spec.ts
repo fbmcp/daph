@@ -138,7 +138,7 @@ describe('ruleSignals', () => {
       }),
     );
     expect(items).toHaveLength(1);
-    expect(items[0].text).toBe('monitoring-errors › payment: 6.1% of flows failed or timed out');
+    expect(items[0].text).toBe('payment: 6.1% of flows failed or timed out');
     expect(items[0].why).toBe('usually 2.0%');
     expect(items[0].short).toBe('payment: 6.1% failed or timed out (usually 2.0%)');
   });
@@ -150,7 +150,7 @@ describe('ruleSignals', () => {
         last24h: { count: 1000, completed: 950, failures: 50, failed: 0, timed: 1000, p95: 4000 },
       }),
     );
-    expect(items[0].text).toBe('monitoring-errors › card-read: 5.0% of flows timed out');
+    expect(items[0].text).toBe('card-read: 5.0% of flows timed out');
   });
 
   it('needs a few failures before it says anything', () => {

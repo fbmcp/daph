@@ -13,7 +13,7 @@ import {
   usualDay,
 } from '../overview/attention';
 import type { WorkflowCard } from '../overview/overview-numbers';
-import type { WorkspaceDef } from './shared/workspace-resolver';
+import { ruleWorkflowIds, type WorkspaceDef } from './shared/workspace-resolver';
 
 /** One workspace on the home page: a headline figure, its trend, and what needs a look in it. */
 export interface WorkspaceSummary {
@@ -60,15 +60,15 @@ export function summarize(
 ): WorkspaceSummary {
   const ids = new Set(ws.workflows.map((w) => w.dto.id));
   const mine = cards.filter((c) => ids.has(c.id));
+  // The rules of a rules-only workflow count here too, but it has no events to add to the figures above.
+  const withRules = new Set(ruleWorkflowIds(ws));
+  const issues = signalsOf(
+    cards.filter((c) => withRules.has(c.id)),
+    terminalShare,
+  );
   const timed = mine.filter((c) => c.timed !== false);
   if (!timed.length) {
-    return {
-      slug: ws.slug,
-      last24h: null,
-      change: null,
-      spark: [],
-      issues: signalsOf(mine, terminalShare),
-    };
+    return { slug: ws.slug, last24h: null, change: null, spark: [], issues };
   }
   const days = sumAligned(timed.map((c) => c.days));
   const last24h = timed.reduce((n, c) => n + c.last24h, 0);
@@ -77,7 +77,7 @@ export function summarize(
     last24h,
     change: compareToUsual(last24h, usualDay(days)),
     spark: [...days, last24h],
-    issues: signalsOf(mine, terminalShare),
+    issues,
   };
 }
 

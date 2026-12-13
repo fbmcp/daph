@@ -10,6 +10,19 @@ fbmcp-w and fbmcp-c call one pass through a rule an **instance**; daph calls it 
 shows flows in the **Flows** section of the Monitoring dashboard and in the **Rules · Flows** section of the Schools,
 Hotels, Financial and Real estate dashboards ([workspaces.md](workspaces.md)).
 
+## Rules and workflows
+
+A rule is shown by its own name, never as a part of a workflow. The Flows section lists every rule of the workspace,
+whatever the workflow picker has picked: picking a workflow narrows the events, not the rules. The flows list, the
+flow drawer and the attention lines name the rule and the terminal, not the workflow.
+
+Rules that should not be tied to the events of a workflow run in a workflow of their own, one that only runs rules
+(for example `always-on-terminal-flows.json`, or `hotel-occupancy-flows.json` for the hotels). Its main filter matches nothing, so it has no rows, and it is marked with
+`dataset.dashboard.role: "rules"` and the `title` of the workspace its rules belong to. The portal leaves such a
+workflow out of the workflow pickers, the Overview numbers, the heatmap and the tile form's workflow list, and
+offers its rules on their own: a rule tile is made by picking the rule, and the template list has one Flows
+template. Its thresholds, runs and config are still edited in Settings, like any workflow's.
+
 ## Outcomes
 
 Every flow ends with one outcome, with one color on every chart:

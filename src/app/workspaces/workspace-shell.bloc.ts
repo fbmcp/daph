@@ -15,6 +15,7 @@ import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { WorkspaceStore } from './shared/workspace-store';
+import { ruleWorkflowIds } from './shared/workspace-resolver';
 import { DrillContext } from './shared/drill-context';
 import { AssistService } from '../ai/assist';
 import { scopeOf } from '../ai/scope';
@@ -68,7 +69,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     if (!ws) return null;
     const d = this.drill.state();
     return scopeOf(
-      { title: ws.title, preset: ws.preset, workflowIds: this.wsDtos().map((w) => w.id) },
+      { title: ws.title, preset: ws.preset, workflowIds: ruleWorkflowIds(ws) },
       {
         range: d.range,
         from: d.from,

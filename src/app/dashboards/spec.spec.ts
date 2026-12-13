@@ -77,6 +77,32 @@ describe('templates', () => {
   it('offers only blank and operations without workflows', () => {
     expect(templates([], []).map((x) => x.id)).toEqual(['blank', 'operations']);
   });
+
+  it('offers one template of flows for the workflows that only run rules', () => {
+    const t = templates(
+      ['reboots'],
+      [
+        rule('terminal-modes', 'out-of-service-duration'),
+        rule('terminal-modes', 'offline-duration'),
+      ],
+      ['terminal-modes'],
+    );
+    expect(t.map((x) => x.id)).toEqual(['blank', 'operations', 'all', 'wf:reboots', 'flows']);
+    const flows = t.find((x) => x.id === 'flows')!;
+    expect(flows.tiles.map((x) => x.spec.kind)).toEqual([
+      'ruleOutcomes',
+      'ruleDurations',
+      'ruleOutcomes',
+      'ruleDurations',
+    ]);
+    expect(flows.tiles[0].spec.workflow).toBe('terminal-modes');
+    // The workflow's own template does not borrow rules that run elsewhere.
+    expect(t.find((x) => x.id === 'wf:reboots')!.tiles.map((x) => x.spec.kind)).toEqual([
+      'total',
+      'timeline',
+      'terminals',
+    ]);
+  });
 });
 
 describe('newTileId', () => {

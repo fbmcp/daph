@@ -93,6 +93,10 @@ flowchart LR
 - The Rules · Flows section of the Schools, Hotels, Financial and Real estate dashboards is one shared component
   with its own BLoC (`workspaces/shared/workspace-flows.ts`, `workspace-flows.bloc.ts`). It reads the rules of the
   workspace's workflows over the dashboard's range and keeps the zoom and the open row in the URL (`DrillContext`).
+- A workflow that only runs rules (`dataset.dashboard.role` `rules`, see `isRulesOnly` in `core/dataset.ts`) is split
+  from the workspace's `workflows` into `ruleSets` once, in `resolveWorkspaces`. Everything that counts, picks or
+  charts events reads `workflows` and so never sees it; everything that shows rules reads `ruleWorkflowIds(ws)`, which
+  holds both. The lists that read the whole workflow list (filter bar, heatmap, templates, tile form) use `withRows`.
 - Shared widgets in `ui/widgets/` take inputs and send outputs: verdict banner, fleet grid, rule trend, KPI ribbon
   and facet panel. Charts are in `charts/`.
 

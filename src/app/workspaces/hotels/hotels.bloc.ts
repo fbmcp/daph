@@ -59,6 +59,7 @@ const NO_WORKSPACE: WorkspaceDef = {
   entityLabel: '',
   sourceLabel: '',
   workflows: [],
+  ruleSets: [],
 };
 
 const INITIAL_STATE: HotelsState = {

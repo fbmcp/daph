@@ -21,7 +21,7 @@ import type { RuleChartMode, DurationMetric } from '../../ui/widgets/rule-trend'
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { loaded, queryRead, sameRequest } from '../shared/query-read';
 import { resolveSemanticField } from '../shared/schema-introspect';
-import { WorkspaceDef } from '../shared/workspace-resolver';
+import { ruleWorkflowIds, WorkspaceDef } from '../shared/workspace-resolver';
 import {
   activeFacetField,
   adaptiveMonitoringFacets,
@@ -119,6 +119,7 @@ const NO_WORKSPACE: WorkspaceDef = {
   entityLabel: '',
   sourceLabel: '',
   workflows: [],
+  ruleSets: [],
 };
 
 @Injectable()
@@ -170,6 +171,9 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   );
 
   readonly workflowIds = computed(() => this.workspace().workflows.map((w) => w.dto.id));
+  private readonly ruleWorkflowIds = computed(() => ruleWorkflowIds(this.workspace()), {
+    equal: sameRequest,
+  });
   readonly groupItems = computed(() =>
     this.workspace().workflows.map((w) => ({ id: w.dto.id, group: w.dataset.group })),
   );
@@ -300,7 +304,8 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     resource({
       params: () => ({
         v: this.cache.version(),
-        wfs: this.activeIds(),
+        // The rules do not follow the workflow picker: a rule is not part of the workflow it runs on.
+        wfs: this.ruleWorkflowIds(),
         from: this.bounds().fromIso,
         to: this.bounds().toIso,
         entity: this.url().entity,

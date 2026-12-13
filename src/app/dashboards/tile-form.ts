@@ -87,7 +87,7 @@ import { TileFormBloc } from './tile-form.bloc';
               <span class="faint hint">A workflows tile shows all workflows, or 2 or more.</span>
             }
           </div>
-        } @else if (hasWorkflow()) {
+        } @else if (hasWorkflow() && needs() !== 'rule') {
           <label class="field">
             <span>Workflow</span>
             <select class="input" (change)="set('workflow', $any($event.target).value)">
@@ -96,7 +96,7 @@ import { TileFormBloc } from './tile-form.bloc';
               } @else {
                 <option value="" disabled [selected]="!form().workflow">Pick a workflow</option>
               }
-              @for (w of workflows.value() ?? []; track w.id) {
+              @for (w of rowWorkflows(); track w.id) {
                 <option [value]="w.id" [selected]="form().workflow === w.id">{{ w.id }}</option>
               }
             </select>
@@ -106,16 +106,17 @@ import { TileFormBloc } from './tile-form.bloc';
         @if (needs() === 'rule') {
           <label class="field">
             <span>Rule</span>
-            <select
-              class="input"
-              [disabled]="!form().workflow"
-              (change)="set('rule', $any($event.target).value)"
-            >
+            <select class="input" (change)="pickRule($any($event.target).value)">
               <option value="" disabled [selected]="!form().rule">
                 {{ choiceText(rules.value(), rules.isLoading(), 'rules') }}
               </option>
-              @for (r of rules.value() ?? []; track r) {
-                <option [value]="r" [selected]="form().rule === r">{{ r }}</option>
+              @for (r of rules.value() ?? []; track r.workflow + ':' + r.rule) {
+                <option
+                  [value]="r.workflow + ':' + r.rule"
+                  [selected]="form().workflow === r.workflow && form().rule === r.rule"
+                >
+                  {{ r.label }}
+                </option>
               }
             </select>
           </label>
@@ -671,6 +672,7 @@ export class TileFormDialog implements OnChanges {
   protected readonly datesOk = this.bloc.datesOk;
   protected readonly older = this.bloc.older;
   protected readonly rules = this.bloc.rules;
+  protected readonly rowWorkflows = this.bloc.rowWorkflows;
   protected readonly categories = this.bloc.categories;
   protected readonly attrs = this.bloc.attrs;
 
@@ -724,10 +726,23 @@ export class TileFormDialog implements OnChanges {
     this.bloc.add({ type: 'dimensionWorkflowSet', workflow });
   }
 
-  protected choiceText(list: string[] | undefined, loading: boolean, what: string): string {
-    if (!this.form().workflow) return 'Pick a workflow first';
+  protected choiceText(
+    list: readonly unknown[] | undefined,
+    loading: boolean,
+    what: string,
+  ): string {
+    // Rules are picked on their own; the others belong to the workflow picked above.
+    if (what !== 'rules' && !this.form().workflow) return 'Pick a workflow first';
     if (loading) return 'Loading…';
+    if (what === 'rules') return list?.length ? `Pick one of ${list.length}` : 'There are no rules';
     return list?.length ? `Pick one of ${list.length}` : `This workflow has no ${what}`;
+  }
+
+  /** The select's value is `<workflow>:<rule>`: a workflow id has no colon in it. */
+  protected pickRule(value: string): void {
+    const at = value.indexOf(':');
+    if (at < 0) return;
+    this.bloc.add({ type: 'rulePicked', workflow: value.slice(0, at), rule: value.slice(at + 1) });
   }
 
   protected add(): void {

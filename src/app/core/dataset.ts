@@ -214,7 +214,18 @@ export function datasetOf(w: Pick<Workflow, 'dataset'> | undefined): Dataset {
  * hours against the usual day" mean anything. Records, measurements and snapshots are read as they are.
  */
 export function isTimed(d: Dataset): boolean {
-  return d.shape === 'events' && d.mode === 'append';
+  return d.shape === 'events' && d.mode === 'append' && !isRulesOnly(d);
+}
+
+/** The dashboard role of a workflow that has rules and no rows (`dataset.dashboard.role`). */
+export const RULES_ROLE = 'rules';
+
+/**
+ * True for a workflow that only runs rules: it has no rows to count, list or chart. The portal keeps it out of the
+ * workflow pickers and the event numbers, and shows its rules as rules, not as part of a workflow.
+ */
+export function isRulesOnly(d: Dataset): boolean {
+  return d.dashboard?.role === RULES_ROLE;
 }
 
 /** What to call a source: the label all picked workflows share, else "Source". */
@@ -268,4 +279,14 @@ export function linkedBy(
       sourceLabel: x.d.sourceLabel ?? 'Source',
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** The workflows that have rows: a workflow that only runs rules is left out. */
+export function withRows<T extends Pick<Workflow, 'dataset'>>(list: readonly T[]): T[] {
+  return list.filter((w) => !isRulesOnly(datasetOf(w)));
+}
+
+/** The workflows that only run rules. */
+export function ruleOnly<T extends Pick<Workflow, 'dataset'>>(list: readonly T[]): T[] {
+  return list.filter((w) => isRulesOnly(datasetOf(w)));
 }

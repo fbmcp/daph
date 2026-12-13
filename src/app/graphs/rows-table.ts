@@ -83,7 +83,9 @@ interface RowView {
           <span>{{ rule() ? 'Start (UTC)' : 'Time (UTC)' }}</span>
         }
         <span>{{ sourceLabel() }}</span>
-        <span>Workflow</span>
+        @if (!rule()) {
+          <span>Workflow</span>
+        }
         @if (rule()) {
           <span>Outcome</span>
           <span>Duration</span>
@@ -137,7 +139,9 @@ interface RowView {
               }
 
               <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
-              <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
+              @if (!rule()) {
+                <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
+              }
 
               @if (r.rule; as rr) {
                 <span>
@@ -629,7 +633,9 @@ export class RowsTable implements OnChanges {
   protected readonly showLevel = computed(() => this.rows().some((r) => r.summary.level !== ''));
 
   protected readonly gridCols = computed(() => {
-    const cols = this.untimed() ? ['120px', '148px'] : ['196px', '88px', '148px'];
+    // A rule's flows belong to the rule, not to a workflow, so they have no workflow column.
+    const workflow = this.rule() ? [] : ['148px'];
+    const cols = this.untimed() ? ['120px', ...workflow] : ['196px', '88px', ...workflow];
     if (this.rule()) cols.push('92px', '92px');
     else if (this.showLevel()) cols.push('74px');
     cols.push('minmax(0, 1fr)', '48px');

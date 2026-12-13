@@ -5,6 +5,7 @@ import { inject, Injectable, resource } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Bloc } from '../core/bloc/bloc';
 import { RulesRepository } from '../data/rules.repository';
+import { ruleOnly, withRows } from '../core/dataset';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { DashboardStore } from './dashboard-store';
 import { newTileId, Template, templates } from './spec';
@@ -27,9 +28,15 @@ export class TemplateChooserBloc extends Bloc<TemplateChooserEvent, TemplateChoo
   /** The templates, made from the workflows and their rules. */
   readonly choices = resource({
     loader: async () => {
-      const wfs = (await this.workflowsRepo.workflows()).map((w) => w.id).sort();
+      const all = await this.workflowsRepo.workflows();
+      const wfs = withRows(all)
+        .map((w) => w.id)
+        .sort();
+      const ruleSets = ruleOnly(all)
+        .map((w) => w.id)
+        .sort();
       const rules = await this.rulesRepo.rules().catch(() => []);
-      return templates(wfs, rules);
+      return templates(wfs, rules, ruleSets);
     },
   });
 

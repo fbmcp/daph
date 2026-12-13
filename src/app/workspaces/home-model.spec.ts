@@ -18,7 +18,11 @@ const card = (id: string, days: number[], last24h: number, timed = true) =>
   }) as unknown as WorkflowCard;
 
 const ws = (ids: string[]) =>
-  ({ slug: 'atm', workflows: ids.map((id) => ({ dto: { id } })) }) as unknown as WorkspaceDef;
+  ({
+    slug: 'atm',
+    workflows: ids.map((id) => ({ dto: { id } })),
+    ruleSets: [],
+  }) as unknown as WorkspaceDef;
 
 describe('home model', () => {
   it('sums daily series aligned on their last day', () => {
@@ -46,6 +50,30 @@ describe('home model', () => {
 
   it('has no figure for a workspace without timed workflows', () => {
     expect(summarize(ws(['c']), [card('c', [1], 1, false)]).last24h).toBeNull();
+  });
+
+  it('adds the rule signals of a rules-only workflow to its workspace, not its events', () => {
+    const slow = {
+      ...card('modes', [], 0, false),
+      rules: [
+        {
+          workflow: 'modes',
+          name: 'out-of-service',
+          kind: 'duration',
+          last24h: { count: 20, completed: 20, failures: 0, failed: 0, timed: 20, p95: 9000 },
+          baseline: { count: 100, completed: 100, failures: 0, failed: 0, timed: 100, p95: 1000 },
+        },
+      ],
+    } as unknown as WorkflowCard;
+    const workspace = {
+      slug: 'atm',
+      workflows: [{ dto: { id: 'a' } }],
+      ruleSets: [{ dto: { id: 'modes' } }],
+    } as unknown as WorkspaceDef;
+    const s = summarize(workspace, [card('a', [100, 100], 100), slow]);
+    expect(s.last24h).toBe(100);
+    expect(s.issues.map((i) => i.kind)).toEqual(['slow']);
+    expect(s.issues[0]!.text).toBe('out-of-service: 95% of flows took up to 9 s');
   });
 
   it('greets by the hour and by first name', () => {

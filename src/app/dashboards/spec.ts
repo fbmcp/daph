@@ -84,7 +84,11 @@ export interface Template {
  * The templates "New dashboard" offers, built from the workflows and their rules, so a new user gets a useful
  * dashboard in one click.
  */
-export function templates(workflows: readonly string[], rules: readonly Rule[]): Template[] {
+export function templates(
+  workflows: readonly string[],
+  rules: readonly Rule[],
+  ruleSets: readonly string[] = [],
+): Template[] {
   const out: Template[] = [
     { id: 'blank', title: 'Blank', description: 'An empty dashboard.', tiles: [] },
     {
@@ -173,6 +177,37 @@ export function templates(workflows: readonly string[], rules: readonly Rule[]):
           },
         ]),
       ],
+    });
+  }
+  // The workflows that only run rules have no events: one template of flows, not one per workflow.
+  const flows = rules.filter((r) => ruleSets.includes(r.workflow) && r.inConfig !== false);
+  if (flows.length) {
+    out.push({
+      id: 'flows',
+      title: 'Flows',
+      description: 'The outcomes and the durations of the rules that run on their own.',
+      tiles: flows.flatMap((r) => [
+        {
+          spec: {
+            kind: 'ruleOutcomes' as const,
+            title: `${r.name} outcomes`,
+            workflow: r.workflow,
+            rule: r.name,
+            range: 'last_7d',
+          },
+          width: 6,
+        },
+        {
+          spec: {
+            kind: 'ruleDurations' as const,
+            title: `${r.name} duration`,
+            workflow: r.workflow,
+            rule: r.name,
+            range: 'last_7d',
+          },
+          width: 6,
+        },
+      ]),
     });
   }
   return out;

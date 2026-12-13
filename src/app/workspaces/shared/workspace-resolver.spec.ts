@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
 import {
   resolveWorkspaces,
+  ruleWorkflowIds,
   slugifyWorkspace,
   stringSlot,
   workflowByRole,
@@ -198,5 +199,33 @@ describe('workspace-resolver', () => {
     expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-klines')?.preset).toBe('financial');
     expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-klines')?.inferred).toBe(true);
     expect(list.find((w) => w.workflows[0]!.dto.id === 'legacy-subject')?.preset).toBe('schools');
+  });
+
+  it('keeps a rules-only workflow out of the workflows and lists it as a rule set', () => {
+    const list = resolveWorkspaces([
+      wf('reboots', {
+        shape: 'events',
+        mode: 'append',
+        dashboard: { preset: 'monitoring', title: 'Terminal Overview', role: 'reboots' },
+      }),
+      wf('terminal-modes', {
+        shape: 'events',
+        mode: 'append',
+        dashboard: { preset: 'monitoring', title: 'Terminal Overview', role: 'rules' },
+      }),
+    ]);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.workflows.map((w) => w.dto.id)).toEqual(['reboots']);
+    expect(list[0]!.ruleSets.map((w) => w.dto.id)).toEqual(['terminal-modes']);
+    expect(ruleWorkflowIds(list[0]!)).toEqual(['reboots', 'terminal-modes']);
+  });
+
+  it('makes no workspace out of rules-only workflows alone', () => {
+    const list = resolveWorkspaces([
+      wf('terminal-modes', {
+        dashboard: { preset: 'monitoring', title: 'Lonely', role: 'rules' },
+      }),
+    ]);
+    expect(list).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import { computed, inject, Injectable, resource } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
-import { datasetOf } from '../core/dataset';
+import { datasetOf, withRows } from '../core/dataset';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import type { DashboardTile, TileKind } from '../data/dashboard-types';
 import { RecordsRepository } from '../data/records.repository';
@@ -71,6 +71,8 @@ export type TileFormEvent =
   | { type: 'titleTyped'; title: string }
   | { type: 'workflowsPicked'; workflows: string[] }
   | { type: 'fieldSet'; key: keyof TileForm; value: unknown }
+  /** A rule belongs to one workflow, but the user picks only the rule. */
+  | { type: 'rulePicked'; workflow: string; rule: string }
   | { type: 'kindSet'; kind: TileKind }
   | { type: 'rangePicked'; range: string; at: number }
   /** Two UTC days, both included, as the tile's time. */
@@ -162,7 +164,9 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
   /** Kinds whose numbers add up across workflows take a set; a rule, category or number takes one. */
   readonly takesSet = computed(() => takesWorkflowSet(this.form().kind));
   readonly picked = computed(() => formPicked(this.form()));
-  readonly workflowIds = computed(() => (this.workflows.value() ?? []).map((w) => w.id));
+  /** The workflows with rows: a workflow that only runs rules has nothing to pick but its rules. */
+  readonly rowWorkflows = computed(() => withRows(this.workflows.value() ?? []));
+  readonly workflowIds = computed(() => this.rowWorkflows().map((w) => w.id));
   readonly comparable = computed(
     () => this.form().kind === 'total' || this.form().kind === 'terminals',
   );
@@ -170,6 +174,7 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
   readonly spec = computed(() => formSpec(this.form()));
   readonly missing = computed(() => {
     if (this.form().kind === 'note') return 'Write the note';
+    if (this.needs() === 'rule') return 'Pick a rule';
     if (!this.form().workflow) return 'Pick a workflow';
     if (this.needs() === 'measure') return 'Pick a value and a group';
     const n = this.needs();
@@ -277,10 +282,21 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
     const from = resolveRange({ range: this.form().range }, this.clock.at()).from;
     return olderData(end, from, 7);
   });
+  /** Every rule, by its name: a name that two workflows share also tells which workflow it runs on. */
   readonly rules = resource({
-    params: () => (this.needs() === 'rule' && this.form().workflow) || undefined,
-    loader: async ({ params }) =>
-      [...new Set((await this.rulesRepo.rules(params)).map((r) => r.name))].sort(),
+    params: () => (this.needs() === 'rule' ? true : undefined),
+    loader: async () => {
+      const list = (await this.rulesRepo.rules()).filter((r) => r.inConfig !== false);
+      const count = new Map<string, number>();
+      for (const r of list) count.set(r.name, (count.get(r.name) ?? 0) + 1);
+      return list
+        .map((r) => ({
+          workflow: r.workflow,
+          rule: r.name,
+          label: (count.get(r.name) ?? 0) > 1 ? `${r.name} (${r.workflow})` : r.name,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    },
   });
   readonly categories = resource({
     params: () =>
@@ -341,6 +357,11 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
       }
       case 'fieldSet':
         return edit(applyField(state.form, event.key, event.value));
+      case 'rulePicked':
+        return edit({
+          ...applyField(state.form, 'workflow', event.workflow),
+          rule: event.rule,
+        });
       case 'kindSet': {
         // The chart names differ per kind, so a picked chart starts over. A measures tile reads every row unless told.
         let form = applyField(applyField(state.form, 'kind', event.kind), 'chart', '');

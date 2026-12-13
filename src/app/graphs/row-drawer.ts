@@ -130,13 +130,15 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
               —
             }
           </dd>
-          <dt>Workflow</dt>
-          <dd>
-            <span class="mono">{{ r.workflow }}</span>&ngsp;
-            <span class="faint"
-              >rev <span class="data">{{ r.workflowRevision ?? '—' }}</span></span
-            >
-          </dd>
+          @if (!r.rule) {
+            <dt>Workflow</dt>
+            <dd>
+              <span class="mono">{{ r.workflow }}</span>&ngsp;
+              <span class="faint"
+                >rev <span class="data">{{ r.workflowRevision ?? '—' }}</span></span
+              >
+            </dd>
+          }
           <dt>Archive</dt>
           <dd class="mono wrap">{{ r.archive }}</dd>
           <dt>File</dt>

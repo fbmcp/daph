@@ -16,6 +16,10 @@ It no longer jumps straight into the dashboard when there is only one workspace.
 A workspace is a set of workflows that describe the same domain, grouped by `dataset.dashboard` or inferred from the
 dataset. Each card opens `/w/{slug}`.
 
+A workflow can also run only rules and have no rows (`dataset.dashboard.role` is `rules`). It is not a workflow to
+the user: it is left out of the pickers, the counts and the heatmap, and it makes no workspace on its own. Its rules
+show in the workspace of its `dashboard.title`, in the Flows section, like any other rule. See [rules.md](rules.md).
+
 A workspace has two views, switched in its header:
 
 - **Dashboard**: built for the workspace's preset.

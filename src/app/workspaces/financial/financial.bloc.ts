@@ -53,6 +53,7 @@ const NO_WORKSPACE: WorkspaceDef = {
   entityLabel: '',
   sourceLabel: '',
   workflows: [],
+  ruleSets: [],
 };
 
 @Injectable()
