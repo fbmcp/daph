@@ -28,6 +28,8 @@ import {
   draftProblem,
   houseDraft,
   houseInput,
+  houseLocation,
+  houseSize,
   summaryKpis,
   upcomingText,
   versus,
@@ -94,9 +96,15 @@ const house = {
   address: '1 Shore Road',
   postcode: 'BN1 1AA',
   postcodeDistrict: 'BN1',
+  neighbourhood: 'Kemptown',
+  city: 'Brighton',
+  country: 'United Kingdom',
   type: 'flat',
   tenure: 'leasehold',
   bedrooms: 2,
+  bathrooms: 1,
+  squareFeet: 650,
+  yearBuilt: 1890,
   purchasePrice: 100000,
   purchaseDate: '2024-05-01',
   rentalMode: 'short-let',
@@ -202,18 +210,48 @@ describe('houses model', () => {
     );
   });
 
+  it('describes where a house is and how big it is', () => {
+    expect(houseLocation(house)).toBe('1 Shore Road, Kemptown, Brighton, BN1 1AA, United Kingdom');
+    expect(houseSize(house)).toBe('2 bed · 1 bath · 650 sq ft · built 1890');
+    const bare = { ...house, address: '', neighbourhood: null, city: null, country: null };
+    expect(houseLocation(bare)).toBe('BN1 1AA');
+    expect(
+      houseSize({ ...house, bedrooms: null, bathrooms: null, squareFeet: null, yearBuilt: null }),
+    ).toBe('');
+  });
+
+  it('reads a house from an older API that does not send the newer details', () => {
+    const missing = {
+      neighbourhood: undefined,
+      city: undefined,
+      country: undefined,
+      bathrooms: undefined,
+      squareFeet: undefined,
+      yearBuilt: undefined,
+    };
+    const old = { ...house, ...missing } as unknown as typeof house;
+    expect(houseLocation(old)).toBe('1 Shore Road, BN1 1AA');
+    expect(houseSize(old)).toBe('2 bed');
+  });
+
   it('turns drafts into the API inputs, empty fields as null', () => {
     const input = houseInput({
       ...houseDraft(null),
       name: ' Flat ',
       postcode: 'bn1 1aa',
+      city: ' Brighton ',
       bedrooms: '2',
+      squareFeet: '650',
       purchasePrice: '',
     });
     expect(input).toMatchObject({
       name: 'Flat',
       postcode: 'bn1 1aa',
+      neighbourhood: null,
+      city: 'Brighton',
       bedrooms: 2,
+      squareFeet: 650,
+      yearBuilt: null,
       purchasePrice: null,
       archived: false,
     });

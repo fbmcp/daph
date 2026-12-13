@@ -7,15 +7,21 @@ import { Tenure } from '../models/tenure';
 export interface HouseInput {
   address: (string | null);
   archived?: boolean;
+  bathrooms?: (number | null);
   bedrooms: (number | null);
+  city?: (string | null);
+  country?: (string | null);
   monthlyRent: (number | null);
   name: string;
+  neighbourhood?: (string | null);
   nightlyRate: (number | null);
   notes: (string | null);
   postcode: string;
   purchaseDate: (string | null);
   purchasePrice: (number | null);
   rentalMode: RentalMode;
+  squareFeet?: (number | null);
   tenure: Tenure;
   type: PropertyType;
+  yearBuilt?: (number | null);
 }

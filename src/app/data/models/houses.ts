@@ -32,9 +32,17 @@ export interface HouseInput {
   name: string;
   address: string | null;
   postcode: string;
+  /** The part of the city the house is in, such as Kemptown. */
+  neighbourhood: string | null;
+  city: string | null;
+  country: string | null;
   type: PropertyType;
   tenure: Tenure;
   bedrooms: number | null;
+  bathrooms: number | null;
+  /** The internal floor area in square feet. */
+  squareFeet: number | null;
+  yearBuilt: number | null;
   purchasePrice: number | null;
   purchaseDate: string | null;
   rentalMode: RentalMode;

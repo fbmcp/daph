@@ -20,6 +20,8 @@ import {
   EditorKind,
   exactMoney,
   FIELDS,
+  houseLocation,
+  houseSize,
   label,
   money,
   percent,
@@ -57,15 +59,15 @@ const TABS: { id: HouseTab; label: string }[] = [
           <div>
             <span class="eyebrow">
               {{ label(h.rentalMode) }} · {{ label(h.type) }} · {{ label(h.tenure) }}
-              @if (h.bedrooms !== null) {
-                · {{ h.bedrooms }} bed
+              @if (size(h); as sz) {
+                · {{ sz }}
               }
               @if (h.archived) {
                 · archived
               }
             </span>
             <h2>{{ h.name }}</h2>
-            <p class="muted addr">{{ h.address ? h.address + ', ' : '' }}{{ h.postcode }}</p>
+            <p class="muted addr">{{ location(h) }}</p>
           </div>
           <div class="actions">
             <button type="button" class="btn small" (click)="edit('house', h)">Edit</button>
@@ -540,6 +542,8 @@ export class HouseDetail implements OnChanges {
   protected readonly fields = FIELDS;
   protected readonly titles = EDITOR_TITLES;
   protected readonly label = label;
+  protected readonly location = houseLocation;
+  protected readonly size = houseSize;
   protected readonly money = money;
   protected readonly exactMoney = exactMoney;
   protected readonly percent = percent;

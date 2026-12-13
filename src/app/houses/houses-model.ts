@@ -249,9 +249,15 @@ export const FIELDS: Record<EditorKind, readonly FieldSpec[]> = {
       hint: 'Links the house to the market data.',
     },
     { key: 'address', label: 'Address', type: 'text', wide: true },
+    { key: 'neighbourhood', label: 'Neighbourhood', type: 'text', hint: 'The area of the city.' },
+    { key: 'city', label: 'City', type: 'text' },
+    { key: 'country', label: 'Country', type: 'text' },
     { key: 'type', label: 'Type', type: 'select', options: PROPERTY_TYPES },
     { key: 'tenure', label: 'Tenure', type: 'select', options: ['freehold', 'leasehold'] },
     { key: 'bedrooms', label: 'Bedrooms', type: 'number' },
+    { key: 'bathrooms', label: 'Bathrooms', type: 'number' },
+    { key: 'squareFeet', label: 'Square feet', type: 'number', hint: 'Internal floor area.' },
+    { key: 'yearBuilt', label: 'Year built', type: 'number' },
     {
       key: 'rentalMode',
       label: 'Use',
@@ -339,9 +345,15 @@ export function houseDraft(h: House | null): Draft {
     name: text(h?.name),
     postcode: text(h?.postcode),
     address: text(h?.address),
+    neighbourhood: text(h?.neighbourhood),
+    city: text(h?.city),
+    country: text(h?.country),
     type: h?.type ?? 'flat',
     tenure: h?.tenure ?? 'freehold',
     bedrooms: text(h?.bedrooms),
+    bathrooms: text(h?.bathrooms),
+    squareFeet: text(h?.squareFeet),
+    yearBuilt: text(h?.yearBuilt),
     rentalMode: h?.rentalMode ?? 'short-let',
     nightlyRate: text(h?.nightlyRate),
     monthlyRent: text(h?.monthlyRent),
@@ -431,9 +443,15 @@ export function houseInput(d: Draft): HouseInput {
     name: str(d, 'name'),
     postcode: str(d, 'postcode'),
     address: optStr(d, 'address'),
+    neighbourhood: optStr(d, 'neighbourhood'),
+    city: optStr(d, 'city'),
+    country: optStr(d, 'country'),
     type: str(d, 'type') as HouseInput['type'],
     tenure: str(d, 'tenure') as HouseInput['tenure'],
     bedrooms: optNum(d, 'bedrooms'),
+    bathrooms: optNum(d, 'bathrooms'),
+    squareFeet: optNum(d, 'squareFeet'),
+    yearBuilt: optNum(d, 'yearBuilt'),
     rentalMode: str(d, 'rentalMode') as HouseInput['rentalMode'],
     nightlyRate: optNum(d, 'nightlyRate'),
     monthlyRent: optNum(d, 'monthlyRent'),
@@ -487,6 +505,27 @@ export function entryInput(d: Draft): LedgerInput {
 /** A task as "done today", keeping everything else: the one-click "Mark done". */
 export function doneInput(t: MaintenanceTask, today: string): MaintenanceInput {
   return { ...taskInput(taskDraft(t, today)), status: 'done', completedOn: today };
+}
+
+/** Where a house is, on one line: street, neighbourhood, city, postcode, country. */
+export function houseLocation(h: House): string {
+  return [h.address, h.neighbourhood, h.city, h.postcode, h.country].filter((p) => p).join(', ');
+}
+
+/**
+ * A house's size in short: "2 bed · 1 bath · 650 sq ft · built 1890"; empty when nothing is known.
+ * A field the API did not send (an older fbmcp-crud) counts as unknown, like null.
+ */
+export function houseSize(h: House): string {
+  const known = (v: number | null | undefined): v is number => typeof v === 'number';
+  return [
+    known(h.bedrooms) ? `${h.bedrooms} bed` : '',
+    known(h.bathrooms) ? `${h.bathrooms} bath` : '',
+    known(h.squareFeet) ? `${h.squareFeet.toLocaleString('en-GB')} sq ft` : '',
+    known(h.yearBuilt) ? `built ${h.yearBuilt}` : '',
+  ]
+    .filter((p) => p)
+    .join(' · ');
 }
 
 /** The tallest bar of the monthly chart, so each month's bars share one scale. */
