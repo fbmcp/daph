@@ -18,7 +18,7 @@ describe('duration', () => {
 
 describe('labels', () => {
   it('names places and actions, and falls back to the raw word', () => {
-    expect(placeLabel('explore', 'flows')).toBe('Explore › Flows');
+    expect(placeLabel('explore', 'flows')).toBe('Explore › Rules');
     expect(placeLabel('overview', '')).toBe('Overview');
     expect(placeLabel('newpage', 'x')).toBe('newpage › x');
     expect(actionLabel('ai.asked')).toBe('Asked the assistant');

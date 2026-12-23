@@ -155,7 +155,7 @@ const hasRaw = (v: unknown): boolean => v !== null && v !== undefined && v !== '
 
 /**
  * The subjects with a value on both sides. A row count of a workflow the subject is not in is 0 (an incident log has
- * no row for a student with no incidents), but a student with no row in a snapshot of the other workflow still counts
+ * no row for a student with no incidents), but a student with no row in the other workflow still counts
  * as missing: `count` is only read as 0 when the subject is known to the join, so a null count becomes 0 for y and x.
  * When reading from a multi-column screening batch, rows whose only populated values belong to other candidate
  * columns are skipped so `left` and `pairs` match a dedicated 2-column join `[x, y]`.

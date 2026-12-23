@@ -10,9 +10,12 @@ import { WorkflowsRepository } from '../../data/workflows.repository';
 import { PRESET_META, slugifyWorkspace } from '../shared/workspace-resolver';
 import { WorkspaceStore } from '../shared/workspace-store';
 import {
+  ApiPagingKind,
   buildWorkflowConfig,
+  DbDriverKind,
   inferSlotsFromColumns,
   IngestionDraft,
+  IngestionSourceKind,
   PRESET_ROLES,
 } from './preset-blueprints';
 
@@ -31,12 +34,32 @@ export type WizardField =
   | 'workspaceTitle'
   | 'workflowId'
   | 'description'
-  | 'mode'
+  | 'dedupe'
+  | 'key'
   | 'sourceLabel'
   | 'currency'
   | 'subjectField'
+  | 'sourceKind'
+  | 'sourceTerminal'
+  | 'scheduleIntervalSec'
+  | 'dbDriver'
+  | 'dbConnection'
+  | 'dbTable'
+  | 'dbQuery'
+  | 'dbTimeColumn'
+  | 'dbCursorColumn'
+  | 'apiUrl'
+  | 'apiRecords'
+  | 'apiAuthEnv'
+  | 'apiPagingKind'
+  | 'apiPagingParam'
+  | 'apiPagingTokenPointer'
+  | 'apiTimeField'
+  | 'apiCursorField'
+  | 'apiIdField'
   | 'extractKind'
-  | 'parser';
+  | 'parser'
+  | 'decimal';
 
 export type WizardList = 'measureColumns' | 'personalColumns';
 
@@ -48,13 +71,34 @@ export interface WizardState {
   description: string;
   role: string;
   shape: Draft['shape'];
-  mode: Draft['mode'];
+  dedupe: boolean;
+  /** The key fields as typed, comma-separated. */
+  key: string;
   severity: Draft['severity'];
   currency: string;
   sourceLabel: string;
   subjectField: string;
+  sourceKind: IngestionSourceKind;
+  sourceTerminal: string;
+  scheduleIntervalSec: string;
+  dbDriver: DbDriverKind;
+  dbConnection: string;
+  dbTable: string;
+  dbQuery: string;
+  dbTimeColumn: string;
+  dbCursorColumn: string;
+  apiUrl: string;
+  apiRecords: string;
+  apiAuthEnv: string;
+  apiPagingKind: ApiPagingKind;
+  apiPagingParam: string;
+  apiPagingTokenPointer: string;
+  apiTimeField: string;
+  apiCursorField: string;
+  apiIdField: string;
   extractKind: Draft['extractKind'];
   parser: Draft['parser'];
+  decimal: Draft['decimal'];
   columnsRaw: string;
   columns: string[];
   measureColumns: string[];
@@ -89,13 +133,33 @@ const INITIAL: WizardState = {
   description: '',
   role: 'errors',
   shape: 'events',
-  mode: 'append',
+  dedupe: false,
+  key: '',
   severity: 'high',
   currency: 'EUR',
   sourceLabel: 'Terminal',
   subjectField: '',
+  sourceKind: 'files',
+  sourceTerminal: '',
+  scheduleIntervalSec: '',
+  dbDriver: 'postgres',
+  dbConnection: '',
+  dbTable: '',
+  dbQuery: '',
+  dbTimeColumn: '',
+  dbCursorColumn: '',
+  apiUrl: '',
+  apiRecords: '/data',
+  apiAuthEnv: '',
+  apiPagingKind: 'none',
+  apiPagingParam: '',
+  apiPagingTokenPointer: '',
+  apiTimeField: '',
+  apiCursorField: '',
+  apiIdField: '',
   extractKind: 'file',
   parser: 'csv',
+  decimal: '.',
   columnsRaw: '',
   columns: [],
   measureColumns: [],
@@ -156,7 +220,13 @@ export function draftOf(s: WizardState): IngestionDraft {
     preset: s.preset,
     role: s.role,
     shape: s.shape,
-    mode: s.mode,
+    dedupe: s.dedupe,
+    key: s.dedupe
+      ? s.key
+          .split(/[,;]+/)
+          .map((k) => k.trim())
+          .filter(Boolean)
+      : [],
     severity: s.preset === 'monitoring' ? s.severity : undefined,
     currency:
       s.preset === 'hotels' || s.preset === 'financial' || s.preset === 'real-estate'
@@ -165,8 +235,29 @@ export function draftOf(s: WizardState): IngestionDraft {
     sourceLabel: s.sourceLabel,
     subjectField: s.subjectField || undefined,
     subjectLabel: s.sourceLabel || undefined,
+    sourceKind: s.sourceKind,
+    sourceTerminal: s.sourceTerminal || undefined,
+    scheduleIntervalSec: s.scheduleIntervalSec
+      ? Number(s.scheduleIntervalSec) || undefined
+      : undefined,
+    dbDriver: s.dbDriver,
+    dbConnection: s.dbConnection || undefined,
+    dbTable: s.dbTable || undefined,
+    dbQuery: s.dbQuery || undefined,
+    dbTimeColumn: s.dbTimeColumn || undefined,
+    dbCursorColumn: s.dbCursorColumn || undefined,
+    apiUrl: s.apiUrl || undefined,
+    apiRecords: s.apiRecords || undefined,
+    apiAuthEnv: s.apiAuthEnv || undefined,
+    apiPagingKind: s.apiPagingKind,
+    apiPagingParam: s.apiPagingParam || undefined,
+    apiPagingTokenPointer: s.apiPagingTokenPointer || undefined,
+    apiTimeField: s.apiTimeField || undefined,
+    apiCursorField: s.apiCursorField || undefined,
+    apiIdField: s.apiIdField || undefined,
     extractKind: s.extractKind,
     parser: s.parser,
+    decimal: s.parser === 'jsonl' ? '.' : s.decimal,
     columns: s.columns,
     personalColumns: s.personalColumns,
     measureColumns: s.measureColumns,
@@ -206,7 +297,8 @@ export class IngestionWizardBloc extends Bloc<WizardEvent, WizardState> {
           preset: event.preset,
           role: first.id,
           shape: first.defaultShape,
-          mode: first.defaultMode,
+          dedupe: first.defaultDedupe,
+          key: '',
           severity: first.defaultSeverity,
           sourceLabel: PRESET_META[event.preset].defaultEntityLabel,
           ...DEFAULTS[event.preset],
@@ -218,12 +310,18 @@ export class IngestionWizardBloc extends Bloc<WizardEvent, WizardState> {
           ...state,
           role: event.role,
           ...(role
-            ? { shape: role.defaultShape, mode: role.defaultMode, severity: role.defaultSeverity }
+            ? {
+                shape: role.defaultShape,
+                dedupe: role.defaultDedupe,
+                severity: role.defaultSeverity,
+              }
             : {}),
         };
       }
       case 'fieldChanged':
-        return { ...state, [event.field]: event.value };
+        return event.field === 'dedupe'
+          ? { ...state, dedupe: event.value === 'true' }
+          : { ...state, [event.field]: event.value };
       case 'columnsTyped': {
         const columns = event.raw
           .split(/[,\n\t;]+/)

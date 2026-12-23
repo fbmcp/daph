@@ -17,6 +17,10 @@ import {
   GetSummaryTotals$Params,
   listCategoryTotals,
   ListCategoryTotals$Params,
+  listMeasureChanges,
+  ListMeasureChanges$Params,
+  listMeasuresAsOf,
+  ListMeasuresAsOf$Params,
   listMeasureTotals,
   ListMeasureTotals$Params,
   queryAnalytics,
@@ -37,7 +41,9 @@ import type {
   CategoryTotalPage,
   Join,
   JoinRequest,
+  MeasureChanges,
   MeasureDistribution,
+  MeasuresAsOf,
   MeasureTotalPage,
   QueryRequest,
   QueryResponse,
@@ -118,6 +124,20 @@ export class AnalyticsRepository {
   measureDistribution(params: GetMeasureDistribution$Params): Promise<MeasureDistribution> {
     return this.cache.read('measure-dist:' + JSON.stringify(params), () =>
       this.api.invoke(getMeasureDistribution, params),
+    );
+  }
+
+  /** A dedupe workflow's measure per UTC day as it stood at an earlier time (booking pace). */
+  measuresAsOf(params: ListMeasuresAsOf$Params): Promise<MeasuresAsOf> {
+    return this.cache.read('measures-asof:' + JSON.stringify(params), () =>
+      this.api.invoke(listMeasuresAsOf, params),
+    );
+  }
+
+  /** Automatically scored shifts in measure means between the latest two exports of a workflow. */
+  measureChanges(params: ListMeasureChanges$Params): Promise<MeasureChanges> {
+    return this.cache.read('measure-changes:' + JSON.stringify(params), () =>
+      this.api.invoke(listMeasureChanges, params),
     );
   }
 

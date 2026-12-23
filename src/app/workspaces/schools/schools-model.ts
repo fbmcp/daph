@@ -79,7 +79,7 @@ export function resolveSchoolsRoles(ws: WorkspaceDef): SchoolsRoles {
   const incidents = workflowByRole(ws, 'incidents');
   const piiCount = personalFields(ws.workflows.map((w) => w.dataset)).size;
 
-  const subjectField = ws.subjectField ?? directory?.dataset.key ?? 'student_id';
+  const subjectField = ws.subjectField ?? directory?.dataset.key[0] ?? 'student_id';
   const subjectLabel =
     ws.workflows.find((w) => w.dataset.subject?.label)?.dataset.subject?.label ?? 'Subject';
 

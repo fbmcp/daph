@@ -20,6 +20,8 @@ import {
   versionWarning,
   whyNot,
   withId,
+  suggestedDecimal,
+  withDecimal,
 } from './sandbox-model';
 
 const line = (over: Partial<SandboxLineDto>): SandboxLineDto => ({
@@ -223,12 +225,12 @@ describe('header text', () => {
     expect(truncatedNote(5000, 40000, 'matched rows')).toBe(
       'Showing the first 5,000 of 40,000 matched rows; the counts cover all.',
     );
-    expect(truncatedNote(3, 3, 'flows')).toBeNull();
+    expect(truncatedNote(3, 3, 'cases')).toBeNull();
   });
 
   it('says when the engine stopped at its line limit', () => {
     expect(limitNote({ lines: { limited: true, maxRecords: 50000 } })).toBe(
-      'The sandbox reads at most 50,000 lines, so it stopped there: every count, row and flow is about those lines.',
+      'The sandbox reads at most 50,000 lines, so it stopped there: every count, record and case is about those lines.',
     );
     expect(limitNote({ lines: { limited: false, maxRecords: 50000 } })).toBeNull();
     expect(limitNote({})).toBeNull();
@@ -241,6 +243,19 @@ describe('header text', () => {
         lines: { total: 1204, matched: 37 },
         ruleRowsTotal: 12,
       }),
-    ).toBe('2 files read, 1,204 lines, 37 matched, 12 flows');
+    ).toBe('2 files read, 1,204 lines, 37 matched, 12 rule cases');
+  });
+});
+
+describe('the decimal mark a warning asks for', () => {
+  const warning = 'amount: 3 values such as \'1,5\' are numbers only; set parse.decimal to ","';
+
+  it('is read from the warning and written into the config', () => {
+    expect(suggestedDecimal(warning)).toBe(',');
+    expect(suggestedDecimal('something else')).toBeNull();
+    expect(JSON.parse(withDecimal('{"parse":{"parser":"csv"}}', ','))).toEqual({
+      parse: { parser: 'csv', decimal: ',' },
+    });
+    expect(withDecimal('not json', ',')).toBe('not json');
   });
 });

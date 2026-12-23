@@ -67,6 +67,10 @@ export function resolveRealEstateRoles(ws: WorkspaceDef): RealEstateRoles {
 
 const INT = new Intl.NumberFormat();
 
+export function currencySymbol(currency = 'GBP'): string {
+  return currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : currency === 'USD' ? '$' : currency;
+}
+
 export function formatPropertyMoney(v: number, currency = 'GBP'): string {
   const sym =
     currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : currency === 'USD' ? '$' : `${currency} `;

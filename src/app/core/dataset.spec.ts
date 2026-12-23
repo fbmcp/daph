@@ -22,16 +22,26 @@ describe('dataset', () => {
 
   it('reads a records dataset', () => {
     expect(kyc.shape).toBe('records');
-    expect(kyc.key).toBe('subject_id');
+    expect(kyc.key).toEqual(['subject_id']);
+    expect(kyc.dedupe).toBe(false);
     expect(kyc.sourceLabel).toBe('Site');
+  });
+
+  it('reads dedupe and a key of several fields', () => {
+    const d = datasetOf({
+      dataset: { shape: 'measurements', dedupe: true, key: ['symbol', '@time', 7, ' '] },
+    });
+    expect(d.dedupe).toBe(true);
+    expect(d.key).toEqual(['symbol', '@time']);
+    expect(isTimed(datasetOf({ dataset: { shape: 'events', dedupe: true } }))).toBe(true);
   });
 
   it('treats a workflow without a dataset as events', () => {
     expect(empty).toEqual({
       shape: 'events',
-      mode: 'append',
+      dedupe: false,
       group: undefined,
-      key: undefined,
+      key: [],
       fields: {},
       fieldMeta: {},
       sourceLabel: undefined,

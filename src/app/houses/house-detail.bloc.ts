@@ -29,6 +29,10 @@ export interface HouseDetailState {
   ws: WorkspaceDef | null;
   houseId: string;
   editor: Editor | null;
+  /** How the bookings tab shows the bookings. */
+  bookingsView: 'list' | 'calendar';
+  /** The calendar's month ("2026-12"); null: the month of the data clock's today. */
+  month: string | null;
   /** The last thing done, or why it failed. */
   message: { kind: 'ok' | 'error'; text: string } | null;
 }
@@ -39,7 +43,11 @@ export type HouseDetailEvent =
       type: 'editPressed';
       kind: EditorKind;
       record: House | Booking | MaintenanceTask | LedgerEntry | null;
+      /** For a new record: the date it starts on (a booking's check-in), instead of today. */
+      on?: string;
     }
+  | { type: 'bookingsViewPicked'; view: 'list' | 'calendar' }
+  | { type: 'monthPicked'; month: string | null }
   | { type: 'savePressed' }
   | { type: 'deletePressed'; kind: EditorKind; id: string }
   | { type: 'markDonePressed'; task: MaintenanceTask }
@@ -99,7 +107,14 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   });
 
   constructor() {
-    super({ ws: null, houseId: '', editor: null, message: null });
+    super({
+      ws: null,
+      houseId: '',
+      editor: null,
+      bookingsView: 'list',
+      month: null,
+      message: null,
+    });
   }
 
   protected reduce(state: HouseDetailState, event: HouseDetailEvent): HouseDetailState {
@@ -116,6 +131,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
               ws: event.ws,
               houseId: event.houseId,
               message: event.houseId === state.houseId ? state.message : null,
+              month: event.houseId === state.houseId ? state.month : null,
             };
       case 'editPressed':
         return {
@@ -124,11 +140,18 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
           editor: {
             kind: event.kind,
             id: event.record?.id ?? null,
-            draft: draftOf(event.kind, event.record),
+            draft: draftOf(event.kind, event.record, event.on),
             problem: null,
             saving: false,
           },
         };
+      case 'bookingsViewPicked':
+        return event.view === state.bookingsView ? state : { ...state, bookingsView: event.view };
+      case 'monthPicked':
+        return event.month === state.month ? state : { ...state, month: event.month };
+      case 'deletePressed':
+        // A form left open over the record being deleted would save to nothing.
+        return state.editor?.id === event.id ? { ...state, editor: null } : state;
       case 'written':
         return { ...state, message: { kind: event.ok ? 'ok' : 'error', text: event.text } };
       default:
@@ -293,8 +316,12 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   }
 }
 
-function draftOf(kind: EditorKind, record: House | Booking | MaintenanceTask | LedgerEntry | null) {
-  const t = today();
+function draftOf(
+  kind: EditorKind,
+  record: House | Booking | MaintenanceTask | LedgerEntry | null,
+  on?: string,
+) {
+  const t = on ?? today();
   switch (kind) {
     case 'house':
       return houseDraft(record as House | null);

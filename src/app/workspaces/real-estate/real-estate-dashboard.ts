@@ -5,14 +5,15 @@ import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@a
 import { GridChart } from '../../charts/grid-chart';
 import { TimeChart } from '../../charts/time-chart';
 import { RowDrawer } from '../../graphs/row-drawer';
+import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
 import { plural } from '../../core/dataset';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
-import { WorkspaceFlows } from '../shared/workspace-flows';
+import { RuleSections } from '../shared/rule-sections';
 import { WorkspaceDef } from '../shared/workspace-resolver';
-import { RealEstateConfig } from './real-estate-model';
+import { currencySymbol, RealEstateConfig } from './real-estate-model';
 import { RealEstateBloc } from './real-estate.bloc';
 
 /**
@@ -27,7 +28,7 @@ import { RealEstateBloc } from './real-estate.bloc';
   providers: [RealEstateBloc],
   host: { class: 'dash' },
   imports: [
-    WorkspaceFlows,
+    RuleSections,
     DrillBreadcrumbBar,
     KpiRibbon,
     TimeChart,
@@ -35,6 +36,7 @@ import { RealEstateBloc } from './real-estate.bloc';
     FacetPanel,
     RowsTable,
     RowDrawer,
+    LookButton,
   ],
   template: `
     <div class="scope">
@@ -60,11 +62,11 @@ import { RealEstateBloc } from './real-estate.bloc';
       </div>
     }
 
-    <app-kpi-ribbon [items]="bloc.kpis()" />
+    <app-kpi-ribbon [items]="bloc.kpis()" [looks]="bloc.kpiLooks()" />
 
     <!-- Row 1: Monthly Market Trend (~55%) + Geographic Drill-Down (~45%) -->
     <section class="block">
-      <span class="eyebrow">01 · Over time</span>
+      <span class="eyebrow">01 · Market trend</span>
       <div class="row-1">
         <section class="panel trend-panel">
           <header class="p-head">
@@ -90,6 +92,7 @@ import { RealEstateBloc } from './real-estate.bloc';
                 Median Price
               </button>
             </div>
+            <app-look [look]="bloc.looks().trend" />
           </header>
           @if (bloc.trendChart(); as tc) {
             <app-time-chart
@@ -130,7 +133,7 @@ import { RealEstateBloc } from './real-estate.bloc';
                 [class.on]="bloc.state().geoMetric === 'p50'"
                 (click)="bloc.add({ type: 'geoMetricSet', metric: 'p50' })"
               >
-                Median £
+                Median {{ currencySymbol(bloc.roles().currency) }}
               </button>
             </div>
           </div>
@@ -140,14 +143,15 @@ import { RealEstateBloc } from './real-estate.bloc';
             [rows]="bloc.geoRows()"
             [loading]="bloc.geoLoading()"
             (pick)="bloc.add({ type: 'geoPicked', value: $event })"
-          />
+            ><app-look [look]="bloc.looks().geo"
+          /></app-facet-panel>
         </section>
       </div>
     </section>
 
     <!-- Row 2: 3-Column Valuation & Composition Matrix -->
     <section class="block">
-      <span class="eyebrow">02 · Breakdown</span>
+      <span class="eyebrow">02 · Valuation &amp; mix</span>
       <div class="row-2">
         <app-facet-panel
           title="Price bands"
@@ -155,7 +159,8 @@ import { RealEstateBloc } from './real-estate.bloc';
           [rows]="bloc.bandRows()"
           [loading]="bloc.bandLoading()"
           (pick)="bloc.add({ type: 'priceBandPicked', value: $event })"
-        />
+          ><app-look [look]="bloc.looks().band"
+        /></app-facet-panel>
 
         <section class="panel grid-panel">
           <header class="p-head">
@@ -163,6 +168,7 @@ import { RealEstateBloc } from './real-estate.bloc';
               <h2>Median price: Type × Tenure</h2>
               <p class="faint sub">Valuation matrix across property type &amp; tenure</p>
             </div>
+            <app-look [look]="bloc.looks().valuation" />
           </header>
           @if (bloc.valuationGrid(); as vg) {
             <app-grid-chart [data]="vg" />
@@ -191,21 +197,18 @@ import { RealEstateBloc } from './real-estate.bloc';
             [rows]="bloc.compRows()"
             [loading]="bloc.compLoading()"
             (pick)="bloc.add({ type: 'compPicked', value: $event })"
-          />
+            ><app-look [look]="bloc.looks().comp"
+          /></app-facet-panel>
         </section>
       </div>
     </section>
 
-    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
-    <app-workspace-flows
-      [workspace]="bloc.workspace()"
-      eyebrow="Rules · Flows"
-      [sourceLabel]="bloc.workspace().sourceLabel"
-    />
+    <!-- One section per rule of the workspace: its question and its answer for the same period. -->
+    <app-rule-sections [workspace]="bloc.workspace()" [entityField]="bloc.topGeoField()" />
 
     <!-- Row 3: Property Sales Ledger & Registry Drawer -->
     <section class="block">
-      <span class="eyebrow">03 · Records</span>
+      <span class="eyebrow">03 · Sales registry</span>
       <section class="panel ledger-panel">
         <div class="panel-head">
           <div>
@@ -362,6 +365,7 @@ import { RealEstateBloc } from './real-estate.bloc';
 export class RealEstateDashboard implements OnChanges {
   protected readonly bloc = inject(RealEstateBloc);
   protected readonly plural = plural;
+  protected readonly currencySymbol = currencySymbol;
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly config = input<Partial<RealEstateConfig>>({});

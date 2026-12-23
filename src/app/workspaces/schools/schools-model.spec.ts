@@ -16,7 +16,7 @@ describe('schools-model', () => {
       dataset: {
         group: 'Subjects',
         shape: 'records',
-        mode: 'snapshot',
+        dedupe: true,
         subject: { field: 'subject_id', label: 'Subject' },
         fields: {
           subject_id: 'id',
@@ -41,7 +41,7 @@ describe('schools-model', () => {
       dataset: {
         group: 'Subjects',
         shape: 'measurements',
-        mode: 'snapshot',
+        dedupe: true,
         subject: { field: 'subject_id', label: 'Subject' },
         fields: { subject_id: 'id', subject: 'dimension', score: 'measure' },
         dashboard: {

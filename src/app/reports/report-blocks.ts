@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { DashboardTile, TileSpec } from '../data/dashboard-types';
-import type { ReportBlock, ReportContent, ReportDocument } from '../data/models/reports';
+import type { ReportBlock, ReportContent, ReportDocument, ReportKpi } from '../data/models/reports';
 import { withoutNotes } from '../ai/chat-memory';
 
 /** A new block id: short, unique enough within one report. */
@@ -34,6 +34,13 @@ export const chart = (spec: TileSpec, caption?: string): ReportBlock => ({
 });
 
 export const pageBreak = (): ReportBlock => ({ id: blockId(), type: 'pageBreak' });
+
+export const kpisBlock = (kpis: ReportKpi[], title?: string): ReportBlock => ({
+  id: blockId(),
+  type: 'kpis',
+  ...(title ? { title } : {}),
+  kpis: kpis.slice(0, 8),
+});
 
 /** An assistant answer as report blocks: the question as a heading, the finding, then its charts. */
 export function blocksFromAnswer(
@@ -121,21 +128,83 @@ export const TEMPLATES: ReportTemplate[] = [
     ],
   },
   {
-    id: 'monthly-occupancy',
+    id: 'monthly-owners-pack',
     preset: 'hotels',
-    title: 'Monthly occupancy',
-    description: 'Occupancy, revenue, channels and cancellations for the month.',
+    title: "Monthly owner's pack",
+    description:
+      'Executive summary, RevPAR/TRevPAR/GOPPAR, USALI P&L flow-through and property benchmarking.',
     range: 'last_30d',
     sections: [
-      { heading: 'Summary', ask: 'How did occupancy and revenue change compared with last month?' },
       {
-        heading: 'Occupancy and rates',
-        ask: 'What were occupancy, ADR and RevPAR over the month?',
+        heading: 'Executive summary',
+        ask: 'How did occupancy, RevPAR, revenue and GOP change compared with last year?',
       },
-      { heading: 'Channels', ask: 'Which booking channels brought the most revenue?' },
       {
-        heading: 'Cancellations',
-        ask: 'Is the cancellation rate going up, and from which channels?',
+        heading: 'Occupancy, ADR and RevPAR',
+        ask: 'What were occupancy, ADR, RevPAR and TRevPAR across the portfolio?',
+      },
+      {
+        heading: 'USALI P&L and flow-through',
+        ask: 'How did departmental profit, GOP margin, EBITDA and NOI perform?',
+      },
+      {
+        heading: 'Commercial mix and cancellations',
+        ask: 'Which channels and market segments drove revenue, and where is cancellation risk highest?',
+      },
+      {
+        heading: 'Property benchmarking',
+        ask: 'Which properties led or lagged on RevPAR, GOPPAR and NOI?',
+      },
+    ],
+  },
+  {
+    id: 'weekly-revenue-pace',
+    preset: 'hotels',
+    title: 'Weekly revenue & pace brief',
+    description: 'On-the-books pace, channel pickup, compression dates and daily PMS flows.',
+    range: 'last_7d',
+    sections: [
+      {
+        heading: 'Pickup and pace summary',
+        ask: 'How did on-the-books bookings, revenue and pickup ADR move over the last 7 and 30 days?',
+      },
+      {
+        heading: 'Channel pickup',
+        ask: 'Which distribution channels and segments generated the strongest net pickup?',
+      },
+      {
+        heading: 'Compression and soft dates',
+        ask: 'Which upcoming stay dates are compressed above 85% occupancy or soft below 50%?',
+      },
+      {
+        heading: 'Daily PMS flows and wash',
+        ask: 'How are arrivals, departures, cancellations and no-shows trending?',
+      },
+    ],
+  },
+  {
+    id: 'commercial-channel-audit',
+    preset: 'hotels',
+    title: 'Commercial & channel audit',
+    description:
+      'Direct vs. OTA mix, rate dispersion (p10–p90), and lead-time cancellation exposure.',
+    range: 'last_90d',
+    sections: [
+      {
+        heading: 'Channel & segment mix',
+        ask: 'How is revenue split across direct, OTA, corporate and wholesale channels?',
+      },
+      {
+        heading: 'Rate dispersion and leakage',
+        ask: 'Where is ADR dispersion widest (p10 vs. median vs. p90), and which segments show rate leakage?',
+      },
+      {
+        heading: 'Cancellation & deposit risk',
+        ask: 'Which lead-time bands and deposit types carry the highest cancellation rates?',
+      },
+      {
+        heading: 'Recommended actions',
+        ask: 'What pricing, channel-mix or cancellation-policy changes should revenue management prioritize?',
       },
     ],
   },
@@ -188,5 +257,39 @@ export function fromTemplate(t: ReportTemplate): ReportContent {
       heading(s.heading, 1),
       { ...paragraph(''), text: '', title: s.ask },
     ]),
+  };
+}
+
+/**
+ * Hydrates a report template with the active workspace scope (custom dates, entity suffix, and live headline figures)
+ * so executives can jump straight from a dashboard into a pre-scoped PDF/DOCX briefing.
+ */
+export function fromTemplateWithContext(
+  t: ReportTemplate,
+  opts: {
+    titleSuffix?: string;
+    from?: string;
+    to?: string;
+    kpis?: ReportKpi[];
+    summaryNote?: string;
+  },
+): ReportContent {
+  const base = fromTemplate(t);
+  const title = opts.titleSuffix ? `${t.title} — ${opts.titleSuffix}` : t.title;
+  const prefix: ReportBlock[] = [];
+  if (opts.summaryNote?.trim()) {
+    prefix.push(paragraph(opts.summaryNote.trim()));
+  }
+  if (opts.kpis?.length) {
+    prefix.push(kpisBlock(opts.kpis, 'Key figures'));
+  }
+  const hasFixed = !!(opts.from && opts.to);
+  return {
+    ...base,
+    title: title.slice(0, 120),
+    range: hasFixed ? null : base.range,
+    from: hasFixed ? opts.from! : null,
+    to: hasFixed ? opts.to! : null,
+    blocks: [...prefix, ...base.blocks],
   };
 }

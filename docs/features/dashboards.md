@@ -1,7 +1,7 @@
 # Dashboards
 
 A dashboard is a page of tiles (small charts) that a user arranges for themselves: the numbers they look at every
-day, without setting up the Workbench each time. Dashboards work with or without an assistant
+day, without setting up the same chart each time. Dashboards work with or without an assistant
 ([ai-mode.md](ai-mode.md)); the assistant is one more way to make tiles.
 
 The page is `/dashboards` and `/dashboards/<id>`, in the header for everyone signed in with a usable license.
@@ -9,7 +9,7 @@ The page is `/dashboards` and `/dashboards/<id>`, in the header for everyone sig
 ## Three ways to make a tile
 
 1. **Add tile** from the dashboard, an empty place in the grid or `/dashboards?add=1`. The form asks, in plain words:
-   - what to show: Events, Sources, Categories, Numbers, Measures, Flows or Status;
+   - what to show: Events, Sources, Categories, Numbers, Measures, Rules or Status;
    - the workflows: all, one, or a set of 2 to 20 for the tiles that take a set;
    - for a value by group: the value, the aggregation and the field to group by, optionally a field of another
      workflow linked by the subject;
@@ -20,7 +20,7 @@ The page is `/dashboards` and `/dashboards/<id>`, in the header for everyone sig
    A preview draws the tile with real data while the user picks. "Add tile" has fbmcp-c check the tile, then adds it to
    the open dashboard or makes a first one.
 
-2. **Pin from the Workbench.** The **Pin** button keeps the analyzer's current view for the current workflow and range,
+2. **Pin from Look closer.** The **Pin** button keeps the panel's current view for the current workflow and range,
    in an existing dashboard or a new one.
 
 3. **Ask** the assistant, and keep a tile from the answer ([ai-mode.md](ai-mode.md)).

@@ -33,7 +33,6 @@ describe('workspace-resolver', () => {
       wf('monitoring-warnings', {
         group: 'Monitoring',
         shape: 'events',
-        mode: 'append',
         source: { label: 'Terminal' },
         dashboard: {
           preset: 'monitoring',
@@ -45,7 +44,6 @@ describe('workspace-resolver', () => {
       wf('monitoring-crashes', {
         group: 'Monitoring',
         shape: 'events',
-        mode: 'append',
         source: { label: 'Terminal' },
         dashboard: {
           preset: 'monitoring',
@@ -57,7 +55,7 @@ describe('workspace-resolver', () => {
       wf('entity-monthly', {
         group: 'Entities',
         shape: 'measurements',
-        mode: 'snapshot',
+        dedupe: true,
         subject: { field: 'entity_id', label: 'Entity' },
         dashboard: {
           preset: 'hotels',
@@ -70,7 +68,7 @@ describe('workspace-resolver', () => {
       wf('entity-records', {
         group: 'Entities',
         shape: 'events',
-        mode: 'snapshot',
+        dedupe: true,
         subject: { field: 'entity_id', label: 'Entity' },
         dashboard: {
           preset: 'hotels',
@@ -82,7 +80,7 @@ describe('workspace-resolver', () => {
       wf('series-klines', {
         group: 'Series',
         shape: 'measurements',
-        mode: 'snapshot',
+        dedupe: true,
         source: { label: 'Symbol' },
         dashboard: {
           preset: 'financial',
@@ -94,7 +92,7 @@ describe('workspace-resolver', () => {
       wf('real-estate-uk-ppd', {
         group: 'Transactions',
         shape: 'events',
-        mode: 'snapshot',
+        dedupe: true,
         dashboard: {
           preset: 'real-estate',
           title: 'Transactions',
@@ -105,7 +103,7 @@ describe('workspace-resolver', () => {
       wf('subject-directory', {
         group: 'Subjects',
         shape: 'records',
-        mode: 'snapshot',
+        dedupe: true,
         subject: { field: 'subject_id', label: 'Subject' },
         dashboard: { preset: 'schools', title: 'Subjects', role: 'directory' },
       }),
@@ -205,12 +203,10 @@ describe('workspace-resolver', () => {
     const list = resolveWorkspaces([
       wf('reboots', {
         shape: 'events',
-        mode: 'append',
         dashboard: { preset: 'monitoring', title: 'Terminal Overview', role: 'reboots' },
       }),
       wf('terminal-modes', {
         shape: 'events',
-        mode: 'append',
         dashboard: { preset: 'monitoring', title: 'Terminal Overview', role: 'rules' },
       }),
     ]);

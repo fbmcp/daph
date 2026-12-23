@@ -7,8 +7,8 @@ and run sections.
 ## The usual day and the clock
 
 Every event signal compares **the last 24 hours** with **the usual day**: the average of the 14 whole UTC days before
-today. This holds for time-based event workflows. Records, measurements and snapshots have no usual day and get no
-event or source signal.
+today. This holds for time-based event workflows, `dedupe` ones included: they count each row once. Records and
+measurements have no usual day and get no event or source signal.
 
 The windows count back from the newest ingested data, not from the clock:
 
@@ -27,14 +27,14 @@ a missing key uses the portal-wide value. Besides the eight thresholds, Detectio
 (0.5), the length of the usual day (14 days), when an agent is offline (15 minutes) and a run stopped (10 minutes), the
 most items listed (8), the Monitoring limits, the heatmap's fewest extra events (5) and when data counts as live (1 hour).
 
-| Signal        | Listed when                                                                                                        | Score     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ | --------- |
-| Events spike  | The last 24 hours have at least 2× the usual day, and at least 100 events more. Names the terminal that dominates. | the ratio |
-| Terminal      | A terminal has at least 4× its own usual day, and at least 200 events more. Not repeated when the spike names it.  | the ratio |
-| Flows fail    | The failed and timed-out share is at least 2× the usual share, with at least 20 of them.                           | the ratio |
-| Flows slow    | p95 is at least 1.5× the usual p95, over at least 20 timed flows.                                                  | the ratio |
-| Agent offline | An enabled agent is offline, or unseen for 15 minutes.                                                             | first     |
-| Run failed    | A run failed or was abandoned in the last 24 hours; three or more become one item.                                 | after     |
+| Signal         | Listed when                                                                                                                                                                                             | Score     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Events spike   | The last 24 hours have at least 2× the usual day, and at least 100 events more. Names the terminal that dominates.                                                                                      | the ratio |
+| Terminal       | A terminal has at least 4× its own usual day, and at least 200 events more. Not repeated when the spike names it.                                                                                       | the ratio |
+| Rule problems  | The share of cases a rule calls a problem is at least 2× the usual share, with at least 20 of them. When every case is a problem (an outage), the time they lasted is at least 2× the usual time a day. | the ratio |
+| Rule is slower | The slowest 5% of a rule's cases take at least 1.5× as long as usual, over at least 20 cases with a length.                                                                                             | the ratio |
+| Agent offline  | An enabled agent is offline, or unseen for 15 minutes.                                                                                                                                                  | first     |
+| Run failed     | A run failed or was abandoned in the last 24 hours; three or more become one item.                                                                                                                      | after     |
 
 The Monitoring dashboard's fleet cards use the same terminal and events thresholds, and take the overrides of the
 workflow that stands out most on that terminal.

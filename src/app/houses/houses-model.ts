@@ -410,6 +410,91 @@ export function addDays(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** The month `n` months after `yyyyMm` ("2026-12", 1 → "2027-01"). */
+export function shiftMonth(yyyyMm: string, n: number): string {
+  const d = new Date(yyyyMm + '-01T00:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+}
+
+const MONTH_YEAR = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "December 2026". */
+export const monthTitle = (yyyyMm: string): string =>
+  MONTH_YEAR.format(new Date(yyyyMm + '-01T00:00:00Z'));
+
+/** One booking's piece inside one calendar week. */
+export interface CalendarBar {
+  booking: Booking;
+  /** Day of the week the piece starts on: 0 is Monday. */
+  col: number;
+  /** Nights it covers in this week. */
+  span: number;
+  /** Row inside the week, so bookings that share a night do not cover each other. */
+  lane: number;
+  /** The check-in night is in this week (the piece is not carried over from last week). */
+  starts: boolean;
+  /** The last night is in this week. */
+  ends: boolean;
+}
+
+export interface CalendarWeek {
+  days: { iso: string; inMonth: boolean }[];
+  bars: CalendarBar[];
+  lanes: number;
+}
+
+/**
+ * The weeks of a month, Monday first, with the bookings drawn over their nights. A booking holds the nights from its
+ * check-in to the night before its check-out, so the check-out day is free for the next guest.
+ */
+export function monthGrid(yyyyMm: string, bookings: readonly Booking[]): CalendarWeek[] {
+  const first = yyyyMm + '-01';
+  const last = addDays(shiftMonth(yyyyMm, 1) + '-01', -1);
+  const weekday = (new Date(first + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  // Not cancelled first, so the bookings that count keep the top rows.
+  const order = [...bookings].sort(
+    (a, b) =>
+      Number(a.status === 'cancelled') - Number(b.status === 'cancelled') ||
+      a.checkIn.localeCompare(b.checkIn),
+  );
+  const weeks: CalendarWeek[] = [];
+  for (let start = addDays(first, -weekday); start <= last; start = addDays(start, 7)) {
+    const end = addDays(start, 7);
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const iso = addDays(start, i);
+      return { iso, inMonth: iso.slice(0, 7) === yyyyMm };
+    });
+    const taken: boolean[][] = [];
+    const bars: CalendarBar[] = [];
+    for (const b of order) {
+      const from = b.checkIn > start ? b.checkIn : start;
+      const to = b.checkOut < end ? b.checkOut : end;
+      if (from >= to) continue;
+      const col = daysBetween(start, from);
+      const span = daysBetween(from, to);
+      let lane = 0;
+      while (taken[lane]?.slice(col, col + span).some(Boolean)) lane++;
+      taken[lane] ??= [];
+      for (let i = col; i < col + span; i++) taken[lane]![i] = true;
+      bars.push({
+        booking: b,
+        col,
+        span,
+        lane,
+        starts: b.checkIn >= start,
+        ends: b.checkOut <= end,
+      });
+    }
+    weeks.push({ days, bars, lanes: taken.length });
+  }
+  return weeks;
+}
+
 /** What is wrong with a draft before it is sent, or null. The API checks again. */
 export function draftProblem(kind: EditorKind, d: Draft): string | null {
   for (const f of FIELDS[kind]) {

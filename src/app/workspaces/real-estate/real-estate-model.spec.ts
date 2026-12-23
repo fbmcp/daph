@@ -22,7 +22,7 @@ describe('real-estate-model', () => {
       dataset: {
         group: 'Transactions',
         shape: 'events',
-        mode: 'snapshot',
+        dedupe: true,
         fields: {
           price: { role: 'measure', format: 'currency', unit: 'GBP', defaultAgg: 'p50' },
           county: 'dimension',

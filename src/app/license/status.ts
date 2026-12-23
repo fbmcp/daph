@@ -98,9 +98,13 @@ export function licenseWarnings(
   const agents = (server?.agents ?? []).filter(
     (a) =>
       !a.disabled &&
-      [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp, a.licenses?.fbmdr].some(
+      ([a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp, a.licenses?.fbmdr].some(
         (m) => m?.state && m.state !== 'Valid',
-      ),
+      ) ||
+        // Only workflows that read an API or a database need these two: having none is fine.
+        [a.licenses?.fbma, a.licenses?.fbmq].some(
+          (m) => m?.state && m.state !== 'Valid' && m.state !== 'Missing',
+        )),
   ).length;
   if (agents > 0) {
     lines.push(

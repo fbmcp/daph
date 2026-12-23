@@ -265,7 +265,7 @@ export function truncatedNote(
 export function limitNote(r: SandboxRunResponse): string | null {
   if (!r.lines?.limited) return null;
   const max = new Intl.NumberFormat('en').format(Number(r.lines.maxRecords ?? 0));
-  return `The sandbox reads at most ${max} lines, so it stopped there: every count, row and flow is about those lines.`;
+  return `The sandbox reads at most ${max} lines, so it stopped there: every count, record and case is about those lines.`;
 }
 
 /** The run's counts for the result head. */
@@ -280,7 +280,7 @@ export function headline(r: SandboxRunResponse): string {
     `${fmt(total)} ${total === 1 ? 'line' : 'lines'}`,
     `${fmt(matched)} matched`,
   ];
-  if (flows > 0) parts.push(`${fmt(flows)} ${flows === 1 ? 'flow' : 'flows'}`);
+  if (flows > 0) parts.push(`${fmt(flows)} ${flows === 1 ? 'rule case' : 'rule cases'}`);
   return parts.join(', ');
 }
 
@@ -297,5 +297,22 @@ export function stoppedText(r: SandboxRunResponse): string | null {
       return r.message ?? 'The run failed.';
     default:
       return null;
+  }
+}
+
+/** The decimal mark a run warning asks for (`set parse.decimal to ","`), or null. */
+export function suggestedDecimal(warning: string): '.' | ',' | null {
+  const mark = /set parse\.decimal to "([.,])"/.exec(warning)?.[1];
+  return mark === '.' || mark === ',' ? mark : null;
+}
+
+/** The config text with `parse.decimal` set. Unreadable JSON is returned as it is. */
+export function withDecimal(text: string, mark: '.' | ','): string {
+  try {
+    const config = JSON.parse(text) as { parse?: Record<string, unknown> };
+    config.parse = { ...config.parse, decimal: mark };
+    return JSON.stringify(config, null, 2);
+  } catch {
+    return text;
   }
 }

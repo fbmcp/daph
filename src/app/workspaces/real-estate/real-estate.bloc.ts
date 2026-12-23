@@ -3,6 +3,7 @@
 
 import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
+import { figureLook, lookOf } from '../../look/look';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -103,6 +104,8 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
   readonly topGeoLabel = computed(
     () => this.geoTabs().find((t) => t.field === primaryGeo(this.roles()))?.label ?? 'Region',
   );
+  /** The field the picked entity is a value of: the top geographic level. */
+  readonly topGeoField = computed(() => primaryGeo(this.roles()));
   readonly compTabs = computed(() => compTabs(this.roles()));
   readonly compLabel = computed(
     () => this.compTabs().find((t) => t.field === this.compField())?.label ?? this.compField(),
@@ -164,6 +167,25 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
     compRows(this.compRead.value(), this.roles(), this.compField(), this.url()),
   );
   readonly ledgerAttrs = computed(() => ledgerAttrs(this.roles(), this.url()));
+
+  /** What "Look closer" opens for each chart: the query it was drawn with. */
+  readonly looks = computed(() => ({
+    trend: lookOf(this.trendRead.query(), this.state().trendMode === 'median' ? 'p50' : 'n'),
+    geo: lookOf(this.geoRead.query()),
+    band: lookOf(this.bandRead.query()),
+    valuation: lookOf(this.valuationRead.query()),
+    comp: lookOf(this.compRead.query()),
+  }));
+  readonly kpiLooks = computed(() => {
+    const q = this.summaryRead.query();
+    return {
+      median: figureLook(q, 'p50'),
+      avg: figureLook(q, 'avg'),
+      value: figureLook(q, 'sum'),
+      volume: figureLook(q, 'n'),
+      p90: figureLook(q, 'p90'),
+    };
+  });
 
   /** True when a read failed; its panel then shows no data. */
   readonly failed = computed(() =>

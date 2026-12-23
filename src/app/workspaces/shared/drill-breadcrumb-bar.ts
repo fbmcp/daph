@@ -169,110 +169,100 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       </div>
 
       <!-- What is shown: the pickers first, then a chip for each pick that no picker shows. -->
-      <div class="what" aria-label="Active drill-down dimensions">
-        @if (entities().length) {
-          <label class="entity-pick">
-            <select
-              class="input small"
-              [attr.aria-label]="plural(label()) + ' filter'"
-              [value]="bloc.url().entity ?? ''"
-              (change)="
-                bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
-              "
-            >
-              <option value="">
-                All {{ plural(label()).toLowerCase() }} ({{ entities().length }})
-              </option>
-              @for (e of entities(); track e) {
-                <option [value]="e">{{ e }}</option>
-              }
-            </select>
-          </label>
-        }
-
-        @if (showCompare()) {
-          <button
-            type="button"
-            class="btn small"
-            [class.primary]="bloc.url().compare"
-            (click)="bloc.add({ type: 'compareToggled' })"
-          >
-            {{ compareLabel() }}
-          </button>
-        }
-
-        <ng-content />
-
-        @if (!entities().length) {
-          @if (bloc.url().entity; as ent) {
-            <span class="chip accent mono">
-              <span>{{ plural(label()) }}: {{ ent }}</span>
-              <button
-                type="button"
-                [attr.aria-label]="'Clear ' + plural(label())"
-                (click)="bloc.add({ type: 'entityPicked' })"
+      @if (showWhat()) {
+        <div class="what" aria-label="Active drill-down dimensions">
+          @if (entities().length) {
+            <label class="entity-pick">
+              <select
+                class="input small"
+                [attr.aria-label]="plural(label()) + ' filter'"
+                [value]="bloc.url().entity ?? ''"
+                (change)="
+                  bloc.add({ type: 'entityPicked', entity: $any($event.target).value || undefined })
+                "
               >
-                ✕
-              </button>
-            </span>
+                <option value="">
+                  All {{ plural(label()).toLowerCase() }} ({{ entities().length }})
+                </option>
+                @for (e of entities(); track e) {
+                  <option [value]="e">{{ e }}</option>
+                }
+              </select>
+            </label>
           }
-        }
-        @if (workflowChips()) {
-          <!-- A few picked workflows get a chip each; more fold into one chip, so the line never grows. -->
-          @if (bloc.url().workflows.length <= MAX_WORKFLOW_CHIPS) {
-            @for (wf of bloc.url().workflows; track wf) {
-              <span class="chip mono">
-                <span>Workflow: {{ wf }}</span>
+
+          @if (showCompare()) {
+            <button
+              type="button"
+              class="btn small"
+              [class.primary]="bloc.url().compare"
+              (click)="bloc.add({ type: 'compareToggled' })"
+            >
+              {{ compareLabel() }}
+            </button>
+          }
+
+          <ng-content />
+
+          @if (!entities().length) {
+            @if (bloc.url().entity; as ent) {
+              <span class="chip accent mono">
+                <span>{{ plural(label()) }}: {{ ent }}</span>
                 <button
                   type="button"
-                  [attr.aria-label]="'Remove workflow ' + wf"
-                  (click)="bloc.add({ type: 'workflowRemoved', workflow: wf })"
+                  [attr.aria-label]="'Clear ' + plural(label())"
+                  (click)="bloc.add({ type: 'entityPicked' })"
                 >
                   ✕
                 </button>
               </span>
             }
-          } @else {
-            <span class="chip" [title]="bloc.url().workflows.join(', ')">
-              <span>{{ bloc.url().workflows.length }} workflows</span>
+          }
+          @if (workflowChips()) {
+            <!-- A few picked workflows get a chip each; more fold into one chip, so the line never grows. -->
+            @if (bloc.url().workflows.length <= MAX_WORKFLOW_CHIPS) {
+              @for (wf of bloc.url().workflows; track wf) {
+                <span class="chip mono">
+                  <span>Workflow: {{ wf }}</span>
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Remove workflow ' + wf"
+                    (click)="bloc.add({ type: 'workflowRemoved', workflow: wf })"
+                  >
+                    ✕
+                  </button>
+                </span>
+              }
+            } @else {
+              <span class="chip" [title]="bloc.url().workflows.join(', ')">
+                <span>{{ bloc.url().workflows.length }} workflows</span>
+                <button
+                  type="button"
+                  aria-label="Show all workflows"
+                  (click)="bloc.add({ type: 'workflowsCleared' })"
+                >
+                  ✕
+                </button>
+              </span>
+            }
+          }
+          @for (flt of bloc.url().filters; track $index; let i = $index) {
+            <span class="chip mono">
+              <span>{{ formatFilter(flt) }}</span>
               <button
                 type="button"
-                aria-label="Show all workflows"
-                (click)="bloc.add({ type: 'workflowsCleared' })"
+                aria-label="Remove dimension filter"
+                (click)="bloc.add({ type: 'filterRemoved', index: i })"
               >
                 ✕
               </button>
             </span>
           }
-        }
-        @for (flt of bloc.url().filters; track $index; let i = $index) {
-          <span class="chip mono">
-            <span>{{ formatFilter(flt) }}</span>
-            <button
-              type="button"
-              aria-label="Remove dimension filter"
-              (click)="bloc.add({ type: 'filterRemoved', index: i })"
-            >
-              ✕
-            </button>
-          </span>
-        }
-        @if (bloc.url().focus; as foc) {
-          <span class="chip mono">
-            <span>Focus: {{ foc }}</span>
-            <button
-              type="button"
-              aria-label="Clear focus"
-              (click)="bloc.add({ type: 'focusCleared' })"
-            >
-              ✕
-            </button>
-          </span>
-        }
-        @if (!showReset() && hasChips()) {
-          <button type="button" class="reset-btn" (click)="onReset()">Reset all</button>
-        }
-      </div>
+          @if (!showReset() && hasChips()) {
+            <button type="button" class="reset-btn" (click)="onReset()">Reset all</button>
+          }
+        </div>
+      }
     </div>
   `,
   styles: `
@@ -481,6 +471,8 @@ export class DrillBreadcrumbBar {
   readonly showTime = input(true);
   /** Off when the dashboard puts its own workflow picker in the bar, which already shows the pick. */
   readonly workflowChips = input(true);
+  /** Off where only the time counts: the Look closer panel has its own filters. */
+  readonly showWhat = input(true);
   readonly showCompare = input(false);
   readonly compareLabel = input('Compare');
   readonly showHistory = input(false);
@@ -539,7 +531,7 @@ export class DrillBreadcrumbBar {
 
   protected readonly hasChips = computed(() => {
     const s = this.bloc.url();
-    return !!(s.entity || s.workflows.length || s.filters.length || s.focus);
+    return !!(s.entity || s.workflows.length || s.filters.length);
   });
 
   protected pickPreset(range: DrillRange): void {

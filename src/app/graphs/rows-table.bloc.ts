@@ -3,6 +3,7 @@
 
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import type { QueryFilter } from '../data/models/analytics';
 import { RecordsRepository } from '../data/records.repository';
 import { isoParam, pageBounds } from './view';
 
@@ -19,6 +20,7 @@ export interface RowsQuery {
   to?: number;
   text: string;
   attrs?: Record<string, string>;
+  filters?: readonly QueryFilter[];
   source?: readonly Row[];
 }
 
@@ -139,6 +141,7 @@ export class RowsTableBloc extends Bloc<RowsEvent, RowsState> {
         To: q.to === undefined ? undefined : isoParam(q.to),
         Text: q.text || undefined,
         Attrs: q.attrs ? JSON.stringify(q.attrs) : undefined,
+        Filters: q.filters ? JSON.stringify(q.filters) : undefined,
         Page: page,
         PageSize: pageSize,
       });

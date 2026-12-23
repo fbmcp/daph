@@ -8,7 +8,8 @@ export interface RoleOption {
   label: string;
   hint: string;
   defaultShape: 'events' | 'records' | 'measurements';
-  defaultMode: 'append' | 'snapshot';
+  /** Exports read again: store each row once (`dataset.dedupe`). */
+  defaultDedupe: boolean;
   defaultSeverity?: DashboardSeverity;
 }
 
@@ -19,7 +20,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Errors',
       hint: 'Application or system errors over time.',
       defaultShape: 'events',
-      defaultMode: 'append',
+      defaultDedupe: false,
       defaultSeverity: 'high',
     },
     {
@@ -27,7 +28,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Crashes / Unhandled Exceptions',
       hint: 'Critical process crashes with stacktraces.',
       defaultShape: 'events',
-      defaultMode: 'append',
+      defaultDedupe: false,
       defaultSeverity: 'critical',
     },
     {
@@ -35,7 +36,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Device / Hardware Faults',
       hint: 'Peripheral or hardware errors.',
       defaultShape: 'events',
-      defaultMode: 'append',
+      defaultDedupe: false,
       defaultSeverity: 'high',
     },
     {
@@ -43,7 +44,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Reboots / Restarts',
       hint: 'Machine or service restarts and recovery times.',
       defaultShape: 'events',
-      defaultMode: 'append',
+      defaultDedupe: false,
       defaultSeverity: 'medium',
     },
     {
@@ -51,7 +52,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Warnings',
       hint: 'Non-fatal warnings and degraded conditions.',
       defaultShape: 'events',
-      defaultMode: 'append',
+      defaultDedupe: false,
       defaultSeverity: 'low',
     },
   ],
@@ -61,28 +62,28 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Subject Directory (Roster)',
       hint: 'One row per subject, with optional PII fields masked for viewers.',
       defaultShape: 'records',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
     {
       id: 'assessments',
       label: 'Assessments / Scores',
       hint: 'Scores, absences, and evaluations per subject and period.',
       defaultShape: 'measurements',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
     {
       id: 'survey',
       label: 'Wellbeing Survey',
       hint: 'Self-reported health and wellbeing scores per subject.',
       defaultShape: 'measurements',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
     {
       id: 'incidents',
       label: 'Incidents / Safety Log',
       hint: 'Dated health, behaviour, welfare, or safety incidents.',
       defaultShape: 'events',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
   ],
   hotels: [
@@ -91,21 +92,21 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Monthly Statement',
       hint: 'Structured revenue, costs, and profit measures.',
       defaultShape: 'measurements',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
     {
       id: 'operations',
       label: 'Daily Operations',
       hint: 'Daily capacity, utilisation, and unit economics.',
       defaultShape: 'measurements',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
     {
       id: 'transactions',
       label: 'Records Ledger',
       hint: 'Individual rows with channel, segment, and revenue.',
       defaultShape: 'events',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
   ],
   financial: [
@@ -114,7 +115,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Time-Series Measurements',
       hint: 'Open, High, Low, Close, Volume bars per series.',
       defaultShape: 'measurements',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
   ],
   'real-estate': [
@@ -123,7 +124,7 @@ export const PRESET_ROLES: Record<DashboardPreset, readonly RoleOption[]> = {
       label: 'Transactions Registry',
       hint: 'Completed transactions with price, type, status, and geographic hierarchy.',
       defaultShape: 'events',
-      defaultMode: 'snapshot',
+      defaultDedupe: true,
     },
   ],
 };
@@ -165,24 +166,39 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
     },
   ],
   hotels: [
-    { key: 'entity', label: 'Entity identifier', hint: 'e.g. entity_id', required: true },
+    {
+      key: 'entity',
+      label: 'Entity / property identifier',
+      hint: 'e.g. property_id',
+      required: true,
+    },
     { key: 'totalRevenue', label: 'Total revenue measure', hint: 'e.g. total_revenue' },
+    { key: 'roomsAvailable', label: 'Rooms available', hint: 'e.g. rooms_available' },
+    { key: 'roomsSold', label: 'Rooms sold / occupied', hint: 'e.g. rooms_sold' },
+    { key: 'roomRevenue', label: 'Room revenue', hint: 'e.g. rev_rooms or room_revenue' },
+    { key: 'canceledFlag', label: 'Cancellation flag (0/1)', hint: 'e.g. is_canceled' },
     {
       key: 'profit',
       label: 'Profit measures',
-      hint: 'e.g. gross_profit, ebitda, net_income',
+      hint: 'e.g. total_departmental_profit, gop, ebitda, net_operating_income',
       multi: true,
     },
     {
       key: 'unitEconomics',
       label: 'Unit economics',
-      hint: 'e.g. utilisation, unit_price',
+      hint: 'e.g. occupancy, adr, revpar',
       multi: true,
     },
     {
       key: 'segments',
       label: 'Commercial segments',
-      hint: 'e.g. market_segment, distribution_channel',
+      hint: 'e.g. market_segment, distribution_channel, country',
+      multi: true,
+    },
+    {
+      key: 'flows',
+      label: 'Daily operational flows',
+      hint: 'e.g. arrivals, departures, new_bookings, cancellations, no_shows',
       multi: true,
     },
   ],
@@ -211,6 +227,11 @@ export const PRESET_SLOT_DEFS: Record<DashboardPreset, readonly SlotFieldDef[]> 
   ],
 };
 
+export type IngestionSourceKind = 'files' | 'db' | 'api';
+export type DbDriverKind = 'postgres' | 'mysql' | 'sqlserver' | 'sqlite' | 'duckdb';
+export type ApiPagingKind =
+  'none' | 'pageNumber' | 'offset' | 'nextToken' | 'nextUrl' | 'linkHeader';
+
 export interface IngestionDraft {
   workflowId: string;
   description: string;
@@ -218,14 +239,44 @@ export interface IngestionDraft {
   preset: DashboardPreset;
   role: string;
   shape: 'events' | 'records' | 'measurements';
-  mode: 'append' | 'snapshot';
+  /** Store a row read again once (`dataset.dedupe`). */
+  dedupe: boolean;
+  /** With dedupe: the fields that name one thing, so a newer version replaces the old one (`dataset.key`). */
+  key: string[];
   severity?: DashboardSeverity;
   currency?: string;
   sourceLabel: string;
   subjectField?: string;
   subjectLabel?: string;
+  /** Where rows come from: files/archives (default), database (fbmq), or web API (fbma). */
+  sourceKind?: IngestionSourceKind;
+  /** Terminal name for DB/API sources (`source.terminal`). */
+  sourceTerminal?: string;
+  /** Polling interval in seconds for DB/API sources (`source.schedule.intervalSec`). */
+  scheduleIntervalSec?: number;
+  /** Database source (`fbmq`) settings when `sourceKind === 'db'`. */
+  dbDriver?: DbDriverKind;
+  dbConnection?: string;
+  dbTable?: string;
+  dbQuery?: string;
+  dbTimeColumn?: string;
+  dbCursorColumn?: string;
+  /** Web API source (`fbma`) settings when `sourceKind === 'api'`. */
+  apiUrl?: string;
+  apiRecords?: string;
+  apiAuthEnv?: string;
+  apiPagingKind?: ApiPagingKind;
+  apiPagingParam?: string;
+  apiPagingTokenPointer?: string;
+  apiTimeField?: string;
+  apiCursorField?: string;
+  apiIdField?: string;
   extractKind: 'file' | 'xlsx' | 'zip' | 'cab' | 'cabWithCab';
   parser: 'csv' | 'pattern' | 'jsonl' | 'lines';
+  /** How the files write decimals; a comma also reads 1.234,50 and 1 234,50. */
+  decimal?: '.' | ',';
+  /** Optional CSV column rename mapping (`canonicalName -> rawHeaderOrIndex`). */
+  columnMap?: Record<string, string>;
   columns: string[];
   personalColumns: string[];
   measureColumns: string[];
@@ -285,10 +336,18 @@ export function inferSlotsFromColumns(
     const sm = pickAll(['health', 'family_relationship', 'free_time', 'going_out']);
     if (sm.length) out['surveyMeasures'] = sm;
   } else if (preset === 'hotels') {
-    const ent = pick('property_id', 'branch_id', 'store_id', 'entity_id', 'unit');
+    const ent = pick('property_id', 'hotel_id', 'branch_id', 'store_id', 'entity_id', 'unit');
     if (ent) out['entity'] = ent;
     const rev = pick('total_revenue', 'revenue', 'rev_rooms');
     if (rev) out['totalRevenue'] = rev;
+    const ra = pick('rooms_available', 'available_rooms', 'capacity');
+    if (ra) out['roomsAvailable'] = ra;
+    const rs = pick('rooms_sold', 'occupied_rooms', 'sold_rooms');
+    if (rs) out['roomsSold'] = rs;
+    const rr = pick('rev_rooms', 'room_revenue');
+    if (rr) out['roomRevenue'] = rr;
+    const cf = pick('is_canceled', 'canceled', 'cancelled');
+    if (cf) out['canceledFlag'] = cf;
     const prof = pickAll(['total_departmental_profit', 'gop', 'ebitda', 'net_operating_income']);
     if (prof.length) out['profit'] = prof;
     const ue = pickAll(['occupancy', 'adr', 'revpar', 'trevpar', 'goppar', 'gop_margin']);
@@ -301,6 +360,8 @@ export function inferSlotsFromColumns(
       'deposit_type',
     ]);
     if (seg.length) out['segments'] = seg;
+    const flows = pickAll(['arrivals', 'departures', 'new_bookings', 'cancellations', 'no_shows']);
+    if (flows.length) out['flows'] = flows;
   } else if (preset === 'real-estate') {
     const pr = pick('price', 'sale_price', 'amount');
     if (pr) out['price'] = pr;
@@ -335,19 +396,28 @@ export function inferSlotsFromColumns(
   return out;
 }
 
-/** Builds a valid schemaVersion 6 workflow JSON configuration from an ingestion wizard draft. */
+/** Builds a valid workflow JSON configuration from an ingestion wizard draft. */
 export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> {
   const personalSet = new Set(d.personalColumns);
   const measureSet = new Set(d.measureColumns);
   const fields: Record<string, unknown> = {};
+  // The key names one thing: never a personal field or a measure. One key field is the id.
+  const known = new Set(d.columns.map((c) => c.trim()));
+  const key = d.dedupe
+    ? [...new Set(d.key.map((k) => k.trim()))].filter((k) => known.has(k) && !personalSet.has(k))
+    : [];
+  const keySet = new Set(key);
 
   for (const col of d.columns) {
     if (!col.trim()) continue;
     if (personalSet.has(col)) {
       fields[col] = 'personal';
-    } else if (d.subjectField && col === d.subjectField) {
+    } else if (
+      (d.subjectField && col === d.subjectField) ||
+      (key.length === 1 && keySet.has(col))
+    ) {
       fields[col] = 'id';
-    } else if (measureSet.has(col)) {
+    } else if (measureSet.has(col) && !keySet.has(col)) {
       const lower = col.toLowerCase();
       const format =
         lower.includes('pct') || lower.includes('margin') || lower.includes('occupancy')
@@ -384,18 +454,97 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
   }
 
   const defaultRange = d.preset === 'monitoring' ? '30d' : d.preset === 'financial' ? '90d' : 'all';
+  const sourceKind = d.sourceKind ?? 'files';
+  const wsTitle = d.workspaceTitle.trim() || d.workflowId.trim();
+
+  const buildInputSection = (): Record<string, unknown> => {
+    const terminalName = d.sourceTerminal?.trim() || d.workflowId.trim();
+    const schedule =
+      d.scheduleIntervalSec && d.scheduleIntervalSec > 0
+        ? { intervalSec: Math.round(d.scheduleIntervalSec) }
+        : undefined;
+
+    if (sourceKind === 'db') {
+      const db: Record<string, unknown> = {
+        driver: d.dbDriver ?? 'postgres',
+        connection: d.dbConnection?.trim() || '',
+      };
+      if (d.dbQuery?.trim()) db['query'] = d.dbQuery.trim();
+      else if (d.dbTable?.trim()) db['table'] = d.dbTable.trim();
+      if (!db['query'] && d.columns.length) {
+        db['columns'] = d.columns.filter((c) => c.trim().length > 0);
+      }
+      if (d.dbTimeColumn?.trim()) db['timeColumn'] = d.dbTimeColumn.trim();
+      if (d.dbCursorColumn?.trim()) db['cursorColumn'] = d.dbCursorColumn.trim();
+      return {
+        source: {
+          kind: 'db',
+          terminal: terminalName,
+          ...(schedule ? { schedule } : {}),
+          db,
+        },
+        parse: {},
+      };
+    }
+
+    if (sourceKind === 'api') {
+      const api: Record<string, unknown> = {
+        url: d.apiUrl?.trim() || '',
+      };
+      if (d.apiAuthEnv?.trim()) {
+        api['headers'] = { Authorization: `Bearer \${env:${d.apiAuthEnv.trim()}}` };
+      }
+      if (d.apiRecords?.trim()) api['records'] = d.apiRecords.trim();
+      if (d.apiPagingKind && d.apiPagingKind !== 'none') {
+        const paging: Record<string, unknown> = { kind: d.apiPagingKind };
+        if (d.apiPagingParam?.trim()) paging['param'] = d.apiPagingParam.trim();
+        if (d.apiPagingTokenPointer?.trim())
+          paging['tokenPointer'] = d.apiPagingTokenPointer.trim();
+        api['paging'] = paging;
+      }
+      if (d.apiTimeField?.trim()) api['timeField'] = d.apiTimeField.trim();
+      if (d.apiCursorField?.trim()) api['cursorField'] = d.apiCursorField.trim();
+      if (d.apiIdField?.trim()) api['idField'] = d.apiIdField.trim();
+      return {
+        source: {
+          kind: 'api',
+          terminal: terminalName,
+          ...(schedule ? { schedule } : {}),
+          api,
+        },
+        parse: {},
+      };
+    }
+
+    const parseSettings: Record<string, unknown> = {};
+    if (d.parser === 'csv' && d.columnMap) {
+      const pairs = Object.entries(d.columnMap)
+        .filter(([k, v]) => k.trim() && v.trim())
+        .map(([k, v]) => `${k.trim()}=${v.trim()}`);
+      if (pairs.length) parseSettings['columns'] = pairs.join(',');
+    }
+
+    return {
+      extract: {
+        kind: d.extractKind,
+      },
+      parse: {
+        parser: d.parser,
+        settings: parseSettings,
+        ...(d.decimal === ',' ? { decimal: ',' } : {}),
+      },
+      terminal: {
+        source: 'archiveName',
+        pattern: '^(?<terminal>[^/\\\\.]+)',
+      },
+    };
+  };
 
   return {
-    schemaVersion: 6,
+    schemaVersion: 9,
     id: d.workflowId.trim(),
     description: d.description.trim() || `${d.workspaceTitle} (${d.preset} · ${d.role})`,
-    extract: {
-      kind: d.extractKind,
-    },
-    parse: {
-      parser: d.parser,
-      settings: {},
-    },
+    ...buildInputSection(),
     report: {
       attributes: d.columns.filter((c) => c.trim().length > 0),
       runtime: { on_row_error: 'skip' },
@@ -411,14 +560,11 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
         },
       ],
     },
-    terminal: {
-      source: 'archiveName',
-      pattern: '^(?<terminal>[^/\\\\.]+)',
-    },
     dataset: {
-      group: d.workspaceTitle.trim() || d.workflowId.trim(),
+      group: wsTitle,
       shape: d.shape,
-      mode: d.mode,
+      ...(d.dedupe ? { dedupe: true } : {}),
+      ...(key.length ? { key: key.length === 1 ? key[0] : key } : {}),
       ...(d.sourceLabel.trim() ? { source: { label: d.sourceLabel.trim() } } : {}),
       ...(d.subjectField?.trim()
         ? {
@@ -432,6 +578,7 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
       dashboard: {
         preset: d.preset,
         role: d.role,
+        title: wsTitle,
         defaultRange,
         ...(d.severity ? { severity: d.severity } : {}),
         ...(d.currency?.trim() ? { currency: d.currency.trim() } : {}),

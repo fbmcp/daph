@@ -6,15 +6,16 @@ import { TimeChart } from '../../charts/time-chart';
 import { AssistService } from '../../ai/assist';
 import { plural } from '../../core/dataset';
 import { RowDrawer } from '../../graphs/row-drawer';
+import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
 import { WorkflowPicker } from '../../workflow-picker/workflow-picker';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { FleetGrid } from '../../ui/widgets/fleet-grid';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
-import { RuleTrend } from '../../ui/widgets/rule-trend';
 import { VerdictBanner } from '../../ui/widgets/verdict-banner';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { GroupFilter } from '../shared/group-filter';
+import { RuleSections } from '../shared/rule-sections';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { MonitoringConfig } from './monitoring-model';
 import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
@@ -36,10 +37,11 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
     TimeChart,
     FleetGrid,
     FacetPanel,
-    RuleTrend,
+    RuleSections,
     GroupFilter,
     RowsTable,
     RowDrawer,
+    LookButton,
     WorkflowPicker,
   ],
   template: `
@@ -97,7 +99,11 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           ✦ Explain this
         </button>
       }
-      <app-kpi-ribbon [items]="bloc.kpis()" (pick)="bloc.add({ type: 'kpiPicked', id: $event })" />
+      <app-kpi-ribbon
+        [items]="bloc.kpis()"
+        [looks]="bloc.kpiLooks()"
+        (pick)="bloc.add({ type: 'kpiPicked', id: $event })"
+      />
     </section>
 
     <!-- 01: the main chart, full width. -->
@@ -126,6 +132,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             Log
           </button>
         </div>
+        <app-look [look]="bloc.looks().timeline" />
       </header>
       <div class="surface chart-surface">
         @if (bloc.timeline(); as td) {
@@ -172,6 +179,9 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             Categories
           </button>
         </div>
+        @if (bloc.ui().breakdown === 'fleet') {
+          <app-look [look]="bloc.looks().fleet" />
+        }
       </header>
 
       @switch (bloc.ui().breakdown) {
@@ -196,7 +206,8 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
                 [rows]="bloc.subsystemRows()"
                 [loading]="bloc.subsystemLoading()"
                 (pick)="bloc.add({ type: 'subsystemPicked', value: $event })"
-              />
+                ><app-look [look]="bloc.looks().subsystem"
+              /></app-facet-panel>
             }
             <section class="panel tech-panel">
               <div class="tech-tabs" role="tablist" aria-label="Technical breakdown facets">
@@ -219,50 +230,23 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
                 [emptyText]="'No populated ' + bloc.facetLabel() + ' values in this window.'"
                 [footnote]="bloc.facetFootnote()"
                 (pick)="bloc.add({ type: 'facetValuePicked', value: $event })"
-              />
+                ><app-look [look]="bloc.looks().facet"
+              /></app-facet-panel>
             </section>
           </div>
         }
       }
     </section>
 
-    <!-- 03: the rules, a section of their own, only when a rule can be plotted. -->
-    @if (bloc.plottedRule(); as rule) {
-      <section class="block" aria-labelledby="mon-flows">
-        <header class="block-head">
-          <div>
-            <span class="eyebrow">03 · Flows</span>
-            <h2 id="mon-flows">How the rules behave</h2>
-            <p class="muted sub">
-              Outcomes and durations over time. Click a bar or drag a range to see those instances
-              in the records.
-            </p>
-          </div>
-        </header>
-        <app-rule-trend
-          [rules]="bloc.ruleTabs()"
-          [plotted]="rule"
-          [mode]="bloc.ruleChartMode()"
-          [metric]="bloc.ui().durationMetric"
-          [durations]="bloc.durationChart()"
-          [matches]="bloc.matchesChart()"
-          [loading]="bloc.ruleChartLoading()"
-          (rulePick)="bloc.add({ type: 'rulePicked', key: $event })"
-          (modeChange)="bloc.add({ type: 'ruleChartModeSet', mode: $event })"
-          (metricChange)="bloc.add({ type: 'durationMetricSet', metric: $event })"
-          (rangePick)="bloc.add({ type: 'ruleRangePicked', from: $event.from, to: $event.to })"
-        />
-      </section>
-    }
+    <!-- One section per rule: its question and its answer for the same period. -->
+    <app-rule-sections [workspace]="bloc.workspace()" entityField="@source" />
 
-    <!-- The records, folded until asked for. They come last: 04 after the flows, else 03. -->
+    <!-- 03: the records, folded until asked for. They come last. -->
     <section class="block" aria-labelledby="mon-rec">
       <header class="block-head">
         <div>
-          <span class="eyebrow">{{ bloc.plottedRule() ? '04' : '03' }} · Records</span>
-          <h2 id="mon-rec">
-            {{ bloc.ruleName() ? 'Flow instances · ' + bloc.ruleName() : 'Matching lines' }}
-          </h2>
+          <span class="eyebrow">03 · Records</span>
+          <h2 id="mon-rec">The lines behind it</h2>
           <p class="muted sub">
             Everything above narrows this list. Click a line for its raw trace and ±5 min of
             context.
@@ -293,12 +277,11 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         <section class="panel log-panel fade-in">
           <app-rows-table
             [workflow]="bloc.rowWorkflows()"
-            [rule]="bloc.ruleName()"
             [from]="bloc.fromSec()"
             [to]="bloc.toSec()"
             [terminal]="bloc.url().entity"
             [sourceLabel]="plural(bloc.workspace().entityLabel)"
-            [attrs]="bloc.rowAttrs()"
+            [filters]="bloc.url().filters"
             [text]="bloc.url().q ?? ''"
             [selected]="bloc.url().row"
             (open)="bloc.add({ type: 'rowOpened', row: $event })"

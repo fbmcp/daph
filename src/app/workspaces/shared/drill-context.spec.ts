@@ -32,7 +32,6 @@ describe('drill-context pure helpers', () => {
       workflows: ['monitoring-errors', 'monitoring-device-errors'],
       entity: '0891',
       filters: [{ field: 'fault_class', op: 'eq' as const, value: 'Hardware fault' }],
-      focus: 'withdrawal',
       compare: true,
       row: 'row-42',
       q: 'jam',

@@ -20,7 +20,7 @@ describe('schema-introspect', () => {
         dataset: {
           group: 'My Academy',
           shape: 'measurements',
-          mode: 'snapshot',
+          dedupe: true,
           subject: { field: 'pupil_id', label: 'Pupil' },
           fields: {
             pupil_id: 'id',
@@ -74,7 +74,7 @@ describe('schema-introspect', () => {
         dataset: {
           group: 'Boutique Entity',
           shape: 'events',
-          mode: 'snapshot',
+          dedupe: true,
           fields: {
             entity_code: 'dimension',
             gross_rev: 'measure',

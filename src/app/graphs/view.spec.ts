@@ -98,13 +98,13 @@ describe('histogramChart', () => {
     series: keys.map((key) => ({ key, total: 1, counts: new Float64Array([1, 0]) })),
   });
 
-  it('calls the keyless series "Other" when there are others, and "Matches" when it is the only one', () => {
+  it('calls the keyless series "Other" when there are others, and "Records" when it is the only one', () => {
     expect(histogramChart(h(['a', null])).series.map((s) => [s.label, !!s.other])).toEqual([
       ['a', false],
       ['Other', true],
     ]);
     expect(histogramChart(h([null])).series.map((s) => [s.label, !!s.other])).toEqual([
-      ['Matches', false],
+      ['Records', false],
     ]);
   });
 });

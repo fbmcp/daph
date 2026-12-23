@@ -15,6 +15,7 @@ export interface TileSpec {
   category?: (string | null);
   chart?: (null | TileChart);
   compare?: (null | TileCompare);
+  denominator?: (string | null);
   dimension?: (string | null);
   dimension2?: (string | null);
   dimension2Workflow?: (string | null);
@@ -24,6 +25,7 @@ export interface TileSpec {
   groupBy?: (Array<string> | null);
   kind: TileKind;
   limit?: (number | string | null);
+  lookbackDays?: (number | string | null);
   measure?: (string | null);
   note?: (string | null);
   range?: (string | null);

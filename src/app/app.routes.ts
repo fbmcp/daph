@@ -34,14 +34,6 @@ export const routes: Routes = [
     loadComponent: workspaceShell,
   },
   {
-    path: 'w/:workspace/workbench',
-    canActivate: [signedIn, licensed],
-    resolve: { dataClock: dataClockReady },
-    data: { mode: 'workbench' },
-    title: 'Workbench · daph',
-    loadComponent: workspaceShell,
-  },
-  {
     path: 'w/:workspace/houses',
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },

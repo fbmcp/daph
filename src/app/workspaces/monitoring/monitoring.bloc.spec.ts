@@ -29,7 +29,6 @@ function setup() {
     state: url,
     bounds: () => ({ range: '30d', seconds: 30 * 86_400, custom: false }),
     setState: vi.fn((state: DrillState) => url.set(state)),
-    setFocus: vi.fn((focus?: string) => url.set({ ...url(), focus })),
     patch: vi.fn((part: Partial<DrillState>) => url.set({ ...url(), ...part })),
     setEntity: vi.fn(),
   };
@@ -113,15 +112,5 @@ describe('MonitoringBloc', () => {
     expect(bloc.canReset()).toBe(false);
     bloc.add({ type: 'steppedBack' });
     expect(bloc.ui().scale).toBe('log');
-  });
-
-  it('toggles the URL focus of a picked rule without recording a step', () => {
-    const { bloc, url } = setup();
-    bloc.add({ type: 'rulePicked', key: 'rule:crashes:a' });
-    expect(url().focus).toBe('rule:crashes:a');
-    expect(bloc.ruleName()).toBe('a');
-    bloc.add({ type: 'rulePicked', key: 'rule:crashes:a' });
-    expect(url().focus).toBeUndefined();
-    expect(bloc.canBack()).toBe(false);
   });
 });

@@ -92,6 +92,8 @@ const INPUTS: WorkbenchInputs = {
   workflows: [],
   allWorkflows: [SALES],
   untimed: false,
+  dated: true,
+  careful: false,
   fromIso: '2026-01-01T00:00:00.000Z',
   toIso: '2026-01-02T00:00:00.000Z',
   terminal: undefined,

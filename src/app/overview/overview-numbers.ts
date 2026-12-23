@@ -19,8 +19,8 @@ export interface WorkflowCard extends WorkflowNumbers {
   lastTs: string | null;
   rules: RuleNumbers[];
   dataset: Dataset;
-  /** The committed snapshot of a snapshot workflow. */
-  snapshot: Workflow['snapshot'];
+  /** A dedupe workflow's last deduped run and the rows stored now. */
+  dedupe: Workflow['dedupe'];
 }
 
 /**
@@ -47,7 +47,7 @@ export class OverviewNumbers {
         const dataset = datasetOf(byId.get(w.workflow));
         return {
           dataset,
-          snapshot: byId.get(w.workflow)?.snapshot ?? null,
+          dedupe: byId.get(w.workflow)?.dedupe ?? null,
           timed: isTimed(dataset),
           id: w.workflow,
           description: w.description,
@@ -69,6 +69,8 @@ export class OverviewNumbers {
             kind: r.kind,
             last24h: ruleWindow(r.last24h),
             baseline: ruleWindow(r.baseline),
+            baselineDays: Number(o.baselineDays),
+            display: r.display,
             thresholds,
           })),
         };
@@ -83,7 +85,7 @@ function ruleWindow(w: OverviewRuleWindow): RuleWindow {
     count: Number(w.count),
     completed: Number(w.completed),
     failures: Number(w.failures),
-    failed: Number(w.failed),
+    badMs: Number(w.badMs),
     timed: Number(w.timed),
     p95: w.p95 === null || w.p95 === undefined ? null : Number(w.p95),
   };

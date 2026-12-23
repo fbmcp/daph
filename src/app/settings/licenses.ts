@@ -9,7 +9,7 @@ import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
 
-/** Every license of the installation: daph and fbmcp-c here, fbmcp-w, fbme, fbmp and fbmdr on each agent. */
+/** Every license of the installation: daph and fbmcp-c here, fbmcp-w and its libraries on each agent. */
 @Component({
   selector: 'app-licenses-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,9 +17,7 @@ import { Me } from '../core/me';
   template: `
     <div class="intro">
       <h2>Licenses</h2>
-      <p class="muted">
-        Each module reports its own licenses when it registers. Times are UTC.
-      </p>
+      <p class="muted">Each module reports its own licenses when it registers. Times are UTC.</p>
     </div>
 
     <section class="panel">
@@ -74,6 +72,8 @@ import { Me } from '../core/me';
             <th>fbme</th>
             <th>fbmp</th>
             <th>fbmdr</th>
+            <th title="Reads APIs. Needed only for workflows with an API source.">fbma</th>
+            <th title="Reads databases. Needed only for workflows with a database source.">fbmq</th>
             <th>Earliest expiry</th>
           </tr>
         </thead>
@@ -88,11 +88,13 @@ import { Me } from '../core/me';
               <td><app-license-state [state]="a.licenses?.fbme?.state" /></td>
               <td><app-license-state [state]="a.licenses?.fbmp?.state" /></td>
               <td><app-license-state [state]="a.licenses?.fbmdr?.state" /></td>
+              <td><app-license-state [state]="a.licenses?.fbma?.state" /></td>
+              <td><app-license-state [state]="a.licenses?.fbmq?.state" /></td>
               <td class="mono">{{ a.earliest }}</td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="muted">No agents yet.</td>
+              <td colspan="8" class="muted">No agents yet.</td>
             </tr>
           }
         </tbody>
@@ -142,7 +144,14 @@ export class LicensesSettings {
 
   protected readonly agents = computed(() =>
     (this.licenses.server()?.agents ?? []).map((a) => {
-      const exps = [a.licenses?.fbmcpW, a.licenses?.fbme, a.licenses?.fbmp, a.licenses?.fbmdr]
+      const exps = [
+        a.licenses?.fbmcpW,
+        a.licenses?.fbme,
+        a.licenses?.fbmp,
+        a.licenses?.fbmdr,
+        a.licenses?.fbma,
+        a.licenses?.fbmq,
+      ]
         .map((m) => Number(m?.expiresAt ?? 0))
         .filter((e) => e > 0);
       return { ...a, earliest: exps.length ? expiryText(Math.min(...exps)) : '—' };

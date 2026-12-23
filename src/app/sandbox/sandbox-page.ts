@@ -5,10 +5,10 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { RowDrawer } from '../graphs/row-drawer';
 import { RowsTable } from '../graphs/rows-table';
-import { formatDuration, OUTCOME_TOKEN, isOutcome } from '../graphs/rules';
+import { formatDuration, OUTCOME_LABEL, OUTCOME_TOKEN, isOutcome } from '../graphs/rules';
 import { ConfigEditor } from '../settings/config-editor';
 import { SegPill } from '../ui/seg-pill';
-import { VERDICT_TEXT, whyNot } from './sandbox-model';
+import { VERDICT_TEXT, whyNot, suggestedDecimal, withDecimal } from './sandbox-model';
 import { SandboxEvent, SandboxPageBloc, SaveAs, sizeText, Tab } from './sandbox-page.bloc';
 import { SandboxService } from './sandbox-service';
 
@@ -191,7 +191,8 @@ import { SandboxService } from './sandbox-service';
                 <span class="faint">{{ size(f.size) }}</span>
               } @else {
                 <span class="muted"
-                  >Choose a CSV, Excel workbook, log file, or ZIP/CAB archive</span
+                  >Choose any file: a log, CSV or Excel workbook, or a ZIP/CAB archive, nested or
+                  gzipped</span
                 >
               }
             </label>
@@ -268,7 +269,14 @@ import { SandboxService } from './sandbox-service';
                   <div class="error-box">{{ r.run?.error }}</div>
                 }
                 @for (w of r.run?.warnings ?? []; track $index) {
-                  <div class="note warn">{{ w }}</div>
+                  <div class="note warn">
+                    {{ w }}
+                    @if (suggestedDecimal(w); as mark) {
+                      <button class="btn" (click)="useDecimal(mark)">
+                        Use decimal {{ mark === ',' ? 'comma' : 'point' }}
+                      </button>
+                    }
+                  </div>
                 }
                 <table class="table">
                   <thead>
@@ -412,9 +420,9 @@ import { SandboxService } from './sandbox-service';
                     <tr>
                       <th>Rule</th>
                       <th>Kind</th>
-                      <th class="num">Flows</th>
+                      <th class="num">Cases</th>
                       @for (o of outcomes; track o) {
-                        <th class="num">{{ o }}</th>
+                        <th class="num">{{ outcomeLabel[o] }}</th>
                       }
                       <th class="num">Dropped</th>
                     </tr>
@@ -515,16 +523,16 @@ import { SandboxService } from './sandbox-service';
                         <th>Outcome</th>
                         <th>Terminal</th>
                         <th>Day</th>
-                        <th class="num">Flows</th>
-                        <th class="num">p50</th>
-                        <th class="num">p95</th>
+                        <th class="num">Cases</th>
+                        <th class="num">Middle length</th>
+                        <th class="num">Slowest 5%</th>
                       </tr>
                     </thead>
                     <tbody>
                       @for (s of r.run?.rules?.summary ?? []; track $index) {
                         <tr>
                           <td class="mono">{{ s.rule }}</td>
-                          <td>{{ s.outcome }}</td>
+                          <td>{{ outcomeText(s.outcome) }}</td>
                           <td class="mono">{{ s.terminal }}</td>
                           <td class="mono">{{ s.day }}</td>
                           <td class="num mono">{{ s.count }}</td>
@@ -821,12 +829,17 @@ export class SandboxPage {
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'files', label: 'Files' },
     { id: 'lines', label: 'Lines' },
-    { id: 'matches', label: 'Matches' },
+    { id: 'matches', label: 'Records' },
     { id: 'rules', label: 'Rules' },
     { id: 'summary', label: 'Summary' },
   ];
-  protected readonly outcomes = ['completed', 'failed', 'timeout', 'abandoned'] as const;
+  protected readonly outcomes = ['completed', 'failed', 'timeout', 'abandoned', 'open'] as const;
+  protected readonly outcomeLabel = OUTCOME_LABEL;
   protected readonly verdictText = VERDICT_TEXT;
+
+  protected outcomeText(o: string): string {
+    return isOutcome(o) ? OUTCOME_LABEL[o] : o;
+  }
 
   protected readonly text = this.bloc.text;
   protected readonly base = this.bloc.base;
@@ -875,6 +888,12 @@ export class SandboxPage {
 
   protected beforeUnload(e: BeforeUnloadEvent): void {
     if (this.dirty()) e.preventDefault();
+  }
+
+  protected readonly suggestedDecimal = suggestedDecimal;
+
+  protected useDecimal(mark: '.' | ','): void {
+    this.edit({ text: withDecimal(this.text(), mark) });
   }
 
   protected edit(edit: Extract<SandboxEvent, { type: 'edited' }>['edit']): void {

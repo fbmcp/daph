@@ -32,7 +32,6 @@ export interface MonitoringConfig {
   subsystemLimit: number;
   facetLimit: number;
   /** The most time buckets the rule charts read. */
-  ruleBuckets: number;
 }
 
 export const DEFAULT_MONITORING_CONFIG: MonitoringConfig = {
@@ -42,7 +41,6 @@ export const DEFAULT_MONITORING_CONFIG: MonitoringConfig = {
   quietShare: 0.1,
   subsystemLimit: 25,
   facetLimit: 30,
-  ruleBuckets: 120,
 };
 
 export interface MonitoringVerdict {
@@ -513,21 +511,4 @@ export function facetFootnote(res: AnalyticsResult | undefined, label: string): 
   return missing > 0
     ? `${COUNT.format(missing)} events without ${label.toLowerCase()} (not shown)`
     : undefined;
-}
-
-/** The rule a URL focus names (`rule:<workflow>:<name>`), if it names one. */
-export function ruleFocus(focus: string | undefined) {
-  const [kind, workflow, ...name] = focus?.split(':') ?? [];
-  if (kind !== 'rule') return null;
-  return { key: focus!, workflow, rule: name.length ? name.join(':') : undefined };
-}
-
-/** The exact-match picks the log stream can filter by. */
-export function rowAttrs(filters: readonly QueryFilter[]): Record<string, string> | undefined {
-  const attrs: Record<string, string> = {};
-  for (const f of filters) {
-    if (f.op === 'eq' && f.value !== undefined && !f.field.startsWith('@'))
-      attrs[f.field] = f.value;
-  }
-  return Object.keys(attrs).length ? attrs : undefined;
 }

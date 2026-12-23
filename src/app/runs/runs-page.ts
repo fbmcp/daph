@@ -94,7 +94,7 @@ const FILTERS = [
               }
             </select>
           </label>
-          <label class="wide">
+          <label class="wide" [hidden]="readsSource()">
             <span>Archives <em class="faint">one path per line, as the agent sees it</em></span>
             <textarea
               class="input mono"
@@ -104,6 +104,12 @@ const FILTERS = [
               placeholder="D:\\in\\T-012_20261130.zip"
             ></textarea>
           </label>
+          @if (readsSource()) {
+            <p class="wide muted">
+              This workflow reads an API or a database, so it takes no archives. It reads what is
+              new since its last run.
+            </p>
+          }
           <label class="wide">
             <span
               >Settings for this run
@@ -266,7 +272,7 @@ const FILTERS = [
                       w.revision == null ? 'latest' : 'r' + w.revision
                     }}</span>
                   </td>
-                  <td data-label="Archives" class="mono">{{ w.archives.length }}</td>
+                  <td data-label="Archives" class="mono">{{ w.archives.length || 'source' }}</td>
                   <td data-label="Agent" class="mono muted">
                     {{ w.claimedBy ?? w.targetAgentId ?? 'any' }}
                   </td>
@@ -468,6 +474,7 @@ export class RunsPage implements OnChanges {
   protected readonly size = computed(() => this.bloc.state().size);
   protected readonly page = computed(() => this.bloc.state().page);
   protected readonly formOpen = computed(() => this.bloc.state().formOpen);
+  protected readonly readsSource = this.bloc.readsSource;
   protected readonly wfChoice = computed(() => this.bloc.state().wfChoice);
   protected readonly starting = computed(() => this.bloc.state().starting);
   protected readonly formError = computed(() => this.bloc.state().formError);

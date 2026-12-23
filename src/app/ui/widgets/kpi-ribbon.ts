@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import type { Look } from '../../look/look';
+import { LookButton } from '../../look/look-button';
 import { Sparkline } from '../sparkline';
 
 export type KpiTone = 'neutral' | 'ok' | 'warn' | 'danger';
@@ -25,42 +27,45 @@ export interface KpiCardItem {
 @Component({
   selector: 'app-kpi-ribbon',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sparkline],
+  imports: [LookButton, Sparkline],
   template: `
     <section class="ribbon" [style.--cols]="items().length" aria-label="Key metrics">
       @for (item of items(); track item.id) {
-        <button
-          type="button"
-          class="card"
-          [class.clickable]="item.clickable !== false"
-          [class.active]="!!item.active"
-          [attr.data-tone]="item.tone ?? 'neutral'"
-          [disabled]="item.clickable === false"
-          (click)="pick.emit(item.id)"
-        >
-          <div class="top-row">
-            <span class="label">
-              @if (item.tone && item.tone !== 'neutral') {
-                <span class="tone-dot" aria-hidden="true"></span>
-              }
-              {{ item.label }}
-            </span>
-            @if (item.delta) {
-              <span class="delta mono" [attr.data-tone]="item.tone ?? 'neutral'">
-                {{ item.delta }}
+        <div class="cell">
+          <button
+            type="button"
+            class="card"
+            [class.clickable]="item.clickable !== false"
+            [class.active]="!!item.active"
+            [attr.data-tone]="item.tone ?? 'neutral'"
+            [disabled]="item.clickable === false"
+            (click)="pick.emit(item.id)"
+          >
+            <div class="top-row">
+              <span class="label">
+                @if (item.tone && item.tone !== 'neutral') {
+                  <span class="tone-dot" aria-hidden="true"></span>
+                }
+                {{ item.label }}
               </span>
+              @if (item.delta) {
+                <span class="delta mono" [attr.data-tone]="item.tone ?? 'neutral'">
+                  {{ item.delta }}
+                </span>
+              }
+            </div>
+            <div class="mid-row">
+              <span class="value">{{ item.value }}</span>
+              @if (item.spark?.length) {
+                <app-sparkline class="spark" [values]="item.spark!" />
+              }
+            </div>
+            @if (item.sub) {
+              <span class="sub muted">{{ item.sub }}</span>
             }
-          </div>
-          <div class="mid-row">
-            <span class="value">{{ item.value }}</span>
-            @if (item.spark?.length) {
-              <app-sparkline class="spark" [values]="item.spark!" />
-            }
-          </div>
-          @if (item.sub) {
-            <span class="sub muted">{{ item.sub }}</span>
-          }
-        </button>
+          </button>
+          <app-look class="look" [look]="looks()[item.id]" [compact]="true" [what]="item.label" />
+        </div>
       }
     </section>
   `,
@@ -77,8 +82,19 @@ export interface KpiCardItem {
       background: var(--surface);
       overflow: hidden;
     }
+    .cell {
+      position: relative;
+      display: flex;
+    }
+    .look {
+      position: absolute;
+      right: var(--sp-2);
+      bottom: var(--sp-2);
+    }
     .card {
       position: relative;
+      flex: 1;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -190,5 +206,7 @@ export interface KpiCardItem {
 })
 export class KpiRibbon {
   readonly items = input.required<readonly KpiCardItem[]>();
+  /** What "Look closer" opens for a figure, by its id. A figure without one has no button. */
+  readonly looks = input<Readonly<Record<string, Look | null>>>({});
   readonly pick = output<string>();
 }

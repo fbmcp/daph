@@ -16,7 +16,7 @@ Linked workflows appear together in the **Schools** dashboard:
 
 ## Ranking subjects
 
-The subject field counts as a dimension, even when its role is `id`. The Workbench's group by and the dashboards'
+The subject field counts as a dimension, even when its role is `id`. Look closer's group by and the dashboards'
 measure tiles therefore offer it, for example subjects by their average score. A personal subject field is never
 offered.
 

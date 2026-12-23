@@ -12,7 +12,7 @@ signed-in user is not listed (under 760 px the menu is one row, the groups divid
 
 ## Detection
 
-Detection holds what the portal calls unusual, the same for everyone, in groups: Events, Terminals, Flows, The usual
+Detection holds what the portal calls unusual, the same for everyone, in groups: Events, Terminals, Rules, The usual
 day, Agents and runs, Overview, Monitoring, and Charts and live data. Every field shows its default as a placeholder; an
 empty field uses it. Operators and admins can save (fbmcp-c refuses others with 403); everyone can read. "Use defaults"
 clears all values. Saving applies to every page at once: [attention.md](attention.md) lists what each value does.
@@ -39,6 +39,11 @@ The editor shows the latest revision.
 - **Categories** lists the workflow's category names, each a shortcut to that category's rows.
 - **Test in sandbox** (operators) opens the sandbox with this config.
 - **Revisions** lists every revision with who saved it, and the diff against the current one.
+
+A workflow that reads an API or a database also shows the **Source** panel (operators): when it was last read and
+by which agent, and which agent reads it now. **Read everything again** forgets the position, so the next run reads the whole
+source; it asks first, because rows already stored are then stored again. It is refused while a run reads the source.
+The position itself is never shown, because it may hold record ids.
 
 ## Groups
 
@@ -75,5 +80,5 @@ paint. The account menu in the top bar offers the same three choices.
 
 ## Licenses
 
-Licenses shows every license of the installation: daph's, fbmcp-c's, and each agent's fbmcp-w, fbme, fbmp and fbmdr as
-the agent reported them. Admins upload a license for fbmcp-c or daph here. See [licensing.md](licensing.md).
+Licenses shows every license of the installation: daph's, fbmcp-c's, and each agent's fbmcp-w, fbme, fbmp, fbmdr,
+fbma and fbmq as the agent reported them. Admins upload a license for fbmcp-c or daph here. See [licensing.md](licensing.md).

@@ -8,10 +8,10 @@ import {
   decodeQueryFilters,
   deriveInsights,
   encodeQueryFilters,
+  isNarrow,
   parseDimKey,
   toQueryGrid,
   toQueryTimeChart,
-  workbenchBudget,
 } from './query-model';
 
 describe('query-workbench helpers', () => {
@@ -101,74 +101,23 @@ describe('query-workbench helpers', () => {
     expect(grid?.values[0][0]).toBe(400);
   });
 
-  it('enforces the scan budget on wide event scopes', () => {
-    const from30 = '2026-01-01T00:00:00Z';
-    const to30 = '2026-01-31T00:00:00Z';
-    const to7 = '2026-01-08T00:00:00Z';
-
-    // Untimed dataset: always allowed.
-    expect(
-      workbenchBudget({ untimed: true, workflows: 1, filters: 2, dim1: 'site', dim2: 'subject' })
-        .ok,
-    ).toBe(true);
-
-    // 1 workflow, 1 dimension, no filters, 30d: rollup path, allowed.
-    expect(
-      workbenchBudget({
-        untimed: false,
-        workflows: 1,
-        fromIso: from30,
-        toIso: to30,
-        filters: 0,
-        dim1: 'branch',
-      }),
-    ).toEqual({ ok: true, engine: 'query-rollup' });
-
-    // 2 dimensions or @time over 30d with no source: refused.
-    expect(
-      workbenchBudget({
-        untimed: false,
-        workflows: 1,
-        fromIso: from30,
-        toIso: to30,
-        filters: 0,
-        dim1: 'branch',
-        dim2: '@source',
-      }).ok,
-    ).toBe(false);
-    expect(
-      workbenchBudget({
-        untimed: false,
-        workflows: 1,
-        fromIso: from30,
-        toIso: to30,
-        filters: 0,
-        dim1: '@time',
-      }).ok,
-    ).toBe(false);
-
-    // Narrowed to 7d or one source: allowed as a scan.
-    expect(
-      workbenchBudget({
-        untimed: false,
-        workflows: 1,
-        fromIso: from30,
-        toIso: to7,
-        filters: 0,
-        dim1: 'branch',
-        dim2: '@source',
-      }),
-    ).toEqual({ ok: true, engine: 'query-scan' });
-    expect(
-      workbenchBudget({
-        untimed: false,
-        workflows: 1,
-        fromIso: from30,
-        toIso: to30,
-        terminal: 'T-007',
-        filters: 1,
-        dim1: 'branch',
-      }),
-    ).toEqual({ ok: true, engine: 'query-scan' });
+  it('asks before reading a long period of log rows', () => {
+    const month = {
+      untimed: false,
+      fromIso: '2026-01-01T00:00:00Z',
+      toIso: '2026-01-31T00:00:00Z',
+      source: false,
+      filters: 0,
+      dim1: 'branch',
+    };
+    // A count per value comes from stored totals.
+    expect(isNarrow(month)).toBe(true);
+    expect(isNarrow({ ...month, dim2: '@source' })).toBe(false);
+    expect(isNarrow({ ...month, dim1: '@time' })).toBe(false);
+    expect(isNarrow({ ...month, filters: 1 })).toBe(false);
+    // A week, or one source, answers at once.
+    expect(isNarrow({ ...month, dim2: '@source', toIso: '2026-01-08T00:00:00Z' })).toBe(true);
+    expect(isNarrow({ ...month, filters: 1, source: true })).toBe(true);
+    expect(isNarrow({ ...month, filters: 1, untimed: true })).toBe(false);
   });
 });

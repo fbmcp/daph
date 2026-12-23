@@ -21,16 +21,15 @@ fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no M
 
 ## Screens
 
-| Route                      | Screen                                                                                                         |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/workspaces`              | The hub: one card per workspace.                                                                               |
-| `/w/{workspace}`           | A workspace dashboard, shaped by its preset.                                                                   |
-| `/w/{workspace}/workbench` | The Workbench: ad-hoc queries and the matching records.                                                        |
-| `/w/{workspace}/houses`    | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                              |
-| `/dashboards[/{id}]`       | Custom dashboards and the AI chat.                                                                             |
-| `/reports[/{id}]`          | Reports: the list with templates, and the editor with PDF and DOCX export.                                     |
-| `/settings/...`            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage, theme. |
-| `/license`                 | License state and upload.                                                                                      |
+| Route                   | Screen                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `/workspaces`           | The hub: one card per workspace.                                                                               |
+| `/w/{workspace}`        | A workspace dashboard, shaped by its preset.                                                                   |
+| `/w/{workspace}/houses` | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                              |
+| `/dashboards[/{id}]`    | Custom dashboards and the AI chat.                                                                             |
+| `/reports[/{id}]`       | Reports: the list with templates, and the editor with PDF and DOCX export.                                     |
+| `/settings/...`         | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage, theme. |
+| `/license`              | License state and upload.                                                                                      |
 
 Every data route needs a usable daph license; `/license` needs only sign-in.
 
@@ -93,9 +92,11 @@ flowchart LR
   `settings/detection.ts` with `DetectionBloc`; a save reloads the service and invalidates the request cache.
 - Monitoring keeps an undo history of its own picks in its state (`core/bloc/history.ts`). The browser's back and
   forward move through the URL; the dashboard's own buttons move through those picks.
-- The Rules · Flows section of the Schools, Hotels, Financial and Real estate dashboards is one shared component
-  with its own BLoC (`workspaces/shared/workspace-flows.ts`, `workspace-flows.bloc.ts`). It reads the rules of the
-  workspace's workflows over the dashboard's range and keeps the zoom and the open row in the URL (`DrillContext`).
+- Every preset dashboard shows its rules through one shared component (`workspaces/shared/rule-sections.ts`), one
+  `rule-section.ts` with its own BLoC per rule. The layouts read `GET /rules/results` and know no domain.
+- `LookCloser` (`look/look-closer.ts`) and `RuleEditor` (`rules/rule-editor.ts`) are root services: any chart can open
+  the "Look closer" panel or the rule form, and the workspace shell renders both. The panel's query lives in the URL
+  (`look`, `m`, `agg`, `dim`, `dim2`, `flt`), so Back closes it and a link opens it.
 - A workflow that only runs rules (`dataset.dashboard.role` `rules`, see `isRulesOnly` in `core/dataset.ts`) is split
   from the workspace's `workflows` into `ruleSets` once, in `resolveWorkspaces`. Everything that counts, picks or
   charts events reads `workflows` and so never sees it; everything that shows rules reads `ruleWorkflowIds(ws)`, which
@@ -162,7 +163,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  page["Compare, workbench, upload,<br/>setup wizard, workspace pages<br/>+ their BLoCs"] --> repo["Repositories"]
+  page["Compare, look closer, upload,<br/>setup wizard, workspace pages<br/>+ their BLoCs"] --> repo["Repositories"]
   page --> workspaces["WorkspaceStore"]
   workspaces --> repo
   column["AiChat<br/>(workspaces, custom boards)"] -- events --> chat["ChatBloc (one for the app)"]
@@ -192,7 +193,7 @@ flowchart LR
 - `ChatBloc` is provided for the whole app, so switching pages keeps the conversation and a running answer. It sends
   the page's scope with each question (`ai/scope.ts`); the workspace shell's BLoC builds it from the workspace and
   `DrillContext`. Another workspace starts a new conversation.
-- The workbench keeps a pick until the URL input it was made over changes. Picks go out to the page, which writes
+- The query keeps a pick until the URL input it was made over changes. Picks go out to the page, which writes
   them to the URL.
 - The query and the comparison depend only on what they ask for, so typing a filter or opening a row reads nothing.
 - A config change that someone else saved over is applied again to the newer config, once

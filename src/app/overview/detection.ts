@@ -33,7 +33,6 @@ export interface Detection extends Thresholds {
   quietShare: number;
   subsystemLimit: number;
   facetLimit: number;
-  ruleBuckets: number;
   /** A heatmap bucket shorter than a day needs at least this many extra events. */
   heatMinExtraFloor: number;
   /** Data whose newest event is at most this old counts as live. */
@@ -51,7 +50,6 @@ export const DEFAULT_DETECTION: Detection = {
   quietShare: 0.1,
   subsystemLimit: 25,
   facetLimit: 30,
-  ruleBuckets: 120,
   heatMinExtraFloor: 5,
   liveSlackMinutes: 60,
 };
@@ -128,9 +126,10 @@ export const DETECTION_GROUPS: readonly DetectionGroup[] = [
     ],
   },
   {
-    id: 'flows',
-    title: 'Flows',
-    intro: 'When a rule fails more often, or takes longer, than usual.',
+    id: 'rules',
+    title: 'Rules',
+    intro:
+      'When what a rule calls a problem happens more, lasts longer, or takes longer than usual.',
     fields: [
       thresholdField('failRatio'),
       thresholdField('failMin'),
@@ -227,14 +226,6 @@ export const DETECTION_GROUPS: readonly DetectionGroup[] = [
         hint: 'Each facet breakdown lists this many values at most.',
         min: 1,
         max: 200,
-        whole: true,
-      },
-      {
-        key: 'ruleBuckets',
-        label: 'Most time buckets in rule charts',
-        hint: 'More buckets draw finer charts and read more data.',
-        min: 10,
-        max: 500,
         whole: true,
       },
     ],

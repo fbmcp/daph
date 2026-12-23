@@ -21,7 +21,6 @@ export interface DrillState {
   workflows: string[];
   entity?: string;
   filters: DrillDimFilter[];
-  focus?: string;
   compare: boolean;
   row?: string;
   q?: string;
@@ -34,7 +33,6 @@ export const INITIAL_DRILL_STATE: DrillState = {
   workflows: [],
   entity: undefined,
   filters: [],
-  focus: undefined,
   compare: false,
   row: undefined,
   q: undefined,
@@ -52,7 +50,6 @@ export function cloneDrillState(s: DrillState): DrillState {
       ...f,
       ...(f.values ? { values: [...f.values] } : {}),
     })),
-    focus: s.focus,
     compare: s.compare,
     row: s.row,
     q: s.q,
@@ -66,7 +63,6 @@ export function drillStateEquals(a: DrillState, b: DrillState): boolean {
     a.from !== b.from ||
     a.to !== b.to ||
     a.entity !== b.entity ||
-    a.focus !== b.focus ||
     a.compare !== b.compare ||
     a.row !== b.row ||
     a.q !== b.q
@@ -197,16 +193,12 @@ export function decodeDrillState(params: Params): DrillState {
         ? params['t'].trim()
         : undefined;
   const filters = decodeDrillFilters(typeof params['f'] === 'string' ? params['f'] : undefined);
-  const focus =
-    typeof params['focus'] === 'string' && params['focus'].trim()
-      ? params['focus'].trim()
-      : undefined;
   const compare = params['cmp'] === '1';
   const row =
     typeof params['row'] === 'string' && params['row'].trim() ? params['row'].trim() : undefined;
   const q = typeof params['q'] === 'string' && params['q'].trim() ? params['q'].trim() : undefined;
 
-  return { range, from, to, workflows, entity, filters, focus, compare, row, q };
+  return { range, from, to, workflows, entity, filters, compare, row, q };
 }
 
 /** Encodes a `DrillState` back to URL query params (nulls remove params). */
@@ -219,7 +211,8 @@ export function encodeDrillState(state: DrillState): Params {
     entity: state.entity ?? null,
     t: null,
     f: encodeDrillFilters(state.filters) ?? null,
-    focus: state.focus ?? null,
+    // An old link's rule focus.
+    focus: null,
     cmp: state.compare ? '1' : null,
     row: state.row ?? null,
     q: state.q ?? null,
@@ -269,7 +262,7 @@ export function resolveTimeBounds(
 export class DrillContext {
   private readonly router = inject(Router);
   private readonly clock = inject(DataClock);
-  /** The raw query parameters, kept in step with the router. Workbench-only params (`dim`, `flt`…) read from here. */
+  /** The raw query parameters, kept in step with the router. The Look closer panel reads its own (`look`, `dim`, `flt`…) from here. */
   readonly params = signal<Params>({});
 
   readonly state = computed(() => decodeDrillState(this.params()));
@@ -364,10 +357,6 @@ export class DrillContext {
   removeFilter(index: number): void {
     const next = this.state().filters.filter((_, i) => i !== index);
     this.patch({ filters: next, row: undefined });
-  }
-
-  setFocus(focus: string | undefined): void {
-    this.patch({ focus: focus || undefined });
   }
 
   toggleCompare(): void {

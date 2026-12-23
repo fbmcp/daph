@@ -4,6 +4,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
 import type { TimeBucket } from '../../data/query';
+import { lookOf } from '../../look/look';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -119,6 +120,27 @@ export class FinancialBloc extends Bloc<FinancialEvent, FinancialState> {
   readonly ledgerAttrs = computed(() => {
     const symbol = this.activeSymbol();
     return symbol ? { [this.roles().symbolField]: symbol } : undefined;
+  });
+
+  /** What "Look closer" opens for each chart: the query it was drawn with. */
+  readonly looks = computed(() => {
+    const candles = this.candleRead.query();
+    return {
+      candles: lookOf(candles, 'c'),
+      session: lookOf(candles, 'qv'),
+      moves: lookOf(candles, 'c'),
+      screener: lookOf(this.screener.query()),
+    };
+  });
+  readonly kpiLooks = computed(() => {
+    const q = this.candleRead.query();
+    return {
+      price: lookOf(q, 'c'),
+      range: lookOf(q, 'h'),
+      qvol: lookOf(q, 'qv'),
+      trades: lookOf(q, 'tr'),
+      risk: lookOf(q, 'c'),
+    };
   });
 
   /** True when a read failed; its panel then shows no data. */

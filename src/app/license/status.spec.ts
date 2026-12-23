@@ -101,6 +101,24 @@ describe('licenseWarnings', () => {
     ]);
   });
 
+  it('does not warn when an agent has no license for the source libraries', () => {
+    const agent = (agentId: string, fbma: string) => ({
+      agentId,
+      displayName: null,
+      online: true,
+      disabled: false,
+      registeredAt: null,
+      licenses: { fbmcpW: { state: 'Valid' }, fbma: { state: fbma } },
+    });
+    const s = server('Valid', []);
+    s.agents = [agent('a0', 'Missing')];
+    expect(licenseWarnings({ state: 'Valid' }, s)).toEqual([]);
+    s.agents = [agent('a0', 'Expired')];
+    expect(licenseWarnings({ state: 'Valid' }, s)).toEqual([
+      '1 agent has a license that needs attention.',
+    ]);
+  });
+
   it('names the portal by its brand name', () => {
     expect(licenseWarnings({ state: 'ExpiringSoon', daysRemaining: 5 }, null, 'Acme Ops')).toEqual([
       'The Acme Ops license expires in 5 days.',

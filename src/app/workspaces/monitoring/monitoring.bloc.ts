@@ -10,18 +10,11 @@ import { DetectionSettings } from '../../core/detection-settings';
 import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { RequestCache } from '../../data/request-cache';
-import { RulesRepository } from '../../data/rules.repository';
-import {
-  dailyOutcomeChart,
-  durationData,
-  histogramOutcomeChart,
-  ruleCards,
-} from '../../graphs/rules';
-import type { RuleChartMode, DurationMetric } from '../../ui/widgets/rule-trend';
+import { Look, lookOf } from '../../look/look';
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { loaded, queryRead, sameRequest } from '../shared/query-read';
 import { resolveSemanticField } from '../shared/schema-introspect';
-import { ruleWorkflowIds, WorkspaceDef } from '../shared/workspace-resolver';
+import { WorkspaceDef } from '../shared/workspace-resolver';
 import {
   activeFacetField,
   adaptiveMonitoringFacets,
@@ -37,8 +30,6 @@ import {
   kpiWindow,
   MonitoringConfig,
   MonitoringScope,
-  rowAttrs,
-  ruleFocus,
 } from './monitoring-model';
 
 /** What the dashboard holds itself, with the app's own back and forward. The URL holds the scope. */
@@ -47,9 +38,6 @@ export interface MonitoringUi {
   fleetFilter: 'all' | FleetHealthState;
   fleetQuery: string;
   facet: string | null;
-  ruleKey: string | null;
-  ruleChartMode: RuleChartMode | null;
-  durationMetric: DurationMetric;
   /** The open tab of the "Breakdown" section. */
   breakdown: BreakdownTab;
   /** The records list is open. It opens by itself for a text search or an opened row. */
@@ -64,9 +52,6 @@ export const INITIAL_MONITORING_UI: MonitoringUi = {
   fleetFilter: 'all',
   fleetQuery: '',
   facet: null,
-  ruleKey: null,
-  ruleChartMode: null,
-  durationMetric: 'p95',
   breakdown: 'fleet',
   records: false,
 };
@@ -90,15 +75,11 @@ export type MonitoringEvent =
   | { type: 'fleetFilterSet'; filter: MonitoringUi['fleetFilter'] }
   | { type: 'fleetSearchTyped'; query: string }
   | { type: 'facetTabPicked'; field: string }
-  | { type: 'ruleChartModeSet'; mode: RuleChartMode }
-  | { type: 'durationMetricSet'; metric: DurationMetric }
   | { type: 'breakdownTabPicked'; tab: BreakdownTab }
   | { type: 'recordsToggled' }
   | { type: 'steppedBack' }
   | { type: 'steppedForward' }
   | { type: 'resetPressed' }
-  | { type: 'rulePicked'; key: string }
-  | ({ type: 'ruleRangePicked' } & Range)
   | ({ type: 'rangePicked' } & Range)
   | { type: 'workflowsPicked'; workflows: string[] }
   | { type: 'kpiPicked'; id: string }
@@ -126,7 +107,6 @@ const NO_WORKSPACE: WorkspaceDef = {
 export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly analytics = inject(AnalyticsRepository);
   private readonly askPanel = inject(AskPanel);
-  private readonly rules = inject(RulesRepository);
   private readonly cache = inject(RequestCache);
   private readonly clock = inject(DataClock);
   private readonly detection = inject(DetectionSettings);
@@ -143,7 +123,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       quietShare: d.quietShare,
       subsystemLimit: d.subsystemLimit,
       facetLimit: d.facetLimit,
-      ruleBuckets: d.ruleBuckets,
       ...this.state().config,
     };
   });
@@ -171,9 +150,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   );
 
   readonly workflowIds = computed(() => this.workspace().workflows.map((w) => w.dto.id));
-  private readonly ruleWorkflowIds = computed(() => ruleWorkflowIds(this.workspace()), {
-    equal: sameRequest,
-  });
   readonly groupItems = computed(() =>
     this.workspace().workflows.map((w) => ({ id: w.dto.id, group: w.dataset.group })),
   );
@@ -299,147 +275,35 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     facetFootnote(this.facetValues.value(), this.facetLabel()),
   );
 
-  // Business flows and SLA rules.
-  private readonly ruleList = loaded(
-    resource({
-      params: () => ({
-        v: this.cache.version(),
-        // The rules do not follow the workflow picker: a rule is not part of the workflow it runs on.
-        wfs: this.ruleWorkflowIds(),
-        from: this.bounds().fromIso,
-        to: this.bounds().toIso,
-        entity: this.url().entity,
-      }),
-      loader: ({ params }) => this.loadRules(params),
-    }),
-  );
   /** A text search or an opened row keeps the records list open, whatever the user picked. */
   readonly recordsHeld = computed(() => !!this.url().q || !!this.url().row);
   /** The records list shows: opened by the user, or held open by a search or an opened row. */
   readonly recordsOpen = computed(() => this.ui().records || this.recordsHeld());
 
-  readonly ruleTabs = computed(() =>
-    (this.ruleList.value() ?? [])
-      .map((c) => {
-        const failures = c.outcomes
-          .filter((o) => o.outcome === 'failed' || o.outcome === 'timeout')
-          .reduce((sum, o) => sum + o.count, 0);
-        return {
-          key: `rule:${c.rule.workflow}:${c.rule.name}`,
-          workflow: c.rule.workflow,
-          rule: c.rule.name,
-          kind: c.rule.kind === 'duration' ? ('duration' as const) : ('sequence' as const),
-          description: c.rule.description ?? null,
-          total: c.count,
-          failRate: c.count > 0 ? (failures / c.count) * 100 : 0,
-        };
-      })
-      .sort(
-        (a, b) =>
-          (b.total > 0 ? 1 : 0) - (a.total > 0 ? 1 : 0) ||
-          b.failRate - a.failRate ||
-          b.total - a.total ||
-          a.rule.localeCompare(b.rule),
-      ),
-  );
-
-  private readonly focus = computed(() => ruleFocus(this.url().focus));
-  /** The rule in the trend panel: the focused one, else the picked one, else the first. */
-  readonly plottedRule = computed(() => {
-    const tabs = this.ruleTabs();
-    const find = (key: string | null | undefined) => tabs.find((t) => t.key === key);
-    return find(this.focus()?.key) ?? find(this.ui().ruleKey) ?? tabs[0] ?? null;
-  });
-  readonly ruleChartMode = computed<RuleChartMode>(
-    () =>
-      this.ui().ruleChartMode ?? (this.plottedRule()?.kind === 'duration' ? 'duration' : 'matches'),
-  );
-
-  private readonly ruleRequest = computed(
-    () => {
-      const rule = this.plottedRule();
-      return rule
-        ? {
-            Workflow: rule.workflow,
-            Rule: rule.rule,
-            Terminal: this.url().entity,
-            From: this.bounds().fromIso,
-            To: this.bounds().toIso,
-          }
-        : null;
-    },
-    { equal: sameRequest },
-  );
-  private readonly durations = loaded(
-    resource({
-      params: () => {
-        const request = this.ruleRequest();
-        return request && this.ruleChartMode() === 'duration'
-          ? { v: this.cache.version(), request, buckets: this.config().ruleBuckets }
-          : undefined;
-      },
-      loader: async ({ params }) => {
-        const d = durationData(
-          await this.rules.ruleDurations({ ...params.request, Buckets: params.buckets }),
-        );
-        return d.count.some((c) => c > 0) ? d : null;
-      },
-    }),
-  );
-  private readonly matches = loaded(
-    resource({
-      params: () => {
-        const request = this.ruleRequest();
-        return request && this.ruleChartMode() === 'matches'
-          ? {
-              v: this.cache.version(),
-              request,
-              buckets: this.config().ruleBuckets,
-              from: this.fromSec(),
-              to: this.toSec(),
-              seconds: this.bounds().seconds,
-            }
-          : undefined;
-      },
-      loader: async ({ params }) => {
-        // Whole days come from the rule summaries; shorter ranges from the per-minute rollups.
-        const daily = params.seconds >= 3 * 86_400 && params.from > 0 && params.to > params.from;
-        const chart = daily
-          ? dailyOutcomeChart(
-              await this.rules.ruleTotals({ ...params.request, By: 'day,outcome' }),
-              { from: params.from, to: params.to },
-            )
-          : histogramOutcomeChart(
-              await this.rules.ruleHistogram({
-                ...params.request,
-                By: 'outcome',
-                Buckets: params.buckets,
-              }),
-            );
-        return chart.series.length ? chart : null;
-      },
-    }),
-  );
-  readonly durationChart = computed(() => this.durations.value() ?? null);
-  readonly matchesChart = computed(() => this.matches.value() ?? null);
-  readonly ruleChartLoading = computed(() => this.durations.loading() || this.matches.loading());
-
   // The log stream.
-  readonly ruleName = computed(() => this.focus()?.rule);
-  readonly rowWorkflows = computed(() => this.focus()?.workflow || this.activeIds().join(','));
-  readonly rowAttrs = computed(() => (this.ruleName() ? undefined : rowAttrs(this.url().filters)));
+  readonly rowWorkflows = computed(() => this.activeIds().join(','));
+
+  /** What "Look closer" opens for each chart. The totals follow the picked source, not the picked values. */
+  readonly looks = computed(() => ({
+    timeline: this.countLook(this.activeIds(), '@time'),
+    fleet: this.countLook(this.activeIds(), '@source'),
+    subsystem: lookOf(this.subsystemValues.query()),
+    facet: lookOf(this.facetValues.query()),
+  }));
+  readonly kpiLooks = computed(() => {
+    const byRole = new Map<string, string[]>();
+    for (const w of this.workspace().workflows)
+      byRole.set(w.role, [...(byRole.get(w.role) ?? []), w.dto.id]);
+    return Object.fromEntries(
+      [...byRole].map(([role, ids]) => [`role:${role}`, this.countLook(ids, '@time')]),
+    );
+  });
 
   /** True when a read failed; its panel then shows no data. */
   readonly failed = computed(() =>
-    [
-      this.overview,
-      this.daily,
-      this.fleetDaily,
-      this.subsystemValues,
-      this.facetValues,
-      this.durations,
-      this.matches,
-    ].some((r) => r.failed()),
+    [this.overview, this.daily, this.fleetDaily, this.subsystemValues, this.facetValues].some((r) =>
+      r.failed(),
+    ),
   );
 
   constructor() {
@@ -466,10 +330,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         return set({ fleetQuery: event.query }, 'fleetQuery');
       case 'facetTabPicked':
         return set({ facet: event.field });
-      case 'ruleChartModeSet':
-        return set({ ruleChartMode: event.mode });
-      case 'durationMetricSet':
-        return set({ durationMetric: event.metric });
       case 'breakdownTabPicked':
         return set({ breakdown: event.tab });
       case 'recordsToggled':
@@ -480,11 +340,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         return step(redo(state.ui));
       case 'resetPressed':
         return step(record(state.ui, INITIAL_MONITORING_UI));
-      // Picking a rule also moves the URL's focus, so it is the browser's step, not one of the app's.
-      case 'rulePicked': {
-        const present = { ...state.ui.present, ruleKey: event.key, ruleChartMode: null };
-        return { ...state, ui: { ...state.ui, present, key: null } };
-      }
       default:
         return state;
     }
@@ -498,26 +353,15 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       return;
     }
     // A new scope drops what was picked inside the old one.
-    const picks = { filters: [], focus: undefined, row: undefined };
+    const picks = { filters: [], row: undefined };
     switch (event.type) {
       case 'resetPressed':
         if (!drillStateEquals(this.url(), INITIAL_DRILL_STATE)) {
           this.drill.setState(INITIAL_DRILL_STATE);
         }
         break;
-      case 'rulePicked':
-        this.drill.setFocus(this.url().focus === event.key ? undefined : event.key);
-        break;
-      case 'ruleRangePicked':
-        this.drill.patch({
-          ...iso(event),
-          focus: this.plottedRule()?.key,
-          filters: [],
-          row: undefined,
-        });
-        break;
       case 'rangePicked':
-        this.drill.patch({ ...iso(event), focus: undefined, row: undefined });
+        this.drill.patch({ ...iso(event), row: undefined });
         break;
       case 'workflowsPicked':
         this.drill.setWorkflows(event.workflows);
@@ -558,32 +402,16 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     }
   }
 
-  private async loadRules(params: { wfs: string[]; from?: string; to?: string; entity?: string }) {
-    if (!params.wfs.length) return [];
-    const only = params.wfs.length === 1 ? params.wfs[0] : undefined;
-    try {
-      const list = (await this.rules.rules(only)).filter((r) => params.wfs.includes(r.workflow));
-      if (!list.length) return [];
-      const base = { Workflow: only, Terminal: params.entity, From: params.from, To: params.to };
-      const [perRule, perOutcome] = await Promise.all([
-        this.rules.ruleTotals({ ...base, By: 'workflow' }),
-        this.rules.ruleTotals({ ...base, By: 'workflow,outcome' }),
-      ]);
-      const byWorkflow = new Map<string, typeof list>();
-      for (const r of list) {
-        byWorkflow.set(r.workflow, [...(byWorkflow.get(r.workflow) ?? []), r]);
-      }
-      return [...byWorkflow].flatMap(([wf, rules]) =>
-        ruleCards(
-          rules,
-          perRule.filter((x) => x.workflow === wf),
-          perOutcome.filter((x) => x.workflow === wf),
-        ),
-      );
-    } catch {
-      // The rule panel is extra: without rule data it is left out.
-      return [];
-    }
+  private countLook(workflows: string[], dim: string): Look | null {
+    const source = this.url().entity;
+    return workflows.length
+      ? {
+          workflows,
+          metric: '',
+          dim,
+          filters: source ? [{ field: '@source', op: 'eq', value: source }] : [],
+        }
+      : null;
   }
 }
 

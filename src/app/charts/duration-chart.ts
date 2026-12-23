@@ -25,7 +25,7 @@ const numberFormat = new Intl.NumberFormat();
 /** The lines of the chart, top to bottom in the tooltip. */
 const LINES = [
   { key: 'p99', label: 'p99', token: '--danger', dash: [4, 3] },
-  { key: 'p95', label: 'p95', token: '--s5', dash: undefined },
+  { key: 'p95', label: 'Slowest 5%', token: '--s5', dash: undefined },
   { key: 'p50', label: 'p50', token: '--fg', dash: undefined },
   { key: 'avg', label: 'avg', token: '--fg-3', dash: [2, 3] },
 ] as const;
@@ -273,9 +273,9 @@ export class DurationChart {
             row('max', formatDuration(d.max[i])),
             ...LINES.map((l) => row(l.label, formatDuration(d[l.key][i]), token(l.token))),
             row('min', formatDuration(d.min[i])),
-            `<div class="r sum"><span>Timed instances</span><span class="v">${numberFormat.format(d.count[i])}</span></div>`,
+            `<div class="r sum"><span>Cases</span><span class="v">${numberFormat.format(d.count[i])}</span></div>`,
           ].join('')
-        : '<div class="r faint">No timed instance</div>';
+        : '<div class="r faint">Nothing here</div>';
     tip.innerHTML = `<div class="t">${formatRange(start, start + d.bucketSeconds)}</div>` + body;
     tip.classList.add('on');
 

@@ -163,15 +163,15 @@ export function categoryTrendChart(rows: CategorySeries[], r: Range): ChartData 
 }
 
 /**
- * A rule's duration percentiles as lines in seconds: p50, p95 and p99, in the duration chart's colors. Buckets
- * without a timed instance are gaps; with none at all there are no series, so the tile says there is no data.
+ * How long a rule's cases took, as lines in seconds: the middle one, and where the slowest 5% and 1% begin. Buckets
+ * without a case that has a length are gaps; with none at all there are no series, so the tile says there is no data.
  */
 export function durationChart(d: DurationData): ChartData {
   const timed = d.count.some((c) => c > 0);
   const lines = [
-    { label: 'p50', values: d.p50, colorToken: '--fg' },
-    { label: 'p95', values: d.p95, colorToken: '--s5' },
-    { label: 'p99', values: d.p99, colorToken: '--danger' },
+    { label: 'Middle', values: d.p50, colorToken: '--fg' },
+    { label: 'Slowest 5%', values: d.p95, colorToken: '--s5' },
+    { label: 'Slowest 1%', values: d.p99, colorToken: '--danger' },
   ];
   return {
     x: d.x,

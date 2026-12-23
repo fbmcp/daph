@@ -38,7 +38,7 @@ describe('tile charts', () => {
   it('tables a ranking with the change when compared', () => {
     expect(rankTable([{ name: 'T-9', value: 1200, delta: 0.1 }], 'Terminal', true).head).toEqual([
       'Terminal',
-      'Matches',
+      'Records',
       'Change',
     ]);
   });

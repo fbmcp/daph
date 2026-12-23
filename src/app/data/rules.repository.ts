@@ -8,11 +8,15 @@ import {
   GetRuleDurations$Params,
   getRuleHistogram,
   GetRuleHistogram$Params,
+  getRuleResults,
+  GetRuleResults$Params,
   getRuleTotals,
   GetRuleTotals$Params,
   listRules,
+  previewRule,
 } from '../api/generated/functions';
-import type { Rule, RuleDurationSeries, RuleTotal } from '../data/models/rules';
+import type { JsonObject } from './models/workflows';
+import type { Rule, RuleDurationSeries, RulePreview, RuleResult, RuleTotal } from './models/rules';
 import { Histogram, toHistogram } from './histogram';
 import { RequestCache } from './request-cache';
 
@@ -48,5 +52,17 @@ export class RulesRepository {
     return this.cache.read('ruleDur:' + JSON.stringify(params), () =>
       this.api.invoke(getRuleDurations, params),
     );
+  }
+
+  /** What a rule found in a period: its cases, per group and over time. */
+  ruleResults(params: GetRuleResults$Params): Promise<RuleResult> {
+    return this.cache.read('ruleResults:' + JSON.stringify(params), () =>
+      this.api.invoke(getRuleResults, params),
+    );
+  }
+
+  /** What a rule about a value would find in the stored data. Nothing is saved. */
+  previewRule(workflow: string, condition: JsonObject): Promise<RulePreview> {
+    return this.api.invoke(previewRule, { body: { workflow, condition } });
   }
 }

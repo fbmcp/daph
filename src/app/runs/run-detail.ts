@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 import type { RunEvent } from '../data/models/runs';
 import { relativeTime } from '../settings/format';
 import { Sparkline } from '../ui/sparkline';
-import { formatBytes, formatCount, formatPct, readRunStats } from './run-stats';
+import { formatBytes, formatCount, formatPct, readRunSource, readRunStats } from './run-stats';
 import { RunDetailBloc } from './run-detail.bloc';
 import { active, duration, WorkStatus } from './status';
 
@@ -57,16 +57,27 @@ const numberFormat = new Intl.NumberFormat();
       </div>
 
       <section class="stats">
-        <div class="stat">
-          <span class="label">Archives</span>
-          <span class="value data"
-            >{{ progress().checked }}<span class="of">/ {{ w.archives.length }}</span></span
-          >
-        </div>
-        <div class="stat">
-          <span class="label">Files done</span>
-          <span class="value data">{{ fmt(progress().files) }}</span>
-        </div>
+        @if (w.archives.length) {
+          <div class="stat">
+            <span class="label">Archives</span>
+            <span class="value data"
+              >{{ progress().checked }}<span class="of">/ {{ w.archives.length }}</span></span
+            >
+          </div>
+          <div class="stat">
+            <span class="label">Files done</span>
+            <span class="value data">{{ fmt(progress().files) }}</span>
+          </div>
+        } @else {
+          <div class="stat">
+            <span class="label">Records read</span>
+            <span class="value data">{{ count(source()?.recordsSeen ?? stats().records) }}</span>
+          </div>
+          <div class="stat">
+            <span class="label">Already read before</span>
+            <span class="value data">{{ count(source()?.recordsOld ?? null) }}</span>
+          </div>
+        }
         <div class="stat">
           <span class="label">Matched</span>
           <span class="value data">{{ fmt(progress().matched) }}</span>
@@ -175,12 +186,38 @@ const numberFormat = new Intl.NumberFormat();
             <dt>Run id</dt>
             <dd class="mono wrap">{{ w.runId ?? '—' }}</dd>
           </dl>
-          <h3>Archives</h3>
-          <ul class="archives mono">
-            @for (a of w.archives; track a) {
-              <li [class.done]="checked().has(a)">{{ a }}</li>
-            }
-          </ul>
+          @if (w.archives.length) {
+            <h3>Archives</h3>
+            <ul class="archives mono">
+              @for (a of w.archives; track a) {
+                <li [class.done]="checked().has(a)">{{ a }}</li>
+              }
+            </ul>
+          } @else if (source(); as src) {
+            <h3>{{ src.kind === 'api' ? 'API' : 'Database' }}</h3>
+            <dl class="facts">
+              <dt>Read from</dt>
+              <dd class="mono wrap">{{ src.name }}</dd>
+              @if (w.finishedAt) {
+                <dt>Started at</dt>
+                <dd>{{ src.resumed ? 'where the last run ended' : 'the beginning' }}</dd>
+                @if (src.requests !== null && src.kind === 'api') {
+                  <dt>Requests</dt>
+                  <dd class="mono">{{ fmt(src.requests) }}</dd>
+                }
+                @if (src.badTimes) {
+                  <dt>Bad times</dt>
+                  <dd>{{ fmt(src.badTimes) }} records have a time that cannot be read</dd>
+                }
+                @if (src.cursorSaved !== null) {
+                  <dt>Next run</dt>
+                  <dd>
+                    {{ src.cursorSaved ? 'reads only newer records' : 'reads these records again' }}
+                  </dd>
+                }
+              }
+            </dl>
+          }
         </section>
       </div>
     } @else if (!error()) {
@@ -406,6 +443,9 @@ export class RunDetail implements OnChanges {
   protected readonly stats = computed(() =>
     readRunStats(this.detailRead()?.run ?? null, this.detailRead()?.result ?? null, this.events()),
   );
+  protected readonly source = computed(() =>
+    readRunSource(this.detailRead()?.result ?? null, this.events()),
+  );
   protected readonly cpuLine = computed(() =>
     this.stats()
       .samples.map((s) => s.cpuPct)
@@ -479,7 +519,6 @@ export class RunDetail implements OnChanges {
         'stage.finished': 'Stage finished',
         'file.finished': 'File done',
         'run.finished': 'Finished',
-        'snapshot.ended': 'Snapshot',
         'run.result': 'Result',
         'run.resources': 'Resources',
       }[type] ?? type
@@ -508,6 +547,8 @@ export function eventDetail(e: RunEvent): string {
     case 'run.started': {
       const archives = Array.isArray(d['archives']) ? d['archives'].length : 0;
       const agent = d['instanceId'] ?? 'agent';
+      const source = d['source'] as { name?: unknown } | undefined;
+      if (source?.name) return `${source.name} on ${agent}`;
       return `${archives} archives on ${agent}`;
     }
     case 'archive.checked':
@@ -526,11 +567,6 @@ export function eventDetail(e: RunEvent): string {
       return `${d['path'] ?? ''} · ${numberFormat.format(Number(d['recordsMatched'] ?? 0))} matched`;
     case 'run.resources':
       return `CPU ${Math.round(Number(d['cpuPct'] ?? 0))}% · memory ${formatBytes(Number(d['ramBytes'] ?? 0))}`;
-    case 'snapshot.ended': {
-      const commit = d['outcome'] === 'commit';
-      if (d['error']) return `${commit ? 'commit' : 'abort'} failed · ${String(d['error'])}`;
-      return commit ? 'replaced the earlier runs' : 'aborted; the last snapshot stays';
-    }
     case 'run.finished':
     case 'run.result':
       return String(d['status'] ?? '');

@@ -79,6 +79,11 @@ import { Draft, FieldSpec, label } from './houses-model';
       }
 
       <div class="actions">
+        @if (deletable()) {
+          <button type="button" class="btn ghost danger left" (click)="remove.emit()">
+            Delete
+          </button>
+        }
         <button type="button" class="btn ghost" (click)="cancel.emit()">Cancel</button>
         <button type="submit" class="btn primary" [disabled]="saving()">
           {{ saving() ? 'Saving…' : 'Save' }}
@@ -148,6 +153,12 @@ import { Draft, FieldSpec, label } from './houses-model';
       justify-content: flex-end;
       gap: var(--sp-2);
     }
+    .actions .left {
+      margin-right: auto;
+    }
+    .danger {
+      color: var(--danger);
+    }
     @media (max-width: 560px) {
       .grid {
         grid-template-columns: 1fr;
@@ -161,10 +172,13 @@ export class RecordForm {
   readonly draft = input.required<Draft>();
   readonly problem = input<string | null>(null);
   readonly saving = input(false);
+  /** Shows a Delete button: the form edits a record that exists. */
+  readonly deletable = input(false);
 
   readonly changed = output<{ key: string; value: string | boolean }>();
   readonly save = output<void>();
   readonly cancel = output<void>();
+  readonly remove = output<void>();
 
   protected readonly label = label;
 }

@@ -23,7 +23,6 @@ describe('monitoring-model', () => {
       dataset: {
         group: 'Monitoring',
         shape: 'events',
-        mode: 'append',
         source: { label: 'Terminal' },
         fields: {
           area: { role: 'dimension', label: 'Subsystem' },
@@ -47,7 +46,6 @@ describe('monitoring-model', () => {
       dataset: {
         group: 'Monitoring',
         shape: 'events',
-        mode: 'append',
         source: { label: 'Terminal' },
         fields: {
           area: { role: 'dimension', label: 'Subsystem' },

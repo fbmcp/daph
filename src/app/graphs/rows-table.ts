@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import type { QueryFilter } from '../data/models/analytics';
 import type { Row } from '../data/models/records';
 import { RowsTableBloc } from './rows-table.bloc';
 import { SegPill } from '../ui/seg-pill';
@@ -47,7 +48,7 @@ interface RowView {
         <div class="title">
           <h2>
             @if (rule(); as r) {
-              Flows <span class="mono faint">{{ r }}</span>
+              Found by <span class="mono faint">{{ r }}</span>
             } @else {
               {{ capital(noun().many) }}
             }
@@ -101,7 +102,7 @@ interface RowView {
       } @else if (rows().length === 0 && !loading()) {
         <div class="empty muted">
           <p>
-            No {{ rule() ? 'flows' : noun().many }}
+            No {{ rule() ? 'cases' : noun().many }}
             {{
               narrowed()
                 ? 'match these filters.'
@@ -146,7 +147,7 @@ interface RowView {
               @if (r.rule; as rr) {
                 <span>
                   @if (rr.outcome) {
-                    <span class="lvl" [attr.data-kind]="rr.kind">{{ rr.outcome }}</span>
+                    <span class="lvl" [attr.data-kind]="rr.kind">{{ rr.label }}</span>
                   }
                 </span>
                 <span class="mono">{{ rr.duration }}</span>
@@ -577,7 +578,7 @@ interface RowView {
 })
 export class RowsTable implements OnChanges {
   readonly workflow = input<string>();
-  /** A rule's name: the table lists its rule rows, one per instance (sent as `Rule`). */
+  /** A rule's name: the table lists its rule rows, one per case (sent as `Rule`). */
   readonly rule = input<string>();
   readonly terminal = input<string>();
   /** The time range; needed unless `source` is set. */
@@ -596,6 +597,8 @@ export class RowsTable implements OnChanges {
   readonly selected = input<string>();
   /** Attribute values every row must have, such as a picked category value (sent as `Attrs`). */
   readonly attrs = input<Record<string, string>>();
+  /** Conditions on fields, as the charts use them. */
+  readonly filters = input<readonly QueryFilter[]>();
   readonly open = output<string>();
 
   protected readonly bloc = inject(RowsTableBloc);
@@ -614,7 +617,15 @@ export class RowsTable implements OnChanges {
 
   /** Something beyond the time range narrows the list. */
   protected readonly narrowed = computed(
-    () => !!(this.workflow() || this.rule() || this.terminal() || this.text() || this.attrs()),
+    () =>
+      !!(
+        this.workflow() ||
+        this.rule() ||
+        this.terminal() ||
+        this.text() ||
+        this.attrs() ||
+        this.filters()?.length
+      ),
   );
 
   protected readonly bounds = computed(() =>
@@ -633,7 +644,7 @@ export class RowsTable implements OnChanges {
   protected readonly showLevel = computed(() => this.rows().some((r) => r.summary.level !== ''));
 
   protected readonly gridCols = computed(() => {
-    // A rule's flows belong to the rule, not to a workflow, so they have no workflow column.
+    // A rule's cases belong to the rule, not to a workflow, so they have no workflow column.
     const workflow = this.rule() ? [] : ['148px'];
     const cols = this.untimed() ? ['120px', ...workflow] : ['196px', '88px', ...workflow];
     if (this.rule()) cols.push('92px', '92px');
@@ -646,7 +657,7 @@ export class RowsTable implements OnChanges {
   protected readonly noun = computed(() => this.words() ?? { one: 'record', many: 'records' });
   protected readonly totalNoun = computed(() => {
     const one = this.total() === 1;
-    if (this.rule()) return one ? 'flow' : 'flows';
+    if (this.rule()) return one ? 'case' : 'cases';
     return one ? this.noun().one : this.noun().many;
   });
   protected capital(s: string): string {
@@ -672,6 +683,7 @@ export class RowsTable implements OnChanges {
         to: this.untimed() ? undefined : this.to(),
         text: this.text(),
         attrs: this.attrs(),
+        filters: this.filters()?.length ? this.filters() : undefined,
         source: this.source(),
       },
     });

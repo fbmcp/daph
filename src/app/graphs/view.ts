@@ -71,7 +71,7 @@ export function dailyChart(
 export function histogramChart(
   h: Histogram,
   otherLabel = 'Other',
-  singleLabel = 'Matches',
+  singleLabel = 'Records',
 ): ChartData {
   return {
     x: h.x,

@@ -5,10 +5,11 @@ import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@a
 import { GridChart } from '../../charts/grid-chart';
 import { ComparePanel } from '../../graphs/compare-panel';
 import { RowDrawer } from '../../graphs/row-drawer';
+import { LookButton } from '../../look/look-button';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
-import { WorkspaceFlows } from '../shared/workspace-flows';
+import { RuleSections } from '../shared/rule-sections';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { SchoolsDossier } from './schools-dossier';
 import { SchoolsConfig } from './schools-model';
@@ -26,7 +27,7 @@ import { SchoolsBloc } from './schools.bloc';
   providers: [SchoolsBloc],
   host: { class: 'dash' },
   imports: [
-    WorkspaceFlows,
+    RuleSections,
     DrillBreadcrumbBar,
     KpiRibbon,
     FacetPanel,
@@ -34,6 +35,7 @@ import { SchoolsBloc } from './schools.bloc';
     ComparePanel,
     SchoolsDossier,
     RowDrawer,
+    LookButton,
   ],
   template: `
     <div class="scope">
@@ -59,11 +61,11 @@ import { SchoolsBloc } from './schools.bloc';
       </div>
     }
 
-    <app-kpi-ribbon [items]="bloc.kpis()" />
+    <app-kpi-ribbon [items]="bloc.kpis()" [looks]="bloc.kpiLooks()" />
 
     <!-- Row 1: Performance & Cohort + Optional Safety/Wellbeing -->
     <section class="block">
-      <span class="eyebrow">01 · Over time</span>
+      <span class="eyebrow">01 · Performance &amp; cohorts</span>
       <div class="row-1" [class.single]="!bloc.hasSafetyOrSurvey()">
         <section class="panel perf-panel">
           <header class="p-head">
@@ -91,6 +93,9 @@ import { SchoolsBloc } from './schools.bloc';
                 </button>
               }
             </div>
+            @if (bloc.state().perfTab === 'heatmap') {
+              <app-look [look]="bloc.looks().cohort" />
+            }
           </header>
 
           @if (bloc.state().perfTab === 'breakdown') {
@@ -108,7 +113,8 @@ import { SchoolsBloc } from './schools.bloc';
                       workflow: d1.workflow.dto.id,
                     })
                   "
-                />
+                  ><app-look [look]="bloc.looks().dim1"
+                /></app-facet-panel>
               }
               @if (bloc.dim2(); as d2) {
                 <app-facet-panel
@@ -123,7 +129,8 @@ import { SchoolsBloc } from './schools.bloc';
                       workflow: d2.workflow.dto.id,
                     })
                   "
-                />
+                  ><app-look [look]="bloc.looks().dim2"
+                /></app-facet-panel>
               }
             </div>
           } @else {
@@ -164,6 +171,9 @@ import { SchoolsBloc } from './schools.bloc';
                   </button>
                 }
               </div>
+              @if (bloc.safetyTab() === 'wellbeing') {
+                <app-look [look]="bloc.looks().survey" />
+              }
             </header>
 
             @if (bloc.safetyTab() === 'incidents') {
@@ -181,7 +191,8 @@ import { SchoolsBloc } from './schools.bloc';
                         workflow: id1.workflow.dto.id,
                       })
                     "
-                  />
+                    ><app-look [look]="bloc.looks().incident1"
+                  /></app-facet-panel>
                 }
                 @if (bloc.incidentDim2(); as id2) {
                   <app-facet-panel
@@ -196,7 +207,8 @@ import { SchoolsBloc } from './schools.bloc';
                         workflow: id2.workflow.dto.id,
                       })
                     "
-                  />
+                    ><app-look [look]="bloc.looks().incident2"
+                  /></app-facet-panel>
                 }
               </div>
             } @else {
@@ -222,7 +234,7 @@ import { SchoolsBloc } from './schools.bloc';
 
     <!-- Row 2: Factor Impact Explorer + Priority Watchlist -->
     <section class="block">
-      <span class="eyebrow">02 · Breakdown</span>
+      <span class="eyebrow">02 · Drivers &amp; watchlist</span>
       <div class="row-2" [class.single]="bloc.workspace().workflows.length < 2">
         @if (bloc.workspace().workflows.length >= 2) {
           <section class="panel factor-panel">
@@ -276,6 +288,7 @@ import { SchoolsBloc } from './schools.bloc';
                 </button>
               }
             </div>
+            <app-look [look]="bloc.looks().watch" />
           </header>
 
           @if (bloc.watchLoading()) {
@@ -313,11 +326,10 @@ import { SchoolsBloc } from './schools.bloc';
       </div>
     </section>
 
-    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
-    <app-workspace-flows
+    <!-- One section per rule of the workspace: its question and its answer for the same period. -->
+    <app-rule-sections
       [workspace]="bloc.workspace()"
-      eyebrow="Rules · Flows"
-      [sourceLabel]="bloc.workspace().sourceLabel"
+      [entityField]="bloc.topDim()?.field ?? null"
     />
 
     <!-- Row 3: Searchable Entity Directory -->
@@ -329,7 +341,7 @@ import { SchoolsBloc } from './schools.bloc';
             <h2>{{ bloc.roles().subjectLabel }} directory</h2>
             <p class="faint sub">
               Click any {{ bloc.roles().subjectLabel.toLowerCase() }} ID for their 360° profile and
-              raw audit records.
+              individual records.
             </p>
           </div>
           <input
@@ -354,7 +366,8 @@ import { SchoolsBloc } from './schools.bloc';
                   workflow: sh.workflow.dto.id,
                 })
               "
-            />
+              ><app-look [look]="bloc.looks().sub"
+            /></app-facet-panel>
           }
           <div class="dir-table-wrap">
             <table class="table">

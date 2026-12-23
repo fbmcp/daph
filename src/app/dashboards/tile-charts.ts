@@ -71,12 +71,12 @@ export function rankSlices(rows: RankRow[]): Slice[] {
   return rows.map((r, i) => ({ label: r.name, value: r.value, color: seriesVar(i, rows.length) }));
 }
 
-/** A ranking as a table: name, matches and, when compared, the change. */
+/** A ranking as a table: name, records and, when compared, the change. */
 export function rankTable(
   rows: RankRow[],
   name: string,
   compared: boolean,
-  what = 'Matches',
+  what = 'Records',
 ): { head: string[]; rows: string[][] } {
   return {
     head: [name, what, ...(compared ? ['Change'] : [])],

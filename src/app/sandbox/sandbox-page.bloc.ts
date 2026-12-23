@@ -174,10 +174,10 @@ export class SandboxPageBloc extends Bloc<SandboxEvent, SandboxState> {
   });
   readonly rows = computed(() => resultRows(this.result() ?? {}));
   readonly rowsNote = computed(() =>
-    truncatedNote(this.rows().rows.length, this.result()?.rowsTotal, 'matched rows'),
+    truncatedNote(this.rows().rows.length, this.result()?.rowsTotal, 'records'),
   );
   readonly flowsNote = computed(() =>
-    truncatedNote(this.rows().ruleRows.length, this.result()?.ruleRowsTotal, 'flows'),
+    truncatedNote(this.rows().ruleRows.length, this.result()?.ruleRowsTotal, 'cases'),
   );
 
   readonly verdicts = computed(() => {

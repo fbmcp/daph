@@ -12,10 +12,12 @@ import { DataClock } from '../core/data-clock';
 import { DetectionSettings } from '../core/detection-settings';
 import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
+import { AnalyticsRepository } from '../data/analytics.repository';
 import { HousesRepository } from '../data/houses.repository';
+import type { SummaryTotal } from '../data/models/analytics';
 import type { PortfolioSummary, UpcomingItem } from '../data/models/houses';
 import { RunsRepository } from '../data/runs.repository';
-import { OverviewNumbers } from '../overview/overview-numbers';
+import { OverviewNumbers, WorkflowCard } from '../overview/overview-numbers';
 import { WorkspaceStore } from './shared/workspace-store';
 import { WorkspaceHub } from './workspace-hub';
 
@@ -29,8 +31,21 @@ const task: UpcomingItem = {
   overdue: false,
 };
 
-async function open(preset: string, upcoming: UpcomingItem[] | null) {
-  const workspaces = [{ slug: 'w', title: 'Sales', preset, workflows: [], ruleSets: [] }];
+async function open(
+  preset: string,
+  upcoming: UpcomingItem[] | null,
+  opts: { cards?: WorkflowCard[]; totals?: SummaryTotal[]; workflowIds?: string[] } = {},
+) {
+  const workflowIds = opts.workflowIds ?? [];
+  const workspaces = [
+    {
+      slug: 'w',
+      title: preset === 'hotels' ? 'Grand Hotels' : 'Sales',
+      preset,
+      workflows: workflowIds.map((id) => ({ dto: { id }, dataset: {} })),
+      ruleSets: [],
+    },
+  ];
   const summary = {
     asOf: '2026-03-15',
     houseCount: 1,
@@ -52,7 +67,8 @@ async function open(preset: string, upcoming: UpcomingItem[] | null) {
         provide: HousesRepository,
         useValue: { available: upcoming !== null, summary: async () => summary },
       },
-      { provide: OverviewNumbers, useValue: { load: async () => [] } },
+      { provide: OverviewNumbers, useValue: { load: async () => opts.cards ?? [] } },
+      { provide: AnalyticsRepository, useValue: { totals: async () => opts.totals ?? [] } },
       { provide: RunsRepository, useValue: { work: async () => [] } },
       { provide: AgentsRepository, useValue: { agents: async () => [] } },
       { provide: DataClock, useValue: { at: () => 0 } },
@@ -80,7 +96,7 @@ describe('Home, Today', () => {
     const el = await open('real-estate', [task]);
     expect(el.textContent).toContain('Smoke alarms is due');
     expect(el.textContent).toContain('1 thing needs a look today.');
-    expect(el.textContent).not.toContain('No spikes.');
+    expect(el.textContent).not.toContain('No spikes');
     expect(el.querySelector('ul.look')).toBeNull();
   });
 
@@ -93,9 +109,44 @@ describe('Home, Today', () => {
     const el = await open('real-estate', null);
     expect(el.querySelector('#look-title')).toBeNull();
     expect(el.textContent).toContain('01 · Workspaces');
+    expect(el.textContent).not.toContain('No spikes');
   });
 
-  it('keeps reporting spikes for other workspaces', async () => {
+  it('does not show "No spikes" or 0 / 0.0× for a hotels workspace with stored data', async () => {
+    const el = await open('hotels', null, {
+      workflowIds: ['bookings'],
+      cards: [
+        {
+          id: 'bookings',
+          days: [400, 400],
+          last24h: 0,
+          timed: true,
+          rules: [],
+          terminals24h: [],
+          terminalBaseline: {},
+        } as unknown as WorkflowCard,
+      ],
+      totals: [
+        {
+          workflow: 'bookings',
+          matched: 12400,
+          firstTs: '2024-01-01T00:00:00Z',
+          lastTs: '2025-12-31T00:00:00Z',
+          day: null,
+          terminal: null,
+          runs: 2,
+        },
+      ],
+    });
+    expect(el.querySelector('#look-title')).toBeNull();
+    expect(el.textContent).not.toContain('No spikes');
+    expect(el.textContent).not.toContain('0.0×');
+    expect(el.textContent).toContain('Up to date');
+    expect(el.textContent).toContain('12.4k');
+    expect(el.textContent).toContain('records · Jan 2024 – Dec 2025');
+  });
+
+  it('keeps reporting spikes for monitoring workspaces', async () => {
     const el = await open('monitoring', null);
     expect(el.querySelector('.quiet')!.textContent).toContain('No spikes.');
     expect(el.textContent).toContain('02 · Workspaces');

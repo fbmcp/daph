@@ -112,6 +112,9 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
     loader: () => this.agentsRepo.agents(),
   });
 
+  /** The picked workflow reads an API or a database: its runs take no archives. */
+  readonly readsSource = computed(() => this.isSource(this.state().wfChoice));
+
   /** The loaded list with live changes applied: changed items replace theirs, new ones go on top. */
   readonly items = computed(() => {
     const base = this.list.hasValue() ? this.list.value().items : [];
@@ -236,12 +239,18 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
     }
   }
 
+  private isSource(workflowId: string): boolean {
+    const list = this.workflows.hasValue() ? this.workflows.value() : [];
+    return !!list.find((w) => w.id === workflowId)?.source;
+  }
+
   private async start(draft: RunDraft, { wfChoice, requestId }: RunsState): Promise<void> {
-    const archives = lines(draft.archives);
+    const source = this.isSource(wfChoice);
+    const archives = source ? null : lines(draft.archives);
     const sets = lines(draft.sets);
     const refuse = (error: string) => this.add({ type: 'refused', error });
     if (!wfChoice) return refuse('Pick a workflow.');
-    if (archives.length === 0) return refuse('Give at least one archive.');
+    if (archives?.length === 0) return refuse('Give at least one archive.');
     if (draft.revision && !/^\d+$/.test(draft.revision))
       return refuse('The revision is a number, or empty for the latest.');
     const bad = sets.find((s) => !/^[A-Za-z0-9_.[\]-]+=/.test(s));

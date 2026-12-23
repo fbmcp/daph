@@ -3,8 +3,10 @@
 
 import { ModuleLicense } from '../models/module-license';
 export interface AgentLicenses {
+  fbma?: (null | ModuleLicense);
   fbmcpW?: (null | ModuleLicense);
   fbmdr?: (null | ModuleLicense);
   fbme?: (null | ModuleLicense);
   fbmp?: (null | ModuleLicense);
+  fbmq?: (null | ModuleLicense);
 }

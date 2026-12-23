@@ -4,14 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { RowDto, RuleDto, RuleTotalDto } from '../api/generated/models';
 import {
-  compareFailures,
-  compareP95,
   dailyOutcomeChart,
   durationData,
   formatDuration,
   isOutcome,
-  ruleCards,
-  ruleRows,
   ruleTimeline,
   stepNames,
   summarizeRuleRow,
@@ -50,6 +46,21 @@ const payment: RuleDto = {
   ],
   inConfig: true,
   hasResults: true,
+  condition: null,
+  display: {
+    caseIsProblem: false,
+    caseMany: 'cases',
+    caseOne: 'case',
+    impact: null,
+    layout: 'periods',
+    minLengthMs: null,
+    outcomes: {},
+    question: 'Payment',
+    show: 'always',
+    splitBy: null,
+  },
+  filterFields: [],
+  writesRows: false,
 };
 
 function row(attrs: Record<string, string>): RowDto {
@@ -99,29 +110,6 @@ describe('formatDuration', () => {
   });
 });
 
-describe('ruleCards', () => {
-  it('adds outcomes up per rule, with shares and durations', () => {
-    const perRule = [total({ count: 10, durations: { ...none, count: 9, p95: 4000 } })];
-    const perOutcome = [
-      total({ outcome: 'completed', count: 8 }),
-      total({ outcome: 'failed', count: 1 }),
-      total({ outcome: 'timeout', count: 1 }),
-    ];
-    const [c] = ruleCards([payment], perRule, perOutcome);
-    expect(c.count).toBe(10);
-    expect(c.completedShare).toBe(0.8);
-    expect(c.outcomes.map((o) => o.count)).toEqual([8, 1, 1, 0]);
-    expect(c.durations?.p95).toBe(4000);
-  });
-
-  it('gives a rule without instances a zero count and no shares', () => {
-    const [c] = ruleCards([payment], [], []);
-    expect(c.count).toBe(0);
-    expect(c.completedShare).toBeNull();
-    expect(c.durations).toBeNull();
-  });
-});
-
 describe('dailyOutcomeChart', () => {
   it('puts each day and outcome in its bar, leaving out outcomes with none', () => {
     const from = 20 * DAY;
@@ -133,7 +121,8 @@ describe('dailyOutcomeChart', () => {
       { from, to: from + 3 * DAY },
     );
     expect(c.x.length).toBe(3);
-    expect(c.series.map((s) => s.label)).toEqual(['completed', 'failed']);
+    expect(c.series.map((s) => s.label)).toEqual(['Ended', 'Broken off']);
+    expect(dailyOutcomeChart([], { from: 0, to: 86_400 }).series).toEqual([]);
     expect([...c.series[0].counts]).toEqual([5, 0, 0]);
     expect([...c.series[1].counts]).toEqual([0, 2, 0]);
     expect(c.series[1].colorToken).toBe('--danger');
@@ -196,74 +185,5 @@ describe('rule rows', () => {
       ['end', 3000, 3000, false],
     ]);
     expect(steps[1].mode).toBe('expected');
-  });
-});
-
-/** A card of `payment` (or another rule) with these outcome counts and this p95. */
-function card(o: {
-  completed?: number;
-  failed?: number;
-  timeout?: number;
-  p95?: number;
-  name?: string;
-}) {
-  const rule = { ...payment, name: o.name ?? 'payment' };
-  const n = (o.completed ?? 0) + (o.failed ?? 0) + (o.timeout ?? 0);
-  const durations = o.p95 === undefined ? none : { ...none, count: n, p95: o.p95 };
-  const perRule = [total({ rule: rule.name, count: n, durations })];
-  const perOutcome = (['completed', 'failed', 'timeout'] as const).map((outcome) =>
-    total({ rule: rule.name, outcome, count: o[outcome] ?? 0 }),
-  );
-  return ruleCards([rule], perRule, perOutcome)[0];
-}
-
-describe('rule comparisons', () => {
-  it('compares the share of failed or timed out flows, red only past the thresholds', () => {
-    const before = card({ completed: 950, failed: 30, timeout: 20 });
-    const worse = compareFailures(card({ completed: 850, failed: 100, timeout: 50 }), before);
-    expect(worse).toMatchObject({ label: '3.0×', tone: 'up' });
-    // Twice the share, but only 4 such flows: grey.
-    const few = compareFailures(
-      card({ completed: 96, failed: 4 }),
-      card({ completed: 98, failed: 2 }),
-    );
-    expect(few).toMatchObject({ label: '2.0×', tone: 'none' });
-    expect(compareFailures(card({ completed: 10 }), undefined)).toBeNull();
-    expect(
-      compareFailures(card({ completed: 70, failed: 30 }), card({ completed: 100 })),
-    ).toMatchObject({
-      label: 'new',
-      tone: 'up',
-    });
-  });
-
-  it('compares the p95, red at 1.5× with enough timed flows', () => {
-    expect(
-      compareP95(card({ completed: 100, p95: 3000 }), card({ completed: 100, p95: 1000 })),
-    ).toMatchObject({
-      label: '3.0×',
-      tone: 'up',
-    });
-    expect(
-      compareP95(card({ completed: 100, p95: 1200 }), card({ completed: 100, p95: 1000 }))?.tone,
-    ).toBe('none');
-    expect(compareP95(card({ completed: 100 }), card({ completed: 100, p95: 1000 }))).toBeNull();
-  });
-
-  it('lists the rules that got worse first, then the busiest', () => {
-    const now = [
-      card({ name: 'big', completed: 5000, p95: 1000 }),
-      card({ name: 'slow', completed: 100, p95: 4000 }),
-      card({ name: 'small', completed: 50, p95: 1000 }),
-    ];
-    const before = [
-      card({ name: 'big', completed: 5000, p95: 1000 }),
-      card({ name: 'slow', completed: 100, p95: 1000 }),
-      card({ name: 'small', completed: 50, p95: 1000 }),
-    ];
-    const rows = ruleRows(now, before);
-    expect(rows.map((r) => r.card.rule.name)).toEqual(['slow', 'big', 'small']);
-    expect(rows[0].score).toBe(4);
-    expect(ruleRows(now, null).every((r) => r.fails === null && r.score === 0)).toBe(true);
   });
 });

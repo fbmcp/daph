@@ -101,13 +101,6 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint: preset,
         link: ['/w', ws.slug],
       });
-      list.push({
-        id: 'wb:' + ws.slug,
-        group: 'Workspaces',
-        label: ws.title + ' · Workbench',
-        hint: 'Slice and dice',
-        link: ['/w', ws.slug, 'workbench'],
-      });
     }
     list.push(
       { id: 'home', group: 'Go to', label: 'Home', hint: 'All workspaces', link: ['/workspaces'] },

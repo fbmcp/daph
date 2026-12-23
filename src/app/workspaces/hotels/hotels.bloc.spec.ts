@@ -3,10 +3,12 @@
 
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import type { AnalyticsQuery, AnalyticsResult } from '../../data/query';
+import { ReportDocumentsRepository } from '../../data/report-documents.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import { HotelsBloc } from './hotels.bloc';
@@ -92,5 +94,62 @@ describe('HotelsBloc', () => {
     await settle();
     expect(bloc.failed()).toBe(true);
     expect(bloc.entities()).toEqual([]);
+  });
+
+  it('folds raw ledger by default and auto-opens on search or row selection', async () => {
+    const { bloc, url, settle } = setup();
+    await settle();
+    expect(bloc.recordsOpen()).toBe(false);
+    bloc.add({ type: 'recordsToggled' });
+    expect(bloc.recordsOpen()).toBe(true);
+    bloc.add({ type: 'recordsToggled' });
+    expect(bloc.recordsOpen()).toBe(false);
+    url.set({ ...INITIAL_DRILL_STATE, q: 'smith' });
+    expect(bloc.recordsOpen()).toBe(true);
+    expect(bloc.recordsHeld()).toBe(true);
+  });
+
+  it('creates a scoped executive report from a template and navigates to it', async () => {
+    const create = vi.fn(async () => ({ id: 'rep-42' }));
+    const navigate = vi.fn(async () => true);
+    const url = signal<DrillState>({ ...INITIAL_DRILL_STATE, entity: 'North' });
+    TestBed.configureTestingModule({
+      providers: [
+        HotelsBloc,
+        { provide: AnalyticsRepository, useValue: { query: async () => answer } },
+        {
+          provide: DrillContext,
+          useValue: {
+            state: url,
+            bounds: () => ({
+              range: '30d',
+              seconds: 30 * 86400,
+              custom: false,
+              fromIso: '2026-06-01T00:00:00.000Z',
+              toIso: '2026-06-30T23:59:59.000Z',
+            }),
+            setEntity: vi.fn(),
+            toggleDim: vi.fn(),
+          },
+        },
+        { provide: ReportDocumentsRepository, useValue: { list: async () => [], create } },
+        { provide: Router, useValue: { navigate } },
+      ],
+    });
+    const bloc = TestBed.inject(HotelsBloc);
+    bloc.add({ type: 'opened', workspace, config: {} });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    bloc.add({ type: 'reportTemplatePicked', template: bloc.hotelTemplates[0]! });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const arg = (
+      create.mock.calls[0] as unknown as [{ title: string; preset: string; from: string }]
+    )[0];
+    expect(arg.preset).toBe('hotels');
+    expect(arg.title).toContain('North');
+    expect(arg.from).toBe('2026-06-01T00:00:00.000Z');
+    expect(navigate).toHaveBeenCalledWith(['/reports', 'rep-42']);
   });
 });

@@ -419,7 +419,7 @@ export class TimeChart {
     const sum = d.series.reduce((acc, s) => acc + (Number.isNaN(s.counts[i]) ? 0 : s.counts[i]), 0);
     tip.innerHTML =
       `<div class="t">${formatRange(start, start + d.bucketSeconds)}</div>` +
-      (rows.length ? rows.join('') : '<div class="r faint">No matches</div>') +
+      (rows.length ? rows.join('') : '<div class="r faint">Nothing here</div>') +
       (d.series.length > 1
         ? `<div class="r sum"><span>Total</span><span class="v">${numberFormat.format(sum)}</span></div>`
         : '') +

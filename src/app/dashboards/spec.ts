@@ -5,6 +5,7 @@
 
 import type { TileKind, TileSpec, TileSplit } from '../data/dashboard-types';
 import type { Rule } from '../data/models/rules';
+import { words } from '../look/words';
 import { THRESHOLD_FIELDS, thresholdOverrides, Thresholds } from '../overview/attention';
 import { iso, isStatus } from './tile-data';
 import { measureWhat } from './tile-measures';
@@ -53,7 +54,7 @@ export function workflowsText(list: readonly string[]): string {
   return list.length <= 3 ? list.join(', ') : `${list.length} workflows`;
 }
 
-/** One thing the Workbench can pin, with the tile it becomes. */
+/** One thing Look closer can pin, with the tile it becomes. */
 export interface PinOption {
   label: string;
   spec: TileSpec;
@@ -122,12 +123,15 @@ export function templates(
       ],
     });
   }
+  // Tiles count what was found while files were read; a rule about a value has its own section on the dashboard.
+  const eventRules = rules.filter((r) => r.inConfig !== false && !r.condition);
   for (const wf of workflows) {
-    const wfRules = rules.filter((r) => r.workflow === wf && r.inConfig !== false);
+    const wfRules = eventRules.filter((r) => r.workflow === wf);
     out.push({
       id: `wf:${wf}`,
       title: wf,
-      description: `Events, top sources` + (wfRules.length ? ' and its flows.' : ' this week.'),
+      description:
+        `Events, top sources` + (wfRules.length ? ' and what its rules found.' : ' this week.'),
       tiles: [
         {
           spec: {
@@ -158,7 +162,7 @@ export function templates(
           {
             spec: {
               kind: 'ruleOutcomes' as const,
-              title: `${r.name} outcomes`,
+              title: `${r.display.question} How often`,
               workflow: wf,
               rule: r.name,
               range: 'last_7d',
@@ -168,7 +172,7 @@ export function templates(
           {
             spec: {
               kind: 'ruleDurations' as const,
-              title: `${r.name} duration`,
+              title: `${r.display.question} How long`,
               workflow: wf,
               rule: r.name,
               range: 'last_7d',
@@ -179,18 +183,18 @@ export function templates(
       ],
     });
   }
-  // The workflows that only run rules have no events: one template of flows, not one per workflow.
-  const flows = rules.filter((r) => ruleSets.includes(r.workflow) && r.inConfig !== false);
-  if (flows.length) {
+  // The workflows that only run rules have no events: one template of rules, not one per workflow.
+  const alone = eventRules.filter((r) => ruleSets.includes(r.workflow));
+  if (alone.length) {
     out.push({
-      id: 'flows',
-      title: 'Flows',
-      description: 'The outcomes and the durations of the rules that run on their own.',
-      tiles: flows.flatMap((r) => [
+      id: 'rules',
+      title: 'Rules',
+      description: 'How often each rule found something, and how long it lasted.',
+      tiles: alone.flatMap((r) => [
         {
           spec: {
             kind: 'ruleOutcomes' as const,
-            title: `${r.name} outcomes`,
+            title: `${r.display.question} How often`,
             workflow: r.workflow,
             rule: r.name,
             range: 'last_7d',
@@ -200,7 +204,7 @@ export function templates(
         {
           spec: {
             kind: 'ruleDurations' as const,
-            title: `${r.name} duration`,
+            title: `${r.display.question} How long`,
             workflow: r.workflow,
             rule: r.name,
             range: 'last_7d',
@@ -280,17 +284,17 @@ export const TILE_KINDS: {
   },
   {
     kind: 'ruleOutcomes',
-    label: 'Flow outcomes over time',
+    label: 'Rule: how often',
     group: 'Flows',
     needs: 'rule',
-    hint: "A flow rule's outcomes (completed, failed, timed out…) over time.",
+    hint: 'How often a rule found something over time, by result.',
   },
   {
     kind: 'ruleDurations',
-    label: 'Flow duration over time',
+    label: 'Rule: how long',
     group: 'Flows',
     needs: 'rule',
-    hint: "A flow rule's p50, p95 and p99 duration over time.",
+    hint: 'How long it lasted over time: the middle case and the slowest ones.',
   },
   {
     kind: 'attention',
@@ -605,11 +609,11 @@ export function formSpec(f: TileForm): TileSpec {
       break;
     case 'ruleOutcomes':
       spec.rule = f.rule;
-      spec.title = `${f.rule} outcomes${where}`;
+      spec.title = `${words(f.rule)}: how often${where}`;
       break;
     case 'ruleDurations':
       spec.rule = f.rule;
-      spec.title = `${f.rule} duration${where}`;
+      spec.title = `${words(f.rule)}: how long${where}`;
       break;
     case 'measures': {
       const grid = !!f.dimension2 && !!f.dimension && !!f.measure;

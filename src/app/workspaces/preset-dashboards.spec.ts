@@ -10,6 +10,8 @@ import { AnalyticsRepository } from '../data/analytics.repository';
 import { AnalyticsQuery, toQueryRequest } from '../data/query';
 import { RecordsRepository } from '../data/records.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from './shared/drill-context';
+import { Me } from '../core/me';
+import { RulesRepository } from '../data/rules.repository';
 import { resolveWorkspaces } from './shared/workspace-resolver';
 
 // The charts read the colour scheme as they load, which jsdom does not have.
@@ -60,7 +62,9 @@ async function open<T>(component: Type<T>, dto: WorkflowDto) {
     providers: [
       provideRouter([]),
       { provide: DrillContext, useValue: drill },
+      { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
       { provide: AnalyticsRepository, useValue: analytics },
+      { provide: RulesRepository, useValue: { rules: async () => [] } },
       { provide: RecordsRepository, useValue: { rows: async () => ({ items: [], total: 0 }) } },
     ],
   });

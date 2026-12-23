@@ -167,6 +167,42 @@ export interface MeasureTotalPage {
   total: number | string;
 }
 
+export interface MeasureAsOfItem {
+  day: string;
+  mean: number | string | null;
+  n: number | string;
+  sum: number | string;
+  value: string;
+}
+
+export interface MeasuresAsOf {
+  asOf: string;
+  items: Array<MeasureAsOfItem>;
+}
+
+export interface ExportSide {
+  at: string;
+  rows: number | string;
+  runId: string;
+}
+
+export interface MeasureChange {
+  afterMean: number | string | null;
+  afterN: number | string | null;
+  beforeMean: number | string | null;
+  beforeN: number | string | null;
+  dimension: string;
+  measure: string;
+  score: number | string;
+  value: string;
+}
+
+export interface MeasureChanges {
+  current: ExportSide | null;
+  items: Array<MeasureChange>;
+  previous: ExportSide | null;
+}
+
 export interface QueryCohortGroup {
   count: number | string;
   value: string | null;

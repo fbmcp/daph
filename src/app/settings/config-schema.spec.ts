@@ -29,6 +29,12 @@ describe('fieldKind', () => {
     expect(fieldKind(at('categories', 'entries'))).toBe('objects');
   });
 
+  it('offers the single-byte encodings', () => {
+    expect(at('parse', 'options', 'encoding').enum).toEqual(
+      expect.arrayContaining(['windows1253', 'iso88597', 'iso885915']),
+    );
+  });
+
   it('leaves free-form nodes to JSON text', () => {
     expect(fieldKind(at('parse', 'settings'))).toBe('json');
     expect(fieldKind(at('summary', 'reporters'))).toBe('json');

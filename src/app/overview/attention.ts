@@ -3,6 +3,7 @@
 
 import type { Agent } from '../data/models/fleet';
 import type { WorkItem } from '../data/models/runs';
+import type { RuleDisplay } from '../data/models/rules';
 import { formatDuration } from '../graphs/rules';
 import { workState } from '../runs/status';
 
@@ -96,26 +97,26 @@ export const THRESHOLD_FIELDS: readonly {
   },
   {
     key: 'failRatio',
-    label: 'Flows: times the usual failures',
-    hint: 'Flag a rule when its failed share is this many times the usual.',
+    label: 'Rules: times the usual problems',
+    hint: 'Flag a rule when its share of problems, or the time they lasted, is this many times the usual.',
     min: 1,
   },
   {
     key: 'failMin',
-    label: 'Flows: at least this many failures',
-    hint: 'And at least this many failed or timed-out flows.',
+    label: 'Rules: at least this many problems',
+    hint: 'And at least this many problems. A rule whose every case is a problem needs only one.',
     min: 0,
   },
   {
     key: 'slowRatio',
-    label: 'Flows: times the usual p95',
-    hint: 'Flag a rule when its p95 duration is this many times the usual.',
+    label: 'Rules: times the usual length',
+    hint: 'Flag a rule when its slowest 5% take this many times as long as usual.',
     min: 1,
   },
   {
     key: 'slowMin',
-    label: 'Flows: at least this many timed flows',
-    hint: 'And at least this many flows with a duration.',
+    label: 'Rules: at least this many with a length',
+    hint: 'And at least this many cases with a length.',
     min: 0,
   },
 ];
@@ -164,19 +165,21 @@ export interface WorkflowNumbers {
   /** This workflow's thresholds; the defaults when absent. */
   thresholds?: Thresholds;
   /**
-   * False when the rows are not things that happen over time (records, measurements) or are exported whole
-   * (snapshots): "more than a usual day" means nothing for them, so no event or terminal signal is raised.
+   * False when the rows are not things that happen over time (records, measurements): "more than a usual day" means
+   * nothing for them, so no event or terminal signal is raised.
    */
   timed?: boolean;
 }
 
-/** One rule's flows: the last 24 hours and the baseline days. */
+/** What one rule found: the last 24 hours and the baseline days. */
 export interface RuleNumbers {
   workflow: string;
   name: string;
   kind: string | null;
   last24h: RuleWindow;
   baseline: RuleWindow;
+  baselineDays: number;
+  display: RuleDisplay;
   /** The workflow's thresholds; the defaults when absent. */
   thresholds?: Thresholds;
 }
@@ -184,11 +187,11 @@ export interface RuleNumbers {
 export interface RuleWindow {
   count: number;
   completed: number;
-  /** Failed plus timed out: the outcomes that mean something went wrong. */
+  /** The ones the rule calls a problem. */
   failures: number;
-  /** Of those, the failed ones (the rest timed out). */
-  failed: number;
-  /** Flows with a duration, and their p95 in milliseconds. */
+  /** How long those lasted together, in milliseconds. */
+  badMs: number;
+  /** The cases with a length, and where the slowest 5% begin, in milliseconds. */
   timed: number;
   p95: number | null;
 }
@@ -200,7 +203,7 @@ export type AttentionKind =
   | 'slow'
   | 'run'
   | 'agent'
-  /** A snapshot changed against the export it replaced. */
+  /** A dedupe workflow's measures changed with its last read. */
   | 'export'
   /** A dimension value far from the others. */
   | 'peer';
@@ -297,27 +300,48 @@ export function eventSignals(
   return out;
 }
 
-/** A rule whose flows fail more often, or take longer, than usual. */
+/** What a rule's problems are called: "no answer or asked again without an answer". */
+function problemWords(d: RuleDisplay): string {
+  return Object.values(d.outcomes)
+    .filter((o) => o.tone === 'bad' && !o.hide)
+    .map((o) => o.label.charAt(0).toLowerCase() + o.label.slice(1))
+    .join(' or ');
+}
+
+/** A rule whose problems happen more often or last longer than usual, or whose cases take longer. */
 export function ruleSignals(r: RuleNumbers): AttentionItem[] {
   const out: AttentionItem[] = [];
   const t = r.thresholds ?? DEFAULT_THRESHOLDS;
+  const d = r.display;
   const now = r.last24h;
   const base = r.baseline;
-  if (now.count > 0 && now.failures >= t.failMin) {
+  if (d.caseIsProblem) {
+    // Every case is a problem, so a share says nothing: compare how long they lasted together.
+    const usual = base.badMs / Math.max(1, r.baselineDays);
+    if (now.failures > 0 && now.badMs > 0 && now.badMs >= t.failRatio * usual) {
+      const cases = `${fmt(now.failures)} ${now.failures === 1 ? d.caseOne : d.caseMany}`;
+      const before = usual > 0 ? `usually ${formatDuration(usual)} a day` : 'usually none';
+      out.push({
+        kind: 'failures',
+        text: `${d.question} ${cases}, ${formatDuration(now.badMs)} in the last 24 hours`,
+        why: before,
+        short: `${cases}, ${formatDuration(now.badMs)} (${before})`,
+        score: usual > 0 ? now.badMs / usual : t.failRatio * 2,
+      });
+    }
+    return out;
+  }
+  if (now.count > 0 && now.failures > 0 && now.failures >= t.failMin) {
     const share = now.failures / now.count;
     const usual = base.count > 0 ? base.failures / base.count : 0;
     if (usual === 0 || share >= t.failRatio * usual) {
-      const how =
-        now.failed === 0
-          ? 'timed out'
-          : now.failed === now.failures
-            ? 'failed'
-            : 'failed or timed out';
+      const what = `${pct(share)} of ${d.caseMany}: ${problemWords(d)}`;
+      const before = usual > 0 ? `usually ${pct(usual)}` : 'usually none';
       out.push({
         kind: 'failures',
-        text: `${r.name}: ${pct(share)} of flows ${how}`,
-        why: usual > 0 ? `usually ${pct(usual)}` : 'usually none',
-        short: `${r.name}: ${pct(share)} ${how} (usually ${usual > 0 ? pct(usual) : 'none'})`,
+        text: `${d.question} ${what}`,
+        why: before,
+        short: `${what} (${before})`,
         score: usual > 0 ? share / usual : t.failRatio * 2,
       });
     }
@@ -325,11 +349,12 @@ export function ruleSignals(r: RuleNumbers): AttentionItem[] {
   if (now.p95 !== null && base.p95 !== null && base.p95 > 0 && now.timed >= t.slowMin) {
     const ratio = now.p95 / base.p95;
     if (ratio >= t.slowRatio) {
+      const what = `the slowest 5% of ${d.caseMany} took over ${formatDuration(now.p95)}`;
       out.push({
         kind: 'slow',
-        text: `${r.name}: 95% of flows took up to ${formatDuration(now.p95)}`,
-        why: `usually up to ${formatDuration(base.p95)}`,
-        short: `${r.name} is slow: 95% took up to ${formatDuration(now.p95)} (usually ${formatDuration(base.p95)})`,
+        text: `${d.question} ${what.charAt(0).toUpperCase()}${what.slice(1)}`,
+        why: `usually over ${formatDuration(base.p95)}`,
+        short: `${what} (usually over ${formatDuration(base.p95)})`,
         score: ratio,
       });
     }

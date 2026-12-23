@@ -25,7 +25,7 @@ const SECTIONS: Record<string, string> = {
   events: 'Events',
   'events-categories': 'Events: categories',
   'events-lines': 'Events: records',
-  flows: 'Flows',
+  flows: 'Rules',
   detail: 'One run',
   workflows: 'Workflows',
   agents: 'Agents',
@@ -38,16 +38,16 @@ export function pageLabel(page: string): string {
   return PAGES[page] ?? page;
 }
 
-/** "Explore › Flows", or "Overview" when the page has no section. */
+/** "Explore › Rules", or "Overview" when the page has no section. */
 export function placeLabel(page: string, section: string): string {
   return section ? `${pageLabel(page)} › ${SECTIONS[section] ?? section}` : pageLabel(page);
 }
 
 const ACTIONS: Record<string, string> = {
   'explore.workflow': 'Picked a workflow in Explore',
-  'explore.rule': 'Opened a flow rule',
+  'explore.rule': 'Opened a rule',
   'explore.category': 'Picked a category',
-  'explore.view': 'Switched between Events and Flows',
+  'explore.view': 'Switched between events and rules',
   'explore.tab': 'Switched Explore tab',
   'explore.range': 'Changed the time range',
   'explore.row': 'Opened a record',

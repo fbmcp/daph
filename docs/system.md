@@ -1,7 +1,7 @@
 # The fbmcp system
 
-fbmcp ingests raw data (files, workbooks, archives) from many machines, finds the events and records in it, and shows
-them to people.
+fbmcp ingests raw data (files, workbooks, archives, web APIs, databases) from many machines, finds the events and
+records in it, and shows them to people.
 
 ## The repositories
 
@@ -11,13 +11,15 @@ All repositories are siblings in one folder.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                                  |
 | fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                             |
+| fbma         | Fast bare metal API reader. Reads JSON from web APIs page by page into the same record shape.                                                   |
+| fbmq         | Fast bare metal query reader. Reads PostgreSQL, MySQL, MariaDB, SQL Server, SQLite and DuckDB into the same record shape.                       |
 | fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.          |
-| fbmcp-w      | The agent. Runs workflows: fbme extracts, fbmp parses and filters, fbmdr reports. Keeps a signed audit trail and takes work from fbmcp-c.       |
+| fbmcp-w      | The agent. Runs workflows: fbme and fbmp read files, fbma APIs, fbmq databases; fbmdr reports. Signed audit trail; work from fbmcp-c.           |
 | fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards, reports and audit copies. Serves the operator API. |
 | fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                 |
 | daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                        |
 | fbmcp-crud   | CRUD APIs per vertical (.NET 10, EF Core). Real estate: each user's houses, bookings, maintenance and money. Hotels and schools are skeletons.  |
-| fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`).      |
+| fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`).       |
 | fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                      |
 | fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                        |
 
@@ -34,7 +36,7 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 
 | Screen     | What it does                                                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Workspaces | The hub of domain dashboards and the Workbench, with charts, facets, rules and records.                                |
+| Workspaces | The hub of domain dashboards, with charts, rules, records and Look closer.                                             |
 | Dashboards | Personal and shared dashboards of tiles.                                                                               |
 | Reports    | Written reports of headings, text, charts and figures, drafted by hand or by the assistant, exported as PDF or DOCX.   |
 | Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage and appearance. |
@@ -45,6 +47,34 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 fbmcp-c hands work to agents. An operator starts a run from daph; the run becomes a work item that an agent claims with
 a lease. The agent reports progress, sends matched rows as compressed segments, and finishes with a result. daph
 follows the run live through a Server-Sent Events stream.
+
+A workflow reads one of three things: files and archives, a web API, or a database.
+
+```mermaid
+flowchart LR
+  f[("Files, archives")] --> me["fbme, fbmp"]
+  api["Web APIs"] --> ma["fbma"]
+  db[("Databases")] --> mq["fbmq"]
+  subgraph w["fbmcp-w (agent)"]
+    me --> s["filter, summaries, rules"]
+    ma --> s
+    mq --> s
+  end
+  s -- "segments, fbmdr" --> c["fbmcp-c"]
+  c -- "cursor, read lease" --> w
+  c --> d["daph"]
+```
+
+- Only the agent connects to APIs and databases, and only to the hosts its own config lists. Passwords stay in the
+  agent's environment; a workflow holds just their names.
+- fbmcp-c keeps how far each source was read (the cursor), so the next run reads only newer records. A read lease lets
+  one run read a source at a time.
+- Sources are read on a schedule or when an operator starts a run.
+- **Exports read again.** A workflow with `dataset.dedupe` stores each row once in fbmcp-c, however often an export
+  repeats it. With `dataset.key`, a newer version of the same thing (a booking, a student) replaces the old one, and
+  the old one is kept, so numbers can be read as they stood at an earlier date (pace, `GET /api/v1/measures/asof`).
+  fbmcp-c counts the totals from the rows it keeps. The setup wizard sets both under "Rows read again".
+- **Exports as they are.** fbmp reads CSV, Excel and XML exports in UTF-8, UTF-16 or a Windows or ISO code page.
 
 Thresholds decide what "needs a look". Operators set them for everyone in Settings › Detection, and fbmcp-c stores
 them (reports and the usual-day length use them on the server too). A workflow can override them, and fbmcp-c stores that with the workflow. A

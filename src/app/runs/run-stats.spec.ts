@@ -7,6 +7,7 @@ import {
   formatBytes,
   formatPct,
   num,
+  readRunSource,
   readRunStats,
   rowsPerSecond,
   runDurationMs,
@@ -33,6 +34,25 @@ describe('runDurationMs', () => {
   });
   it('is null without times', () => {
     expect(runDurationMs({ firstEventAt: null, lastEventAt: null, finishedAt: null })).toBeNull();
+  });
+});
+
+describe('readRunSource', () => {
+  const started = (source?: object) =>
+    ({ seq: 1, time: '', type: 'run.started', data: { source } }) as RunEventDto;
+
+  it('is null for a run over archives', () => {
+    expect(readRunSource({ status: 'Succeeded' }, [started()])).toBeNull();
+  });
+  it('knows the name from the start and the rest from the result', () => {
+    const events = [started({ kind: 'db', name: 'mysql://db:3306/shop' })];
+    expect(readRunSource(null, events)).toMatchObject({ kind: 'db', recordsSeen: null });
+    expect(
+      readRunSource(
+        { source: { name: 'mysql://db:3306/shop', recordsSeen: 4, resumed: true } },
+        events,
+      ),
+    ).toMatchObject({ kind: 'db', name: 'mysql://db:3306/shop', recordsSeen: 4, resumed: true });
   });
 });
 

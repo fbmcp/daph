@@ -13,7 +13,7 @@ import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
 import { AnalyticsRepository } from '../data/analytics.repository';
-import type { MaintenanceTask, PortfolioSummary } from '../data/models/houses';
+import type { Booking, MaintenanceTask, PortfolioSummary } from '../data/models/houses';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
 import { houseToday } from '../workspaces/home-model';
 import { reduceEditor } from './editor';
@@ -30,11 +30,14 @@ import {
   houseInput,
   houseLocation,
   houseSize,
+  monthGrid,
+  shiftMonth,
   summaryKpis,
   upcomingText,
   versus,
   when,
 } from './houses-model';
+import { LookCloser } from '../look/look-closer';
 import { MyHouses } from './my-houses';
 
 const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
@@ -135,6 +138,25 @@ const task: MaintenanceTask = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
+// Saturday 14 March to Tuesday 17 March 2026: three nights over a week's end.
+const booking: Booking = {
+  id: 'b1',
+  houseId: 'h1',
+  guestName: 'Ada Lovelace',
+  checkIn: '2026-03-14',
+  checkOut: '2026-03-17',
+  guests: 2,
+  channel: 'airbnb',
+  grossAmount: 400,
+  fees: 40,
+  status: 'confirmed',
+  notes: null,
+  nights: 3,
+  netAmount: 360,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+};
+
 const ws = {
   slug: 'real-estate',
   title: 'Real Estate',
@@ -179,6 +201,7 @@ async function open<T>(
         useValue: { query: async () => ({ rows: [], overall: {}, totalRows: 0 }) },
       },
       { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: 'https://houses.test' }) },
+      { provide: LookCloser, useValue: { open: () => {} } },
     ],
   });
   const fixture = TestBed.createComponent(component);
@@ -424,6 +447,79 @@ describe('a house page', () => {
   it('says so when the house is not the user’s', async () => {
     const { el } = await open(HouseDetail, [], { workspace: ws, houseId: 'nope' });
     expect(el.querySelector('.error-box')!.textContent).toContain('not yours');
+  });
+});
+
+describe('the bookings calendar', () => {
+  it('lays a month out in Monday weeks and keeps the check-out day free', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    const weeks = monthGrid('2026-03', [booking]);
+    // 1 March 2026 is a Sunday, so the grid runs Monday 23 February to Sunday 5 April.
+    expect(weeks.length).toBe(6);
+    expect(weeks[0]!.days[0]).toEqual({ iso: '2026-02-23', inMonth: false });
+    expect(weeks[5]!.days[6]).toEqual({ iso: '2026-04-05', inMonth: false });
+    const bars = weeks.flatMap((w, i) =>
+      w.bars.map((b) => ({ week: i, ...b, booking: b.booking.id })),
+    );
+    expect(bars).toEqual([
+      { week: 2, booking: 'b1', col: 5, span: 2, lane: 0, starts: true, ends: false },
+      { week: 3, booking: 'b1', col: 0, span: 1, lane: 0, starts: false, ends: true },
+    ]);
+  });
+
+  it('stacks a cancelled booking under the one that counts', () => {
+    const cancelled = { ...booking, id: 'b0', checkIn: '2026-03-13', status: 'cancelled' } as const;
+    const [week] = monthGrid('2026-03', [cancelled, booking]).filter((w) => w.bars.length > 1);
+    expect(week!.lanes).toBe(2);
+    expect(week!.bars.map((b) => [b.booking.id, b.lane])).toEqual([
+      ['b1', 0],
+      ['b0', 1],
+    ]);
+  });
+
+  it('adds, edits and deletes bookings from the calendar', async () => {
+    const { el, calls, button, fixture } = await open(
+      HouseDetail,
+      [
+        [crud.getHouse, () => house],
+        [crud.getHouseSummary, () => summary()],
+        [crud.listBookings, () => [booking]],
+        [crud.listMaintenance, () => []],
+        [crud.listLedger, () => []],
+        [crud.deleteBooking, () => undefined],
+      ],
+      { workspace: ws, houseId: 'h1', tab: 'bookings' },
+    );
+    button('Calendar').click();
+    await settle(fixture);
+    // The month of the data clock (15 March), not of the real today.
+    expect(el.querySelector('app-booking-calendar h3')!.textContent).toContain('2026');
+    expect(el.querySelectorAll('.stay').length).toBe(2);
+
+    // A free day opens a new booking from it.
+    (el.querySelector('.day[data-day="2026-03-20"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    const inputs = () => [...el.querySelectorAll<HTMLInputElement>('form input[type="date"]')];
+    expect(inputs().map((i) => i.value)).toEqual(['2026-03-20', '2026-03-22']);
+    expect(el.querySelector('form h2')!.textContent).toContain('Add a booking');
+    button('Cancel').click();
+    await settle(fixture);
+
+    // A booking opens its form, which can delete it.
+    (el.querySelector('.stay') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelector('form h2')!.textContent).toContain('Edit the booking');
+    expect(inputs().map((i) => i.value)).toEqual(['2026-03-14', '2026-03-17']);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    (el.querySelector('form .danger') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(calls.find((c) => c.fn === crud.deleteBooking)!.params).toMatchObject({
+      houseId: 'h1',
+      id: 'b1',
+    });
+    expect(el.querySelector('form')).toBeNull();
+    expect(calls.filter((c) => c.fn === crud.listBookings).length).toBe(2);
   });
 });
 

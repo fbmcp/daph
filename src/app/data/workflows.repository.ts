@@ -9,8 +9,10 @@ import {
   diffWorkflowRevisions,
   getPortalUploadStatus,
   getWorkflow,
+  getWorkflowSource,
   listWorkflowRevisions,
   listWorkflows,
+  resetWorkflowSourceCursor,
   storeWorkflowConfig,
   storeWorkflowThresholds,
 } from '../api/generated/functions';
@@ -22,6 +24,7 @@ import type {
   PortalUploadResponse,
   PortalUploadStatus,
   Revision,
+  SourceReadState,
   Workflow,
 } from './models/workflows';
 import type { ConfigChange } from './models/fleet';
@@ -54,6 +57,21 @@ export class WorkflowsRepository {
 
   diff(workflowId: string, from: number | string, to: number | string): Promise<ConfigChange[]> {
     return this.api.invoke(diffWorkflowRevisions, { workflowId, from, to });
+  }
+
+  /** Where the reads of a source workflow stand; null before its first read. Operators only. */
+  async sourceState(workflowId: string): Promise<SourceReadState | null> {
+    try {
+      return await this.api.invoke(getWorkflowSource, { workflowId });
+    } catch (e) {
+      if (httpStatus(e) === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Forgets where the last read of the source ended, so the next run reads all of it. */
+  async resetSourceCursor(workflowId: string): Promise<void> {
+    await this.api.invoke(resetWorkflowSourceCursor, { workflowId });
   }
 
   /**

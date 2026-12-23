@@ -3,6 +3,7 @@
 
 import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
+import { figureLook, lookOf } from '../../look/look';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -222,6 +223,25 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
   readonly directory = computed(() =>
     directoryRows(this.directoryRead.value(), this.state().directorySearch, this.config()),
   );
+
+  /** What "Look closer" opens for each chart: the query it was drawn with. */
+  readonly looks = computed(() => ({
+    dim1: lookOf(this.dim1Read.query()),
+    dim2: lookOf(this.dim2Read.query()),
+    cohort: lookOf(this.cohortRead.query()),
+    incident1: lookOf(this.incident1Read.query()),
+    incident2: lookOf(this.incident2Read.query()),
+    survey: figureLook(this.surveyRead.query()),
+    watch: lookOf(this.watchRead.query()),
+    sub: lookOf(this.subRead.query()),
+  }));
+  readonly kpiLooks = computed(() => ({
+    entities: figureLook(this.rosterRead.query()),
+    primary: figureLook(this.assessmentRead.query(), 'avg_pm'),
+    risk: figureLook(this.assessmentRead.query(), 'avg_rm'),
+    wellbeing: figureLook(this.surveyRead.query()),
+    incidents: figureLook(this.incidentRead.query()),
+  }));
 
   /** True when a read failed; its panel then shows no data. */
   readonly failed = computed(() =>

@@ -20,7 +20,6 @@ export type BreadcrumbEvent =
   | { type: 'workflowRemoved'; workflow: string }
   | { type: 'workflowsCleared' }
   | { type: 'filterRemoved'; index: number }
-  | { type: 'focusCleared' }
   | { type: 'compareToggled' }
   | { type: 'resetPressed' };
 
@@ -60,7 +59,7 @@ export class DrillBreadcrumbBloc extends Bloc<BreadcrumbEvent, BreadcrumbState> 
         ? { from: event.from || event.to, to: event.to || event.from }
         : null;
     // The chips leave the dates as typed; everything that sets the time drops them.
-    const keeps = ['entityPicked', 'workflowRemoved', 'filterRemoved', 'focusCleared'];
+    const keeps = ['entityPicked', 'workflowRemoved', 'filterRemoved'];
     if (keeps.includes(event.type) || (draft === null && state.draft === null)) return state;
     return { draft };
   }
@@ -92,9 +91,6 @@ export class DrillBreadcrumbBloc extends Bloc<BreadcrumbEvent, BreadcrumbState> 
         break;
       case 'filterRemoved':
         this.drill.removeFilter(event.index);
-        break;
-      case 'focusCleared':
-        this.drill.setFocus(undefined);
         break;
       case 'compareToggled':
         this.drill.toggleCompare();

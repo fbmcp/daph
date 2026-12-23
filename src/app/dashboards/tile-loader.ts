@@ -124,6 +124,18 @@ export class TileLoader {
   private readonly detection = inject(DetectionSettings);
   private readonly recordsRepo = inject(RecordsRepository);
 
+  /** What a rule calls its outcomes. */
+  private async outcomeLabels(
+    workflow: string | undefined,
+    name: string | null | undefined,
+  ): Promise<Partial<Record<string, string>>> {
+    const rules = await this.rulesRepo.rules(workflow).catch(() => []);
+    const rule = rules.find((r) => r.name === name);
+    return Object.fromEntries(
+      Object.entries(rule?.display.outcomes ?? {}).map(([o, x]) => [o, x.label]),
+    );
+  }
+
   /** `now` defaults to the newest data's time, so old logs fill the tiles. */
   async load(spec: TileSpec, now = this.clock.at()): Promise<TileView> {
     if (spec.kind === 'query') return this.loadQuery(spec, now);
@@ -203,7 +215,7 @@ export class TileLoader {
           x: h.x,
           bucketSeconds: h.bucketSeconds,
           series: h.series.map((s) => ({
-            label: s.key ?? (by ? 'Other' : 'Matches'),
+            label: s.key ?? (by ? 'Other' : 'Records'),
             counts: s.counts,
             other: by !== undefined && s.key === null,
           })),
@@ -216,6 +228,7 @@ export class TileLoader {
           Rule: spec.rule ?? undefined,
           Terminal: scope.Terminal,
         };
+        const labels = this.outcomeLabels(scope.Workflow, spec.rule);
         // Whole days come from the rule summaries; shorter ranges from the per-minute rollups.
         if (range.to - range.from >= 3 * DAY) {
           const totals = await this.rulesRepo.ruleTotals({
@@ -223,7 +236,7 @@ export class TileLoader {
             ...span(range),
             By: 'day,outcome',
           });
-          return { kind: 'chart', range, chart: dailyOutcomeChart(totals, range) };
+          return { kind: 'chart', range, chart: dailyOutcomeChart(totals, range, await labels) };
         }
         const h = await this.rulesRepo.ruleHistogram({
           ...rule,
@@ -231,7 +244,7 @@ export class TileLoader {
           By: 'outcome',
           Buckets: 60,
         });
-        return { kind: 'chart', range, chart: histogramOutcomeChart(h) };
+        return { kind: 'chart', range, chart: histogramOutcomeChart(h, await labels) };
       }
       case 'ruleDurations': {
         const d = durationData(
@@ -247,7 +260,7 @@ export class TileLoader {
           kind: 'chart',
           range,
           chart: durationChart(d),
-          measure: `${spec.rule} duration (s)`,
+          measure: 'How long (s)',
           unit: 's',
         };
       }

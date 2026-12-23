@@ -3,9 +3,13 @@
 
 import { ReportRuleCounts } from '../models/report-rule-counts';
 export interface ReportRuleSummary {
+  caseIsProblem: boolean;
+  caseMany: string;
+  caseOne: string;
   current: ReportRuleCounts;
   kind: (string | null);
   previous: ReportRuleCounts;
+  question: string;
   rule: string;
   workflow: string;
 }

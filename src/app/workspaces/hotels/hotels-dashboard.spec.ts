@@ -6,12 +6,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
+import { AssistService } from '../../ai/assist';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { RecordsRepository } from '../../data/records.repository';
 import { RulesRepository } from '../../data/rules.repository';
 import { WorkflowsRepository } from '../../data/workflows.repository';
 import type { AnalyticsResult } from '../../data/query';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
+import { Me } from '../../core/me';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 
 const dto = {
@@ -64,7 +66,9 @@ describe('HotelsDashboard', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        { provide: AssistService, useValue: { available: signal(true) } },
         { provide: DrillContext, useValue: drill },
+        { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
         { provide: AnalyticsRepository, useValue: { query: async () => answer } },
         { provide: RecordsRepository, useValue: { rows: async () => page } },
         { provide: RulesRepository, useValue: { rules: async () => [] } },
@@ -76,7 +80,10 @@ describe('HotelsDashboard', () => {
       add: { imports: [NoTimeChart] },
     });
     const fixture = TestBed.createComponent(HotelsDashboard);
+    const uploadSpy = vi.fn();
     fixture.componentRef.setInput('workspace', resolveWorkspaces([dto])[0]);
+    fixture.componentRef.setInput('canUpload', true);
+    fixture.componentInstance.uploadRequested.subscribe(uploadSpy);
     await fixture.whenStable();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -84,10 +91,19 @@ describe('HotelsDashboard', () => {
       [...el.querySelectorAll<HTMLButtonElement>('.entity-pill')].find(
         (b) => b.textContent?.trim() === name,
       )!;
+    expect(el.querySelector('app-verdict-banner')?.textContent).toContain('$1.5k');
     expect(el.querySelector('app-kpi-ribbon')?.textContent).toContain('$1.5k');
     expect(el.textContent).toContain('All entities (2)');
     expect(el.querySelectorAll('.entity-table-panel tbody tr')).toHaveLength(2);
+    expect(el.querySelectorAll('.report-card').length).toBeGreaterThanOrEqual(3);
+    expect(el.querySelector('app-rows-table')).toBeNull();
     expect(el.textContent).not.toContain('could not be loaded');
+
+    const uploadBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Upload PMS / P&L data'),
+    )!;
+    uploadBtn.click();
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
 
     pill('North').click();
     await fixture.whenStable();

@@ -8,8 +8,8 @@ import {
   inject,
   input,
   OnChanges,
+  viewChild,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
 import type { DashboardPreset } from '../core/dataset';
 import { Kiosk } from '../core/kiosk';
 import { UploadDialog } from '../upload/upload-dialog';
@@ -20,14 +20,16 @@ import { MonitoringDashboard } from './monitoring/monitoring-dashboard';
 import { RealEstateDashboard } from './real-estate/real-estate-dashboard';
 import { PRESET_META } from './shared/workspace-resolver';
 import { WorkspaceShellBloc } from './workspace-shell.bloc';
-import { WorkspaceWorkbench } from './workspace-workbench';
+import { RouterLink } from '@angular/router';
+import { LookPanel } from '../look/look-panel';
+import { RuleForm } from '../rules/rule-form';
 import { AiChat } from '../ai/ai-chat';
 import { HouseDetail } from '../houses/house-detail';
 import { MyHouses } from '../houses/my-houses';
 
 /**
- * Host page for `/w/:workspace` and `/w/:workspace/workbench`.
- * Resolves the workspace's preset and renders its dedicated domain dashboard or scoped workbench.
+ * Host page for `/w/:workspace`: the dashboard of the workspace's preset, with the Look closer panel over it, or its
+ * houses.
  */
 @Component({
   selector: 'app-workspace-shell',
@@ -35,14 +37,14 @@ import { MyHouses } from '../houses/my-houses';
   providers: [WorkspaceShellBloc],
   imports: [
     RouterLink,
-    RouterLinkActive,
     UploadDialog,
     MonitoringDashboard,
     SchoolsDashboard,
     HotelsDashboard,
     FinancialDashboard,
     RealEstateDashboard,
-    WorkspaceWorkbench,
+    LookPanel,
+    RuleForm,
     AiChat,
     MyHouses,
     HouseDetail,
@@ -84,18 +86,12 @@ import { MyHouses } from '../houses/my-houses';
               </nav>
             }
             @if (!inHouses()) {
-              <nav class="sub-nav" aria-label="Workspace views">
-                <a
-                  [routerLink]="['/w', ws.slug]"
-                  routerLinkActive="on"
-                  [routerLinkActiveOptions]="{ exact: true }"
-                >
-                  Dashboard
-                </a>
-                <a [routerLink]="['/w', ws.slug, 'workbench']" routerLinkActive="on">Workbench</a>
-              </nav>
+              <button type="button" class="btn" (click)="explore()">Explore data</button>
             }
-            @if (canUpload() && !inHouses()) {
+            @if (ws.preset === 'hotels' && !inHouses()) {
+              <a class="btn ghost" routerLink="/reports">Reports</a>
+            }
+            @if (canUpload() && !inHouses() && ws.preset !== 'hotels') {
               <button type="button" class="btn" (click)="uploadDlg.open()">Upload data</button>
             }
             @if (ai()) {
@@ -135,8 +131,6 @@ import { MyHouses } from '../houses/my-houses';
             <app-my-houses [workspace]="ws" />
           } @else if (mode() === 'house') {
             <app-house-detail [workspace]="ws" [houseId]="houseId() ?? ''" [tab]="tab()" />
-          } @else if (mode() === 'workbench') {
-            <app-workspace-workbench [workspace]="ws" />
           } @else {
             <!-- Tracked by slug: another workspace gets a new dashboard, so its BLoC starts over. -->
             @for (current of [ws]; track current.slug) {
@@ -148,7 +142,11 @@ import { MyHouses } from '../houses/my-houses';
                   <app-schools-dashboard [workspace]="ws" />
                 }
                 @case ('hotels') {
-                  <app-hotels-dashboard [workspace]="ws" />
+                  <app-hotels-dashboard
+                    [workspace]="ws"
+                    [canUpload]="canUpload()"
+                    (uploadRequested)="openUpload()"
+                  />
                 }
                 @case ('financial') {
                   <app-financial-dashboard [workspace]="ws" />
@@ -164,6 +162,12 @@ import { MyHouses } from '../houses/my-houses';
           <app-ai-chat [scope]="scope()" [keepable]="false" (collapse)="toggleChat()" />
         }
       </div>
+      @if (!inHouses()) {
+        <app-look-panel [workspace]="ws" />
+        @if (ruleTask(); as task) {
+          <app-rule-form [workspace]="ws" [task]="task" />
+        }
+      }
     } @else {
       <section class="panel missing">
         <h2>Workspace not found</h2>
@@ -288,12 +292,13 @@ import { MyHouses } from '../houses/my-houses';
 })
 export class WorkspaceShell implements OnChanges {
   private readonly bloc = inject(WorkspaceShellBloc);
+  private readonly uploadDlgRef = viewChild(UploadDialog);
   protected readonly kiosk = inject(Kiosk);
 
   /** Route param `:workspace` slug. */
   readonly workspace = input.required<string>();
-  /** Route data `mode`: `'dashboard'` (default), `'workbench'`, or the houses sector (`'houses'`, `'house'`). */
-  readonly mode = input<'dashboard' | 'workbench' | 'houses' | 'house'>('dashboard');
+  /** Route data `mode`: `'dashboard'` (default) or the houses sector (`'houses'`, `'house'`). */
+  readonly mode = input<'dashboard' | 'houses' | 'house'>('dashboard');
   /** Route param `:houseId`, on a house's page. */
   readonly houseId = input<string | undefined>(undefined);
   /** Query param `tab`, on a house's page. */
@@ -310,6 +315,12 @@ export class WorkspaceShell implements OnChanges {
   protected readonly hasHouses = this.bloc.hasHouses;
   protected readonly inHouses = computed(() => this.mode() === 'houses' || this.mode() === 'house');
 
+  protected readonly ruleTask = this.bloc.ruleTask;
+
+  protected explore(): void {
+    this.bloc.add({ type: 'explorePressed' });
+  }
+
   protected toggleChat(): void {
     this.bloc.add({ type: 'chatToggled', open: !this.chatOpen() });
   }
@@ -320,6 +331,10 @@ export class WorkspaceShell implements OnChanges {
 
   protected presetMeta(preset: DashboardPreset) {
     return PRESET_META[preset];
+  }
+
+  protected openUpload(): void {
+    this.uploadDlgRef()?.open();
   }
 
   protected refresh(): void {

@@ -6,6 +6,7 @@ export interface RunDto {
   configHash: (string | null);
   createdAt: string;
   cycleId: (string | null);
+  dedupe: (string | null);
   finishedAt: (string | null);
   firstEventAt: (string | null);
   lastEventAt: (string | null);
@@ -14,7 +15,6 @@ export interface RunDto {
   revision: (number | string | null);
   rowCount: (number | string);
   runId: string;
-  snapshot: (string | null);
   status: string;
   workId: (string | null);
   workflowId: string;

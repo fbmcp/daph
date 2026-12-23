@@ -6,6 +6,7 @@ import { Bloc } from '../core/bloc/bloc';
 import { datasetOf } from '../core/dataset';
 import { RecordsRepository } from '../data/records.repository';
 import { RulesRepository } from '../data/rules.repository';
+import { words } from '../look/words';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import {
   AROUND_PAGE,
@@ -94,6 +95,13 @@ export class RowDrawerBloc extends Bloc<RowDrawerEvent, RowDrawerState> {
       this.row.hasValue() && this.row.value().rule && !this.given() ? this.row.value() : undefined,
     loader: async ({ params: r }) =>
       (await this.rules.rules(r.workflow)).find((x) => x.name === r.rule),
+  });
+
+  /** What a rule row is an answer to: the rule's question. */
+  readonly ruleTitle = computed(() => {
+    const rule = this.ruleDto.hasValue() ? this.ruleDto.value() : undefined;
+    const name = this.row.hasValue() ? this.row.value().rule : null;
+    return rule?.display.question ?? words(name ?? '');
   });
 
   /** The ways this line links to others: its source, and each attribute that can name the same thing elsewhere. */

@@ -59,7 +59,7 @@ import { formatBytes } from './upload-model';
             [value]="workflowId()"
             (change)="pickWorkflow($any($event.target).value)"
           >
-            @for (w of workflows(); track w.id) {
+            @for (w of fileWorkflows(); track w.id) {
               <option [value]="w.id">
                 {{ w.id }}{{ w.description ? ' — ' + w.description : '' }}
               </option>
@@ -411,6 +411,8 @@ export class UploadDialog implements OnChanges {
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
 
   readonly workflows = input<readonly Workflow[]>([]);
+  /** A workflow that reads an API or a database takes no files. */
+  protected readonly fileWorkflows = computed(() => this.workflows().filter((w) => !w.source));
   readonly initialWorkflow = input<string | undefined>(undefined);
   readonly status = input<PortalUploadStatus | null>(null);
   readonly completed = outputFromObservable(this.bloc.finished);
@@ -435,7 +437,11 @@ export class UploadDialog implements OnChanges {
   private pressedOutside = false;
 
   ngOnChanges(): void {
-    this.bloc.add({ type: 'inputsChanged', workflows: this.workflows(), status: this.status() });
+    this.bloc.add({
+      type: 'inputsChanged',
+      workflows: this.fileWorkflows(),
+      status: this.status(),
+    });
   }
 
   open(preferredWorkflow?: string): void {

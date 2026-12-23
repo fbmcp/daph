@@ -177,9 +177,11 @@ import { UpcomingList } from '../houses/upcoming-list';
                     <span class="status bad">{{ issueLabel(sum.issues) }}</span>
                   } @else {
                     <span
-                      class="status ok"
-                      title="Nothing far above its usual day in the last 24 hours"
-                      >No spikes</span
+                      class="status"
+                      [class.ok]="!sum.empty"
+                      [class.muted-pill]="sum.empty"
+                      [title]="sum.okTitle"
+                      >{{ sum.okLabel }}</span
                     >
                   }
                 }
@@ -188,9 +190,9 @@ import { UpcomingList } from '../houses/upcoming-list';
 
               @if (!sum) {
                 <div class="skeleton figure-skeleton"></div>
-              } @else if (sum.last24h !== null) {
+              } @else if (sum.figure !== null) {
                 <div class="figure-row">
-                  <span class="figure">{{ compact(sum.last24h) }}</span>
+                  <span class="figure">{{ compact(sum.figure) }}</span>
                   @if (sum.change; as c) {
                     <span
                       class="change"
@@ -202,10 +204,10 @@ import { UpcomingList } from '../houses/upcoming-list';
                     </span>
                   }
                 </div>
-                <span class="muted figure-label"
-                  >events in the last 24 hours, against the usual day</span
-                >
-                <app-sparkline class="card-spark" [values]="sum.spark" />
+                <span class="muted figure-label">{{ sum.figureLabel }}</span>
+                @if (sum.spark.length) {
+                  <app-sparkline class="card-spark" [values]="sum.spark" />
+                }
               } @else {
                 <p class="muted tagline">{{ meta(ws).tagline }}</p>
               }
@@ -419,6 +421,10 @@ import { UpcomingList } from '../houses/upcoming-list';
     .status.ok {
       color: var(--ok);
       background: color-mix(in srgb, var(--ok) 12%, transparent);
+    }
+    .status.muted-pill {
+      color: var(--fg-3);
+      background: color-mix(in srgb, var(--fg-3) 12%, transparent);
     }
     .status.bad {
       color: var(--danger);

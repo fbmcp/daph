@@ -73,7 +73,7 @@ export function snapshotOf(view: TileView, at: Date = new Date()): ChartSnapshot
         shape: 'bars',
         labels: view.rows.slice(0, 50).map((r) => r.name),
         series: [
-          { name: view.what ?? 'Matches', values: view.rows.slice(0, 50).map((r) => r.value) },
+          { name: view.what ?? 'Records', values: view.rows.slice(0, 50).map((r) => r.value) },
         ],
         at: stamp,
       };

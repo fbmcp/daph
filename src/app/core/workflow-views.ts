@@ -11,9 +11,6 @@ import { WorkflowsRepository } from '../data/workflows.repository';
 /** The most views a workflow may have (fbmcp-c's `WorkflowViews.Max`). */
 export const MAX_VIEWS = 20;
 
-/** Views live in `dataset.views`, which fbmcp-c checks from schemaVersion 4 on. */
-export const VIEWS_SCHEMA_VERSION = 4;
-
 const STATUS_KINDS: readonly string[] = ['attention', 'runs', 'agents', 'note', 'workflows'];
 
 /**
@@ -48,9 +45,6 @@ export const addView =
 /** The config with its views changed, or why not. Pure, so the rules are tested without fbmcp-c. */
 export function editViews(stored: JsonObject, edit: ViewsEdit): JsonObject | string {
   const config = stored as unknown as Record<string, unknown>;
-  const version = Number(config['schemaVersion'] ?? 1);
-  if (!(version >= VIEWS_SCHEMA_VERSION))
-    return `This workflow's config is schemaVersion ${version}; views need ${VIEWS_SCHEMA_VERSION}. Raise it in the config first.`;
   const dataset = (config['dataset'] ?? {}) as Record<string, unknown>;
   if (typeof dataset !== 'object' || dataset === null || Array.isArray(dataset))
     return 'This workflow has no dataset section.';

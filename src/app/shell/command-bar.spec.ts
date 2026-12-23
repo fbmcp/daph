@@ -48,7 +48,7 @@ const press = (target: EventTarget, key: string, mod = false) =>
 
 describe('command bar', () => {
   it('matches every word in any order', () => {
-    expect(matches('ATM fleet · Workbench', 'work atm')).toBe(true);
+    expect(matches('ATM fleet · Dashboard', 'dash atm')).toBe(true);
     expect(matches('ATM fleet', 'atm hotel')).toBe(false);
   });
 
@@ -63,16 +63,16 @@ describe('command bar', () => {
     expect(el.textContent).not.toContain('Audit trail');
     expect(el.textContent).not.toContain('Sandbox');
 
-    box.value = 'atm bench';
+    box.value = 'atm fl';
     box.dispatchEvent(new Event('input'));
     await fixture.whenStable();
     const items = [...el.querySelectorAll('.item')].map((i) => i.textContent!.trim());
     expect(items).toHaveLength(1);
-    expect(items[0]).toContain('ATM fleet · Workbench');
+    expect(items[0]).toContain('ATM fleet');
 
     press(box, 'Enter');
     await fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/w/atm/workbench');
+    expect(TestBed.inject(Router).url).toBe('/w/atm');
     expect(el.querySelector('.dialog')).toBeNull();
   });
 

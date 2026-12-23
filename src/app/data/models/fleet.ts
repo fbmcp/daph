@@ -36,6 +36,10 @@ export interface AgentLicenses {
   fbmdr?: null | ModuleLicense;
   fbme?: null | ModuleLicense;
   fbmp?: null | ModuleLicense;
+  /** For API sources only; null when the agent does not have the library. */
+  fbma?: null | ModuleLicense;
+  /** For database sources only; null when the agent does not have the library. */
+  fbmq?: null | ModuleLicense;
 }
 
 export interface AuditChain {

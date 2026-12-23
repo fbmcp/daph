@@ -31,7 +31,7 @@ export function queryRead(query: () => AnalyticsQuery | null) {
   const analytics = inject(AnalyticsRepository);
   const cache = inject(RequestCache);
   const request: Signal<AnalyticsQuery | null> = computed(query, { equal: sameRequest });
-  return loaded(
+  const answer = loaded(
     resource({
       params: () => {
         const q = request();
@@ -40,4 +40,5 @@ export function queryRead(query: () => AnalyticsQuery | null) {
       loader: ({ params }) => analytics.query(params.q),
     }),
   );
+  return { ...answer, query: request };
 }

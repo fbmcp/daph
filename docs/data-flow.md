@@ -34,11 +34,11 @@ click ─► time chart ─► dashboard ─► URL drill state ─► range
 - Click a bar in a narrower range: the range narrows again and fbmcp-c answers with smaller buckets.
 - Click a fleet card: every panel narrows to that entity.
 - Click a facet: the records reload with that filter.
-- Click a rule or an outcome: the Flows section opens those instances.
+- Click a case in a rule's section: the drawer shows what happened, step by step.
 - Click a row: the drawer loads that row in full.
 
-## The Workbench
+## Look closer
 
-The Workbench asks for a query instead of a dashboard slice: metric, aggregation, one or two dimensions and filters.
-It reads the answer directly and shapes it into a line chart, a grid, a ranking or a table. The matching records under
-it load one page at a time.
+**Look closer** on a chart or a figure opens a panel over the dashboard with the same data, period and filters. The
+query is a sentence: value, aggregation, one or two groups and filters. It reads the answer directly and shapes it into a
+line chart, a grid, a ranking or a table. The records under it follow the same filters and load one page at a time.

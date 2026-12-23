@@ -113,7 +113,7 @@ import { newTileId, PinOption } from './spec';
     }
     .pop {
       position: absolute;
-      right: 0;
+      left: 0;
       top: calc(100% + 6px);
       z-index: 20;
       display: flex;

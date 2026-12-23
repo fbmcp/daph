@@ -49,17 +49,17 @@ sign-in page.
 Every key is optional. Without a `brand` section the portal looks like daph. A complete sample is in
 [`docs/examples/config.acne-corp.json`](../examples/config.acne-corp.json).
 
-## stayd
+## closr
 
-The real-estate portal is sold as **stayd**. Its brand is in [`docs/examples/stayd/`](../examples/stayd/): a house mark
+The real-estate portal is sold as **closr**. Its brand is in [`docs/examples/closr/`](../examples/closr/): a house mark
 in daph's style (`logo.svg`, `logo-dark.svg`, `favicon.svg`), with
-[`docs/examples/config.stayd.json`](../examples/config.stayd.json) as the matching `brand` section. The logo is the mark
-alone; `name` writes "stayd" next to it in the interface font, as daph's chip mark and wordmark do.
+[`docs/examples/config.closr.json`](../examples/config.closr.json) as the matching `brand` section. The logo is the mark
+alone; `name` writes "closr" next to it in the interface font, as daph's chip mark and wordmark do.
 
 In the Docker stack, copy the three SVGs into `brand/` and set:
 
 ```
-BRAND_NAME=stayd
+BRAND_NAME=closr
 BRAND_LOGO=logo.svg
 BRAND_LOGO_DARK=logo-dark.svg
 BRAND_FAVICON=favicon.svg

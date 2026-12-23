@@ -42,7 +42,7 @@ export const PRESET_META: Record<DashboardPreset, PresetMeta> = {
   hotels: {
     preset: 'hotels',
     label: 'Entities',
-    tagline: 'Multi-entity measurements and snapshots, with unit economics and segments.',
+    tagline: 'Multi-entity measurements and exports, with unit economics and segments.',
     defaultEntityLabel: 'Entity',
     defaultRange: 'all',
     badgeToken: '--s3',
@@ -117,7 +117,7 @@ export function slugifyWorkspace(name: string): string {
 }
 
 /**
- * Fallback preset inference for legacy workflows without `dataset.dashboard`.
+ * Fallback preset inference for a workflow that sets no `dataset.dashboard`.
  * Explicit `dataset.dashboard.preset` always wins.
  */
 export function inferPreset(d: Dataset, workflowId: string): DashboardPreset {

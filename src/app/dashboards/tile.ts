@@ -285,7 +285,7 @@ import { TileBloc } from './tile.bloc';
                       <app-histogram-chart
                         [bins]="bins(v)"
                         [unit]="bucketUnit(v.chart)"
-                        [what]="v.measure ?? 'matches'"
+                        [what]="v.measure ?? 'records'"
                       />
                     </div>
                   }
@@ -427,7 +427,7 @@ import { TileBloc } from './tile.bloc';
                       <app-histogram-chart
                         [bins]="rankBins(v.rows)"
                         [unit]="tile().spec.kind === 'terminals' ? 'sources' : 'values'"
-                        what="matches"
+                        what="records"
                       />
                     </div>
                   }
@@ -1144,13 +1144,13 @@ export class TileCard implements OnChanges {
 
   protected readonly chart = computed(() => chartOf(this.tile().spec));
   protected readonly charts = computed(() => chartsOfSpec(this.tile().spec));
-  /** What an empty chart says: rule tiles count instances, the others matches. */
+  /** What an empty chart says: rule tiles count cases, the others records. */
   protected readonly emptyText = computed(() =>
     this.tile().spec.kind === 'ruleOutcomes'
-      ? 'No rule instances in this period.'
+      ? 'Nothing found in this period.'
       : this.tile().spec.kind === 'ruleDurations'
-        ? 'No timed rule instances in this period.'
-        : 'No matches in this period.',
+        ? 'Nothing with a length in this period.'
+        : 'No records in this period.',
   );
   protected readonly timeStyle = computed(() => {
     const c = this.chart();
@@ -1208,7 +1208,7 @@ export class TileCard implements OnChanges {
   /** What an empty ranking says, in words that point at what to change. */
   protected emptyRank(v: { what?: string }): string {
     const s = this.tile().spec;
-    if (!v.what) return 'No matches in this period.';
+    if (!v.what) return 'No records in this period.';
     const what = [
       s.measure ? `“${s.measure}”` : 'rows',
       s.dimension ? `grouped by “${s.dimension}”` : '',

@@ -286,7 +286,9 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
   readonly rules = resource({
     params: () => (this.needs() === 'rule' ? true : undefined),
     loader: async () => {
-      const list = (await this.rulesRepo.rules()).filter((r) => r.inConfig !== false);
+      const list = (await this.rulesRepo.rules()).filter(
+        (r) => r.inConfig !== false && !r.condition,
+      );
       const count = new Map<string, number>();
       for (const r of list) count.set(r.name, (count.get(r.name) ?? 0) + 1);
       return list

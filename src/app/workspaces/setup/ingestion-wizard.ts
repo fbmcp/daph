@@ -75,7 +75,9 @@ import { SlotMapper } from './slot-mapper';
           <h3>2. Workspace, workflow ID & role</h3>
           <div class="form-grid">
             <label class="field">
-              <span class="label">Workspace name <span class="faint">(dataset.group)</span></span>
+              <span class="label"
+                >Workspace name <span class="faint">(title &amp; group)</span></span
+              >
               <input
                 type="text"
                 class="input"
@@ -113,18 +115,28 @@ import { SlotMapper } from './slot-mapper';
               />
             </label>
             <label class="field">
-              <span class="label">Ingestion mode</span>
+              <span class="label">Rows read again</span>
               <select
                 class="input"
-                [value]="mode()"
-                (change)="change('mode', $any($event.target).value)"
+                [value]="dedupe() ? 'true' : 'false'"
+                (change)="change('dedupe', $any($event.target).value)"
               >
-                <option value="append">Append (every run adds rows — logs/events)</option>
-                <option value="snapshot">
-                  Snapshot (latest run replaces previous — tables/exports)
-                </option>
+                <option value="false">Keep every row (logs and events, each read once)</option>
+                <option value="true">Store each row once (exports that repeat earlier rows)</option>
               </select>
             </label>
+            @if (dedupe()) {
+              <label class="field">
+                <span class="label">Key fields (optional)</span>
+                <input
+                  type="text"
+                  class="input"
+                  placeholder="e.g. booking_id — a newer row with the same key replaces the old one"
+                  [value]="key()"
+                  (input)="change('key', $any($event.target).value)"
+                />
+              </label>
+            }
             <label class="field">
               <span class="label">Source / entity label</span>
               <input
@@ -165,40 +177,251 @@ import { SlotMapper } from './slot-mapper';
         }
 
         @case (2) {
-          <h3>3. Input format & columns</h3>
+          <h3>3. Data source, format &amp; columns</h3>
           <p class="muted">
-            Choose the archive/file format and paste a CSV header row (or comma-separated attribute
-            names) to auto-detect preset slots.
+            Choose files/archives, a database (fbmq), or a web API (fbma), then paste the column or
+            attribute names to auto-detect preset slots.
           </p>
           <div class="form-grid">
             <label class="field">
-              <span class="label">Input kind</span>
+              <span class="label">Source type</span>
               <select
                 class="input"
-                [value]="extractKind()"
-                (change)="change('extractKind', $any($event.target).value)"
+                [value]="sourceKind()"
+                (change)="change('sourceKind', $any($event.target).value)"
               >
-                <option value="file">Plain file (CSV / log / JSONL)</option>
-                <option value="xlsx">Excel workbook (.xlsx)</option>
-                <option value="cabWithCab">Nested CAB archive (.cab)</option>
-                <option value="zip">ZIP archive (.zip)</option>
-                <option value="cab">CAB archive (.cab)</option>
+                <option value="files">Files &amp; archives (CSV / XLSX / XML / ZIP / CAB)</option>
+                <option value="db">
+                  Database (fbmq: Postgres / MySQL / SQL Server / SQLite / DuckDB)
+                </option>
+                <option value="api">Web API (fbma: JSON / NDJSON REST API)</option>
               </select>
             </label>
-            <label class="field">
-              <span class="label">Parser</span>
-              <select
-                class="input"
-                [value]="parser()"
-                (change)="change('parser', $any($event.target).value)"
-              >
-                <option value="csv">CSV / delimited table</option>
-                <option value="pattern">Pattern / XML log line</option>
-                <option value="jsonl">JSON Lines (JSONL)</option>
-                <option value="lines">Plain text lines</option>
-              </select>
-            </label>
+            @if (sourceKind() === 'files') {
+              <label class="field">
+                <span class="label">Input kind</span>
+                <select
+                  class="input"
+                  [value]="extractKind()"
+                  (change)="change('extractKind', $any($event.target).value)"
+                >
+                  <option value="file">Plain file (CSV / log / JSONL)</option>
+                  <option value="xlsx">Excel workbook (.xlsx)</option>
+                  <option value="cabWithCab">Nested CAB archive (.cab)</option>
+                  <option value="zip">ZIP archive (.zip)</option>
+                  <option value="cab">CAB archive (.cab)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="label">Parser</span>
+                <select
+                  class="input"
+                  [value]="parser()"
+                  (change)="change('parser', $any($event.target).value)"
+                >
+                  <option value="csv">CSV / delimited table</option>
+                  <option value="pattern">Pattern / XML log line</option>
+                  <option value="jsonl">JSON Lines (JSONL)</option>
+                  <option value="lines">Plain text lines</option>
+                </select>
+              </label>
+              @if (parser() !== 'jsonl') {
+                <label class="field">
+                  <span class="label">Decimal mark</span>
+                  <select
+                    class="input"
+                    [value]="decimal()"
+                    (change)="change('decimal', $any($event.target).value)"
+                  >
+                    <option value=".">Point (1,234.50)</option>
+                    <option value=",">Comma (1.234,50)</option>
+                  </select>
+                </label>
+              }
+            } @else if (sourceKind() === 'db') {
+              <label class="field">
+                <span class="label">Database driver</span>
+                <select
+                  class="input"
+                  [value]="dbDriver()"
+                  (change)="change('dbDriver', $any($event.target).value)"
+                >
+                  <option value="postgres">PostgreSQL</option>
+                  <option value="mysql">MySQL / MariaDB</option>
+                  <option value="sqlserver">SQL Server</option>
+                  <option value="sqlite">SQLite</option>
+                  <option value="duckdb">DuckDB</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="label">Source name <span class="faint">(source.terminal)</span></span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. pms-db"
+                  [value]="sourceTerminal()"
+                  (input)="change('sourceTerminal', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Schedule interval (sec, optional)</span>
+                <input
+                  type="number"
+                  class="input mono"
+                  placeholder="e.g. 3600"
+                  [value]="scheduleIntervalSec()"
+                  (input)="change('scheduleIntervalSec', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label"
+                  >Connection string
+                  <span class="faint">(use &#36;&#123;env:VAR&#125; for secrets)</span></span
+                >
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="host=db.local port=5432 dbname=pms user=reader password=\${env:PMS_DB_PW}"
+                  [value]="dbConnection()"
+                  (input)="change('dbConnection', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label"
+                  >Table <span class="faint">(or leave empty to use Query)</span></span
+                >
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. public.reservations"
+                  [value]="dbTable()"
+                  (input)="change('dbTable', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Time column</span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. arrival_date"
+                  [value]="dbTimeColumn()"
+                  (input)="change('dbTimeColumn', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Cursor column <span class="faint">(optional)</span></span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. id or updated_at"
+                  [value]="dbCursorColumn()"
+                  (input)="change('dbCursorColumn', $any($event.target).value)"
+                />
+              </label>
+            } @else {
+              <label class="field">
+                <span class="label">API URL</span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="https://api.pms.example/v1/reservations"
+                  [value]="apiUrl()"
+                  (input)="change('apiUrl', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Source name <span class="faint">(source.terminal)</span></span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. pms-api"
+                  [value]="sourceTerminal()"
+                  (input)="change('sourceTerminal', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label"
+                  >Bearer token env var <span class="faint">(optional)</span></span
+                >
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. PMS_API_TOKEN"
+                  [value]="apiAuthEnv()"
+                  (input)="change('apiAuthEnv', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Records JSON pointer</span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="/data"
+                  [value]="apiRecords()"
+                  (input)="change('apiRecords', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Paging</span>
+                <select
+                  class="input"
+                  [value]="apiPagingKind()"
+                  (change)="change('apiPagingKind', $any($event.target).value)"
+                >
+                  <option value="none">None</option>
+                  <option value="nextToken">Next token</option>
+                  <option value="pageNumber">Page number</option>
+                  <option value="offset">Offset</option>
+                  <option value="nextUrl">Next URL</option>
+                  <option value="linkHeader">Link header</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="label">Time JSON pointer</span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. /arrival_date"
+                  [value]="apiTimeField()"
+                  (input)="change('apiTimeField', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Cursor / ID pointer <span class="faint">(optional)</span></span>
+                <input
+                  type="text"
+                  class="input mono"
+                  placeholder="e.g. /updated_at"
+                  [value]="apiCursorField()"
+                  (input)="change('apiCursorField', $any($event.target).value)"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Schedule interval (sec, optional)</span>
+                <input
+                  type="number"
+                  class="input mono"
+                  placeholder="e.g. 900"
+                  [value]="scheduleIntervalSec()"
+                  (input)="change('scheduleIntervalSec', $any($event.target).value)"
+                />
+              </label>
+            }
           </div>
+          @if (sourceKind() === 'db') {
+            <label class="field" style="margin-top: 12px">
+              <span class="label"
+                >SQL SELECT query <span class="faint">(optional; overrides Table)</span></span
+              >
+              <textarea
+                class="input mono"
+                rows="2"
+                placeholder="SELECT booking_id, property_id, arrival_date, room_revenue FROM reservations"
+                [value]="dbQuery()"
+                (input)="change('dbQuery', $any($event.target).value)"
+              ></textarea>
+            </label>
+          }
           <label class="field" style="margin-top: 12px">
             <span class="label"
               >Columns / attributes
@@ -229,7 +452,7 @@ import { SlotMapper } from './slot-mapper';
                   }
                 </div>
               </div>
-              @if (preset() === 'schools' || preset() === 'real-estate') {
+              @if (preset() === 'schools' || preset() === 'real-estate' || preset() === 'hotels') {
                 <div>
                   <span class="label"
                     >Personal / PII fields
@@ -528,13 +751,30 @@ export class IngestionWizard implements OnInit {
   protected readonly description = computed(() => this.bloc.state().description);
   protected readonly role = computed(() => this.bloc.state().role);
   protected readonly shape = computed(() => this.bloc.state().shape);
-  protected readonly mode = computed(() => this.bloc.state().mode);
+  protected readonly dedupe = computed(() => this.bloc.state().dedupe);
+  protected readonly key = computed(() => this.bloc.state().key);
   protected readonly severity = computed(() => this.bloc.state().severity);
   protected readonly currency = computed(() => this.bloc.state().currency);
   protected readonly sourceLabel = computed(() => this.bloc.state().sourceLabel);
   protected readonly subjectField = computed(() => this.bloc.state().subjectField);
+  protected readonly sourceKind = computed(() => this.bloc.state().sourceKind);
+  protected readonly sourceTerminal = computed(() => this.bloc.state().sourceTerminal);
+  protected readonly scheduleIntervalSec = computed(() => this.bloc.state().scheduleIntervalSec);
+  protected readonly dbDriver = computed(() => this.bloc.state().dbDriver);
+  protected readonly dbConnection = computed(() => this.bloc.state().dbConnection);
+  protected readonly dbTable = computed(() => this.bloc.state().dbTable);
+  protected readonly dbQuery = computed(() => this.bloc.state().dbQuery);
+  protected readonly dbTimeColumn = computed(() => this.bloc.state().dbTimeColumn);
+  protected readonly dbCursorColumn = computed(() => this.bloc.state().dbCursorColumn);
+  protected readonly apiUrl = computed(() => this.bloc.state().apiUrl);
+  protected readonly apiRecords = computed(() => this.bloc.state().apiRecords);
+  protected readonly apiAuthEnv = computed(() => this.bloc.state().apiAuthEnv);
+  protected readonly apiPagingKind = computed(() => this.bloc.state().apiPagingKind);
+  protected readonly apiTimeField = computed(() => this.bloc.state().apiTimeField);
+  protected readonly apiCursorField = computed(() => this.bloc.state().apiCursorField);
   protected readonly extractKind = computed(() => this.bloc.state().extractKind);
   protected readonly parser = computed(() => this.bloc.state().parser);
+  protected readonly decimal = computed(() => this.bloc.state().decimal ?? '.');
   protected readonly columnsRaw = computed(() => this.bloc.state().columnsRaw);
   protected readonly columns = computed(() => this.bloc.state().columns);
   protected readonly measureColumns = computed(() => this.bloc.state().measureColumns);
@@ -607,7 +847,7 @@ export class IngestionWizard implements OnInit {
       case 'schools':
         return 'Example: subject records, scores, and dated incidents';
       case 'hotels':
-        return 'Example: entity measurements and periodic snapshots';
+        return 'Example: entity measurements and periodic exports';
       case 'financial':
         return 'Example: open/high/low/close/volume time series';
       case 'real-estate':

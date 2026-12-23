@@ -32,7 +32,6 @@ export type IntegrityResult = { ok: true } | { ok: false; code: string };
 const PROTECTED_ROUTES = [
   'workspaces',
   'w/:workspace',
-  'w/:workspace/workbench',
   'dashboards',
   'dashboards/:dashboardId',
   'settings',

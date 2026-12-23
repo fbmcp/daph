@@ -23,8 +23,9 @@ crypto only exists over HTTPS or localhost.
 - **`/license`** shows daph's and fbmcp-c's state and reason, a **Check again** button, and the upload form for
   admins.
 - **The banner**, under the top bar, shows while daph or fbmcp-c is expiring soon or in its grace period, and when an
-  agent reports a license that is not valid. It can be hidden for the browser session.
-- **Settings > Licenses** lists everything, including each agent's fbmcp-w, fbme, fbmp and fbmdr state.
+  agent reports a license that is not valid. A missing fbma or fbmq license raises no banner: only workflows that read
+  an API or a database need them. It can be hidden for the browser session.
+- **Settings > Licenses** lists everything, including each agent's fbmcp-w, fbme, fbmp, fbmdr, fbma and fbmq state.
 
 ## Uploading
 

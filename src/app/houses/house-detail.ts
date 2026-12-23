@@ -28,6 +28,7 @@ import {
   summaryKpis,
   versus,
 } from './houses-model';
+import { BookingCalendar } from './booking-calendar';
 import { MoneyChart } from './money-chart';
 import { RecordForm } from './record-form';
 import { UpcomingList } from './upcoming-list';
@@ -40,12 +41,23 @@ const TABS: { id: HouseTab; label: string }[] = [
   { id: 'money', label: 'Money' },
 ];
 
+const BOOKING_VIEWS = [
+  { id: 'list', label: 'List' },
+  { id: 'calendar', label: 'Calendar' },
+] as const;
+const DELETE_WHAT: Record<EditorKind, string> = {
+  house: 'this house',
+  booking: 'this booking',
+  task: 'this task',
+  entry: 'this entry',
+};
+
 /** One of the user's houses. The tab is in the URL (`?tab=`), so a link opens the same view. */
 @Component({
   selector: 'app-house-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HouseDetailBloc],
-  imports: [RouterLink, KpiRibbon, MoneyChart, UpcomingList, RecordForm],
+  imports: [RouterLink, KpiRibbon, MoneyChart, UpcomingList, RecordForm, BookingCalendar],
   template: `
     <div class="dash">
       <a class="back muted" [routerLink]="['/w', slug(), 'houses']">← All houses</a>
@@ -202,59 +214,89 @@ const TABS: { id: HouseTab; label: string }[] = [
             <section class="block">
               <div class="block-head">
                 <h2>Bookings</h2>
-                <button type="button" class="btn primary small" (click)="edit('booking', null)">
-                  + Add a booking
-                </button>
-              </div>
-              <div class="panel">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>Guest</th>
-                      <th>Stay</th>
-                      <th>Nights</th>
-                      <th>Channel</th>
-                      <th class="num">Net</th>
-                      <th>Status</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (b of bookingsNewestFirst(); track b.id) {
-                      <tr [class.dim]="b.status === 'cancelled'">
-                        <td>{{ b.guestName }}</td>
-                        <td class="mono">
-                          {{ day(b.checkIn, asOf()) }} → {{ day(b.checkOut, asOf()) }}
-                        </td>
-                        <td>{{ b.nights }}</td>
-                        <td>{{ label(b.channel) }}</td>
-                        <td class="num mono">{{ exactMoney(b.netAmount, currency()) }}</td>
-                        <td>{{ label(b.status) }}</td>
-                        <td class="row-actions">
-                          <button
-                            type="button"
-                            class="btn ghost small"
-                            (click)="edit('booking', b)"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            class="btn ghost small danger"
-                            (click)="remove('booking', b.id, 'this booking')"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr>
-                        <td colspan="7" class="muted">No bookings yet.</td>
-                      </tr>
+                <div class="actions">
+                  <div class="seg" role="group" aria-label="Show bookings as">
+                    @for (v of bookingViews; track v.id) {
+                      <button
+                        type="button"
+                        [class.on]="bloc.state().bookingsView === v.id"
+                        [attr.aria-pressed]="bloc.state().bookingsView === v.id"
+                        (click)="bloc.add({ type: 'bookingsViewPicked', view: v.id })"
+                      >
+                        {{ v.label }}
+                      </button>
                     }
-                  </tbody>
-                </table>
+                  </div>
+                  <button type="button" class="btn primary small" (click)="edit('booking', null)">
+                    + Add a booking
+                  </button>
+                </div>
               </div>
+              @if (bloc.state().bookingsView === 'calendar') {
+                <div class="surface">
+                  <app-booking-calendar
+                    [bookings]="bookingsNewestFirst()"
+                    [month]="calendarMonth()"
+                    [today]="asOf()"
+                    [currency]="currency()"
+                    (dayPicked)="
+                      bloc.add({ type: 'editPressed', kind: 'booking', record: null, on: $event })
+                    "
+                    (bookingPicked)="edit('booking', $event)"
+                    (monthPicked)="bloc.add({ type: 'monthPicked', month: $event })"
+                  />
+                </div>
+              } @else {
+                <div class="panel">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>Guest</th>
+                        <th>Stay</th>
+                        <th>Nights</th>
+                        <th>Channel</th>
+                        <th class="num">Net</th>
+                        <th>Status</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (b of bookingsNewestFirst(); track b.id) {
+                        <tr [class.dim]="b.status === 'cancelled'">
+                          <td>{{ b.guestName }}</td>
+                          <td class="mono">
+                            {{ day(b.checkIn, asOf()) }} → {{ day(b.checkOut, asOf()) }}
+                          </td>
+                          <td>{{ b.nights }}</td>
+                          <td>{{ label(b.channel) }}</td>
+                          <td class="num mono">{{ exactMoney(b.netAmount, currency()) }}</td>
+                          <td>{{ label(b.status) }}</td>
+                          <td class="row-actions">
+                            <button
+                              type="button"
+                              class="btn ghost small"
+                              (click)="edit('booking', b)"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              class="btn ghost small danger"
+                              (click)="remove('booking', b.id, 'this booking')"
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="7" class="muted">No bookings yet.</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
             </section>
           }
 
@@ -405,9 +447,11 @@ const TABS: { id: HouseTab; label: string }[] = [
         [draft]="ed.draft"
         [problem]="ed.problem"
         [saving]="ed.saving"
+        [deletable]="!!ed.id && ed.kind !== 'house'"
         (changed)="bloc.add({ type: 'fieldChanged', key: $event.key, value: $event.value })"
         (save)="bloc.add({ type: 'savePressed' })"
         (cancel)="bloc.add({ type: 'editorClosed' })"
+        (remove)="remove(ed.kind, ed.id!, deleteWhat[ed.kind])"
       />
     }
   `,
@@ -507,6 +551,11 @@ export class HouseDetail implements OnChanges {
   readonly tab = input<string | undefined>(undefined);
 
   protected readonly tabs = TABS;
+  protected readonly bookingViews = BOOKING_VIEWS;
+  protected readonly deleteWhat = DELETE_WHAT;
+  protected readonly calendarMonth = computed(
+    () => this.bloc.state().month ?? this.asOf().slice(0, 7),
+  );
   protected readonly activeTab = computed<HouseTab>(() => {
     const t = this.tab();
     return TABS.some((x) => x.id === t) ? (t as HouseTab) : 'overview';

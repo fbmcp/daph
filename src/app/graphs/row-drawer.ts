@@ -38,7 +38,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       <header>
         <h2>
           @if (row.hasValue() && row.value().rule) {
-            Flow of <span class="mono">{{ row.value().rule }}</span>
+            {{ bloc.ruleTitle() }}
           } @else {
             {{ rowName(row.hasValue() ? row.value().workflow : undefined) }}
           }
@@ -67,7 +67,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
         @if (r.rule) {
           @let s = ruleSummary(r);
           <div class="outcome">
-            <span class="lvl" [attr.data-kind]="s.kind">{{ s.outcome || 'unknown' }}</span>
+            <span class="lvl" [attr.data-kind]="s.kind">{{ s.label || 'unknown' }}</span>
             <span class="mono">{{ s.duration }}</span>
             @if (s.failedStep) {
               <span class="faint"

@@ -5,10 +5,11 @@ import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@a
 import { CandlestickChart } from '../../charts/candlestick-chart';
 import { GridChart } from '../../charts/grid-chart';
 import { RowDrawer } from '../../graphs/row-drawer';
+import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
-import { WorkspaceFlows } from '../shared/workspace-flows';
+import { RuleSections } from '../shared/rule-sections';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { FinancialConfig, formatAssetPrice } from './financial-model';
 import { FinancialBloc } from './financial.bloc';
@@ -30,13 +31,14 @@ const COMPACT = new Intl.NumberFormat(undefined, {
   providers: [FinancialBloc],
   host: { class: 'dash' },
   imports: [
-    WorkspaceFlows,
+    RuleSections,
     DrillBreadcrumbBar,
     KpiRibbon,
     CandlestickChart,
     GridChart,
     RowsTable,
     RowDrawer,
+    LookButton,
   ],
   template: `
     <!-- Watchlist Ticker Tape -->
@@ -77,19 +79,19 @@ const COMPACT = new Intl.NumberFormat(undefined, {
     }
 
     <!-- Active Asset Quote KPIs -->
-    <app-kpi-ribbon [items]="bloc.kpis()" />
+    <app-kpi-ribbon [items]="bloc.kpis()" [looks]="bloc.kpiLooks()" />
 
     <!-- Row 1: Primary Candlestick Terminal (~70%) + Market Screener (~30%) -->
     <section class="block">
-      <span class="eyebrow">01 · Over time</span>
+      <span class="eyebrow">01 · Market &amp; candles</span>
       <div class="row-1">
         <section class="panel chart-panel">
           <header class="p-head">
             <div>
               <h2 class="mono">{{ bloc.activeSymbol() || 'Market' }} · candles</h2>
               <p class="faint sub">
-                Server-side OHLC aggregation ({{ bloc.state().bucket }}) · drag to zoom, click any
-                candle to inspect.
+                OHLC candles ({{ bloc.state().bucket }}) · drag to zoom, click any candle to
+                inspect.
               </p>
             </div>
             <div class="chart-ctls">
@@ -129,6 +131,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
                 Vol
               </button>
             </div>
+            <app-look [look]="bloc.looks().candles" />
           </header>
 
           @if (bloc.candlesLoading()) {
@@ -162,6 +165,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
               [value]="bloc.state().screenerSearch"
               (input)="bloc.add({ type: 'screenerSearchTyped', text: $any($event.target).value })"
             />
+            <app-look [look]="bloc.looks().screener" />
           </header>
           <div class="scr-wrap">
             <table class="table">
@@ -203,7 +207,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
 
     <!-- Row 2: Quantitative Diagnostics (Session Heatmap + Largest Volatility Moves) -->
     <section class="block">
-      <span class="eyebrow">02 · Breakdown</span>
+      <span class="eyebrow">02 · Liquidity &amp; volatility</span>
       <div class="row-2">
         <section class="panel diag-panel">
           <header class="p-head">
@@ -211,6 +215,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
               <h2>Session liquidity heatmap (UTC)</h2>
               <p class="faint sub">Avg quote volume (M) by day of week × 4h UTC session</p>
             </div>
+            <app-look [look]="bloc.looks().session" />
           </header>
           @if (bloc.sessionGrid(); as grid) {
             <app-grid-chart [data]="grid" />
@@ -227,6 +232,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
               <h2>Largest moves &amp; volatility outliers</h2>
               <p class="faint sub">Top candles by |return %| in active window · click to zoom</p>
             </div>
+            <app-look [look]="bloc.looks().moves" />
           </header>
           @if (bloc.outliers().length) {
             <table class="table">
@@ -262,21 +268,17 @@ const COMPACT = new Intl.NumberFormat(undefined, {
       </div>
     </section>
 
-    <!-- The workflows' rules over the same range; drawn only when a rule has flows. -->
-    <app-workspace-flows
-      [workspace]="bloc.workspace()"
-      eyebrow="Rules · Flows"
-      [sourceLabel]="bloc.workspace().sourceLabel"
-    />
+    <!-- One section per rule of the workspace: its question and its answer for the same period. -->
+    <app-rule-sections [workspace]="bloc.workspace()" [entityField]="bloc.roles().symbolField" />
 
     <!-- Row 3: Candle Ledger & Slide-Over Inspector -->
     <section class="block">
-      <span class="eyebrow">03 · Records</span>
+      <span class="eyebrow">03 · Candle ledger</span>
       <section class="panel ledger-panel">
         <div class="panel-head">
           <div>
             <h2>
-              Raw candle ledger · <span class="mono">{{ bloc.activeSymbol() || 'All' }}</span>
+              Candle ledger · <span class="mono">{{ bloc.activeSymbol() || 'All' }}</span>
             </h2>
             <p class="faint sub">
               Click any row to inspect full open/high/low/close/volume, spread, trades &amp;

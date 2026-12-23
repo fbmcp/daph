@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { DashboardTile } from '../data/dashboard-types';
+import { Pin } from '../dashboards/pin';
 import { TileCard } from '../dashboards/tile';
 import { SaveView } from '../graphs/save-view';
 import { RouterLink } from '@angular/router';
@@ -30,7 +31,7 @@ export interface KeepEvent {
 @Component({
   selector: 'app-ai-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TileCard, SaveView, RouterLink],
+  imports: [TileCard, Pin, SaveView, RouterLink],
   template: `
     <div class="panel-head">
       <span class="avatar" aria-hidden="true">
@@ -169,6 +170,7 @@ export interface KeepEvent {
                 <div class="proposal" #proposal>
                   <app-tile [tile]="tile" [height]="150" />
                   @if (!keepable()) {
+                    <app-pin [options]="[{ label: tile.spec.title, spec: tile.spec }]" />
                   } @else if (kept().has(tile.id)) {
                     <button
                       class="kept"

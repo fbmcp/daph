@@ -17,6 +17,8 @@ import { HousesRepository } from '../data/houses.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { WorkspaceStore } from './shared/workspace-store';
 import { ruleWorkflowIds } from './shared/workspace-resolver';
+import { LookCloser } from '../look/look-closer';
+import { RuleEditor } from '../rules/rule-editor';
 import { DrillContext } from './shared/drill-context';
 import { AssistService } from '../ai/assist';
 import { scopeOf } from '../ai/scope';
@@ -33,7 +35,9 @@ export interface ShellState {
 export type ShellEvent =
   | { type: 'opened'; slug: string }
   | { type: 'refreshPressed' }
-  | { type: 'chatToggled'; open: boolean };
+  | { type: 'chatToggled'; open: boolean }
+  /** "Explore data": opens Look closer with questions to begin with. */
+  | { type: 'explorePressed' };
 
 function chatRemembered(): boolean {
   try {
@@ -51,6 +55,13 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly me = inject(Me);
   private readonly drill = inject(DrillContext);
   private readonly assist = inject(AssistService);
+  private readonly closer = inject(LookCloser);
+  private readonly ruleEditor = inject(RuleEditor);
+
+  /** The open rule form's task, for those who may change rules. */
+  readonly ruleTask = computed(() =>
+    this.me.canChangeWorkflows() ? this.ruleEditor.task() : null,
+  );
 
   /** Whether the assistant can be asked here. */
   readonly ai = this.assist.available;
@@ -111,7 +122,10 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
       });
     });
     effect(() => panel.pageScope.set(this.scope()));
-    inject(DestroyRef).onDestroy(() => panel.pageScope.set(null));
+    inject(DestroyRef).onDestroy(() => {
+      panel.pageScope.set(null);
+      this.ruleEditor.close();
+    });
   }
 
   protected reduce(state: ShellState, event: ShellEvent): ShellState {
@@ -126,6 +140,10 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   }
 
   protected override handle(event: ShellEvent): void {
+    if (event.type === 'explorePressed') {
+      const first = this.active()?.workflows[0];
+      if (first) this.closer.open({ workflows: [first.dto.id], filters: [] });
+    }
     if (event.type === 'refreshPressed') this.cache.invalidate();
     if (event.type === 'chatToggled') {
       try {

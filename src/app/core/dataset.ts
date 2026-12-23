@@ -4,9 +4,6 @@ import type { Workflow } from '../data/models/workflows';
 /** What a workflow's rows are: things that happen, one row per thing, or values read over time. */
 export type DatasetShape = 'events' | 'records' | 'measurements';
 
-/** append: every run adds rows; snapshot: the last committed run is the whole dataset. */
-export type DatasetMode = 'append' | 'snapshot';
-
 export type FieldRole = 'id' | 'dimension' | 'measure' | 'time' | 'text' | 'personal';
 
 export type FieldFormat = 'plain' | 'currency' | 'percent' | 'integer' | 'compact' | 'durationMs';
@@ -15,7 +12,7 @@ export type FieldAgg = 'avg' | 'sum' | 'min' | 'max' | 'p50' | 'p90' | 'p95' | '
 
 export type FieldPolarity = 'higherBetter' | 'lowerBetter' | 'neutral';
 
-/** Dedicated domain dashboard preset configured at ingestion time (schemaVersion 6). */
+/** Dedicated domain dashboard preset configured at ingestion time. */
 export type DashboardPreset = 'monitoring' | 'schools' | 'hotels' | 'financial' | 'real-estate';
 
 /** Visual severity tier for monitoring workflows. */
@@ -44,9 +41,11 @@ export interface FieldMeta {
 /** The `dataset` section of a workflow config, as fbmcp-c returns it on the workflow list. */
 export interface Dataset {
   shape: DatasetShape;
-  mode: DatasetMode;
+  /** A row read again is stored once (`dataset.dedupe`): exports that repeat earlier rows. */
+  dedupe: boolean;
   group?: string;
-  key?: string;
+  /** The fields that name one thing (`dataset.key`): a newer row with the same key replaces the old one. */
+  key: string[];
   fields: Record<string, FieldRole>;
   fieldMeta: Record<string, FieldMeta>;
   sourceLabel?: string;
@@ -172,6 +171,14 @@ function orderOf(raw: unknown): Record<string, string[]> {
   return out;
 }
 
+/** `dataset.key`: one field or a list of them; `@source` and `@time` name the terminal and the row's time. */
+function keyOf(k: unknown): string[] {
+  const list = typeof k === 'string' ? [k] : Array.isArray(k) ? k : [];
+  return list
+    .filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+    .map((f) => f.trim());
+}
+
 /** Reads a workflow's dataset. A workflow without one is a plain events workflow. */
 export function datasetOf(w: Pick<Workflow, 'dataset'> | undefined): Dataset {
   const d = (w?.dataset ?? {}) as Record<string, unknown>;
@@ -193,9 +200,9 @@ export function datasetOf(w: Pick<Workflow, 'dataset'> | undefined): Dataset {
     subject: subField ? { field: subField, label: subLabel || subField } : undefined,
     labels: one && many ? { one, many } : undefined,
     shape,
-    mode: d['mode'] === 'snapshot' ? 'snapshot' : 'append',
+    dedupe: d['dedupe'] === true,
     group,
-    key: typeof d['key'] === 'string' ? d['key'] : undefined,
+    key: keyOf(d['key']),
     fields,
     fieldMeta,
     sourceLabel: label,
@@ -210,11 +217,19 @@ export function datasetOf(w: Pick<Workflow, 'dataset'> | undefined): Dataset {
 }
 
 /**
- * True when the rows are things that happen over time and are added up run after run: only then does "the last 24
- * hours against the usual day" mean anything. Records, measurements and snapshots are read as they are.
+ * True when the rows are things that happen over time: only then does "the last 24 hours against the usual day" mean
+ * anything. Records and measurements are read as they are.
  */
 export function isTimed(d: Dataset): boolean {
-  return d.shape === 'events' && d.mode === 'append' && !isRulesOnly(d);
+  return d.shape === 'events' && !isRulesOnly(d);
+}
+
+/** True when every row has a time, so its numbers can be drawn over it: events, and values measured at a time. */
+export function isDated(d: Dataset): boolean {
+  if (isRulesOnly(d)) return false;
+  return (
+    d.shape === 'events' || d.key.includes('@time') || Object.values(d.fields).includes('time')
+  );
 }
 
 /** The dashboard role of a workflow that has rules and no rows (`dataset.dashboard.role`). */

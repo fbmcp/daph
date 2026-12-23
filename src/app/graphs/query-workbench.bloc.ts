@@ -6,7 +6,8 @@ import { Subject } from 'rxjs';
 import type { TileFilterSpec, TileSpec } from '../data/dashboard-types';
 import type { QueryFilter, QueryGroupBy, QueryRequest } from '../data/models/analytics';
 import type { Workflow } from '../data/models/workflows';
-import { fieldLabel, formatFieldValue } from '../charts/format';
+import { formatFieldValue } from '../charts/format';
+import { fieldWords, NONE, words } from '../look/words';
 import { Bloc } from '../core/bloc/bloc';
 import { Dataset, datasetOf, FieldMeta, linkedBy, personalFields } from '../core/dataset';
 import type { PinOption } from '../dashboards/spec';
@@ -14,15 +15,16 @@ import { rankBarPct } from '../dashboards/tile-measures';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { RequestCache } from '../data/request-cache';
 import {
+  aggWords,
   buildQueryRequest,
   decodeQueryFilters,
   deriveInsights,
   dimKeyOf,
   encodeQueryFilters,
+  isNarrow,
   parseDimKey,
   toQueryGrid,
   toQueryTimeChart,
-  workbenchBudget,
 } from './query-model';
 
 export const PAGE_SIZE = 50;
@@ -47,6 +49,10 @@ export interface WorkbenchInputs {
   workflows: readonly string[];
   allWorkflows: readonly Workflow[];
   untimed: boolean;
+  /** The rows have a time to group by. */
+  dated: boolean;
+  /** A broad question asks first: there may be millions of rows. */
+  careful: boolean;
   fromIso: string | undefined;
   toIso: string | undefined;
   terminal: string | undefined;
@@ -76,6 +82,8 @@ export interface WorkbenchState extends WorkbenchInputs, Picks {
   addingFilter: boolean;
   page: number;
   vizMode: 'auto' | 'table';
+  /** The user asked a broad question to run all the same. */
+  anyway: boolean;
 }
 
 export type WorkbenchEvent =
@@ -95,6 +103,7 @@ export type WorkbenchEvent =
   | { type: 'valueDrilled'; value: string | null }
   | { type: 'filterRemoved'; index: number }
   | { type: 'filtersCleared' }
+  | { type: 'askedAnyway' }
   | { type: 'pageSet'; page: number };
 
 const INITIAL: WorkbenchState = {
@@ -102,6 +111,8 @@ const INITIAL: WorkbenchState = {
   workflows: [],
   allWorkflows: [],
   untimed: false,
+  dated: true,
+  careful: false,
   fromIso: undefined,
   toIso: undefined,
   terminal: undefined,
@@ -124,6 +135,7 @@ const INITIAL: WorkbenchState = {
   addingFilter: false,
   page: 1,
   vizMode: 'auto',
+  anyway: false,
 };
 
 const datasetFor = (workflow: string, all: readonly Workflow[]): Dataset =>
@@ -131,25 +143,27 @@ const datasetFor = (workflow: string, all: readonly Workflow[]): Dataset =>
 
 function metricsOf(ds: Dataset): WorkbenchMetricOption[] {
   const personal = personalFields([ds]);
-  const out: WorkbenchMetricOption[] = [{ field: '', label: 'Row count' }];
+  const out: WorkbenchMetricOption[] = [
+    { field: '', label: `Number of ${ds.labels?.many ?? 'records'}` },
+  ];
   for (const [field, role] of Object.entries(ds.fields)) {
     if (role !== 'measure' || personal.has(field)) continue;
-    out.push({ field, label: fieldLabel(field, ds.fieldMeta), meta: ds.fieldMeta[field] });
+    out.push({ field, label: fieldWords(field, ds.fieldMeta), meta: ds.fieldMeta[field] });
   }
   return out;
 }
 
 function dimensionsOf(
-  s: Pick<WorkbenchInputs, 'workflow' | 'allWorkflows' | 'untimed' | 'sourceLabel'>,
+  s: Pick<WorkbenchInputs, 'workflow' | 'allWorkflows' | 'dated' | 'sourceLabel'>,
 ): WorkbenchDimensionOption[] {
   const ds = datasetFor(s.workflow, s.allWorkflows);
   const personal = personalFields([ds]);
   const out: WorkbenchDimensionOption[] = [];
-  if (!s.untimed) out.push({ id: '@time', field: '@time', label: 'Time bucket', isTime: true });
+  if (s.dated) out.push({ id: '@time', field: '@time', label: 'Time', isTime: true });
   out.push({ id: '@source', field: '@source', label: s.sourceLabel });
   for (const [field, role] of Object.entries(ds.fields)) {
     if ((role === 'dimension' || role === 'id') && !personal.has(field)) {
-      out.push({ id: field, field, label: fieldLabel(field, ds.fieldMeta) });
+      out.push({ id: field, field, label: fieldWords(field, ds.fieldMeta) });
     }
   }
   const subject = ds.subject?.field;
@@ -164,7 +178,7 @@ function dimensionsOf(
             id: dimKeyOf(field, peer.id),
             field,
             workflow: peer.id,
-            label: `${fieldLabel(field, peerDs.fieldMeta)} (${peer.id})`,
+            label: `${fieldWords(field, peerDs.fieldMeta)} (${words(peer.id)})`,
           });
         }
       }
@@ -178,7 +192,7 @@ function filterableOf(ds: Dataset, sourceLabel: string): { id: string; label: st
   const out = [{ id: '@source', label: sourceLabel }];
   for (const [field, role] of Object.entries(ds.fields)) {
     if (role !== 'personal' && !personal.has(field)) {
-      out.push({ id: field, label: fieldLabel(field, ds.fieldMeta) });
+      out.push({ id: field, label: fieldWords(field, ds.fieldMeta) });
     }
   }
   return out;
@@ -192,7 +206,12 @@ const metricOf = (s: WorkbenchState) =>
   s.metric ?? s.initialMetric ?? metricsOf(datasetFor(s.workflow, s.allWorkflows))[1]?.field ?? '';
 const aggOf = (s: WorkbenchState) =>
   s.agg ?? (s.initialAgg || defaultAgg(datasetFor(s.workflow, s.allWorkflows), metricOf(s)));
-const dim1Of = (s: WorkbenchState) => s.dim1 ?? s.initialDim ?? dimensionsOf(s)[0]?.id ?? '';
+// By time when there is one, else by the first field: which file a row came from says the least.
+const firstDim = (s: WorkbenchState) => {
+  const all = dimensionsOf(s);
+  return (all.find((d) => d.id !== '@source') ?? all[0])?.id ?? '';
+};
+const dim1Of = (s: WorkbenchState) => s.dim1 ?? s.initialDim ?? firstDim(s);
 const dim2Of = (s: WorkbenchState) => s.dim2 ?? s.initialDim2 ?? '';
 const filtersOf = (s: WorkbenchState) => s.filters ?? decodeQueryFilters(s.initialFilters);
 const draftFieldOf = (s: WorkbenchState) =>
@@ -222,7 +241,7 @@ function draftFilter(s: WorkbenchState): QueryFilter | null {
 function withInputs(state: WorkbenchState, next: WorkbenchInputs): WorkbenchState {
   const changed = (key: keyof WorkbenchInputs) => state[key] !== next[key];
   const other = changed('workflow');
-  const out: WorkbenchState = { ...state, ...next };
+  const out: WorkbenchState = { ...state, ...next, anyway: state.anyway && !other };
   if (other || changed('initialMetric')) {
     out.metric = null;
     out.agg = null;
@@ -251,6 +270,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
   private readonly workflows = computed(() => this.state().workflows);
   private readonly allWorkflows = computed(() => this.state().allWorkflows);
   private readonly untimed = computed(() => this.state().untimed);
+  private readonly dated = computed(() => this.state().dated);
   private readonly sourceLabel = computed(() => this.state().sourceLabel);
   private readonly fromIso = computed(() => this.state().fromIso);
   private readonly toIso = computed(() => this.state().toIso);
@@ -264,7 +284,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     dimensionsOf({
       workflow: this.workflow(),
       allWorkflows: this.allWorkflows(),
-      untimed: this.untimed(),
+      dated: this.dated(),
       sourceLabel: this.sourceLabel(),
     }),
   );
@@ -295,32 +315,31 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
       metricField: this.activeMetric() || undefined,
       agg: this.activeAgg(),
       page: this.page(),
-      pageSize: PAGE_SIZE,
+      // A chart over time needs all its points, not a page of them.
+      pageSize: this.dim1() === '@time' ? 500 : PAGE_SIZE,
     }),
   );
 
-  readonly budget = computed(() =>
-    workbenchBudget({
-      untimed: this.untimed(),
-      workflows: this.workflows().length || (this.workflow() ? 1 : 0),
-      fromIso: this.fromIso(),
-      toIso: this.toIso(),
-      terminal: this.terminal(),
-      filters: this.filters().length,
-      dim1: this.dim1() || undefined,
-      dim2: this.dim2() || undefined,
-    }),
+  /** False while a broad question on log rows waits for the user's word. */
+  readonly allowed = computed(
+    () =>
+      !this.state().careful ||
+      this.state().anyway ||
+      isNarrow({
+        untimed: this.untimed(),
+        fromIso: this.fromIso(),
+        toIso: this.toIso(),
+        source: !!this.terminal() || this.filters().some((f) => f.field === '@source'),
+        filters: this.filters().length,
+        dim1: this.dim1(),
+        dim2: this.dim2(),
+      }),
   );
-
-  readonly budgetReason = computed(() => {
-    const b = this.budget();
-    return b.ok ? '' : b.reason;
-  });
 
   readonly result = resource({
     // Nothing is asked before the inputs came.
     params: () =>
-      this.workflow() && this.budget().ok
+      this.workflow() && this.allowed()
         ? { v: this.cache.version(), req: this.request() }
         : undefined,
     loader: ({ params }) => this.repo.queryAnalytics(params.req),
@@ -330,10 +349,13 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     () => this.result.value()?.groupColumns.length === 1 && this.dim1() === '@time',
   );
 
+  /** What the rows are called: grades, sales, records. */
+  readonly many = computed(() => this.dataset().labels?.many ?? 'records');
+
   readonly primaryMetricLabel = computed(() => {
     const f = this.activeMetric();
-    if (!f) return 'Rows';
-    return `${this.labelOf(f)} (${this.activeAgg()})`;
+    if (!f) return `Number of ${this.many()}`;
+    return `${aggWords(this.activeAgg())} ${this.labelOf(f).toLowerCase()}`;
   });
 
   readonly insights = computed(() =>
@@ -342,6 +364,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
       this.dataset().fieldMeta,
       this.activeMetric() || undefined,
       this.activeMetric() ? this.activeAgg() : 'count',
+      this.many(),
     ),
   );
 
@@ -391,7 +414,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
       ...x,
       pct: x.val != null && maxVal > 0 ? rankBarPct(Math.abs(x.val), maxVal) : 0,
       formatted: x.val != null ? this.formatMetricCell(x.val) : '—',
-      nText: this.activeMetric() ? `${x.count.toLocaleString()} rows` : '',
+      nText: this.activeMetric() ? `${x.count.toLocaleString()} ${this.many()}` : '',
     }));
   });
 
@@ -399,8 +422,8 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     const res = this.result.value();
     if (!res) return '';
     const g2 = res.groupColumns[1] ? this.labelOf(res.groupColumns[1]) : this.primaryMetricLabel();
-    const v = res.groupColumns.length > 1 ? this.primaryMetricLabel() : 'Rows';
-    return `--label-2: "${g2.replace(/"/g, '')}"; --label-3: "${v.replace(/"/g, '')}"; --label-4: "Rows"`;
+    const v = res.groupColumns.length > 1 ? this.primaryMetricLabel() : 'Records';
+    return `--label-2: "${g2.replace(/"/g, '')}"; --label-3: "${v.replace(/"/g, '')}"; --label-4: "Records"`;
   });
 
   readonly pinSpecs = computed<PinOption[]>(() => {
@@ -422,7 +445,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     }));
     const spec: TileSpec = {
       kind: 'query',
-      title: `${this.primaryMetricLabel()}${g1 ? ' by ' + this.labelOf(g1.field) : ''}`,
+      title: `${this.primaryMetricLabel()}${g1 ? ' by ' + this.labelOf(g1.field).toLowerCase() : ''}`,
       workflow: wf,
       ...(this.workflows().length > 1
         ? { workflows: [...this.workflows()], workflow: undefined }
@@ -524,6 +547,8 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
         };
       case 'filtersCleared':
         return { ...state, filters: [], page: 1 };
+      case 'askedAnyway':
+        return { ...state, anyway: true };
       case 'pageSet':
         return { ...state, page: event.page };
     }
@@ -532,13 +557,13 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
   protected override handle(event: WorkbenchEvent, state: WorkbenchState): void {
     switch (event.type) {
       case 'metricPicked':
-        this.changes.next({ m: event.field || null, agg: event.field ? aggOf(state) : null });
+        this.changes.next({ m: event.field || NONE, agg: event.field ? aggOf(state) : null });
         break;
       case 'aggPicked':
         this.changes.next({ agg: event.agg });
         break;
       case 'dim1Picked':
-        this.changes.next({ dim: event.dim || null, dim2: dim2Of(state) || null });
+        this.changes.next({ dim: event.dim || NONE, dim2: dim2Of(state) || null });
         break;
       case 'dim2Picked':
         this.changes.next({ dim2: event.dim || null });
@@ -572,7 +597,9 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     const clean = dot > 0 ? field.slice(dot + 1) : field;
     const colon = clean.indexOf(':');
     const finalName = colon > 0 ? clean.slice(colon + 1) : clean;
-    return fieldLabel(finalName, this.dataset().fieldMeta);
+    if (finalName === '@source') return this.sourceLabel();
+    if (finalName === '@time') return 'Time';
+    return fieldWords(finalName, this.dataset().fieldMeta);
   }
 
   formatMetricCell(raw: number | string | null | undefined): string {

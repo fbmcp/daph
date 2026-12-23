@@ -19,10 +19,8 @@ import { Pin } from '../dashboards/pin';
 import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
 /**
- * Multi-dimensional slice-and-dice workbench for a workspace: works identically for time-series
- * event workflows and dateless tabular/snapshot datasets. Supports 0D–2D grouping, linked
- * cross-workflow subject dimensions, instant bar-click filter drill-down, actionable insights,
- * and dashboard pinning (`kind: "query"`).
+ * One question on the data as a sentence to change ("Show average price by district and type"), its filters and its
+ * answer as a chart or a table. A click on a value narrows to it; Pin keeps the answer on a board.
  */
 @Component({
   selector: 'app-query-workbench',
@@ -30,14 +28,14 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
   providers: [QueryWorkbenchBloc],
   imports: [TimeChart, GridChart, Pin],
   template: `
-    <section class="panel wb" aria-label="Multi-dimensional analyzer">
+    <section class="panel wb" aria-label="The question">
       <div class="wb-head">
         <div class="wb-controls">
           <label class="ctl">
             <span class="word">Show</span>
             <select
               class="input"
-              aria-label="Metric"
+              aria-label="What to show"
               [value]="activeMetric()"
               (change)="pickMetric($any($event.target).value)"
             >
@@ -54,32 +52,32 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
               <span class="word">as</span>
               <select
                 class="input"
-                aria-label="Aggregation"
+                aria-label="How to sum it up"
                 [value]="activeAgg()"
                 (change)="pickAgg($any($event.target).value)"
               >
-                <option value="avg" [selected]="activeAgg() === 'avg'">Average</option>
-                <option value="sum" [selected]="activeAgg() === 'sum'">Sum</option>
-                <option value="min" [selected]="activeAgg() === 'min'">Min</option>
-                <option value="max" [selected]="activeAgg() === 'max'">Max</option>
-                <option value="p50" [selected]="activeAgg() === 'p50'">Median (p50)</option>
-                <option value="p90" [selected]="activeAgg() === 'p90'">p90</option>
-                <option value="first" [selected]="activeAgg() === 'first'">First</option>
-                <option value="last" [selected]="activeAgg() === 'last'">Last</option>
-                <option value="count" [selected]="activeAgg() === 'count'">Count</option>
+                <option value="avg" [selected]="activeAgg() === 'avg'">average</option>
+                <option value="sum" [selected]="activeAgg() === 'sum'">total</option>
+                <option value="min" [selected]="activeAgg() === 'min'">lowest</option>
+                <option value="max" [selected]="activeAgg() === 'max'">highest</option>
+                <option value="p50" [selected]="activeAgg() === 'p50'">middle value</option>
+                <option value="p90" [selected]="activeAgg() === 'p90'">value 90% are below</option>
+                <option value="first" [selected]="activeAgg() === 'first'">first</option>
+                <option value="last" [selected]="activeAgg() === 'last'">last</option>
+                <option value="count" [selected]="activeAgg() === 'count'">number of values</option>
               </select>
             </label>
           }
 
           <label class="ctl">
-            <span class="word">grouped by</span>
+            <span class="word">by</span>
             <select
               class="input"
-              aria-label="Primary dimension"
+              aria-label="Split by"
               [value]="dim1()"
               (change)="pickDim1($any($event.target).value)"
             >
-              <option value="" [selected]="!dim1()">All rows (KPI)</option>
+              <option value="" [selected]="!dim1()">nothing (one figure)</option>
               @for (d of dimensionOptions(); track d.id) {
                 <option [value]="d.id" [selected]="d.id === dim1()">{{ d.label }}</option>
               }
@@ -88,14 +86,14 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
           @if (dim1()) {
             <label class="ctl">
-              <span class="word">then by</span>
+              <span class="word">and</span>
               <select
                 class="input"
-                aria-label="Secondary dimension"
+                aria-label="And split by"
                 [value]="dim2()"
                 (change)="pickDim2($any($event.target).value)"
               >
-                <option value="" [selected]="!dim2()">None</option>
+                <option value="" [selected]="!dim2()">nothing else</option>
                 @for (d of secondaryDimensions(); track d.id) {
                   <option [value]="d.id" [selected]="d.id === dim2()">{{ d.label }}</option>
                 }
@@ -106,9 +104,9 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
         <div class="wb-right">
           @if (dim1()) {
-            <div class="seg-mini" role="group" aria-label="Visualization mode">
+            <div class="seg-mini" role="group" aria-label="Chart or table">
               <button type="button" [class.on]="vizMode() === 'auto'" (click)="setVizMode('auto')">
-                Auto
+                Chart
               </button>
               <button
                 type="button"
@@ -162,12 +160,12 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
             [value]="draftOp()"
             (change)="draft('draftOp', $any($event.target).value)"
           >
-            <option value="eq">equals</option>
-            <option value="neq">not equals</option>
+            <option value="eq">is</option>
+            <option value="neq">is not</option>
             <option value="contains">contains</option>
-            <option value="range">range</option>
+            <option value="range">is between</option>
             <option value="isNull">is empty</option>
-            <option value="notNull">is present</option>
+            <option value="notNull">has a value</option>
           </select>
           @if (draftOp() === 'range') {
             <input
@@ -204,14 +202,20 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
         </div>
       }
 
-      @if (!budget().ok) {
+      @if (!allowed()) {
         <div class="budget-note fade-in" role="status">
-          <p class="muted">{{ budgetReason() }}</p>
-          <button type="button" class="btn small" (click)="narrowTo7d()">Switch to 7 days</button>
+          <p class="muted">
+            This reads every record of the period, which can take a while. A week, or one
+            {{ sourceLabel().toLowerCase() }}, answers at once.
+          </p>
+          <div class="note-actions">
+            <button type="button" class="btn small" (click)="narrowTo7d()">Show 7 days</button>
+            <button type="button" class="btn small" (click)="askAnyway()">Show it all</button>
+          </div>
         </div>
       } @else if (result.error()) {
         <div class="error-box" style="margin-top: 12px">
-          Could not run query. Verify field roles or filter syntax.
+          This question could not be answered. Change it, or remove a filter.
         </div>
       } @else if (result.value(); as res) {
         @if (insights().length) {
@@ -224,7 +228,7 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
         @if (!Number(res.totalRows)) {
           <p class="muted empty-note">
-            No matching rows in this scope. Broaden the filters or range above.
+            Nothing matches. Remove a filter or choose a longer period.
           </p>
         } @else if (vizMode() === 'auto' && isTimeSeries() && timeChart(); as tc) {
           <div class="chart-wrap">
@@ -266,7 +270,7 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
               <strong class="mono kpi-val">{{ overallFormatted() }}</strong>
             </div>
             <div class="kpi-card">
-              <span class="faint kpi-label">Matching rows</span>
+              <span class="faint kpi-label">Records</span>
               <strong class="mono kpi-val">{{ Number(res.totalRows).toLocaleString() }}</strong>
             </div>
           </div>
@@ -280,7 +284,7 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
                   }
                   <th class="r">{{ primaryMetricLabel() }}</th>
                   @if (activeMetric()) {
-                    <th class="r">Rows</th>
+                    <th class="r">Records</th>
                   }
                 </tr>
               </thead>
@@ -306,10 +310,9 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
 
         <div class="wb-foot">
           <span class="faint mono">
-            {{ res.engine }} · {{ res.elapsedMs }} ms ·
-            {{ Number(res.totalRows).toLocaleString() }} rows
+            {{ Number(res.totalRows).toLocaleString() }} {{ many() }}
             @if (res.groupColumns.length) {
-              across {{ Number(res.totalGroups).toLocaleString() }} groups
+              in {{ Number(res.totalGroups).toLocaleString() }} groups
             }
           </span>
           @if (Number(res.totalGroups) > pageSize) {
@@ -664,6 +667,10 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
       background: var(--surface);
       font-size: var(--fs-sm);
     }
+    .note-actions {
+      display: flex;
+      gap: var(--sp-2);
+    }
     .budget-note p {
       margin: 0;
     }
@@ -681,6 +688,10 @@ export class QueryWorkbench implements OnChanges {
   readonly workflows = input<readonly string[]>([]);
   readonly allWorkflows = input<readonly Workflow[]>([]);
   readonly untimed = input<boolean>(false);
+  /** The rows have a time to group by. */
+  readonly dated = input<boolean>(true);
+  /** Ask before reading a long period of log rows. */
+  readonly careful = input<boolean>(false);
   readonly fromIso = input<string | undefined>(undefined);
   readonly toIso = input<string | undefined>(undefined);
   readonly terminal = input<string | undefined>(undefined);
@@ -715,8 +726,8 @@ export class QueryWorkbench implements OnChanges {
   protected readonly dim2 = this.bloc.dim2;
   protected readonly filters = this.bloc.filters;
   protected readonly page = this.bloc.page;
-  protected readonly budget = this.bloc.budget;
-  protected readonly budgetReason = this.bloc.budgetReason;
+  protected readonly allowed = this.bloc.allowed;
+  protected readonly many = this.bloc.many;
   protected readonly result = this.bloc.result;
   protected readonly isTimeSeries = this.bloc.isTimeSeries;
   protected readonly primaryMetricLabel = this.bloc.primaryMetricLabel;
@@ -739,6 +750,8 @@ export class QueryWorkbench implements OnChanges {
       workflows: this.workflows(),
       allWorkflows: this.allWorkflows(),
       untimed: this.untimed(),
+      dated: this.dated(),
+      careful: this.careful(),
       fromIso: this.fromIso(),
       toIso: this.toIso(),
       terminal: this.terminal(),
@@ -749,6 +762,10 @@ export class QueryWorkbench implements OnChanges {
       initialAgg: this.initialAgg(),
       initialFilters: this.initialFilters(),
     });
+  }
+
+  protected askAnyway(): void {
+    this.bloc.add({ type: 'askedAnyway' });
   }
 
   protected narrowTo7d(): void {
@@ -774,13 +791,19 @@ export class QueryWorkbench implements OnChanges {
   protected opSymbol(op: string): string {
     switch (op) {
       case 'eq':
-        return '=';
+        return 'is';
       case 'neq':
-        return '≠';
+        return 'is not';
       case 'contains':
-        return '~';
+        return 'contains';
       case 'range':
-        return 'in';
+        return 'is between';
+      case 'in':
+        return 'is one of';
+      case 'isNull':
+        return 'is empty';
+      case 'notNull':
+        return 'has a value';
       default:
         return op;
     }
@@ -788,7 +811,7 @@ export class QueryWorkbench implements OnChanges {
 
   protected filterText(f: QueryFilter): string {
     if (f.op === 'isNull' || f.op === 'notNull') return '';
-    if (f.op === 'range') return `[${f.min ?? '-∞'}, ${f.max ?? '+∞'}]`;
+    if (f.op === 'range') return `${f.min ?? 'any'} and ${f.max ?? 'any'}`;
     if (f.op === 'in') return f.values?.join(', ') ?? '';
     return f.value ?? '';
   }

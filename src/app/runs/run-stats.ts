@@ -124,6 +124,7 @@ export function readRunStats(
     bytes: first(
       reported('bytes'),
       sum(events.filter((e) => e.type === 'archive.checked').map((e) => num(data(e)['size']))),
+      num(obj(res['source'])['bytes']) || null,
     ),
     rows,
     rejected: first(reported('rejected'), sum(events.map((e) => num(data(e)['rowsRejected'])))),
@@ -137,6 +138,38 @@ export function readRunStats(
     cpuPeakPct: first(reported('cpuPeakPct'), cpu.length ? Math.max(...cpu) : null),
     ramPeakBytes: first(reported('ramPeakBytes'), ram.length ? Math.max(...ram) : null),
     samples,
+  };
+}
+
+/** What a run read from an API or a database, from its result's `source` block. */
+export interface RunSource {
+  kind: string;
+  /** Host and path, or database: never a query string or a password. */
+  name: string;
+  recordsSeen: number | null;
+  /** Records the source sent again and the run dropped. */
+  recordsOld: number | null;
+  requests: number | null;
+  badTimes: number | null;
+  /** Started where the last run ended. */
+  resumed: boolean;
+  cursorSaved: boolean | null;
+}
+
+/** Null for a run over archives. Before the result, only the kind and name are known. */
+export function readRunSource(result: unknown, events: readonly RunEvent[]): RunSource | null {
+  const started = obj(obj(events.find((e) => e.type === 'run.started')?.data)['source']);
+  const s = { ...started, ...obj(obj(result)['source']) } as Json;
+  if (typeof s['name'] !== 'string') return null;
+  return {
+    kind: String(s['kind'] ?? ''),
+    name: s['name'],
+    recordsSeen: num(s['recordsSeen']),
+    recordsOld: num(s['recordsOld']),
+    requests: num(s['requests']),
+    badTimes: num(s['badTimes']),
+    resumed: s['resumed'] === true,
+    cursorSaved: typeof s['cursorSaved'] === 'boolean' ? s['cursorSaved'] : null,
   };
 }
 

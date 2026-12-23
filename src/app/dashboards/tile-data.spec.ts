@@ -147,7 +147,7 @@ describe('rule tiles', () => {
     ).toBe('ruleDurations · monitoring · rule payment · last_7d');
   });
 
-  it('draw durations as p50, p95 and p99 lines in seconds, with gaps', () => {
+  it('draw how long cases took as three lines in seconds, with gaps', () => {
     const nan = NaN;
     const c = durationChart({
       x: Float64Array.from([0, 60]),
@@ -160,7 +160,7 @@ describe('rule tiles', () => {
       p95: Float64Array.from([2500, nan]),
       p99: Float64Array.from([4000, nan]),
     });
-    expect(c.series.map((s) => s.label)).toEqual(['p50', 'p95', 'p99']);
+    expect(c.series.map((s) => s.label)).toEqual(['Middle', 'Slowest 5%', 'Slowest 1%']);
     expect(c.series[1].counts[0]).toBe(2.5);
     expect(Number.isNaN(c.series[1].counts[1])).toBe(true);
     expect(c.series[2].colorToken).toBe('--danger');

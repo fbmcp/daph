@@ -3,15 +3,15 @@
 Each surface filters what it shows and keeps the filter in the URL, so a reload, a Back step and a shared link
 restore the same view.
 
-## The Workbench
+## Look closer
 
-The Workbench narrows one workflow:
+The panel starts with the filters of the chart it was opened from, and narrows from there:
 
 - **Metric, aggregation and group by** are the query itself, written as one sentence: one measure (or row count), one
   aggregation and zero, one or two dimensions.
 - **Filters** are chips. A chip tests a field with equality, inequality, contains, a numeric range, is empty or is
   present. "Clear all" removes them.
-- **Matching records** uses the same filters plus a text search, kept in the URL.
+- **Matching records** always uses the same filters plus a text search, kept in the URL.
 
 ## The Monitoring dashboard
 

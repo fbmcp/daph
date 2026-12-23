@@ -63,6 +63,11 @@ import { WorkflowsBloc } from './workflows.bloc';
                   @if (workspaceName(w); as grp) {
                     <span class="faint"> · {{ grp }}</span>
                   }
+                  @if (w.source) {
+                    <span class="faint">
+                      · reads {{ w.source === 'api' ? 'an API' : 'a database' }}</span
+                    >
+                  }
                 </td>
                 <td class="mono muted">{{ w.description ?? '' }}</td>
                 <td class="mono">{{ w.latestRevision }}</td>

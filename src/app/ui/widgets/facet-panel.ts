@@ -40,6 +40,7 @@ export interface FacetRow {
             (input)="query.set($any($event.target).value)"
           />
         }
+        <ng-content select="app-look" />
       </header>
 
       @if (loading()) {

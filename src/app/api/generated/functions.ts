@@ -13,6 +13,10 @@ export type { DiffWorkflowRevisions$Params as DiffWorkflowRevisions$Params } fro
 export { diffWorkflowRevisions as diffWorkflowRevisions } from './fn/workflows/diff-workflow-revisions';
 export type { StoreWorkflowConfig$Params as StoreWorkflowConfig$Params } from './fn/workflows/store-workflow-config';
 export { storeWorkflowConfig as storeWorkflowConfig } from './fn/workflows/store-workflow-config';
+export type { GetWorkflowSource$Params as GetWorkflowSource$Params } from './fn/workflows/get-workflow-source';
+export { getWorkflowSource as getWorkflowSource } from './fn/workflows/get-workflow-source';
+export type { ResetWorkflowSourceCursor$Params as ResetWorkflowSourceCursor$Params } from './fn/workflows/reset-workflow-source-cursor';
+export { resetWorkflowSourceCursor as resetWorkflowSourceCursor } from './fn/workflows/reset-workflow-source-cursor';
 export type { StoreWorkflowThresholds$Params as StoreWorkflowThresholds$Params } from './fn/workflows/store-workflow-thresholds';
 export { storeWorkflowThresholds as storeWorkflowThresholds } from './fn/workflows/store-workflow-thresholds';
 export type { UploadWorkflowFiles$Params as UploadWorkflowFiles$Params } from './fn/workflows/upload-workflow-files';
@@ -89,6 +93,8 @@ export type { GetMeasureDistribution$Params as GetMeasureDistribution$Params } f
 export { getMeasureDistribution as getMeasureDistribution } from './fn/measures/get-measure-distribution';
 export type { ListMeasureChanges$Params as ListMeasureChanges$Params } from './fn/measures/list-measure-changes';
 export { listMeasureChanges as listMeasureChanges } from './fn/measures/list-measure-changes';
+export type { ListMeasuresAsOf$Params as ListMeasuresAsOf$Params } from './fn/measures/list-measures-as-of';
+export { listMeasuresAsOf as listMeasuresAsOf } from './fn/measures/list-measures-as-of';
 export type { JoinMeasures$Params as JoinMeasures$Params } from './fn/measures/join-measures';
 export { joinMeasures as joinMeasures } from './fn/measures/join-measures';
 export type { ListRules$Params as ListRules$Params } from './fn/rules/list-rules';
@@ -99,6 +105,10 @@ export type { GetRuleHistogram$Params as GetRuleHistogram$Params } from './fn/ru
 export { getRuleHistogram as getRuleHistogram } from './fn/rules/get-rule-histogram';
 export type { GetRuleDurations$Params as GetRuleDurations$Params } from './fn/rules/get-rule-durations';
 export { getRuleDurations as getRuleDurations } from './fn/rules/get-rule-durations';
+export type { GetRuleResults$Params as GetRuleResults$Params } from './fn/rules/get-rule-results';
+export { getRuleResults as getRuleResults } from './fn/rules/get-rule-results';
+export type { PreviewRule$Params as PreviewRule$Params } from './fn/rules/preview-rule';
+export { previewRule as previewRule } from './fn/rules/preview-rule';
 export type { ListAgents$Params as ListAgents$Params } from './fn/agents/list-agents';
 export { listAgents as listAgents } from './fn/agents/list-agents';
 export type { CreateAgent$Params as CreateAgent$Params } from './fn/agents/create-agent';

@@ -4,7 +4,7 @@
 // The portal's own workflows types. Repositories answer in these, so the compiler checks the backends' shapes against them
 // there: a change shows up as a type error in data/ and not as a surprise in a view.
 
-import type { Snapshot } from './runs';
+import type { Dedupe } from './runs';
 
 export type JsonNode = any;
 
@@ -54,9 +54,20 @@ export interface Workflow {
   description: string | null;
   id: string;
   latestRevision: number | string;
-  snapshot: null | Snapshot;
+  dedupe: null | Dedupe;
+  /** "api" or "db" when it reads a source, else it reads archives. */
+  source?: string | null;
   thresholds: null | JsonObject;
   updatedAt: string;
+}
+
+/** The stored position and the read lease of a workflow that reads an API or a database. */
+export interface SourceReadState {
+  cursor?: string | null;
+  cursorAgentId?: string | null;
+  leaseAgentId?: string | null;
+  leaseRunId?: string | null;
+  savedAt?: string | null;
 }
 
 export interface WorkflowGroup {

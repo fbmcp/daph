@@ -1,6 +1,6 @@
 # Runs
 
-A run is fbmcp-w running one workflow over some archives. In fbmcp-c it starts as a work item, which an agent claims.
+A run is fbmcp-w running one workflow over some archives, or over the API or database the workflow names. In fbmcp-c it starts as a work item, which an agent claims.
 The Runs screens start work, watch it, cancel it and start it again. They live under Settings: `/settings/runs` and
 `/settings/runs/{workId}`.
 
@@ -32,6 +32,8 @@ POST /api/v1/work
 }
 ```
 
+A workflow that reads an API or a database takes no archives: the form hides that field and sends `archives: null`.
+
 `requestId` is made once per opened form, so pressing Start twice creates the work once.
 
 ## One run
@@ -50,6 +52,9 @@ the agent reports. Each is optional and shows "—" when not reported.
 
 For CPU and memory the agent sends resource events every few seconds. They describe the whole agent process, so
 overlapping runs share them.
+
+A run that read an API or a database also shows the source: its name, pages, requests, records, and whether the
+position for the next read was saved.
 
 ### History
 

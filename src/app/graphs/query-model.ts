@@ -7,11 +7,11 @@ import type {
   QueryRequest,
   QueryResponse,
 } from '../data/models/analytics';
-import { fieldLabel, formatFieldValue, formatShare } from '../charts/format';
+import { formatFieldValue, formatShare } from '../charts/format';
 import type { GridData } from '../charts/grid-chart';
 import type { ChartData } from '../charts/time-chart';
 import type { FieldMeta } from '../core/dataset';
-import { Plan, planBreakdown } from '../drill/scan-budget';
+import { fieldPhrase } from '../look/words';
 
 const VALID_OPS = new Set(['eq', 'neq', 'in', 'contains', 'range', 'isNull', 'notNull']);
 
@@ -60,7 +60,7 @@ export function dimKeyOf(field: string, workflow?: string): string {
   return workflow ? `${workflow}:${field}` : field;
 }
 
-/** Builds the multi-dimensional `QueryRequest` from Explore workbench state. */
+/** Builds the multi-dimensional `QueryRequest` from the question's state. */
 export function buildQueryRequest(opts: {
   workflow: string;
   workflows?: readonly string[];
@@ -88,6 +88,9 @@ export function buildQueryRequest(opts: {
   if (g1) groupBy.push(g1);
   const g2 = parseDimKey(opts.dim2, opts.workflow);
   if (g2 && g2.field !== g1?.field) groupBy.push(g2);
+
+  // Without a period the server would draw days, which is too fine for years of data.
+  if (opts.untimed) for (const g of groupBy) if (g.field === '@time') g.bucket = 'month';
 
   const effAgg = opts.metricField ? opts.agg || 'avg' : 'count';
   const alias = opts.metricField ? `${opts.metricField}_${effAgg}` : 'count';
@@ -121,12 +124,20 @@ export function deriveInsights(
   fieldMeta: Record<string, FieldMeta>,
   metricField?: string,
   agg = 'count',
+  many = 'records',
 ): string[] {
   if (!res || !Number(res.totalRows)) return [];
   const metricCol = res.metricColumns[0];
   if (!metricCol) return [];
   const meta = metricField ? fieldMeta[metricField] : undefined;
-  const label = metricField ? fieldLabel(metricField, fieldMeta) : 'Rows';
+  const name = metricField ? fieldPhrase(metricField, fieldMeta) : '';
+  const how = aggWords(agg).toLowerCase();
+  // "Total revenue" is not said to be a "total total revenue".
+  const label = !metricField
+    ? `number of ${many}`
+    : name.startsWith(`${how} `)
+      ? name
+      : `${how} ${name}`;
   const fmtVal = (v: number) =>
     metricField ? formatFieldValue(v, meta) : Math.round(v).toLocaleString();
 
@@ -134,7 +145,7 @@ export function deriveInsights(
     const overall = Number(res.overall[metricCol]);
     if (!Number.isFinite(overall)) return [];
     return [
-      `${Math.round(Number(res.totalRows)).toLocaleString()} matching rows · ${label} (${agg}): ${fmtVal(overall)}`,
+      `${Math.round(Number(res.totalRows)).toLocaleString()} ${many} · ${label}: ${fmtVal(overall)}`,
     ];
   }
 
@@ -161,10 +172,10 @@ export function deriveInsights(
     const total = Number(res.overall[metricCol]);
     const share = Number.isFinite(total) && total > 0 ? top.val / total : null;
     const shareStr = share !== null ? ` (${formatShare(share)} of total)` : '';
-    insights.push(`Highest ${label.toLowerCase()} in "${top.key}": ${fmtVal(top.val)}${shareStr}.`);
+    insights.push(`Highest ${label} in "${top.key}": ${fmtVal(top.val)}${shareStr}.`);
   } else {
     insights.push(
-      `Highest ${label.toLowerCase()} in "${top.key}" (${fmtVal(top.val)}) vs lowest in "${low.key}" (${fmtVal(low.val)}).`,
+      `Highest ${label} in "${top.key}" (${fmtVal(top.val)}) vs lowest in "${low.key}" (${fmtVal(low.val)}).`,
     );
   }
 
@@ -278,36 +289,41 @@ export function toQueryGrid(
   };
 }
 
+/** A period this short, in seconds, is read at once. */
+const SCAN_MAX_RANGE = 7 * 86_400;
+
 /**
- * Decides whether the slicer's query may run on fbmcp-c. Untimed datasets
- * (records, snapshots) are small tables and always allowed; timed workflows only fire a segment
- * scan when narrowed to 7 days or one source.
+ * Whether a question on log rows is small enough to ask at once: a count per value comes from stored totals, while time,
+ * a second grouping or a filter reads the rows themselves, so those need a week or one source.
  */
-export function workbenchBudget(opts: {
+export function isNarrow(opts: {
   untimed: boolean;
-  workflows: number;
   fromIso?: string;
   toIso?: string;
-  terminal?: string;
+  source: boolean;
   filters: number;
   dim1?: string;
   dim2?: string;
-}): Plan {
-  if (opts.untimed) return { ok: true, engine: 'query-rollup' };
-  const fromMs = opts.fromIso ? Date.parse(opts.fromIso) : NaN;
-  const toMs = opts.toIso ? Date.parse(opts.toIso) : NaN;
-  const rangeSeconds =
-    Number.isFinite(fromMs) && Number.isFinite(toMs) && toMs > fromMs
-      ? (toMs - fromMs) / 1000
-      : 30 * 86_400;
-  // Grouping by @time or two dimensions forces a segment scan on fbmcp-c, not a rollup.
-  const second = !!opts.dim2 || opts.dim1 === '@time';
-  return planBreakdown({
-    workflows: opts.workflows,
-    rangeSeconds,
-    source: !!opts.terminal,
-    filters: opts.filters,
-    lens: 'dimension',
-    second,
-  });
+}): boolean {
+  if (opts.source) return true;
+  if (!opts.filters && !opts.dim2 && opts.dim1 !== '@time') return true;
+  if (opts.untimed || !opts.fromIso || !opts.toIso) return false;
+  return Date.parse(opts.toIso) - Date.parse(opts.fromIso) <= SCAN_MAX_RANGE * 1000;
+}
+
+const AGG_WORDS: Record<string, string> = {
+  avg: 'Average',
+  sum: 'Total',
+  min: 'Lowest',
+  max: 'Highest',
+  p50: 'Middle',
+  p90: '90% are below:',
+  first: 'First',
+  last: 'Last',
+  count: 'Number of values of',
+};
+
+/** An aggregation as people say it: "Average", "Total". */
+export function aggWords(agg: string): string {
+  return AGG_WORDS[agg] ?? agg;
 }

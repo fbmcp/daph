@@ -44,6 +44,21 @@ describe('templates', () => {
     steps: [],
     inConfig: true,
     hasResults: true,
+    condition: null,
+    display: {
+      caseIsProblem: false,
+      caseMany: 'cases',
+      caseOne: 'case',
+      impact: null,
+      layout: 'periods',
+      minLengthMs: null,
+      outcomes: {},
+      question: 'Payment',
+      show: 'always',
+      splitBy: null,
+    },
+    filterFields: [],
+    writesRows: false,
   });
 
   it('offers blank, operations, all workflows, and one per workflow', () => {
@@ -78,7 +93,7 @@ describe('templates', () => {
     expect(templates([], []).map((x) => x.id)).toEqual(['blank', 'operations']);
   });
 
-  it('offers one template of flows for the workflows that only run rules', () => {
+  it('offers one template of rules for the workflows that only run rules', () => {
     const t = templates(
       ['reboots'],
       [
@@ -87,15 +102,15 @@ describe('templates', () => {
       ],
       ['terminal-modes'],
     );
-    expect(t.map((x) => x.id)).toEqual(['blank', 'operations', 'all', 'wf:reboots', 'flows']);
-    const flows = t.find((x) => x.id === 'flows')!;
-    expect(flows.tiles.map((x) => x.spec.kind)).toEqual([
+    expect(t.map((x) => x.id)).toEqual(['blank', 'operations', 'all', 'wf:reboots', 'rules']);
+    const alone = t.find((x) => x.id === 'rules')!;
+    expect(alone.tiles.map((x) => x.spec.kind)).toEqual([
       'ruleOutcomes',
       'ruleDurations',
       'ruleOutcomes',
       'ruleDurations',
     ]);
-    expect(flows.tiles[0].spec.workflow).toBe('terminal-modes');
+    expect(alone.tiles[0].spec.workflow).toBe('terminal-modes');
     // The workflow's own template does not borrow rules that run elsewhere.
     expect(t.find((x) => x.id === 'wf:reboots')!.tiles.map((x) => x.spec.kind)).toEqual([
       'total',
@@ -241,7 +256,7 @@ describe('formSpec', () => {
     ).toMatchObject({
       workflow: 'monitoring-errors',
       rule: 'payment',
-      title: 'payment duration',
+      title: 'Payment: how long',
     });
     expect(
       formSpec(

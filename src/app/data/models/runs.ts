@@ -19,7 +19,8 @@ export interface Run {
   revision: number | string | null;
   rowCount: number | string;
   runId: string;
-  snapshot: string | null;
+  /** A dedupe workflow's run: pending, done or dropped; null otherwise. */
+  dedupe: string | null;
   status: string;
   workId: string | null;
   workflowId: string;
@@ -44,7 +45,8 @@ export interface RunPage {
   total: number | string;
 }
 
-export interface Snapshot {
+/** A dedupe workflow's stored data: its last deduped run, when, and the rows stored now. */
+export interface Dedupe {
   at: string;
   rows: number | string;
   runId: string;

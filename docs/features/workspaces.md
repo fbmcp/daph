@@ -1,23 +1,26 @@
-# Workspaces: home, dashboards and the Workbench
+# Workspaces: home, dashboards and Look closer
 
 ## Home
 
 The portal opens on **Home** (`/workspaces`). It answers "what needs me today?" before anything else:
 
-- **A greeting and one sentence**, such as "3 things need a look in the last 24 hours". For a user with houses or
-  with only property sales it reads "Nothing needs you today" or "3 things need a look today".
+- **A greeting and one sentence**, such as "3 things need a look in the last 24 hours" when monitoring workspaces are
+  present. For deployments without monitoring workspaces (such as hotels, schools, financial or real estate), it reads
+  "Nothing needs a look today" (or "Nothing needs you today" when the user has houses) without monitoring spike copy.
 - **Needs a look.** First the user's own houses: overdue maintenance, and today's arrivals, departures and tasks. Then
-  everything that is far from its usual day, worst first: event spikes, rules, runs and agents. Each line links to the
-  page to act on it. See [attention.md](attention.md). The section is left out when every workspace is property sales,
-  the user has no houses and nothing spikes.
+  everything that needs attention, worst first: monitoring event spikes (for monitoring workspaces only), rules, failed
+  runs and offline agents. Each line links to the page to act on it. See [attention.md](attention.md). The section is
+  left out when there are no monitoring workspaces, no houses and no alerts.
 - **Your houses.** The user's own houses this week, when they have any: arrivals, maintenance, this month's income, and what comes
   after today.
   See [houses.md](houses.md).
-- **Your data.** One card per workspace: the events of the last 24 hours, the change against the usual day, a
-  sparkline of the last two weeks, and whether anything in it needs a look.
+- **Your data.** One card per workspace. Monitoring cards show the events of the last 24 hours, the change against the
+  usual day, a sparkline of the last two weeks, and a "No spikes" status pill when quiet. Non-monitoring cards (hotels,
+  schools, financial, real estate) show total stored records across their workflows, the dataset's date coverage, and an
+  "Up to date" (or "No data yet") status pill.
 
-Home reads three answers (the overview, the recent runs and the agents), plus the houses summary where the deployment
-has houses, however many workspaces there are.
+Home reads four answers (the overview, all-time workflow totals, the recent runs and the agents), plus the houses
+summary where the deployment has houses, however many workspaces there are.
 It no longer jumps straight into the dashboard when there is only one workspace.
 
 A workspace is a set of workflows that describe the same domain, grouped by `dataset.dashboard` or inferred from the
@@ -25,19 +28,16 @@ dataset. Each card opens `/w/{slug}`.
 
 A workflow can also run only rules and have no rows (`dataset.dashboard.role` is `rules`). It is not a workflow to
 the user: it is left out of the pickers, the counts and the heatmap, and it makes no workspace on its own. Its rules
-show in the workspace of its `dashboard.title`, in the Flows section, like any other rule. See [rules.md](rules.md).
+show in the workspace of its `dashboard.title`, like any other rule. See [rules.md](rules.md).
 
 The real-estate workspace also has the **My houses** sector, beside its analytics. See [houses.md](houses.md).
 
-A workspace's analytics has two views, switched in its header:
-
-- **Dashboard**: built for the workspace's preset.
-- **Workbench**: ad-hoc slicing and dicing, plus the matching records.
+**Explore data** in the header opens [Look closer](#look-closer) with starter questions for the workspace.
 
 ## Finding things: the command bar
 
-The search box in the top bar (or Cmd-K / Ctrl-K) opens the **command bar**. Typing filters every workspace, its
-Workbench, the custom boards and the settings pages; Enter opens the highlighted one. When AI mode is on, the first
+The search box in the top bar (or Cmd-K / Ctrl-K) opens the **command bar**. Typing filters every workspace,
+the custom boards and the settings pages; Enter opens the highlighted one. When AI mode is on, the first
 line asks the assistant the typed question. In a workspace, the workspace's own chat answers it, in the page's scope;
 elsewhere the chat beside the custom boards does. Saved questions are listed too. **Reports** is also here.
 
@@ -86,27 +86,24 @@ For timed event workflows:
     the last 24 hours, the recent days as a sparkline, and the last 24 hours against the usual day. Click a card to
     isolate that entity. The state filter lists only states that have cards; the search shows from nine cards up.
   - **Categories**: value facets; a click adds a filter chip.
-- **Flows**, a section of its own, shown only when a rule can be plotted: rule outcomes and durations. See
-  [rules.md](rules.md).
+- **Rules**, one section per question, such as "When were terminals out of service?". See [rules.md](rules.md).
 - **Records.** Folded until "Show records" is pressed. A text search or an opened row opens it by itself. The row
   drawer shows one row with its context.
 
-## The Workbench
+## Look closer
 
-The Workbench analyzes one workflow at a time:
+The button is on every chart and figure. It opens a panel over the dashboard with the same data, period and filters:
 
-- **The question as a sentence.** "Show _duration_ as _average_ grouped by _terminal_ then by _none_": each
-  underlined word is a picker.
-- **Metric and aggregation.** A measure and an aggregation: average, sum, min, max, p50, p90, first, last or count.
-- **Group by.** One dimension for bars, a table or a grid; two dimensions for a grid.
-- **Visualization.** Auto picks a line chart for time series, a grid for two dimensions, bars or a table otherwise.
-  Click a bar or drag on the line chart to narrow.
-- **Filters.** Equality, inequality, contains, numeric range, empty and present tests.
-- **URL state.** The metric, aggregation, dimensions and filters live in the URL.
-- **Pin.** The current view becomes a dashboard tile.
-- **Insights.** Short statements derived from the answer.
+- **The question as a sentence.** Each underlined word is a picker: the value, how it is worked out, and one or two
+  groups. Fields are shown by their labels, and data by its name, not its workflow id.
+- **The chart.** A line for time, a grid for two groups, bars or a table otherwise. Click a bar or drag on a line to
+  narrow.
+- **Filters.** Is, is not, contains, a range, empty and present.
+- **Matching records** under it always follow the same filters, with a text search and the row drawer.
+- **Pin** keeps the view on a board. **Turn into a rule** (operators and admins) opens the [rule form](rules.md) filled
+  from it.
 
-Under it, **Matching records** shows the same range and filters, with a text search and the row drawer.
+The panel has its own address, so it can be shared and Back closes it.
 
 ## The other dashboards
 
@@ -116,10 +113,7 @@ Under it, **Matching records** shows the same range and filters, with a text sea
 - **Financial**: candlesticks, a market screener, a session heatmap and the largest moves.
 - **Real estate**: market trend, median price by type and tenure, and the sales registry.
 
-Each of them also has a **Rules · Flows** section when one of its workflows has a rule with flows in the range: one
-tab per rule, the duration or outcome chart, and a list of the flows. With the range set to All, the chart covers the
-first to the last day that has flows. Click a bar or drag a range to zoom the dashboard to it. See
-[rules.md](rules.md).
+Each of them also has one section per rule of its workflows. See [rules.md](rules.md).
 
 The presets share the charts and the drill controls, and differ in which measures and breakdowns they consider
 meaningful.

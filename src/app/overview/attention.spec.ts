@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { AgentDto, WorkItemDto } from '../api/generated/models';
+import type { RuleDisplay } from '../data/models/rules';
 import {
   agentSignals,
   ago,
@@ -38,20 +39,39 @@ function workflow(over: Partial<WorkflowNumbers> = {}): WorkflowNumbers {
   };
 }
 
+const PAYMENTS: RuleDisplay = {
+  caseIsProblem: false,
+  caseMany: 'payments',
+  caseOne: 'payment',
+  impact: null,
+  layout: 'trend',
+  minLengthMs: null,
+  outcomes: {
+    completed: { label: 'Paid', tone: 'good', hide: false },
+    failed: { label: 'Refused', tone: 'bad', hide: false },
+    timeout: { label: 'No answer', tone: 'bad', hide: false },
+  },
+  question: 'Do payments go through?',
+  show: 'always',
+  splitBy: null,
+};
+
 function rule(over: Partial<RuleNumbers> = {}): RuleNumbers {
   return {
     workflow: 'monitoring-errors',
     name: 'payment',
     kind: 'sequence',
-    last24h: { count: 1000, completed: 980, failures: 20, failed: 20, timed: 1000, p95: 4000 },
+    last24h: { count: 1000, completed: 980, failures: 20, badMs: 0, timed: 1000, p95: 4000 },
     baseline: {
       count: 14000,
       completed: 13720,
       failures: 280,
-      failed: 280,
+      badMs: 0,
       timed: 14000,
       p95: 4000,
     },
+    baselineDays: 14,
+    display: PAYMENTS,
     ...over,
   };
 }
@@ -134,29 +154,40 @@ describe('ruleSignals', () => {
   it('raises a failure share at least twice the usual one', () => {
     const items = ruleSignals(
       rule({
-        last24h: { count: 1000, completed: 939, failures: 61, failed: 40, timed: 1000, p95: 4000 },
+        last24h: { count: 1000, completed: 939, failures: 61, badMs: 0, timed: 1000, p95: 4000 },
       }),
     );
     expect(items).toHaveLength(1);
-    expect(items[0].text).toBe('payment: 6.1% of flows failed or timed out');
+    expect(items[0].text).toBe('Do payments go through? 6.1% of payments: refused or no answer');
     expect(items[0].why).toBe('usually 2.0%');
-    expect(items[0].short).toBe('payment: 6.1% failed or timed out (usually 2.0%)');
+    expect(items[0].short).toBe('6.1% of payments: refused or no answer (usually 2.0%)');
   });
 
-  it('says "timed out" when nothing failed', () => {
-    const items = ruleSignals(
-      rule({
-        name: 'card-read',
-        last24h: { count: 1000, completed: 950, failures: 50, failed: 0, timed: 1000, p95: 4000 },
-      }),
-    );
-    expect(items[0].text).toBe('card-read: 5.0% of flows timed out');
+  it('compares the time lost when every case is a problem', () => {
+    const outages = {
+      ...PAYMENTS,
+      caseIsProblem: true,
+      caseMany: 'outages',
+      caseOne: 'outage',
+      question: 'When were terminals out of service?',
+    };
+    const window = { count: 1, completed: 1, failures: 1, badMs: 0, timed: 1, p95: null };
+    const hours = (h: number) => ({ ...window, badMs: h * 3_600_000 });
+    const of = (now: number, usual: number) =>
+      ruleSignals(rule({ display: outages, last24h: hours(now), baseline: hours(usual * 14) }));
+    expect(of(6, 1)[0]).toMatchObject({
+      text: 'When were terminals out of service? 1 outage, 6 h in the last 24 hours',
+      why: 'usually 1 h a day',
+      score: 6,
+    });
+    expect(of(1.5, 1)).toEqual([]);
+    expect(of(2, 0)[0]?.why).toBe('usually none');
   });
 
   it('needs a few failures before it says anything', () => {
     const items = ruleSignals(
       rule({
-        last24h: { count: 100, completed: 90, failures: 10, failed: 10, timed: 100, p95: 4000 },
+        last24h: { count: 100, completed: 90, failures: 10, badMs: 0, timed: 100, p95: 4000 },
       }),
     );
     expect(items).toEqual([]);
@@ -165,11 +196,11 @@ describe('ruleSignals', () => {
   it('raises flows that got slower', () => {
     const items = ruleSignals(
       rule({
-        last24h: { count: 1000, completed: 980, failures: 20, failed: 20, timed: 1000, p95: 8200 },
+        last24h: { count: 1000, completed: 980, failures: 20, badMs: 0, timed: 1000, p95: 8200 },
       }),
     );
     expect(items.map((i) => i.kind)).toEqual(['slow']);
-    expect(items[0].why).toBe('usually up to 4 s');
+    expect(items[0].why).toBe('usually over 4 s');
   });
 });
 

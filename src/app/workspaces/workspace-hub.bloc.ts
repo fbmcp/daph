@@ -10,7 +10,11 @@ import { DataClock } from '../core/data-clock';
 import { DetectionSettings } from '../core/detection-settings';
 import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
+import { AnalyticsRepository } from '../data/analytics.repository';
 import { HousesRepository } from '../data/houses.repository';
+import type { SummaryTotal } from '../data/models/analytics';
+import type { Agent } from '../data/models/fleet';
+import type { WorkItem } from '../data/models/runs';
 import { RequestCache } from '../data/request-cache';
 import { RunsRepository } from '../data/runs.repository';
 import { agentSignals, attention, AttentionItem, runSignals } from '../overview/attention';
@@ -19,6 +23,7 @@ import {
   firstName,
   greeting,
   headline,
+  HeadlineMode,
   houseToday,
   signalsOf,
   summarize,
@@ -31,18 +36,22 @@ export type HubEvent = { type: 'explained'; item: AttentionItem };
 
 interface HomeNumbers {
   cards: WorkflowCard[];
-  /** Everything that needs a look, worst first: events, rules, runs and agents. */
-  items: AttentionItem[];
+  totals: SummaryTotal[];
+  work: WorkItem[];
+  agents: Agent[];
+  now: number;
 }
 
 /**
- * The home page: what needs a look today, then every workspace with its headline figure. Three requests
- * (the overview, the recent runs and the agents), plus the houses summary where the deployment has houses.
+ * The home page: what needs a look today, then every workspace with its headline figure. Four requests
+ * (the overview, all-time workflow totals, the recent runs and the agents), plus the houses summary where
+ * the deployment has houses.
  */
 @Injectable()
 export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
   private readonly shared = inject(WorkspaceStore);
   private readonly numbersSource = inject(OverviewNumbers);
+  private readonly analytics = inject(AnalyticsRepository);
   private readonly runs = inject(RunsRepository);
   private readonly agents = inject(AgentsRepository);
   private readonly houses = inject(HousesRepository);
@@ -67,24 +76,13 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
       // Agents and runs are live: the real time. Events count back from the newest data.
       const now = Math.floor(Date.now() / 1000);
       const at = Math.min(params.at, now);
-      const [cards, work, agents] = await Promise.all([
+      const [cards, totals, work, agents] = await Promise.all([
         this.numbersSource.load(at),
+        this.analytics.totals({ By: 'workflow', PageSize: 500 }).catch(() => []),
         this.runs.work(200).catch(() => []),
         this.agents.agents().catch(() => []),
       ]);
-      const items = attention(
-        [
-          signalsOf(cards, params.d.terminalShare),
-          runSignals(work, now),
-          agentSignals(
-            agents.filter((a) => !a.disabled),
-            now,
-            params.d.agentStaleMinutes * 60,
-          ),
-        ],
-        params.d.overviewMaxItems,
-      );
-      return { cards, items };
+      return { cards, totals, work, agents, now };
     },
   });
 
@@ -96,7 +94,36 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
 
   readonly loading = computed(() => this.numbers.isLoading() && !this.numbers.hasValue());
   readonly failed = computed(() => !!this.numbers.error());
-  readonly items = computed(() => (this.numbers.hasValue() ? this.numbers.value().items : []));
+
+  /** Whether any workspace uses the monitoring preset (the only preset where 24h spikes apply). */
+  readonly hasMonitoring = computed(() => this.workspaces().some((w) => w.preset === 'monitoring'));
+
+  /** Everything that needs a look, worst first: monitoring spikes, rules, runs and agents. */
+  readonly items = computed((): AttentionItem[] => {
+    if (!this.numbers.hasValue()) return [];
+    const { cards, work, agents, now } = this.numbers.value();
+    const d = this.detection.values();
+    const monitoringIds = new Set(
+      this.workspaces()
+        .filter((w) => w.preset === 'monitoring')
+        .flatMap((w) => w.workflows.map((wf) => wf.dto.id)),
+    );
+    const monitoringCards = cards.filter((c) => monitoringIds.has(c.id));
+    const otherCards = cards.filter((c) => !monitoringIds.has(c.id));
+    return attention(
+      [
+        signalsOf(monitoringCards, d.terminalShare, true),
+        signalsOf(otherCards, d.terminalShare, false),
+        runSignals(work, now),
+        agentSignals(
+          agents.filter((a) => !a.disabled),
+          now,
+          d.agentStaleMinutes * 60,
+        ),
+      ],
+      d.overviewMaxItems,
+    );
+  });
 
   /** The real-estate workspace, where the user's own houses live (My houses). */
   readonly realEstate = computed(
@@ -109,28 +136,23 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
     return this.realEstate() && s?.houseCount ? { asOf: s.asOf, today: houseToday(s) } : null;
   });
 
-  /** Every workspace is property sales: there is no pipeline to report as quiet. */
-  private readonly salesOnly = computed(() =>
-    this.workspaces().every((w) => w.preset === 'real-estate'),
-  );
-
-  /** Whether "Today" has something to say: a user of property sales without houses has nothing to check. */
+  /** Whether "Today" has something to say: non-monitoring deployments without houses or alerts skip it. */
   readonly showToday = computed(
     () =>
       this.failed() ||
       this.loading() ||
       !!this.ownHouses() ||
       this.items().length > 0 ||
-      !this.salesOnly(),
+      this.hasMonitoring(),
   );
 
   /** One summary per workspace, by slug; empty until the numbers are in. */
   readonly summaries = computed(() => {
     const map = new Map<string, WorkspaceSummary>();
     if (!this.numbers.hasValue()) return map;
-    const cards = this.numbers.value().cards;
+    const { cards, totals } = this.numbers.value();
     for (const ws of this.workspaces())
-      map.set(ws.slug, summarize(ws, cards, this.detection.values().terminalShare));
+      map.set(ws.slug, summarize(ws, cards, this.detection.values().terminalShare, totals));
     return map;
   });
 
@@ -140,15 +162,19 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, object> {
     return name ? `${hello}, ${name}` : hello;
   });
 
-  readonly headline = computed(() =>
-    this.numbers.hasValue()
-      ? headline(
-          this.items().length + (this.ownHouses()?.today.length ?? 0),
-          this.workspaces().length,
-          !!this.ownHouses() || this.salesOnly(),
-        )
-      : '',
-  );
+  readonly headline = computed(() => {
+    if (!this.numbers.hasValue()) return '';
+    const mode: HeadlineMode = this.ownHouses()
+      ? 'houses'
+      : this.hasMonitoring()
+        ? 'monitoring'
+        : 'workspace';
+    return headline(
+      this.items().length + (this.ownHouses()?.today.length ?? 0),
+      this.workspaces().length,
+      mode,
+    );
+  });
 
   readonly today = new Date().toLocaleDateString(undefined, {
     weekday: 'long',

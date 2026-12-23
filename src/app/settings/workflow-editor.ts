@@ -11,8 +11,10 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Revision } from '../data/models/workflows';
+import { Me } from '../core/me';
 import { SandboxService } from '../sandbox/sandbox-service';
 import { ConfigEditor } from './config-editor';
+import { WorkflowSource } from './workflow-source';
 import { WorkflowThresholds } from './workflow-thresholds';
 import { EditorBloc } from './workflow-editor.bloc';
 import { relativeTime } from './format';
@@ -22,7 +24,7 @@ import { relativeTime } from './format';
   selector: 'app-workflow-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [EditorBloc],
-  imports: [RouterLink, WorkflowThresholds, ConfigEditor],
+  imports: [RouterLink, WorkflowThresholds, WorkflowSource, ConfigEditor],
   template: `
     <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
     <div class="head">
@@ -38,7 +40,7 @@ import { relativeTime } from './format';
         }
       </div>
       <div class="actions">
-        @if (sandbox.visible() && current()) {
+        @if (sandbox.visible() && current() && !readsSource()) {
           <button
             class="btn ghost"
             [disabled]="!!parseError()"
@@ -130,6 +132,9 @@ import { relativeTime } from './format';
               <div class="skeleton" style="height: 80px"></div>
             }
           </div>
+        }
+        @if (readsSource() && me.canChangeWorkflows()) {
+          <app-workflow-source [workflowId]="workflowId()" />
         }
         <app-workflow-thresholds [workflowId]="workflowId()" />
       </section>
@@ -272,6 +277,11 @@ export class WorkflowEditor implements OnChanges {
 
   private readonly bloc = inject(EditorBloc);
   protected readonly sandbox = inject(SandboxService);
+  protected readonly me = inject(Me);
+  /** The saved config reads an API or a database. The sandbox only runs files, so it is not offered then. */
+  protected readonly readsSource = computed(
+    () => !!(this.current()?.config as { source?: unknown } | undefined)?.source,
+  );
 
   protected readonly ago = relativeTime;
   protected readonly current = computed(() => this.bloc.state().current);

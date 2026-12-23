@@ -38,7 +38,7 @@ const revision = (id: string, eTag = 'e1') => ({
   workflowId: id,
   revision: 1,
   eTag,
-  config: { id, schemaVersion: 1 },
+  config: { id, schemaVersion: 9 },
   source: 'portal',
   updatedBy: 'a',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -282,7 +282,7 @@ describe('settings, runs and license pages', () => {
       ],
       { workflowId: 'atm' },
     );
-    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":2}');
+    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":9}');
     await settle(fixture);
     button('Save').click();
     await settle(fixture);
@@ -405,6 +405,73 @@ describe('settings, runs and license pages', () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]);
     expect(el.textContent).toContain('The run could not be started.');
+  });
+
+  it('starts a run of a source workflow without archives', async () => {
+    const { RunsPage } = await import('../runs/runs-page');
+    const { fixture, el, button, sent } = await open(RunsPage, [
+      [api.listWork, () => ({ total: 0, items: [] })],
+      [api.listWorkflows, () => ({ items: [{ ...workflow('orders'), source: 'api' }] })],
+      [api.listAgents, () => []],
+      [api.createWork, () => ({ ...work('pending'), workflowId: 'orders', archives: [] })],
+    ]);
+    button('New run').click();
+    await settle(fixture);
+    const select = el.querySelector('select')!;
+    select.value = 'orders';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(el.textContent).toContain('it takes no archives');
+    button('Start run').click();
+    await settle(fixture);
+    expect(sent(api.createWork)).toMatchObject([
+      { body: { workflowId: 'orders', archives: null } },
+    ]);
+  });
+
+  it('forgets the position of a source only when no run reads it', async () => {
+    const { WorkflowEditor } = await import('./workflow-editor');
+    let reading = true;
+    const { fixture, el, button, sent } = await open(
+      WorkflowEditor,
+      [
+        [
+          api.getWorkflow,
+          () => ({ ...revision('orders'), config: { id: 'orders', source: { kind: 'api' } } }),
+        ],
+        [api.listWorkflowRevisions, () => []],
+        [api.listWorkflows, () => ({ items: [{ ...workflow('orders'), source: 'api' }] })],
+        [
+          api.getWorkflowSource,
+          () => ({
+            workflowId: 'orders',
+            cursor: 'i:secret-id-42',
+            cursorAgentId: 'agent-7',
+            savedAt: '2026-01-01T00:00:00Z',
+          }),
+        ],
+        [
+          api.resetWorkflowSourceCursor,
+          () => {
+            if (reading) throw new HttpErrorResponse({ status: 409 });
+          },
+        ],
+      ],
+      { workflowId: 'orders' },
+    );
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    expect(el.textContent).toContain('agent-7');
+    expect(el.textContent).not.toContain('secret-id-42');
+    button('Read everything again').click();
+    await settle(fixture);
+    expect(el.textContent).toContain('A run is reading the source now');
+    reading = false;
+    button('Read everything again').click();
+    await settle(fixture);
+    expect(el.textContent).toContain('The next run reads the whole source');
+    expect(sent(api.resetWorkflowSourceCursor)).toHaveLength(2);
+    expect(button('Test in sandbox')).toBeUndefined();
+    asked.mockRestore();
   });
 
   it('lists the runs an agent started by itself in the queue while they go on', async () => {

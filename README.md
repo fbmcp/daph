@@ -41,7 +41,7 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
 - [docs/architecture.md](docs/architecture.md): daph's screens, services and data rules.
 - [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
 - Features
-  - [docs/features/workspaces.md](docs/features/workspaces.md): Home, the command bar, the domain dashboards and the Workbench.
+  - [docs/features/workspaces.md](docs/features/workspaces.md): Home, the command bar, the domain dashboards and Look closer.
   - [docs/features/design.md](docs/features/design.md): the design language, its tokens and the series colours.
   - [docs/features/attention.md](docs/features/attention.md): the signals behind the verdict, KPIs and fleet states.
   - [docs/features/houses.md](docs/features/houses.md): My houses, the user's own houses in the real-estate workspace.
@@ -52,7 +52,7 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
   - [docs/features/subjects.md](docs/features/subjects.md): workflows linked by a subject field.
   - [docs/features/runs.md](docs/features/runs.md): starting, following, cancelling and retrying runs.
   - [docs/features/settings.md](docs/features/settings.md): workflow editor, groups, agents, appearance.
-  - [docs/features/rules.md](docs/features/rules.md): the Flows view.
+  - [docs/features/rules.md](docs/features/rules.md): the questions a workspace answers, and how to add one.
   - [docs/features/sandbox.md](docs/features/sandbox.md): try a workflow config on a sample file.
   - [docs/features/usage.md](docs/features/usage.md): admin usage reporting.
   - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events and live graphs.
