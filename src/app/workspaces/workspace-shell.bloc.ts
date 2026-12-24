@@ -14,7 +14,9 @@ import { Bloc } from '../core/bloc/bloc';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { HousesRepository } from '../data/houses.repository';
+import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
+import { latestAutomatic } from '../reports/automatic';
 import { WorkspaceStore } from './shared/workspace-store';
 import { ruleWorkflowIds } from './shared/workspace-resolver';
 import { LookCloser } from '../look/look-closer';
@@ -82,6 +84,14 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   readonly active = computed(
     () => this.shared.workspaces().find((w) => w.slug === this.slug()) ?? null,
   );
+  private readonly reportDocs = inject(ReportDocumentsRepository);
+  /** Without the list there is only no link. */
+  private readonly reports = resource({ loader: () => this.reportDocs.list().catch(() => []) });
+  /** The workspace's newest automatic report. */
+  readonly latestReport = computed(() => {
+    const ws = this.active();
+    return ws ? latestAutomatic(this.reports.value() ?? [], ws.preset, ws.title) : null;
+  });
   readonly wsDtos = computed(() => this.active()?.workflows.map((w) => w.dto) ?? []);
   /** Where the user is, sent with each question: the workspace's vertical and what the page shows. */
   readonly scope = computed(() => {

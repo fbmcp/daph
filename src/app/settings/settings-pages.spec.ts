@@ -38,7 +38,7 @@ const revision = (id: string, eTag = 'e1') => ({
   workflowId: id,
   revision: 1,
   eTag,
-  config: { id, schemaVersion: 9 },
+  config: { id, schemaVersion: 10 },
   source: 'portal',
   updatedBy: 'a',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -282,7 +282,7 @@ describe('settings, runs and license pages', () => {
       ],
       { workflowId: 'atm' },
     );
-    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":9}');
+    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":10}');
     await settle(fixture);
     button('Save').click();
     await settle(fixture);

@@ -49,6 +49,40 @@ export interface ReportBlock {
 
 export type ReportStatus = 'draft' | 'final';
 
+export type ReportCadence = 'daily' | 'weekly' | 'monthly';
+
+/** On a report that fbmcp-c made by itself (fbmcp-c's docs/features/automatic-reports.md). */
+export interface AutomaticReport {
+  /** The title of the workspace it is about. */
+  workspace: string;
+  cadence: ReportCadence;
+  /** When its numbers were read. */
+  producedAt: string;
+  /** It only says that no new data came. */
+  noData: boolean;
+  /** Data of its days arrived after its numbers were read. */
+  newerData: boolean;
+  /** Where its AI summary stands. */
+  ai: 'pending' | 'added' | 'off' | 'failed' | 'never';
+  /** Why it has no AI summary. */
+  aiNote?: string | null;
+}
+
+/** One workspace's daily, weekly or monthly automatic report. */
+export interface ReportSchedule {
+  preset: string;
+  workspace: string;
+  cadence: ReportCadence;
+  enabled: boolean;
+  /** Add an AI summary when AI mode is on. */
+  useAi: boolean;
+  /** Empty while the defaults apply. */
+  updatedBy: string;
+  updatedAt?: string | null;
+  /** The workspace's newest event. */
+  newestData?: string | null;
+}
+
 export interface ReportDocument {
   id: string;
   title: string;
@@ -65,6 +99,7 @@ export interface ReportDocument {
   eTag: string;
   createdAt: string;
   updatedAt: string;
+  automatic?: AutomaticReport | null;
 }
 
 export interface ReportSummary {
@@ -77,6 +112,9 @@ export interface ReportSummary {
   ownerName: string;
   blocks: number;
   updatedAt: string;
+  from?: string | null;
+  to?: string | null;
+  automatic?: AutomaticReport | null;
 }
 
 /** What a save sends: the whole report. */

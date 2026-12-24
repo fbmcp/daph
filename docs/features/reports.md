@@ -7,6 +7,21 @@ top bar opens `/reports`.
 fbmcp-c stores the reports ([report documents](../../../fbmcp-c/docs/features/report-documents.md)). daph builds the
 files in the browser, so no data goes to another server to make them.
 
+## Automatic reports
+
+fbmcp-c makes reports of a workspace by itself, daily, weekly or monthly
+([automatic reports](../../../fbmcp-c/docs/features/automatic-reports.md)). Monitoring workspaces have them.
+
+- **Automatic** on the Reports page lists them by workspace, the newest period first. A workspace's header links to its
+  **Latest report**.
+- Everything in them is calculated. When AI mode is on, an AI summary follows under the calculated one, marked
+  **✦ Written by the assistant**. When there is none, the report says why.
+- They are read-only. **Make a copy** gives a private draft with the same content to change.
+- **"More data of these days arrived"** means the numbers are not complete. An operator or admin presses **Make it
+  again** to read them again; that replaces the report for everyone.
+- Operators and admins can delete one. It does not come back by itself.
+- **Settings > Automatic reports** sets which ones are made ([settings.md](settings.md)).
+
 ## The list
 
 - **Start from a template**: one per vertical this installation has (Weekly operations, Term report, Monthly occupancy,
@@ -20,6 +35,7 @@ files in the browser, so no data goes to another server to make them.
 
 - **Blocks**: Heading (three levels), Text, Chart, Figures (up to 8 label, value and note), Table and Page break. Hover
   a block to move it up or down, or remove it.
+- A chart in an automatic report has only its kept numbers, so in a copy it stays as it is; add a chart to show new ones.
 - **Text** takes `**bold**`, and lines starting with `- ` become a list.
 - **Chart** opens the same form as dashboard tiles. A draft's charts show the latest numbers.
 - **Table**: one row per line, cells separated by `|`; the first line is the header.

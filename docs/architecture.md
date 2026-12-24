@@ -21,15 +21,15 @@ fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no M
 
 ## Screens
 
-| Route                   | Screen                                                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/workspaces`           | The hub: one card per workspace.                                                                               |
-| `/w/{workspace}`        | A workspace dashboard, shaped by its preset.                                                                   |
-| `/w/{workspace}/houses` | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                              |
-| `/dashboards[/{id}]`    | Custom dashboards and the AI chat.                                                                             |
-| `/reports[/{id}]`       | Reports: the list with templates, and the editor with PDF and DOCX export.                                     |
-| `/settings/...`         | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage, theme. |
-| `/license`              | License state and upload.                                                                                      |
+| Route                   | Screen                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/workspaces`           | The hub: one card per workspace.                                                                                                  |
+| `/w/{workspace}`        | A workspace dashboard, shaped by its preset.                                                                                      |
+| `/w/{workspace}/houses` | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                                                 |
+| `/dashboards[/{id}]`    | Custom dashboards and the AI chat.                                                                                                |
+| `/reports[/{id}]`       | Reports: the list with templates, and the editor with PDF and DOCX export.                                                        |
+| `/settings/...`         | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, automatic reports, AI model, AI prompts, usage, theme. |
+| `/license`              | License state and upload.                                                                                                         |
 
 Every data route needs a usable daph license; `/license` needs only sign-in.
 
@@ -127,6 +127,8 @@ flowchart LR
 flowchart LR
   list["ReportsPage<br/>+ ReportsPageBloc"] --> rrepo["ReportDocumentsRepository"]
   editor["ReportEditor<br/>+ ReportEditorBloc"] --> rrepo
+  editor -- "make it again" --> srepo["ReportSchedulesRepository"]
+  sched["ReportSchedulesSettings<br/>+ ReportSchedulesBloc"] --> srepo
   editor --> loader["TileLoader"]
   editor --> arepo["AssistRepository<br/>outline, section, rewrite"]
   editor --> model["export-model.ts<br/>one document"]
@@ -139,6 +141,8 @@ flowchart LR
   read; a 412 stops saving and says so.
 - A draft's charts are tiles that read live numbers (`TileCard`). Finalising reads every chart once
   (`report-snapshot.ts`) and keeps the numbers in the report, so a final report never changes.
+- fbmcp-c writes the automatic reports (`automatic` on the document). `automatic.ts` groups them for the list and makes the
+  copy; the editor reads one again every 10 seconds while its AI summary is being written, for 5 minutes at most.
 - Both exports are built in the browser from one neutral document (`export-model.ts`), so the PDF and the DOCX have
   the same content. pdfmake (with its Roboto font, which has Greek letters) and docx load only on export.
 - Charts in the exports are drawn on a canvas from the snapshot, light theme, three times the size for print

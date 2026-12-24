@@ -42,6 +42,7 @@ export function pdfContent(item: ExportItem): Content {
           {
             table: {
               headerRows: 1,
+              keepWithHeaderRows: 1,
               widths: item.columns.map((_, i) => (i === 0 ? '*' : 'auto')),
               body: [
                 item.columns.map((c) => ({ text: c, style: 'th' })),
@@ -123,8 +124,9 @@ export function pdfDefinition(doc: ExportDoc): TDocumentDefinitions {
       running: { fontSize: 8, color: INK_3 },
     },
     // A heading at the bottom of a page moves to the next one, with what it heads.
+    // A heading never ends a page, nor do two headings in a row.
     pageBreakBefore: (node, following) =>
-      !!node.headlineLevel && following.getFollowingNodesOnPage().length === 0,
+      !!node.headlineLevel && following.getFollowingNodesOnPage().every((n) => !!n.headlineLevel),
   };
 }
 

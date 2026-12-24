@@ -12,8 +12,10 @@ import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
 import type { DashboardTile } from '../data/dashboard-types';
 import type { ReportBlock, ReportBlockType, ReportDocument } from '../data/models/reports';
-import { httpStatus, problemMessage } from '../data/problem';
+import { httpStatus, problemMessage, problemText } from '../data/problem';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
+import { ReportSchedulesRepository } from '../data/report-schedules.repository';
+import { copyOf } from './automatic';
 import { chartHeight, chartImage } from './chart-image';
 import { exportDoc, fileName } from './export-model';
 import { blockId, contentOf, heading, pageBreak, paragraph } from './report-blocks';
@@ -54,6 +56,8 @@ export interface EditorState {
   reading: boolean;
   /** The report was saved somewhere else since it was read: no more saves until a reload. */
   conflict: boolean;
+  /** Making a copy, or an automatic report again. */
+  making: 'copy' | 'again' | null;
 }
 
 export type EditorEvent =
@@ -100,10 +104,19 @@ export type EditorEvent =
     }
   | { type: 'readFailed'; message: string }
   | { type: 'exportRequested'; format: 'pdf' | 'docx' }
-  | { type: 'exported'; message: string | null };
+  | { type: 'exported'; message: string | null }
+  | { type: 'copyRequested' }
+  /** An automatic report's numbers are read again on the server, in place of the ones shown. */
+  | { type: 'againRequested' }
+  | { type: 'madeAgain'; report: ReportDocument }
+  | { type: 'makeEnded'; message: string | null };
 
 /** Edits are saved this long after the last one. */
 const SAVE_AFTER_MS = 1200;
+
+/** An automatic report whose AI summary is being written is read again this often, this many times. */
+const AI_CHECK_MS = 10_000;
+const AI_CHECKS = 30;
 
 const edit = (state: EditorState, change: Partial<ReportDocument>): EditorState =>
   state.report ? { ...state, report: { ...state.report, ...change }, dirty: true } : state;
@@ -142,6 +155,7 @@ export function newBlock(kind: ReportBlockType): ReportBlock {
 @Injectable()
 export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   private readonly repo = inject(ReportDocumentsRepository);
+  private readonly schedules = inject(ReportSchedulesRepository);
   private readonly assist = inject(AssistRepository);
   private readonly tiles = inject(TileLoader);
   private readonly clock = inject(DataClock);
@@ -163,12 +177,18 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
   readonly busy = computed(() => {
     const s = this.state();
     return (
-      s.draft.phase === 'outlining' || s.draft.phase === 'writing' || s.reading || !!s.exporting
+      s.draft.phase === 'outlining' ||
+      s.draft.phase === 'writing' ||
+      s.reading ||
+      !!s.exporting ||
+      !!s.making
     );
   });
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private abort: AbortController | null = null;
+  private aiTimer: ReturnType<typeof setTimeout> | null = null;
+  private aiChecks = 0;
   private loadedId = '';
 
   constructor() {
@@ -184,9 +204,11 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       exporting: null,
       reading: false,
       conflict: false,
+      making: null,
     });
     inject(DestroyRef).onDestroy(() => {
       this.abort?.abort();
+      if (this.aiTimer) clearTimeout(this.aiTimer);
       if (this.saveTimer) {
         clearTimeout(this.saveTimer);
         if (this.state().dirty) void this.save();
@@ -378,6 +400,14 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
         return { ...state, exporting: event.format, notice: null };
       case 'exported':
         return { ...state, exporting: null, notice: event.message };
+      case 'copyRequested':
+        return { ...state, making: 'copy', notice: null };
+      case 'againRequested':
+        return { ...state, making: 'again', notice: null };
+      case 'madeAgain':
+        return { ...state, making: null, report: event.report };
+      case 'makeEnded':
+        return { ...state, making: null, notice: event.message };
     }
   }
 
@@ -386,6 +416,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       case 'opened':
         if (event.id !== this.loadedId) {
           this.loadedId = event.id;
+          this.aiChecks = 0;
           void this.load(event.id);
         }
         break;
@@ -411,6 +442,16 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       case 'exportRequested':
         void this.export(event.format);
         break;
+      case 'copyRequested':
+        void this.copy();
+        break;
+      case 'againRequested':
+        void this.makeAgain();
+        break;
+      case 'loaded':
+      case 'madeAgain':
+        this.watchAi(event.report);
+        break;
     }
     if (state.dirty && !state.saving && !state.conflict) this.queueSave();
   }
@@ -423,6 +464,62 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
         type: 'loadFailed',
         message: problemMessage(e, 'The report could not be loaded.', {
           404: 'There is no such report, or it is not shared with you.',
+        }),
+      });
+    }
+  }
+
+  /** Reads the report again until its AI summary is there, or until it is clear that none comes. */
+  private watchAi(r: ReportDocument): void {
+    if (this.aiTimer) clearTimeout(this.aiTimer);
+    this.aiTimer = null;
+    if (r.automatic?.ai !== 'pending' || this.aiChecks >= AI_CHECKS) return;
+    this.aiTimer = setTimeout(() => {
+      this.aiChecks++;
+      void this.repo.get(r.id).then(
+        (report) => {
+          if (this.loadedId === r.id) this.add({ type: 'loaded', report });
+        },
+        () => undefined, // The report on the page stays; a reload shows what is wrong.
+      );
+    }, AI_CHECK_MS);
+  }
+
+  private async copy(): Promise<void> {
+    const r = this.state().report;
+    if (!r) return;
+    try {
+      const made = await this.repo.create(copyOf(r));
+      this.add({ type: 'makeEnded', message: null });
+      await this.router.navigate(['/reports', made.id]);
+    } catch (e) {
+      this.add({
+        type: 'makeEnded',
+        message: problemMessage(e, 'The copy could not be made.', {
+          409: 'You have the most reports allowed (100). Delete one first.',
+        }),
+      });
+    }
+  }
+
+  private async makeAgain(): Promise<void> {
+    const r = this.state().report;
+    if (!r?.automatic || !r.preset || !r.from) return;
+    const { workspace, cadence } = r.automatic;
+    try {
+      const report = await this.schedules.produce(
+        { preset: r.preset, workspace, cadence },
+        r.from.slice(0, 10),
+      );
+      this.aiChecks = 0;
+      this.add({ type: 'madeAgain', report });
+    } catch (e) {
+      this.add({
+        type: 'makeEnded',
+        message: problemMessage(e, 'The report could not be made again.', {
+          409: problemText(e),
+          403: 'Only operators and admins can make an automatic report again.',
+          404: 'This workspace no longer exists, so the report cannot be made again.',
         }),
       });
     }

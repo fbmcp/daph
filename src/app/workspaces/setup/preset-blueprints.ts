@@ -273,6 +273,8 @@ export interface IngestionDraft {
   apiIdField?: string;
   extractKind: 'file' | 'xlsx' | 'zip' | 'cab' | 'cabWithCab';
   parser: 'csv' | 'pattern' | 'jsonl' | 'lines';
+  /** Parser `pattern`: how one line is written (`parse.settings.pattern`), e.g. `%{ts} [%{level}] %{detail}`. */
+  linePattern?: string;
   /** How the files write decimals; a comma also reads 1.234,50 and 1 234,50. */
   decimal?: '.' | ',';
   /** Optional CSV column rename mapping (`canonicalName -> rawHeaderOrIndex`). */
@@ -396,6 +398,9 @@ export function inferSlotsFromColumns(
   return out;
 }
 
+/** The only config format version the suite accepts. */
+export const SCHEMA_VERSION = 10;
+
 /** Builds a valid workflow JSON configuration from an ingestion wizard draft. */
 export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> {
   const personalSet = new Set(d.personalColumns);
@@ -517,6 +522,9 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
     }
 
     const parseSettings: Record<string, unknown> = {};
+    if (d.parser === 'pattern' && d.linePattern?.trim()) {
+      parseSettings['pattern'] = d.linePattern.trim();
+    }
     if (d.parser === 'csv' && d.columnMap) {
       const pairs = Object.entries(d.columnMap)
         .filter(([k, v]) => k.trim() && v.trim())
@@ -541,7 +549,7 @@ export function buildWorkflowConfig(d: IngestionDraft): Record<string, unknown> 
   };
 
   return {
-    schemaVersion: 9,
+    schemaVersion: SCHEMA_VERSION,
     id: d.workflowId.trim(),
     description: d.description.trim() || `${d.workspaceTitle} (${d.preset} · ${d.role})`,
     ...buildInputSection(),

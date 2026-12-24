@@ -19,7 +19,7 @@ All repositories are siblings in one folder.
 | fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                 |
 | daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                        |
 | fbmcp-crud   | CRUD APIs per vertical (.NET 10, EF Core). Real estate: each user's houses, bookings, maintenance and money. Hotels and schools are skeletons.  |
-| fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`).       |
+| fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`). Its `platform/fbmcp-onboarding` plugin holds the skills for bringing in a new client. |
 | fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                      |
 | fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                        |
 
@@ -30,7 +30,8 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 - **fbmcp-c**: the operator API under `/api/v1/`, over JSON and Server-Sent Events, with the signed-in user's token.
 - **fbmcp-a**: the user's roles and the realm's users.
 - **fbmcp-assist**: the AI mode chat, report drafting, the AI model settings and the assistant's usage. It reads each
-  vertical's notes from fbmcp-c; daph edits them there.
+  vertical's notes from fbmcp-c; daph edits them there. fbmcp-c calls it too, for the AI summary of an automatic report,
+  with a secret of its own.
 - **fbmcp-crud**: the real-estate API for My houses, with the same token (it carries the `fbmcp-crud` audience).
 - **Keycloak**: sign-in, through the public client `fbmcp-portal`.
 
@@ -38,7 +39,7 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Workspaces | The hub of domain dashboards, with charts, rules, records and Look closer.                                             |
 | Dashboards | Personal and shared dashboards of tiles.                                                                               |
-| Reports    | Written reports of headings, text, charts and figures, drafted by hand or by the assistant, exported as PDF or DOCX.   |
+| Reports    | Written reports of headings, text, charts and figures, drafted by hand or by the assistant, exported as PDF or DOCX. fbmcp-c makes daily, weekly and monthly ones by itself. |
 | Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage and appearance. |
 | License    | daph's license state and the upload form.                                                                              |
 

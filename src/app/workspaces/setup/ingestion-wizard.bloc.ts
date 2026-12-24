@@ -59,6 +59,7 @@ export type WizardField =
   | 'apiIdField'
   | 'extractKind'
   | 'parser'
+  | 'linePattern'
   | 'decimal';
 
 export type WizardList = 'measureColumns' | 'personalColumns';
@@ -98,6 +99,7 @@ export interface WizardState {
   apiIdField: string;
   extractKind: Draft['extractKind'];
   parser: Draft['parser'];
+  linePattern: string;
   decimal: Draft['decimal'];
   columnsRaw: string;
   columns: string[];
@@ -159,6 +161,7 @@ const INITIAL: WizardState = {
   apiIdField: '',
   extractKind: 'file',
   parser: 'csv',
+  linePattern: '',
   decimal: '.',
   columnsRaw: '',
   columns: [],
@@ -209,8 +212,19 @@ const DEFAULTS: Record<DashboardPreset, Partial<WizardState>> = {
   },
 };
 
-const canLeave = (state: WizardState, step: number) =>
-  step !== 1 || /^[a-z0-9][a-z0-9_-]{1,62}$/.test(state.workflowId.trim());
+const canLeave = (state: WizardState, step: number) => {
+  if (step === 1) return /^[a-z0-9][a-z0-9_-]{1,62}$/.test(state.workflowId.trim());
+  // The suite refuses the pattern parser without a line pattern.
+  if (step === 2 && state.sourceKind === 'files' && state.parser === 'pattern')
+    return state.linePattern.trim().length > 0;
+  return true;
+};
+
+/** Going back is always possible; going forward needs every step passed on the way to be complete. */
+const canReach = (state: WizardState, target: number) => {
+  for (let step = state.step; step < target; step++) if (!canLeave(state, step)) return false;
+  return true;
+};
 
 export function draftOf(s: WizardState): IngestionDraft {
   return {
@@ -257,6 +271,7 @@ export function draftOf(s: WizardState): IngestionDraft {
     apiIdField: s.apiIdField || undefined,
     extractKind: s.extractKind,
     parser: s.parser,
+    linePattern: s.linePattern || undefined,
     decimal: s.parser === 'jsonl' ? '.' : s.decimal,
     columns: s.columns,
     personalColumns: s.personalColumns,
@@ -356,9 +371,7 @@ export class IngestionWizardBloc extends Bloc<WizardEvent, WizardState> {
       case 'backPressed':
         return { ...state, step: Math.max(0, state.step - 1) };
       case 'stepPicked':
-        return event.step <= state.step || canLeave(state, state.step)
-          ? { ...state, step: event.step }
-          : state;
+        return canReach(state, event.step) ? { ...state, step: event.step } : state;
       case 'savePressed':
         return { ...state, saving: true, saveError: null };
       case 'saveSucceeded':
@@ -368,6 +381,10 @@ export class IngestionWizardBloc extends Bloc<WizardEvent, WizardState> {
       case 'uploadCompleted':
         return state;
     }
+  }
+
+  canReach(step: number): boolean {
+    return canReach(this.state(), step);
   }
 
   canAdvanceFrom(step: number): boolean {

@@ -115,6 +115,17 @@ export function periodWords(r: Pick<ReportDocument, 'range' | 'from' | 'to'>, at
   return periodDates(r, at, at, true);
 }
 
+/** Figures in rows of at most four, so a large number fits its column. A short last row is filled up to line up. */
+export function kpiRows(kpis: readonly ReportKpi[]): ReportKpi[][] {
+  if (!kpis.length) return [];
+  const per = kpis.length <= 4 ? kpis.length : Math.min(4, Math.ceil(kpis.length / 2));
+  const rows: ReportKpi[][] = [];
+  for (let i = 0; i < kpis.length; i += per) rows.push(kpis.slice(i, i + per));
+  const last = rows[rows.length - 1];
+  while (last.length < per) last.push({ label: '', value: '' });
+  return rows;
+}
+
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -186,7 +197,7 @@ export function exportDoc(
         });
         break;
       case 'kpis':
-        if (b.kpis?.length) items.push({ kind: 'kpis', items: b.kpis });
+        items.push(...kpiRows(b.kpis ?? []).map((row) => ({ kind: 'kpis' as const, items: row })));
         break;
       case 'pageBreak':
         items.push({ kind: 'pageBreak' });

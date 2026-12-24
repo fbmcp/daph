@@ -39,6 +39,7 @@ export function settingsGroups(a: SettingsAccess): SettingsGroup[] {
       ],
     },
     { title: 'Detection', links: [{ path: 'detection', label: 'Attention and limits' }] },
+    { title: 'Reports', links: [{ path: 'reports', label: 'Automatic reports' }] },
     {
       title: 'Fleet',
       links: [

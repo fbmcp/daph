@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { TileView } from '../dashboards/tile-loader';
 import type { ReportDocument } from '../data/models/reports';
 import { compact, niceTicks } from './chart-image';
-import { exportDoc, fileName, periodWords, runsOf, textItems } from './export-model';
+import { exportDoc, fileName, kpiRows, periodWords, runsOf, textItems } from './export-model';
 import { pdfContent, pdfDefinition } from './export-pdf';
 import { pngBytes } from './export-docx';
 import { blocksFromAnswer, fromTemplate, heading, paragraph, TEMPLATES } from './report-blocks';
@@ -46,6 +46,22 @@ const report = (over: Partial<ReportDocument> = {}): ReportDocument => ({
   createdAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-01T00:00:00Z',
   ...over,
+});
+
+describe('kpiRows', () => {
+  it('keeps up to four figures in a row and lines up the rows', () => {
+    const rows = (n: number) =>
+      kpiRows(Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: '1' }))).map((r) =>
+        r.map((k) => k.label),
+      );
+    expect(rows(0)).toEqual([]);
+    expect(rows(4)).toEqual([['L0', 'L1', 'L2', 'L3']]);
+    expect(rows(6)).toEqual([
+      ['L0', 'L1', 'L2'],
+      ['L3', 'L4', 'L5'],
+    ]);
+    expect(rows(5)[1]).toEqual(['L3', 'L4', '']);
+  });
 });
 
 describe('snapshotOf', () => {

@@ -6,19 +6,24 @@ import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
 import { problemMessage } from '../data/problem';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
+import { automaticGroups } from './automatic';
 import { WorkspaceStore } from '../workspaces/shared/workspace-store';
 import { emptyReport, fromTemplate, ReportTemplate, TEMPLATES } from './report-blocks';
 
 export interface ReportsState {
   creating: boolean;
   error: string | null;
+  /** The workspaces whose older automatic reports are listed too. */
+  opened: string[];
 }
 
 export type ReportsEvent =
   | { type: 'blankPicked' }
   | { type: 'templatePicked'; template: ReportTemplate }
   | { type: 'createFailed'; message: string }
-  | { type: 'deleted'; id: string };
+  | { type: 'olderToggled'; key: string }
+  | { type: 'deleted'; id: string }
+  | { type: 'deleteFailed'; message: string };
 
 /** The reports list: the user's and those shared with everyone, and the templates to start one from. */
 @Injectable()
@@ -32,7 +37,11 @@ export class ReportsPageBloc extends Bloc<ReportsEvent, ReportsState> {
     this.list.hasValue() ? this.list.value().filter((r) => r.mine) : [],
   );
   readonly shared = computed(() =>
-    this.list.hasValue() ? this.list.value().filter((r) => !r.mine) : [],
+    this.list.hasValue() ? this.list.value().filter((r) => !r.mine && !r.automatic) : [],
+  );
+  /** The reports fbmcp-c made by itself, by workspace. */
+  readonly automatic = computed(() =>
+    this.list.hasValue() ? automaticGroups(this.list.value()) : [],
   );
   /** The templates of the verticals this installation has, then the general one. */
   readonly templates = computed(() => {
@@ -41,7 +50,7 @@ export class ReportsPageBloc extends Bloc<ReportsEvent, ReportsState> {
   });
 
   constructor() {
-    super({ creating: false, error: null });
+    super({ creating: false, error: null, opened: [] });
     this.workspaces.refresh();
   }
 
@@ -49,9 +58,18 @@ export class ReportsPageBloc extends Bloc<ReportsEvent, ReportsState> {
     switch (event.type) {
       case 'blankPicked':
       case 'templatePicked':
-        return { creating: true, error: null };
+        return { ...state, creating: true, error: null };
       case 'createFailed':
-        return { creating: false, error: event.message };
+        return { ...state, creating: false, error: event.message };
+      case 'olderToggled':
+        return {
+          ...state,
+          opened: state.opened.includes(event.key)
+            ? state.opened.filter((k) => k !== event.key)
+            : [...state.opened, event.key],
+        };
+      case 'deleteFailed':
+        return { ...state, error: event.message };
       case 'deleted':
         return state;
     }
@@ -60,7 +78,21 @@ export class ReportsPageBloc extends Bloc<ReportsEvent, ReportsState> {
   protected override handle(event: ReportsEvent): void {
     if (event.type === 'blankPicked') void this.create(emptyReport('New report'));
     if (event.type === 'templatePicked') void this.create(fromTemplate(event.template));
-    if (event.type === 'deleted') void this.repo.delete(event.id).then(() => this.list.reload());
+    if (event.type === 'deleted') void this.remove(event.id);
+  }
+
+  private async remove(id: string): Promise<void> {
+    try {
+      await this.repo.delete(id);
+      this.list.reload();
+    } catch (e) {
+      this.add({
+        type: 'deleteFailed',
+        message: problemMessage(e, 'The report could not be deleted.', {
+          403: 'Only operators and admins can delete an automatic report.',
+        }),
+      });
+    }
   }
 
   private async create(content: Parameters<ReportDocumentsRepository['create']>[0]): Promise<void> {

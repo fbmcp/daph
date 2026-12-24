@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { buildWorkflowConfig, inferSlotsFromColumns } from './preset-blueprints';
+import workflowSchema from '../../settings/workflow.schema.json';
+import { buildWorkflowConfig, inferSlotsFromColumns, SCHEMA_VERSION } from './preset-blueprints';
 
 describe('preset-blueprints', () => {
   it('auto-matches Series columns', () => {
@@ -68,7 +69,7 @@ describe('preset-blueprints', () => {
       slots: { hierarchy: ['site', 'classroom'] },
     });
 
-    expect(cfg['schemaVersion']).toBe(9);
+    expect(cfg['schemaVersion']).toBe(SCHEMA_VERSION);
     const ds = cfg['dataset'] as Record<string, unknown>;
     expect(ds['dedupe']).toBe(true);
     expect(ds['key']).toBe('subject_id');
@@ -210,6 +211,39 @@ describe('preset-blueprints', () => {
     expect((cfg['parse'] as { settings: Record<string, unknown> }).settings['columns']).toBe(
       'rooms_available=AvailableRooms,gop=GrossOperatingProfit',
     );
+  });
+
+  it('writes the format version that the workflow schema asks for', () => {
+    expect(workflowSchema.properties.schemaVersion.description).toContain(
+      `Must be ${SCHEMA_VERSION}.`,
+    );
+  });
+
+  it('writes the line pattern only for the pattern parser', () => {
+    const settings = (parser: 'pattern' | 'csv') =>
+      (
+        buildWorkflowConfig({
+          workflowId: 'atm-errors',
+          description: '',
+          workspaceTitle: 'Monitoring',
+          preset: 'monitoring',
+          role: 'errors',
+          shape: 'events',
+          dedupe: false,
+          key: [],
+          sourceLabel: 'Terminal',
+          extractKind: 'cabWithCab',
+          parser,
+          linePattern: ' %{ts} [%{level}] %{detail} ',
+          columns: ['level', 'detail'],
+          personalColumns: [],
+          measureColumns: [],
+          slots: {},
+        })['parse'] as { settings: Record<string, unknown> }
+      ).settings;
+
+    expect(settings('pattern')).toEqual({ pattern: '%{ts} [%{level}] %{detail}' });
+    expect(settings('csv')).toEqual({});
   });
 
   it('writes parse.decimal only for a decimal comma', () => {

@@ -88,6 +88,13 @@ import { MyHouses } from '../houses/my-houses';
             @if (!inHouses()) {
               <button type="button" class="btn" (click)="explore()">Explore data</button>
             }
+            @if (latestReport(); as latest) {
+              @if (!inHouses()) {
+                <a class="btn ghost" [routerLink]="['/reports', latest.id]" [title]="latest.title"
+                  >Latest report</a
+                >
+              }
+            }
             @if (ws.preset === 'hotels' && !inHouses()) {
               <a class="btn ghost" routerLink="/reports">Reports</a>
             }
@@ -308,6 +315,7 @@ export class WorkspaceShell implements OnChanges {
   protected readonly uploadStatus = this.bloc.uploadStatus;
   protected readonly active = this.bloc.active;
   protected readonly wsDtos = this.bloc.wsDtos;
+  protected readonly latestReport = this.bloc.latestReport;
   protected readonly canUpload = this.bloc.canUpload;
   protected readonly ai = this.bloc.ai;
   protected readonly chatOpen = this.bloc.chatOpen;

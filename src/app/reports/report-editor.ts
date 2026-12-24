@@ -12,16 +12,19 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AssistService } from '../ai/assist';
+import { Me } from '../core/me';
 import { TileCard } from '../dashboards/tile';
 import { TileFormDialog } from '../dashboards/tile-form';
 import type { DashboardTile } from '../data/dashboard-types';
 import type { ReportBlock, ReportBlockType, ReportKpi } from '../data/models/reports';
+import { aiLine } from './automatic';
 import { chartHeight, chartImage } from './chart-image';
 import { cell } from './export-model';
 import { chart } from './report-blocks';
 import { iso } from '../dashboards/tile-data';
 import { onPeriod, periodDates, periodDays, REPORT_RANGES, RewriteHow } from './report-draft';
 import { ReportEditorBloc } from './report-editor.bloc';
+import { ReportText } from './report-text';
 import { snapshotTable } from './report-snapshot';
 
 const ADD: { kind: ReportBlockType; label: string }[] = [
@@ -38,7 +41,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
   selector: 'app-report-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ReportEditorBloc],
-  imports: [RouterLink, TileCard, TileFormDialog],
+  imports: [RouterLink, TileCard, TileFormDialog, ReportText],
   template: `
     <a class="back faint" routerLink="/reports">← Reports</a>
     @if (state().loadError; as e) {
@@ -62,12 +65,12 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
           }
           <p class="faint meta">
             @if (final()) {
-              <span class="badge final">Final</span> The numbers are frozen as they were on
-              {{ r.finalizedAt?.slice(0, 10) }}.
+              <span class="badge final">{{ r.automatic ? 'Automatic' : 'Final' }}</span> The numbers
+              are frozen as they were on {{ r.finalizedAt?.slice(0, 10) }}.
             } @else {
               <span class="badge">Draft</span> Charts show the latest numbers.
             }
-            @if (!r.mine) {
+            @if (!r.mine && !r.automatic) {
               · By {{ r.ownerName }}
             }
             @if (state().saving) {
@@ -94,6 +97,27 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
           >
             {{ state().exporting === 'docx' ? 'Making Word file…' : 'Word' }}
           </button>
+          @if (!r.mine) {
+            <button
+              class="btn"
+              [disabled]="busy()"
+              (click)="bloc.add({ type: 'copyRequested' })"
+              title="A private draft of your own with the same content, to change"
+            >
+              {{ state().making === 'copy' ? 'Copying…' : 'Make a copy' }}
+            </button>
+          }
+          @if (r.automatic && canManage()) {
+            <button
+              class="btn"
+              [class.primary]="r.automatic.newerData"
+              [disabled]="busy()"
+              (click)="bloc.add({ type: 'againRequested' })"
+              title="Reads the numbers of these days again and replaces this report for everyone"
+            >
+              {{ state().making === 'again' ? 'Making it…' : 'Make it again' }}
+            </button>
+          }
           @if (editable()) {
             @if (final()) {
               <button
@@ -132,6 +156,18 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
             ×
           </button>
         </div>
+      }
+
+      @if (r.automatic; as a) {
+        @if (a.newerData) {
+          <p class="auto-note warn" role="status">
+            More data of these days arrived after this report was made, so its numbers are not
+            complete.{{ canManage() ? '' : ' An operator can make it again.' }}
+          </p>
+        }
+        @if (aiText(); as line) {
+          <p class="auto-note faint" role="status">{{ line }}</p>
+        }
       }
 
       <p class="faint period">
@@ -389,7 +425,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
                     </div>
                   }
                 } @else {
-                  <div class="text-view">{{ b.text }}</div>
+                  <app-report-text [text]="b.text ?? ''" />
                 }
                 @if (b.ai) {
                   <p class="note">
@@ -540,7 +576,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
             }
             @if (canEdit()) {
               <div class="block-tools">
-                @if (b.type === 'chart') {
+                @if (b.type === 'chart' && b.spec) {
                   <button
                     class="icon tiny"
                     title="Change the chart"
@@ -675,6 +711,13 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
       align-items: center;
       gap: 8px;
       margin-bottom: 12px;
+    }
+    .auto-note {
+      margin: 0 0 8px;
+      font-size: var(--fs-sm);
+    }
+    .auto-note.warn {
+      color: var(--warn);
     }
     .period {
       margin: 0 0 8px;
@@ -820,10 +863,6 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
       border-color: var(--line-strong);
       background: var(--surface);
     }
-    .text-view {
-      white-space: pre-wrap;
-      line-height: 1.55;
-    }
     .caption {
       font-size: var(--fs-sm);
       color: var(--fg-2);
@@ -956,6 +995,12 @@ export class ReportEditor implements OnChanges {
   protected readonly emptySections = this.bloc.emptySections;
   protected readonly canEdit = computed(() => this.editable() && !this.final());
   protected readonly ai = inject(AssistService).available;
+  protected readonly canManage = inject(Me).canChangeWorkflows;
+  /** What to say about an automatic report's AI summary. */
+  protected readonly aiText = computed(() => {
+    const a = this.report()?.automatic;
+    return a ? aiLine(a) : null;
+  });
   protected readonly ranges = REPORT_RANGES;
   protected readonly dataOlder = this.bloc.dataOlder;
   /** True when the report covers custom dates rather than a period up to the newest data. */
@@ -1054,9 +1099,14 @@ export class ReportEditor implements OnChanges {
     this.patch(id, { spec: tile.spec, title: tile.spec.title, snapshot: null });
   }
 
+  /** True when a chart shows the numbers kept with it: in a final report, or when it has no tile to read them from. */
+  private frozen(b: ReportBlock): boolean {
+    return this.final() || !b.spec;
+  }
+
   /** A frozen chart's picture: drawn from its snapshot, as the export draws it. */
   protected picture(b: ReportBlock): string | null {
-    if (!this.final() || !b.snapshot || b.snapshot.shape === 'table') return null;
+    if (!this.frozen(b) || !b.snapshot || b.snapshot.shape === 'table') return null;
     if (!this.pictures.has(b.snapshot)) {
       this.pictures.set(
         b.snapshot,
@@ -1066,8 +1116,9 @@ export class ReportEditor implements OnChanges {
     return this.pictures.get(b.snapshot) ?? null;
   }
 
+  /** A frozen chart's numbers as a table: for a table, and where no picture can be drawn. */
   protected frozenTable(b: ReportBlock) {
-    return this.final() && b.snapshot?.shape === 'table' ? snapshotTable(b.snapshot, cell) : null;
+    return this.frozen(b) && b.snapshot ? snapshotTable(b.snapshot, cell) : null;
   }
 
   protected editKpi(b: ReportBlock, i: number, change: Partial<ReportKpi>): void {

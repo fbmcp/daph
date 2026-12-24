@@ -119,6 +119,12 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/detection').then((m) => m.DetectionSettingsPage),
       },
       {
+        path: 'reports',
+        title: 'Automatic reports · daph',
+        loadComponent: () =>
+          import('./settings/report-schedules').then((m) => m.ReportSchedulesSettings),
+      },
+      {
         path: 'activity',
         title: 'Activity · daph',
         loadComponent: () => import('./settings/activity').then((m) => m.ActivitySettings),

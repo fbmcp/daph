@@ -33,11 +33,7 @@ import { SlotMapper } from './slot-mapper';
     <ol class="stepper" aria-label="Setup steps">
       @for (label of steps; track label; let idx = $index) {
         <li [class.active]="step() === idx" [class.done]="step() > idx">
-          <button
-            type="button"
-            (click)="goTo(idx)"
-            [disabled]="idx > step() && !canAdvanceFrom(step())"
-          >
+          <button type="button" (click)="goTo(idx)" [disabled]="!canReach(idx)">
             <span class="num mono">{{ idx + 1 }}</span>
             <span>{{ label }}</span>
           </button>
@@ -225,6 +221,21 @@ import { SlotMapper } from './slot-mapper';
                   <option value="lines">Plain text lines</option>
                 </select>
               </label>
+              @if (parser() === 'pattern') {
+                <label class="field">
+                  <span class="label"
+                    >Line pattern
+                    <span class="faint">(required; use the column names below)</span></span
+                  >
+                  <input
+                    type="text"
+                    class="input mono"
+                    placeholder="%{ts} [%{level}] %{module}: %{detail}"
+                    [value]="linePattern()"
+                    (input)="change('linePattern', $any($event.target).value)"
+                  />
+                </label>
+              }
               @if (parser() !== 'jsonl') {
                 <label class="field">
                   <span class="label">Decimal mark</span>
@@ -774,6 +785,7 @@ export class IngestionWizard implements OnInit {
   protected readonly apiCursorField = computed(() => this.bloc.state().apiCursorField);
   protected readonly extractKind = computed(() => this.bloc.state().extractKind);
   protected readonly parser = computed(() => this.bloc.state().parser);
+  protected readonly linePattern = computed(() => this.bloc.state().linePattern);
   protected readonly decimal = computed(() => this.bloc.state().decimal ?? '.');
   protected readonly columnsRaw = computed(() => this.bloc.state().columnsRaw);
   protected readonly columns = computed(() => this.bloc.state().columns);
@@ -822,6 +834,10 @@ export class IngestionWizard implements OnInit {
 
   protected setSlots(slots: Record<string, string | string[]>): void {
     this.bloc.add({ type: 'slotsChanged', slots });
+  }
+
+  protected canReach(step: number): boolean {
+    return this.bloc.canReach(step);
   }
 
   protected canAdvanceFrom(step: number): boolean {

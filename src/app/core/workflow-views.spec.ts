@@ -6,7 +6,7 @@ import { asView } from './workflow-views';
 
 const cfg = (extra: Record<string, unknown> = {}) =>
   ({
-    schemaVersion: 9,
+    schemaVersion: 10,
     id: 'grades',
     dataset: { shape: 'measurements', ...extra },
   }) as unknown as JsonObject;

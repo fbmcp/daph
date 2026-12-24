@@ -11,7 +11,14 @@ const paths = (a: Parameters<typeof settingsGroups>[0]) =>
 describe('settingsGroups', () => {
   it('groups the pages and leaves out what a plain user may not use', () => {
     const plain = { sandbox: false, admin: false, ai: false };
-    expect(titles(plain)).toEqual(['Data', 'Detection', 'Fleet', 'Oversight', 'Personal']);
+    expect(titles(plain)).toEqual([
+      'Data',
+      'Detection',
+      'Reports',
+      'Fleet',
+      'Oversight',
+      'Personal',
+    ]);
     expect(paths(plain)).not.toContain('audit');
     expect(paths(plain)).not.toContain('sandbox');
     expect(paths(plain)).toContain('detection');

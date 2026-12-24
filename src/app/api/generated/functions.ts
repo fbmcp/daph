@@ -167,6 +167,12 @@ export type { UpdateReportDocument$Params as UpdateReportDocument$Params } from 
 export { updateReportDocument as updateReportDocument } from './fn/report-documents/update-report-document';
 export type { DeleteReportDocument$Params as DeleteReportDocument$Params } from './fn/report-documents/delete-report-document';
 export { deleteReportDocument as deleteReportDocument } from './fn/report-documents/delete-report-document';
+export type { ListReportSchedules$Params as ListReportSchedules$Params } from './fn/report-schedules/list-report-schedules';
+export { listReportSchedules as listReportSchedules } from './fn/report-schedules/list-report-schedules';
+export type { StoreReportSchedule$Params as StoreReportSchedule$Params } from './fn/report-schedules/store-report-schedule';
+export { storeReportSchedule as storeReportSchedule } from './fn/report-schedules/store-report-schedule';
+export type { ProduceReport$Params as ProduceReport$Params } from './fn/report-schedules/produce-report';
+export { produceReport as produceReport } from './fn/report-schedules/produce-report';
 export type { GetUsage$Params as GetUsage$Params } from './fn/usage/get-usage';
 export { getUsage as getUsage } from './fn/usage/get-usage';
 export type { RecordUsage$Params as RecordUsage$Params } from './fn/usage/record-usage';

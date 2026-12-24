@@ -5,6 +5,7 @@ signed-in user is not listed (under 760 px the menu is one row, the groups divid
 
 - **Data:** Workflows, Groups, [Runs](runs.md), [Sandbox](sandbox.md) (operators).
 - **Detection:** Attention and limits (below).
+- **Reports:** Automatic reports (below).
 - **Fleet:** Agents, Licenses.
 - **Assistant:** AI model and AI prompts ([ai-mode.md](ai-mode.md)), when the assistant is configured.
 - **Oversight:** Activity, and Audit trail and [Usage](usage.md) (admins).
@@ -20,6 +21,17 @@ clears all values. Saving applies to every page at once: [attention.md](attentio
 The values are stored in fbmcp-c (`/settings/detection`), not in the browser, because fbmcp-c uses some of them too:
 reports flag issues with the thresholds, the Overview answer uses the usual-day length, and "ingesting" uses the run
 silence. A workflow's own thresholds still win over these for that workflow.
+
+## Automatic reports
+
+One table per workspace with its daily, weekly and monthly report ([reports.md](reports.md)). Weekly is on by default.
+
+- The checkbox switches a report on or off, and **AI summary** is "When AI is available" or "Never". Each change is saved
+  at once.
+- **Make it** makes one now: pick any day of the period, or leave the date empty for the last period with data. It opens
+  the report.
+- Operators and admins can change these; everyone can read them. `ReportSchedulesBloc` reads and saves them through
+  `ReportSchedulesRepository` (fbmcp-c's `/report-schedules`).
 
 ## Workflows
 
