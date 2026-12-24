@@ -15,7 +15,9 @@ import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { HousesRepository } from '../data/houses.repository';
+import { IncidentsRepository } from '../data/incidents.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
+import { IncidentCreator } from '../incidents/incident-creator';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { latestAutomatic } from '../reports/automatic';
 import { WorkspaceStore } from './shared/workspace-store';
@@ -61,10 +63,17 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly assist = inject(AssistService);
   private readonly closer = inject(LookCloser);
   private readonly ruleEditor = inject(RuleEditor);
+  private readonly incidentCreator = inject(IncidentCreator);
+  private readonly incidentsRepo = inject(IncidentsRepository);
 
   /** The open rule form's task, for those who may change rules. */
   readonly ruleTask = computed(() =>
     this.me.canChangeWorkflows() ? this.ruleEditor.task() : null,
+  );
+
+  /** The open create-incident dialog draft, for operators and admins. */
+  readonly incidentDraft = computed(() =>
+    this.me.canChangeWorkflows() ? this.incidentCreator.draft() : null,
   );
 
   /** Whether the assistant can be asked here. */
@@ -80,6 +89,29 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   readonly hasHouses = computed(
     () => this.housesAvailable && this.active()?.preset === 'real-estate',
   );
+  readonly incidentsConfigured = this.incidentsRepo.available;
+  private readonly incidentConfig = resource({
+    params: () => {
+      const ws = this.active();
+      return this.incidentsConfigured && ws?.preset === 'monitoring' ? ws.slug : undefined;
+    },
+    loader: ({ params }) => this.incidentsRepo.config(params).catch(() => null),
+  });
+  /**
+   * The monitoring workspace has an Incidents sector alongside Analytics when `incidentsUrl` is configured
+   * AND an admin has opted in to incident management for this deployment/workspace.
+   */
+  readonly hasIncidents = computed(
+    () =>
+      this.incidentsConfigured &&
+      this.active()?.preset === 'monitoring' &&
+      this.incidentConfig.value()?.enabled === true,
+  );
+  private readonly incidentSummary = resource({
+    params: () => (this.hasIncidents() ? this.active()?.slug : undefined),
+    loader: ({ params }) => this.incidentsRepo.summary(params).catch(() => null),
+  });
+  readonly openIncidentsCount = computed(() => this.incidentSummary.value()?.openCount ?? 0);
   readonly uploadStatus = resource({ loader: () => this.repo.portalUploadStatus() });
   private readonly slug = computed(() => this.state().slug);
 
@@ -138,6 +170,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     inject(DestroyRef).onDestroy(() => {
       panel.pageScope.set(null);
       this.ruleEditor.close();
+      this.incidentCreator.close();
     });
   }
 

@@ -17,6 +17,7 @@ import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { AssistRepository } from '../data/assist.repository';
 import { HousesRepository } from '../data/houses.repository';
+import { IncidentsRepository } from '../data/incidents.repository';
 import type { SummaryTotal } from '../data/models/analytics';
 import type { Agent } from '../data/models/fleet';
 import type { WorkItem } from '../data/models/runs';
@@ -94,6 +95,7 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
   private readonly runs = inject(RunsRepository);
   private readonly agents = inject(AgentsRepository);
   private readonly houses = inject(HousesRepository);
+  private readonly incidents = inject(IncidentsRepository, { optional: true });
   private readonly reportsRepo = inject(ReportDocumentsRepository, { optional: true });
   private readonly assistRepo = inject(AssistRepository, { optional: true });
   private readonly assistService = inject(AssistService);
@@ -199,12 +201,25 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
     return this.realEstate() && s?.houseCount ? { asOf: s.asOf, today: houseToday(s) } : null;
   });
 
+  /** Urgent open incidents across Monitoring workspaces, when incident management is opted in. */
+  private readonly incidentSummary = resource({
+    params: () => (this.incidents?.available && this.hasMonitoring() ? true : undefined),
+    loader: async () => {
+      const cfg = await this.incidents!.config().catch(() => null);
+      if (!cfg?.enabled) return null;
+      return this.incidents!.summary().catch(() => null);
+    },
+  });
+
+  readonly urgentIncidents = computed(() => this.incidentSummary.value()?.urgent ?? []);
+
   /** Whether "Today" has something to say: non-monitoring deployments without houses or alerts skip it. */
   readonly showToday = computed(
     () =>
       this.failed() ||
       this.loading() ||
       !!this.ownHouses() ||
+      this.urgentIncidents().length > 0 ||
       this.items().length > 0 ||
       this.hasMonitoring(),
   );

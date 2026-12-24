@@ -29,6 +29,12 @@ export interface PortalConfig {
    */
   crudUrl: string;
 
+  /**
+   * fbmcp-crud's monitoring API: opt-in incident management and external bridges (Jira, webhooks, etc.). Empty: no
+   * incident management UI anywhere in the portal.
+   */
+  incidentsUrl: string;
+
   /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
   auth: {
     authority: string;
@@ -47,6 +53,7 @@ export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
     assistUrl: (c.assistUrl ?? '').replace(/\/+$/, ''),
     authApiUrl: (c.authApiUrl ?? '').replace(/\/+$/, ''),
     crudUrl: (c.crudUrl ?? '').replace(/\/+$/, ''),
+    incidentsUrl: (c.incidentsUrl ?? '').replace(/\/+$/, ''),
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',

@@ -26,6 +26,9 @@ import { RuleForm } from '../rules/rule-form';
 import { AiChat } from '../ai/ai-chat';
 import { HouseDetail } from '../houses/house-detail';
 import { MyHouses } from '../houses/my-houses';
+import { IncidentCreateDialog } from '../incidents/incident-create-dialog';
+import { IncidentDetail } from '../incidents/incident-detail';
+import { IncidentsList } from '../incidents/incidents-list';
 
 /**
  * Host page for `/w/:workspace`: the dashboard of the workspace's preset, with the Look closer panel over it, or its
@@ -48,6 +51,9 @@ import { MyHouses } from '../houses/my-houses';
     AiChat,
     MyHouses,
     HouseDetail,
+    IncidentsList,
+    IncidentDetail,
+    IncidentCreateDialog,
   ],
   template: `
     @if (workflows.error()) {
@@ -85,20 +91,31 @@ import { MyHouses } from '../houses/my-houses';
                 <a [routerLink]="['/w', ws.slug]" [class.on]="!inHouses()">Analytics</a>
               </nav>
             }
-            @if (!inHouses()) {
+            @if (hasIncidents()) {
+              <nav class="sub-nav sectors" aria-label="Workspace sectors">
+                <a [routerLink]="['/w', ws.slug]" [class.on]="!inIncidents()">Analytics</a>
+                <a [routerLink]="['/w', ws.slug, 'incidents']" [class.on]="inIncidents()">
+                  Incidents
+                  @if (openIncidentsCount() > 0) {
+                    <span class="inc-badge">{{ openIncidentsCount() }}</span>
+                  }
+                </a>
+              </nav>
+            }
+            @if (!inSecondarySector()) {
               <button type="button" class="btn" (click)="explore()">Explore data</button>
             }
             @if (latestReport(); as latest) {
-              @if (!inHouses()) {
+              @if (!inSecondarySector()) {
                 <a class="btn ghost" [routerLink]="['/reports', latest.id]" [title]="latest.title"
                   >Latest report</a
                 >
               }
             }
-            @if (ws.preset === 'hotels' && !inHouses()) {
+            @if (ws.preset === 'hotels' && !inSecondarySector()) {
               <a class="btn ghost" routerLink="/reports">Reports</a>
             }
-            @if (canUpload() && !inHouses() && ws.preset !== 'hotels') {
+            @if (canUpload() && !inSecondarySector() && ws.preset !== 'hotels') {
               <button type="button" class="btn" (click)="uploadDlg.open()">Upload data</button>
             }
             @if (ai()) {
@@ -138,6 +155,25 @@ import { MyHouses } from '../houses/my-houses';
             <app-my-houses [workspace]="ws" />
           } @else if (mode() === 'house') {
             <app-house-detail [workspace]="ws" [houseId]="houseId() ?? ''" [tab]="tab()" />
+          } @else if (inIncidents() && !hasIncidents()) {
+            <section class="panel missing">
+              <h2>Incident management is not enabled here</h2>
+              <p class="muted">
+                Incident management is opt-in for Monitoring workspaces. An administrator can enable
+                it in Settings › Incident management.
+              </p>
+              <a class="btn primary small" [routerLink]="['/w', ws.slug]">Open the analytics</a>
+            </section>
+          } @else if (mode() === 'incidents') {
+            <app-incidents-list
+              [workspace]="ws"
+              [status]="status()"
+              [severity]="severity()"
+              [entity]="entity()"
+              [q]="q()"
+            />
+          } @else if (mode() === 'incident') {
+            <app-incident-detail [workspace]="ws" [incidentId]="incidentId() ?? ''" />
           } @else {
             <!-- Tracked by slug: another workspace gets a new dashboard, so its BLoC starts over. -->
             @for (current of [ws]; track current.slug) {
@@ -169,11 +205,14 @@ import { MyHouses } from '../houses/my-houses';
           <app-ai-chat [scope]="scope()" [keepable]="false" (collapse)="toggleChat()" />
         }
       </div>
-      @if (!inHouses()) {
+      @if (!inSecondarySector()) {
         <app-look-panel [workspace]="ws" />
         @if (ruleTask(); as task) {
           <app-rule-form [workspace]="ws" [task]="task" />
         }
+      }
+      @if (incidentDraft(); as draft) {
+        <app-incident-create-dialog [draft]="draft" />
       }
     } @else {
       <section class="panel missing">
@@ -283,6 +322,15 @@ import { MyHouses } from '../houses/my-houses';
     .sub-nav.sectors {
       margin-right: var(--sp-2);
     }
+    .inc-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 6px;
+      font-size: var(--fs-xs);
+      border-radius: var(--r-pill);
+      background: var(--warn, #d97706);
+      color: #fff;
+    }
     .missing {
       padding: var(--sp-6);
       display: flex;
@@ -304,12 +352,19 @@ export class WorkspaceShell implements OnChanges {
 
   /** Route param `:workspace` slug. */
   readonly workspace = input.required<string>();
-  /** Route data `mode`: `'dashboard'` (default) or the houses sector (`'houses'`, `'house'`). */
-  readonly mode = input<'dashboard' | 'houses' | 'house'>('dashboard');
+  /** Route data `mode`: `'dashboard'` (default), houses (`'houses'`, `'house'`), or incidents (`'incidents'`, `'incident'`). */
+  readonly mode = input<'dashboard' | 'houses' | 'house' | 'incidents' | 'incident'>('dashboard');
   /** Route param `:houseId`, on a house's page. */
   readonly houseId = input<string | undefined>(undefined);
+  /** Route param `:incidentId`, on an incident's page. */
+  readonly incidentId = input<string | undefined>(undefined);
   /** Query param `tab`, on a house's page. */
   readonly tab = input<string | undefined>(undefined);
+  /** Query params for the incidents list filter. */
+  readonly status = input<string | undefined>(undefined);
+  readonly severity = input<string | undefined>(undefined);
+  readonly entity = input<string | undefined>(undefined);
+  readonly q = input<string | undefined>(undefined);
 
   protected readonly workflows = this.bloc.workflows;
   protected readonly uploadStatus = this.bloc.uploadStatus;
@@ -322,8 +377,15 @@ export class WorkspaceShell implements OnChanges {
   protected readonly scope = this.bloc.scope;
   protected readonly hasHouses = this.bloc.hasHouses;
   protected readonly inHouses = computed(() => this.mode() === 'houses' || this.mode() === 'house');
+  protected readonly hasIncidents = this.bloc.hasIncidents;
+  protected readonly openIncidentsCount = this.bloc.openIncidentsCount;
+  protected readonly inIncidents = computed(
+    () => this.mode() === 'incidents' || this.mode() === 'incident',
+  );
+  protected readonly inSecondarySector = computed(() => this.inHouses() || this.inIncidents());
 
   protected readonly ruleTask = this.bloc.ruleTask;
+  protected readonly incidentDraft = this.bloc.incidentDraft;
 
   protected explore(): void {
     this.bloc.add({ type: 'explorePressed' });

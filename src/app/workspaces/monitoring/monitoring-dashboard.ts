@@ -98,15 +98,29 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [headline]="bloc.verdict().headline"
         [sub]="bloc.verdict().sub"
       />
-      @if (ai()) {
-        <button
-          type="button"
-          class="btn ghost small explain-verdict"
-          title="Ask the assistant what is behind this"
-          (click)="bloc.add({ type: 'explainPressed' })"
-        >
-          ✦ Explain this
-        </button>
+      @if (ai() || bloc.canOpenIncident()) {
+        <div class="verdict-actions">
+          @if (ai()) {
+            <button
+              type="button"
+              class="btn ghost small explain-verdict"
+              title="Ask the assistant what is behind this"
+              (click)="bloc.add({ type: 'explainPressed' })"
+            >
+              ✦ Explain this
+            </button>
+          }
+          @if (bloc.canOpenIncident()) {
+            <button
+              type="button"
+              class="btn ghost small"
+              title="Open an incident from this monitoring scope"
+              (click)="bloc.add({ type: 'openIncidentPressed' })"
+            >
+              + Open incident
+            </button>
+          }
+        </div>
       }
       <app-kpi-ribbon
         [items]="bloc.kpis()"
@@ -222,9 +236,13 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             [filter]="bloc.ui().fleetFilter"
             [query]="bloc.ui().fleetQuery"
             [selected]="bloc.url().entity"
+            [activeIncidents]="bloc.activeIncidentsByEntity()"
+            [canOpenIncident]="bloc.canOpenIncident()"
             (filterChange)="bloc.add({ type: 'fleetFilterSet', filter: $event })"
             (queryChange)="bloc.add({ type: 'fleetSearchTyped', query: $event })"
             (pick)="bloc.add({ type: 'sourceToggled', source: $event })"
+            (openIncident)="bloc.add({ type: 'fleetIncidentOpened', card: $event })"
+            (viewIncident)="bloc.add({ type: 'incidentViewed', incidentId: $event })"
           />
         }
         @case ('categories') {
@@ -324,13 +342,21 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
       <app-row-drawer
         [rowId]="rid"
         [sourceLabel]="plural(bloc.workspace().entityLabel)"
+        [canOpenIncident]="bloc.canOpenIncident()"
         (closed)="bloc.add({ type: 'rowClosed' })"
         (openRow)="bloc.add({ type: 'rowOpened', row: $event })"
         (showTerminal)="bloc.add({ type: 'sourcePicked', source: $event })"
+        (openIncident)="bloc.add({ type: 'rowIncidentOpened', row: $event })"
       />
     }
   `,
   styles: `
+    .verdict-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+    }
     .breakdown {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

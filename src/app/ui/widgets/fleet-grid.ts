@@ -113,7 +113,28 @@ const SEARCH_FROM = 9;
           }
           <span class="fleet-foot">
             <span>{{ versusUsual(c) }}</span>
-            @if (c.worstWorkflow; as wf) {
+            @if (activeIncidents().get(c.terminal); as inc) {
+              <span
+                class="mono fleet-inc-badge"
+                role="link"
+                tabindex="0"
+                [title]="'Open incident ' + inc.key"
+                (click)="$event.stopPropagation(); viewIncident.emit(inc.incidentId)"
+                (keydown.enter)="$event.stopPropagation(); viewIncident.emit(inc.incidentId)"
+              >
+                {{ inc.key }}@if (inc.externalKey) { · {{ inc.externalKey }} }
+              </span>
+            } @else if (canOpenIncident() && c.state !== 'healthy') {
+              <span
+                class="fleet-inc-action"
+                role="button"
+                tabindex="0"
+                (click)="$event.stopPropagation(); openIncident.emit(c)"
+                (keydown.enter)="$event.stopPropagation(); openIncident.emit(c)"
+              >
+                + Incident
+              </span>
+            } @else if (c.worstWorkflow; as wf) {
               <span class="mono faint fleet-wf" [title]="'Stands out most: ' + wf">{{ wf }}</span>
             }
           </span>
@@ -259,6 +280,26 @@ const SEARCH_FROM = 9;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .fleet-inc-badge {
+      padding: 1px 7px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--warn, #d97706);
+      color: var(--warn, #d97706);
+      font-size: var(--fs-xs);
+      white-space: nowrap;
+    }
+    .fleet-inc-action {
+      padding: 1px 7px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      color: var(--fg-2);
+      font-size: var(--fs-xs);
+      white-space: nowrap;
+    }
+    .fleet-inc-action:hover {
+      color: var(--fg);
+      border-color: var(--fg-2);
+    }
     .empty {
       grid-column: 1 / -1;
       font-size: var(--fs-sm);
@@ -273,9 +314,15 @@ export class FleetGrid {
   readonly filter = input<'all' | FleetHealthState>('all');
   readonly query = input('');
   readonly selected = input<string>();
+  readonly activeIncidents = input<
+    ReadonlyMap<string, { incidentId: string; key: string; externalKey?: string | null }>
+  >(new Map());
+  readonly canOpenIncident = input(false);
   readonly filterChange = output<'all' | FleetHealthState>();
   readonly queryChange = output<string>();
   readonly pick = output<string>();
+  readonly openIncident = output<FleetTerminalCard>();
+  readonly viewIncident = output<string>();
 
   protected readonly searchFrom = SEARCH_FROM;
   /** All, then each state that has cards (or is the picked filter), with its number of cards. */

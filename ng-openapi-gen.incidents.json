@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/ng-openapi-gen/ng-openapi-gen-schema.json",
+  "input": "api/crud-monitoring.openapi.json",
+  "output": "src/app/incidents-api/generated",
+  "ignoreUnusedModels": false,
+  "removeStaleFiles": true,
+  "services": false,
+  "enumStyle": "alias"
+}

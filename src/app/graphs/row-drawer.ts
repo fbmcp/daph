@@ -46,18 +46,29 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
             &ngsp;<span class="mono faint">#{{ rowId() }}</span>
           }
         </h2>
-        <button class="btn ghost icon" aria-label="Close" (click)="closed.emit()">
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-          >
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
+        <div class="head-actions">
+          @if (canOpenIncident() && row.hasValue() && !given()) {
+            <button
+              type="button"
+              class="btn ghost small"
+              (click)="openIncident.emit(row.value())"
+            >
+              + Incident
+            </button>
+          }
+          <button class="btn ghost icon" aria-label="Close" (click)="closed.emit()">
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       @if (row.error()) {
@@ -503,6 +514,11 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
     .link {
       border: 0;
       padding: 0;
@@ -519,10 +535,12 @@ export class RowDrawer implements OnChanges {
   readonly sourceLabel = input('Source');
   /** The row itself: nothing is loaded, and the terminal is not a link (there is no stored data to narrow). */
   readonly given = input<Row>();
+  readonly canOpenIncident = input(false);
   readonly closed = output<void>();
   readonly showTerminal = output<string>();
   /** A related line was clicked: open it in the drawer instead. */
   readonly openRow = output<string>();
+  readonly openIncident = output<Row>();
 
   protected readonly bloc = inject(RowDrawerBloc);
   protected readonly row = this.bloc.row;

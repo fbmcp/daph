@@ -93,7 +93,11 @@ import { ExecutiveOverview } from './executive-overview';
             <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
           } @else if (bloc.loading()) {
             <div class="skeleton list-skeleton"></div>
-          } @else if (bloc.items().length === 0 && !bloc.ownHouses()?.today?.length) {
+          } @else if (
+            bloc.items().length === 0 &&
+            !bloc.ownHouses()?.today?.length &&
+            bloc.urgentIncidents().length === 0
+          ) {
             <div class="quiet">
               <span class="ok-dot" aria-hidden="true"></span>
               <div>
@@ -125,6 +129,33 @@ import { ExecutiveOverview } from './executive-overview';
                   />
                 </div>
               }
+            }
+            @if (bloc.urgentIncidents().length) {
+              <ul class="look">
+                @for (inc of bloc.urgentIncidents(); track inc.id) {
+                  <li>
+                    <a
+                      class="look-row"
+                      [routerLink]="['/w', inc.workspaceSlug, 'incidents', inc.id]"
+                    >
+                      <span
+                        class="tone"
+                        [class.warn]="inc.severity === 'high'"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="look-text">
+                        <span class="look-main">{{ inc.key }} · {{ inc.title }}</span>
+                        <span class="look-why">
+                          {{ inc.severity }} · {{ inc.status }}
+                          @if (inc.external; as ext) {
+                            · {{ ext.externalKey }}
+                          }
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
             }
             @if (bloc.items().length) {
               <ul class="look">

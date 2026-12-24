@@ -12,12 +12,13 @@ flowchart LR
   daph -- "roles, users<br/>Bearer token" --> a["fbmcp-a"]
   daph -- "JSON + SSE<br/>Bearer token" --> c["fbmcp-c<br/>operator API /api/v1/"]
   daph -- "chat, model settings<br/>Bearer token" --> assist["fbmcp-assist"]
-  daph -- "My houses<br/>Bearer token" --> crud["fbmcp-crud<br/>real-estate API"]
+  daph -- "My houses<br/>Bearer token" --> crud["fbmcp-crud<br/>real-estate &amp; monitoring APIs"]
 ```
 
 daph never talks to agents, the libraries or the database. Data goes through fbmcp-c; the user's roles and the realm's
 users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is no AI mode.
-fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no My houses.
+fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no My houses, and without `incidentsUrl`
+Monitoring workspaces have no opt-in Incident management.
 
 ## Screens
 
@@ -26,6 +27,7 @@ fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no M
 | `/workspaces`           | The hub: one card per workspace.                                                                                                  |
 | `/w/{workspace}`        | A workspace dashboard, shaped by its preset.                                                                                      |
 | `/w/{workspace}/houses` | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                                                 |
+| `/w/{workspace}/incidents` | Incidents (monitoring, opt-in): unified incident queue and `/incidents/{id}` detail with optional Jira/ITSM bridges.           |
 | `/dashboards[/{id}]`    | Custom dashboards and the AI chat.                                                                                                |
 | `/reports[/{id}]`       | Reports: the list with templates, and the editor with PDF and DOCX export.                                                        |
 | `/settings/...`         | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, automatic reports, AI model, AI prompts, usage, theme. |

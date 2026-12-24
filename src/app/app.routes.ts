@@ -5,6 +5,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
 import { adminOnly, signedIn } from './core/auth';
+import { PORTAL_CONFIG } from './core/config';
 import { dataClockReady } from './core/data-clock';
 import { licensed } from './license/license-guard';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
@@ -12,6 +13,10 @@ import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 /** Settings > AI model exists when daph has an assistant service, also while AI mode is off. */
 const assistant: CanActivateFn = () =>
   inject(AssistService).configured || inject(Router).createUrlTree(['/workspaces']);
+
+/** Settings > Incidents exists when daph has the monitoring incidents API configured (`incidentsUrl`). */
+const incidentsConfigured: CanActivateFn = () =>
+  inject(PORTAL_CONFIG).incidentsUrl !== '' || inject(Router).createUrlTree(['/workspaces']);
 
 const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
 const workspaceShell = () => import('./workspaces/workspace-shell').then((m) => m.WorkspaceShell);
@@ -47,6 +52,22 @@ export const routes: Routes = [
     resolve: { dataClock: dataClockReady },
     data: { mode: 'house' },
     title: 'House · daph',
+    loadComponent: workspaceShell,
+  },
+  {
+    path: 'w/:workspace/incidents',
+    canActivate: [signedIn, licensed],
+    resolve: { dataClock: dataClockReady },
+    data: { mode: 'incidents' },
+    title: 'Incidents · daph',
+    loadComponent: workspaceShell,
+  },
+  {
+    path: 'w/:workspace/incidents/:incidentId',
+    canActivate: [signedIn, licensed],
+    resolve: { dataClock: dataClockReady },
+    data: { mode: 'incident' },
+    title: 'Incident · daph',
     loadComponent: workspaceShell,
   },
   {
@@ -117,6 +138,13 @@ export const routes: Routes = [
         path: 'detection',
         title: 'Detection · daph',
         loadComponent: () => import('./settings/detection').then((m) => m.DetectionSettingsPage),
+      },
+      {
+        path: 'incidents',
+        canActivate: [incidentsConfigured, adminOnly],
+        title: 'Incident management · daph',
+        loadComponent: () =>
+          import('./settings/incidents-settings').then((m) => m.IncidentsSettings),
       },
       {
         path: 'reports',

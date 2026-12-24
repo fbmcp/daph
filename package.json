@@ -11,7 +11,8 @@
     "schema": "cp ../fbmcp-w/docs/schema/workflow.schema.json src/app/settings/workflow.schema.json",
     "ng": "ng",
     "api:auth": "cp ../fbmcp-a/docs/api/auth.openapi.json api/auth.openapi.json && ng-openapi-gen --config ng-openapi-gen.auth.json",
-    "api:crud": "cp ../fbmcp-crud/real-estate/docs/api/real-estate.openapi.json api/crud-real-estate.openapi.json && ng-openapi-gen --config ng-openapi-gen.crud.json"
+    "api:crud": "cp ../fbmcp-crud/real-estate/docs/api/real-estate.openapi.json api/crud-real-estate.openapi.json && ng-openapi-gen --config ng-openapi-gen.crud.json",
+    "api:incidents": "cp ../fbmcp-crud/monitoring/docs/api/monitoring.openapi.json api/crud-monitoring.openapi.json && ng-openapi-gen --config ng-openapi-gen.incidents.json"
   },
   "private": true,
   "packageManager": "npm@11.12.1",

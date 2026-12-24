@@ -4,6 +4,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
+import { PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
 import { SandboxService } from '../sandbox/sandbox-service';
 
@@ -24,6 +25,7 @@ export interface SettingsAccess {
   sandbox: boolean;
   admin: boolean;
   ai: boolean;
+  incidents?: boolean;
 }
 
 /** The menu: related pages under one title. A group with no link left for this user is not listed. */
@@ -38,7 +40,13 @@ export function settingsGroups(a: SettingsAccess): SettingsGroup[] {
         ...(a.sandbox ? [{ path: 'sandbox', label: 'Sandbox' }] : []),
       ],
     },
-    { title: 'Detection', links: [{ path: 'detection', label: 'Attention and limits' }] },
+    {
+      title: 'Detection',
+      links: [
+        { path: 'detection', label: 'Attention and limits' },
+        ...(a.incidents && a.admin ? [{ path: 'incidents', label: 'Incident management' }] : []),
+      ],
+    },
     { title: 'Reports', links: [{ path: 'reports', label: 'Automatic reports' }] },
     {
       title: 'Fleet',
@@ -171,7 +179,14 @@ export class SettingsPage {
   protected readonly sandbox = inject(SandboxService);
   /** The audit trail and Usage are for admins; the links show only for them. */
   protected readonly isAdmin = inject(Me).isAdmin;
+  protected readonly incidentsConfigured =
+    (inject(PORTAL_CONFIG, { optional: true })?.incidentsUrl ?? '') !== '';
   protected readonly groups = computed(() =>
-    settingsGroups({ sandbox: this.sandbox.visible(), admin: this.isAdmin(), ai: this.aiMode }),
+    settingsGroups({
+      sandbox: this.sandbox.visible(),
+      admin: this.isAdmin(),
+      ai: this.aiMode,
+      incidents: this.incidentsConfigured,
+    }),
   );
 }

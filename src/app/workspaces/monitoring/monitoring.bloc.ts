@@ -3,14 +3,18 @@
 
 import { AskPanel, explainQuestion } from '../../ai/ask-panel';
 import { computed, inject, Injectable, resource } from '@angular/core';
+import { Router } from '@angular/router';
 import { Bloc } from '../../core/bloc/bloc';
 import { History, historyOf, record, redo, undo } from '../../core/bloc/history';
 import { DataClock } from '../../core/data-clock';
 import { DetectionSettings } from '../../core/detection-settings';
+import { Me } from '../../core/me';
 import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { IncidentsRepository } from '../../data/incidents.repository';
 import { MlRepository } from '../../data/ml.repository';
 import { RunsRepository } from '../../data/runs.repository';
+import { IncidentCreator } from '../../incidents/incident-creator';
 import type {
   MlAnomalyDetectResponse,
   MlAttributionDriver,
@@ -18,6 +22,9 @@ import type {
   MlForecastPredictResponse,
   MlModelScoreResponse,
 } from '../../data/models/ml';
+import type { EntityIncidentBadge } from '../../data/models/incidents';
+import type { Row } from '../../data/models/records';
+import type { FleetTerminalCard } from '../../ui/widgets/fleet-grid';
 import { RequestCache } from '../../data/request-cache';
 import { Look, lookOf } from '../../look/look';
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
@@ -88,6 +95,11 @@ export type MonitoringEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<MonitoringConfig> }
   /** Asks the assistant what is behind the verdict; the workspace's chat opens with the answer. */
   | { type: 'explainPressed' }
+  /** Opens the create-incident dialog pre-filled from the current monitoring verdict and scope. */
+  | { type: 'openIncidentPressed' }
+  | { type: 'fleetIncidentOpened'; card: FleetTerminalCard }
+  | { type: 'incidentViewed'; incidentId: string }
+  | { type: 'rowIncidentOpened'; row: Row }
   | { type: 'scaleSet'; scale: MonitoringUi['scale'] }
   | { type: 'fleetFilterSet'; filter: MonitoringUi['fleetFilter'] }
   | { type: 'fleetSearchTyped'; query: string }
@@ -133,6 +145,39 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly drill = inject(DrillContext);
   private readonly ml = inject(MlRepository);
   private readonly runs = inject(RunsRepository);
+  private readonly me = inject(Me, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+  private readonly incidentsRepo = inject(IncidentsRepository, { optional: true });
+  private readonly incidentCreator = inject(IncidentCreator);
+
+  private readonly incidentConfig = resource({
+    params: () => {
+      const slug = this.workspace().slug;
+      return this.incidentsRepo?.available && slug ? slug : undefined;
+    },
+    loader: ({ params }) => this.incidentsRepo!.config(params).catch(() => null),
+  });
+
+  readonly incidentsEnabled = computed(
+    () => !!this.incidentsRepo?.available && this.incidentConfig.value()?.enabled === true,
+  );
+
+  private readonly incidentSummary = resource({
+    params: () => (this.incidentsEnabled() ? this.workspace().slug : undefined),
+    loader: ({ params }) => this.incidentsRepo!.summary(params).catch(() => null),
+  });
+
+  readonly activeIncidentsByEntity = computed((): ReadonlyMap<string, EntityIncidentBadge> => {
+    const map = new Map<string, EntityIncidentBadge>();
+    for (const b of this.incidentSummary.value()?.activeByEntity ?? []) {
+      map.set(b.entity, b);
+    }
+    return map;
+  });
+
+  readonly canOpenIncident = computed(
+    () => this.incidentsEnabled() && (this.me?.canChangeWorkflows() ?? false),
+  );
 
   readonly workspace = computed(() => this.state().workspace);
   /** The built-in values, then the portal-wide settings (Settings › Detection), then what the dashboard is given. */
@@ -562,6 +607,80 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     if (event.type === 'explainPressed') {
       const v = this.verdict();
       void this.askPanel.ask(explainQuestion(v.headline, v.sub));
+      return;
+    }
+    if (event.type === 'openIncidentPressed') {
+      const ws = this.workspace();
+      const v = this.verdict();
+      const scope = this.url();
+      const severity = v.tone === 'danger' ? 'critical' : v.tone === 'warn' ? 'high' : 'medium';
+      this.incidentCreator.open({
+        workspaceSlug: ws.slug,
+        title: v.headline,
+        description: v.sub ?? '',
+        severity,
+        evidence: [
+          {
+            kind: scope.entity ? 'terminal' : 'attention_signal',
+            workflowId: scope.workflows[0] ?? ws.workflows[0]?.dto.id ?? null,
+            entity: scope.entity ?? null,
+            timeFrom: new Date(this.fromSec() * 1000).toISOString(),
+            timeTo: new Date(this.toSec() * 1000).toISOString(),
+            summary: v.headline,
+            deepLinkQuery: typeof location !== 'undefined' ? location.search : null,
+          },
+        ],
+      });
+      return;
+    }
+    if (event.type === 'fleetIncidentOpened') {
+      const ws = this.workspace();
+      const c = event.card;
+      const ratioText = c.ratio !== null ? `${c.ratio.toFixed(1)}× usual` : c.state;
+      const title = `${ws.entityLabel} ${c.terminal}: ${ratioText} (${c.events24h} events / 24h)`;
+      this.incidentCreator.open({
+        workspaceSlug: ws.slug,
+        title,
+        severity: c.state === 'critical' ? 'critical' : 'high',
+        evidence: [
+          {
+            kind: 'terminal',
+            workflowId: c.worstWorkflow ?? ws.workflows[0]?.dto.id ?? null,
+            entity: c.terminal,
+            timeFrom: new Date(this.fromSec() * 1000).toISOString(),
+            timeTo: new Date(this.toSec() * 1000).toISOString(),
+            summary: title,
+            deepLinkQuery: `?entity=${encodeURIComponent(c.terminal)}`,
+          },
+        ],
+      });
+      return;
+    }
+    if (event.type === 'incidentViewed') {
+      void this.router?.navigate(['/w', this.workspace().slug, 'incidents', event.incidentId]);
+      return;
+    }
+    if (event.type === 'rowIncidentOpened') {
+      const ws = this.workspace();
+      const r = event.row;
+      const snippet = (r.raw || '').slice(0, 120);
+      this.incidentCreator.open({
+        workspaceSlug: ws.slug,
+        title: `${r.terminal ? `${r.terminal}: ` : ''}${r.workflow} event #${r.id}`,
+        description: r.raw ?? '',
+        severity: 'high',
+        evidence: [
+          {
+            kind: 'record',
+            workflowId: r.workflow,
+            entity: r.terminal ?? null,
+            recordId: String(r.id),
+            timeFrom: r.ts ?? null,
+            summary: snippet || `Row #${r.id}`,
+            deepLinkQuery: `?row=${encodeURIComponent(String(r.id))}`,
+          },
+        ],
+      });
       return;
     }
     // A new scope drops what was picked inside the old one.
