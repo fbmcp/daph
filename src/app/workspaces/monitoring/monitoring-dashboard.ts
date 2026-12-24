@@ -271,6 +271,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
                 }
               </div>
               <app-facet-panel
+                [embedded]="true"
                 [title]="bloc.facetLabel()"
                 subtitle="Click a value to filter everything"
                 [rows]="bloc.facetRows()"
@@ -367,15 +368,12 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
       flex-direction: column;
       overflow: hidden;
     }
-    .tech-panel app-facet-panel {
-      border: 0;
-      box-shadow: none;
-    }
     .tech-tabs {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      padding: var(--sp-4) var(--sp-4) 0;
+      padding: var(--sp-4);
+      border-bottom: 1px solid var(--line);
     }
     .tech-tabs button {
       border: 1px solid var(--line);

@@ -138,6 +138,7 @@ import { RealEstateBloc } from './real-estate.bloc';
             </div>
           </div>
           <app-facet-panel
+            [embedded]="true"
             [title]="'Top ' + plural(bloc.geoLabel()).toLowerCase()"
             subtitle="Click any location to drill down into districts, towns &amp; transactions"
             [rows]="bloc.geoRows()"
@@ -192,6 +193,7 @@ import { RealEstateBloc } from './real-estate.bloc';
             }
           </div>
           <app-facet-panel
+            [embedded]="true"
             [title]="'Median price by ' + bloc.compLabel().toLowerCase()"
             subtitle="Click any bar to cross-filter sales"
             [rows]="bloc.compRows()"
@@ -288,21 +290,18 @@ import { RealEstateBloc } from './real-estate.bloc';
       flex-direction: column;
       overflow: hidden;
     }
-    .geo-panel app-facet-panel,
-    .comp-panel app-facet-panel {
-      border: 0;
-      box-shadow: none;
-    }
     .geo-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 10px 14px 0;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
       flex-wrap: wrap;
     }
     .pad-tabs {
-      padding: 10px 14px 0;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
     }
     .tab-row {
       display: flex;

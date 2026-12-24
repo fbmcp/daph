@@ -437,6 +437,7 @@ import { HotelsBloc } from './hotels.bloc';
                   }
                 </div>
                 <app-facet-panel
+                  [embedded]="true"
                   [title]="'Revenue by ' + (bloc.mixDim()?.label ?? '')"
                   subtitle="Click any segment to cross-filter"
                   [rows]="bloc.mixRows()"
@@ -461,6 +462,7 @@ import { HotelsBloc } from './hotels.bloc';
                   }
                 </div>
                 <app-facet-panel
+                  [embedded]="true"
                   [title]="'Cancellation rate by ' + (bloc.riskDim()?.label ?? '')"
                   subtitle="Share of bookings canceled (%) · click to slice"
                   [rows]="bloc.riskRows()"
@@ -1203,16 +1205,12 @@ import { HotelsBloc } from './hotels.bloc';
       flex-direction: column;
       overflow: hidden;
     }
-    .mix-panel app-facet-panel,
-    .cancel-panel app-facet-panel {
-      border: 0;
-      box-shadow: none;
-    }
     .tab-row {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 10px 14px 0;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
     }
     .tab-row button {
       border: 1px solid var(--line);

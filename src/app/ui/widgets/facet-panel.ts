@@ -22,7 +22,7 @@ export interface FacetRow {
   selector: 'app-facet-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="panel facet">
+    <section class="facet" [class.panel]="!embedded()">
       <header class="f-head">
         <div>
           <h3>{{ title() }}</h3>
@@ -237,6 +237,8 @@ export class FacetPanel {
   readonly limit = input(8);
   readonly emptyText = input('No values in current slice.');
   readonly footnote = input<string | undefined>(undefined);
+  /** Omit the outer card border when already hosted inside a `.panel` wrapper. */
+  readonly embedded = input(false);
   readonly pick = output<string>();
 
   protected readonly query = signal('');
