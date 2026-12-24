@@ -75,6 +75,15 @@ describe('home model', () => {
     expect(s.issues).toEqual([]);
   });
 
+  it('surfaces a mid-window spike on Home even when the final 24h is calm', () => {
+    const s = summarize(ws(['errors'], 'monitoring'), [
+      card('errors', [50, 50, 50, 50, 600, 50, 50], 55),
+    ]);
+    expect(s.issues.length).toBe(1);
+    expect(s.issues[0]!.text).toContain('errors spiked to 600 in one day');
+    expect(s.issues[0]!.why).toContain('12.0× usual day');
+  });
+
   it('falls back to stored events for a monitoring workspace with no activity in the last 14 days', () => {
     const s = summarize(ws(['a'], 'monitoring'), [card('a', [0, 0], 0, true)], undefined, [
       total('a', 4200, '2025-01-01T00:00:00Z', '2025-06-30T00:00:00Z'),

@@ -3,7 +3,18 @@
 
 import { ChartData } from '../../charts/time-chart';
 import { plural } from '../../core/dataset';
+import type {
+  MlAnomalyDetectRequest,
+  MlAnomalyPointResult,
+  MlAttributionExplainRequest,
+  MlAttributionExplainResponse,
+  MlDimensionSlice,
+  MlForecastPredictRequest,
+  MlModelScoreRequest,
+} from '../../data/models/ml';
 import type { DayTotal, WorkflowOverview } from '../../data/overview';
+import type { Run } from '../../data/models/runs';
+import type { DrillRange } from '../shared/drill-context';
 import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
 import {
   compareToUsual,
@@ -321,10 +332,12 @@ export function buildFleetCards(
   });
 }
 
-/** Summarizes the overall fleet verdict in one crisp NOC sentence. */
+/** Summarizes the overall fleet verdict in one crisp NOC sentence, aware of window anomalies & cold-start baselines. */
 export function buildMonitoringVerdict(
   ws: WorkspaceDef,
   cards: readonly FleetTerminalCard[],
+  mlAnomalies: readonly MlAnomalyPointResult[] = [],
+  baselineDaysCount?: number,
 ): MonitoringVerdict {
   const crit = cards.filter((c) => c.state === 'critical');
   const elev = cards.filter((c) => c.state === 'elevated');
@@ -349,6 +362,26 @@ export function buildMonitoringVerdict(
       sub: `Compare against the 14-day baseline and click any dimension to cross-filter.`,
     };
   }
+
+  const windowAnomalies = mlAnomalies.filter((p) => p.is_anomaly && p.direction !== 'normal');
+  if (windowAnomalies.length) {
+    const worst = [...windowAnomalies].sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0]!;
+    const peakDay = worst.ts.slice(0, 10);
+    return {
+      tone: 'warn',
+      headline: `Latest day within baseline — ${windowAnomalies.length} seasonal ${windowAnomalies.length === 1 ? 'anomaly' : 'anomalies'} in this window`,
+      sub: `Strongest shift on ${peakDay}. Click an anomaly chip below the chart to zoom straight to that day.`,
+    };
+  }
+
+  if (baselineDaysCount !== undefined && baselineDaysCount < 3 && cards.length > 0) {
+    return {
+      tone: 'ok',
+      headline: `Baseline building (${baselineDaysCount === 0 ? 'initial' : baselineDaysCount + 'd'} history across ${cards.length} ${units})`,
+      sub: 'More days of data are needed before baseline comparisons are reliable. Click any tile to inspect raw logs.',
+    };
+  }
+
   return {
     tone: 'ok',
     headline: cards.length
@@ -511,4 +544,272 @@ export function facetFootnote(res: AnalyticsResult | undefined, label: string): 
   return missing > 0
     ? `${COUNT.format(missing)} events without ${label.toLowerCase()} (not shown)`
     : undefined;
+}
+
+/**
+ * Builds a domain-agnostic attribution request anchored to the ingested data dates (not wall-clock time).
+ * - On the default window: compares the latest data day (`terminals24h`, anchored to DataClock) vs. `terminalBaseline`.
+ * - On a custom/zoomed window: compares the selected window's per-day average (`fleetDaily`) vs. `terminalBaseline`.
+ */
+export function buildMonitoringAttributionRequest(
+  overviews: readonly WorkflowOverview[],
+  activeIds: readonly string[],
+  fleetDaily: readonly DayTotal[] = [],
+  customRange?: { fromIso?: string; toIso?: string; custom: boolean },
+): MlAttributionExplainRequest | null {
+  const active = new Set(activeIds);
+  const baseline: MlDimensionSlice[] = [];
+  const current: MlDimensionSlice[] = [];
+
+  for (const ov of overviews) {
+    if (!active.has(ov.workflow)) continue;
+    const daysDivisor = baselineDays(ov);
+    for (const t of ov.terminalBaseline) {
+      if (t.count > 0) {
+        baseline.push({
+          dimensions: { workflow: ov.workflow, terminal: t.terminal },
+          value: t.count / daysDivisor,
+        });
+      }
+    }
+  }
+
+  if (customRange?.custom && fleetDaily.length) {
+    const days = new Set<string>();
+    const sums = new Map<string, { workflow: string; terminal: string; total: number }>();
+    for (const row of fleetDaily) {
+      if (!row.workflow || !row.terminal || !active.has(row.workflow)) continue;
+      if (row.day) days.add(row.day);
+      const key = `${row.workflow}\0${row.terminal}`;
+      const entry = sums.get(key) ?? { workflow: row.workflow, terminal: row.terminal, total: 0 };
+      entry.total += Number(row.matched ?? 0);
+      sums.set(key, entry);
+    }
+    const numDays = Math.max(1, days.size);
+    for (const entry of sums.values()) {
+      if (entry.total > 0) {
+        current.push({
+          dimensions: { workflow: entry.workflow, terminal: entry.terminal },
+          value: entry.total / numDays,
+        });
+      }
+    }
+  } else {
+    for (const ov of overviews) {
+      if (!active.has(ov.workflow)) continue;
+      for (const t of ov.terminals24h) {
+        if (t.count > 0) {
+          current.push({ dimensions: { workflow: ov.workflow, terminal: t.terminal }, value: t.count });
+        }
+      }
+    }
+  }
+
+  if (!baseline.length && !current.length) return null;
+  return {
+    baseline,
+    current,
+    max_combination_size: 2,
+    min_support: 5,
+    top_k: 6,
+    deduplicate_redundant: true,
+  };
+}
+
+/** Formats a data-anchored title for the ML attribution card (using ingested data dates, never wall-clock). */
+export function formatMonitoringAttributionTitle(
+  dailyTotals: readonly DayTotal[],
+  customRange?: { fromIso?: string; toIso?: string; custom: boolean },
+  dataClockSec?: number,
+): string {
+  if (customRange?.custom && customRange.fromIso && customRange.toIso) {
+    const fromDay = customRange.fromIso.slice(0, 10);
+    const toDay = customRange.toIso.slice(0, 10);
+    const span = fromDay === toDay ? fromDay : `${fromDay} – ${toDay}`;
+    return `Statistical drivers (${span} vs. usual day)`;
+  }
+  let latestDay = '';
+  for (const row of dailyTotals) {
+    if (row.day && row.day > latestDay) latestDay = row.day;
+  }
+  if (!latestDay && dataClockSec) {
+    latestDay = new Date(dataClockSec * 1000).toISOString().slice(0, 10);
+  }
+  return latestDay
+    ? `Statistical drivers (${latestDay} vs. usual day)`
+    : 'Statistical drivers (latest data day vs. usual day)';
+}
+
+/** Formats a short summary line for the ML attribution card header. */
+export function formatMonitoringAttributionSubtitle(
+  res: MlAttributionExplainResponse | null | undefined,
+): string {
+  if (!res || res.status !== 'ok') return '';
+  const sign = res.total_delta >= 0 ? '+' : '';
+  const delta = `${sign}${COMPACT.format(Math.round(res.total_delta))} vs. usual day`;
+  if (res.relative_change === null) return delta;
+  const pct = Math.round(res.relative_change * 100);
+  return `${delta} (${pct >= 0 ? '+' : ''}${pct}%)`;
+}
+
+/** Aggregates daily totals across the active workflows into sorted ISO time-series points. */
+function aggregateDailyPoints(
+  dailyTotals: readonly DayTotal[],
+  activeIds: readonly string[],
+): { ts: string; value: number }[] {
+  const active = new Set(activeIds);
+  const byDay = new Map<string, number>();
+  for (const row of dailyTotals) {
+    if (!row.day || (row.workflow && !active.has(row.workflow))) continue;
+    byDay.set(row.day, (byDay.get(row.day) ?? 0) + Number(row.matched ?? 0));
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, value]) => ({
+      ts: day.includes('T') ? day : `${day}T00:00:00Z`,
+      value,
+    }));
+}
+
+/** Builds a seasonality-aware anomaly detection request from the Monitoring daily totals. */
+export function buildMonitoringAnomalyRequest(
+  dailyTotals: readonly DayTotal[],
+  activeIds: readonly string[],
+): MlAnomalyDetectRequest | null {
+  const points = aggregateDailyPoints(dailyTotals, activeIds);
+  if (points.length < 8) return null;
+  return { points, method: 'auto', sensitivity: 3.5 };
+}
+
+/** Builds a 7-day volume forecast request from the Monitoring daily totals. */
+export function buildMonitoringForecastRequest(
+  dailyTotals: readonly DayTotal[],
+  activeIds: readonly string[],
+): MlForecastPredictRequest | null {
+  const points = aggregateDailyPoints(dailyTotals, activeIds);
+  if (points.length < 10) return null;
+  return { points, horizon: 7, method: 'auto', non_negative: true };
+}
+
+/** Builds a generic scoring payload from live fleet cards for any trained monitoring.* risk model. */
+export function buildMonitoringFleetScoreRequest(
+  fleet: readonly FleetTerminalCard[],
+): MlModelScoreRequest | null {
+  if (!fleet.length) return null;
+  return {
+    rows: fleet.map((c) => ({
+      entity_id: c.terminal,
+      features: {
+        events_24h: c.events24h,
+        usual_day: c.usualDay,
+        ratio: c.ratio ?? 0,
+        state: c.state,
+        worst_workflow: c.worstWorkflow ?? 'none',
+      },
+    })),
+    top_reasons: 3,
+  };
+}
+
+export interface LatestBatchWindow {
+  from: string;
+  to: string;
+  label: string;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Resolves the latest advancing ingest batch window `[from, to]` for a workspace's workflows.
+ * Ignores empty runs and older historical backfills (`lastEventAt` behind the high-water mark),
+ * and enforces a 24h minimum floor so frequent live runs stay stable.
+ */
+export function resolveLatestAdvancingBatch(
+  runs: readonly Run[],
+  workflowIds: readonly string[],
+): LatestBatchWindow | null {
+  const wfSet = new Set(workflowIds);
+  const valid = runs
+    .filter((r) => {
+      if (!wfSet.has(r.workflowId)) return false;
+      const st = r.status.toLowerCase();
+      if (st !== 'succeeded' && st !== 'completed') return false;
+      if (Number(r.rowCount ?? 0) <= 0) return false;
+      return !!(r.firstEventAt && r.lastEventAt);
+    })
+    .map((r) => ({
+      firstMs: Date.parse(r.firstEventAt!),
+      lastMs: Date.parse(r.lastEventAt!),
+    }))
+    .filter((r) => Number.isFinite(r.firstMs) && Number.isFinite(r.lastMs) && r.lastMs >= r.firstMs);
+
+  if (!valid.length) return null;
+
+  const highWaterMs = Math.max(...valid.map((r) => r.lastMs));
+  // Include runs at the high-water mark (within 24h so multi-workflow cycles group together)
+  const advancing = valid.filter((r) => r.lastMs >= highWaterMs - DAY_MS);
+  const minFirstMs = Math.min(...advancing.map((r) => r.firstMs));
+  const fromMs = Math.min(minFirstMs, highWaterMs - DAY_MS);
+
+  const fromIso = new Date(fromMs).toISOString();
+  const toIso = new Date(highWaterMs + 1000).toISOString();
+  const fromDay = fromIso.slice(0, 10);
+  const toDay = new Date(highWaterMs).toISOString().slice(0, 10);
+  const span = fromDay === toDay ? fromDay : `${fromDay} – ${toDay}`;
+
+  return {
+    from: fromIso,
+    to: toIso,
+    label: `Latest batch (${span})`,
+  };
+}
+
+const TONE_RANK: Record<'ok' | 'warn' | 'danger', number> = { ok: 0, warn: 1, danger: 2 };
+const maxTone = (a: 'ok' | 'warn' | 'danger', b: 'ok' | 'warn' | 'danger') =>
+  TONE_RANK[a] >= TONE_RANK[b] ? a : b;
+
+/**
+ * Computes subtle status dots for each Monitoring range preset (`batch`, `24h`, `7d`, `30d`, `90d`)
+ * so an anomaly earlier in the month is visible even while viewing a calm 24h slice.
+ */
+export function buildMonitoringRangeTones(
+  fleet: readonly FleetTerminalCard[],
+  mlAnomalies: readonly MlAnomalyPointResult[],
+  latestBatch: LatestBatchWindow | null,
+  dataClockSec: number,
+): Partial<Record<DrillRange | 'batch', 'ok' | 'warn' | 'danger'>> {
+  const tone24h: 'ok' | 'warn' | 'danger' = fleet.some((c) => c.state === 'critical')
+    ? 'danger'
+    : fleet.some((c) => c.state === 'elevated' || c.state === 'quiet')
+      ? 'warn'
+      : 'ok';
+
+  const anoms = mlAnomalies
+    .filter((p) => p.is_anomaly && p.direction !== 'normal')
+    .map((p) => ({
+      ms: Date.parse(p.ts),
+      tone: (Math.abs(p.score) >= 5 ? 'danger' : 'warn') as 'warn' | 'danger',
+    }))
+    .filter((a) => Number.isFinite(a.ms));
+
+  const toneIn = (fromMs: number, toMs: number, base: 'ok' | 'warn' | 'danger') => {
+    let t = base;
+    for (const a of anoms) {
+      if (a.ms >= fromMs && a.ms <= toMs) t = maxTone(t, a.tone);
+    }
+    return t;
+  };
+
+  const nowMs = dataClockSec * 1000;
+  const tones: Partial<Record<DrillRange | 'batch', 'ok' | 'warn' | 'danger'>> = {
+    '24h': tone24h,
+    '7d': toneIn(nowMs - 7 * DAY_MS, nowMs, tone24h),
+    '30d': toneIn(nowMs - 30 * DAY_MS, nowMs, tone24h),
+    '90d': toneIn(nowMs - 90 * DAY_MS, nowMs, tone24h),
+  };
+
+  if (latestBatch) {
+    tones.batch = toneIn(Date.parse(latestBatch.from), Date.parse(latestBatch.to), tone24h);
+  }
+  return tones;
 }

@@ -3,14 +3,18 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DayTotal, WorkflowOverview } from '../../data/overview';
+import type { Run } from '../../data/models/runs';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import {
   adaptiveMonitoringFacets,
   buildFleetCards,
+  buildMonitoringAttributionRequest,
   buildMonitoringKpis,
+  buildMonitoringRangeTones,
   buildMonitoringTimeline,
   buildMonitoringVerdict,
   DEFAULT_MONITORING_CONFIG,
+  resolveLatestAdvancingBatch,
 } from './monitoring-model';
 
 describe('monitoring-model', () => {
@@ -182,5 +186,92 @@ describe('monitoring-model', () => {
     expect(
       state({ ...DEFAULT_MONITORING_CONFIG, thresholds: { terminalMinExtra: 200 } }, lenient),
     ).toBe('critical');
+  });
+
+  it('normalizes terminalBaseline totals by baselineDays in ML attribution requests', () => {
+    const ov: WorkflowOverview = {
+      workflow: 'errors',
+      last24h: 300,
+      days: Array.from({ length: 14 }, (_, i) => ({
+        day: `2025-11-${String(i + 1).padStart(2, '0')}`,
+        matched: 100,
+      })),
+      terminals24h: [{ terminal: 'T1', count: 300 }],
+      terminalBaseline: [{ terminal: 'T1', count: 1400 }],
+    };
+    const req = buildMonitoringAttributionRequest([ov], ['errors']);
+    expect(req?.baseline).toEqual([{ dimensions: { workflow: 'errors', terminal: 'T1' }, value: 100 }]);
+    expect(req?.current).toEqual([{ dimensions: { workflow: 'errors', terminal: 'T1' }, value: 300 }]);
+  });
+
+  it('resolves latest advancing batch and ignores older historical backfills', () => {
+    const mk = (workflowId: string, firstEventAt: string, lastEventAt: string, rowCount = 100) =>
+      ({
+        workflowId,
+        status: 'succeeded',
+        rowCount,
+        firstEventAt,
+        lastEventAt,
+      }) as unknown as Run;
+
+    const batch = resolveLatestAdvancingBatch(
+      [
+        // Newer-created backfill of September (older data) should be ignored
+        mk('monitoring-crashes', '2025-09-01T00:00:00Z', '2025-09-30T23:00:00Z', 500),
+        // Advancing November monthly batch
+        mk('monitoring-crashes', '2025-11-01T00:00:00Z', '2025-11-30T23:00:00Z', 1200),
+        // Empty run ignored
+        mk('monitoring-crashes', '2025-12-05T00:00:00Z', '2025-12-05T01:00:00Z', 0),
+      ],
+      ['monitoring-crashes'],
+    );
+    expect(batch?.label).toBe('Latest batch (2025-11-01 – 2025-11-30)');
+  });
+
+  it('surfaces window anomalies and cold-start baseline in verdict and range tones', () => {
+    const healthyCards = [
+      {
+        terminal: 'T1',
+        state: 'healthy' as const,
+        events24h: 100,
+        usualDay: 100,
+        ratio: 1,
+        worstWorkflow: null,
+        spark: [100],
+      },
+    ];
+    // Cold start (<3 baseline days) -> Baseline building
+    const cold = buildMonitoringVerdict(ws, healthyCards, [], 1);
+    expect(cold.headline).toContain('Baseline building');
+
+    // Calm latest day + seasonal anomaly 10 days ago -> amber verdict + range dots
+    const anomaly = {
+      ts: '2025-11-20T00:00:00Z',
+      value: 800,
+      expected: 100,
+      lower: 50,
+      upper: 150,
+      seasonal: 0,
+      trend: 100,
+      score: 7.5,
+      is_anomaly: true,
+      direction: 'high' as const,
+      top_features: [],
+    };
+    const verdict = buildMonitoringVerdict(ws, healthyCards, [anomaly], 14);
+    expect(verdict.tone).toBe('warn');
+    expect(verdict.headline).toContain('1 seasonal anomaly');
+
+    const clockSec = Math.floor(Date.parse('2025-11-30T23:00:00Z') / 1000);
+    const batch = {
+      from: '2025-11-01T00:00:00.000Z',
+      to: '2025-11-30T23:00:01.000Z',
+      label: 'Latest batch',
+    };
+    const tones = buildMonitoringRangeTones(healthyCards, [anomaly], batch, clockSec);
+    expect(tones['24h']).toBe('ok');
+    expect(tones['7d']).toBe('ok');
+    expect(tones['30d']).toBe('danger');
+    expect(tones.batch).toBe('danger');
   });
 });

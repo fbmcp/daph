@@ -11,8 +11,10 @@ import type { WorkflowDto } from '../../api/generated/models';
 import { DataClock } from '../../core/data-clock';
 import { WorkflowGroupStore } from '../../core/workflow-group-store';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { MlRepository } from '../../data/ml.repository';
 import { RecordsRepository } from '../../data/records.repository';
 import { RulesRepository } from '../../data/rules.repository';
+import { RunsRepository } from '../../data/runs.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { Me } from '../../core/me';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
@@ -84,7 +86,17 @@ describe('MonitoringDashboard', () => {
           provide: RecordsRepository,
           useValue: { rows: async () => ({ items: [], total: 0 }) },
         },
+        {
+          provide: MlRepository,
+          useValue: {
+            status: async () => ({ configured: false, reachable: false, version: null }),
+          },
+        },
         { provide: RulesRepository, useValue: { rules: async () => [] } },
+        {
+          provide: RunsRepository,
+          useValue: { history: async () => ({ items: [], page: 1, pageSize: 50, total: 0 }) },
+        },
       ],
     });
     TestBed.overrideComponent(MonitoringDashboard, {

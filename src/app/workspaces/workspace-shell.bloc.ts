@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { HousesRepository } from '../data/houses.repository';
@@ -54,6 +55,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly shared = inject(WorkspaceStore);
   private readonly repo = inject(WorkflowsRepository);
   private readonly cache = inject(RequestCache);
+  private readonly clock = inject(DataClock);
   private readonly me = inject(Me);
   private readonly drill = inject(DrillContext);
   private readonly assist = inject(AssistService);
@@ -101,13 +103,14 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     return scopeOf(
       { title: ws.title, preset: ws.preset, workflowIds: ruleWorkflowIds(ws) },
       {
-        range: d.range,
+        range: d.range ?? ws.defaultRange,
         from: d.from,
         to: d.to,
         workflows: d.workflows,
         entity: d.entity,
         filters: d.filters,
       },
+      this.clock.at(),
     );
   });
   readonly canUpload = computed(

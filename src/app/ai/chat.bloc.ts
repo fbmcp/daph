@@ -3,7 +3,9 @@
 
 import { computed, effect, inject, Injectable, resource, signal } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import { DataClock } from '../core/data-clock';
 import { UsageTracker } from '../core/usage';
+import { iso } from '../dashboards/tile-data';
 import { AssistRepository } from '../data/assist.repository';
 import { AssistantRepository } from '../data/assistant.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
@@ -90,6 +92,7 @@ function initial(): ChatState {
 @Injectable({ providedIn: 'root' })
 export class ChatBloc extends Bloc<ChatEvent, ChatState> {
   private readonly assist = inject(AssistRepository);
+  private readonly clock = inject(DataClock);
   private readonly usage = inject(UsageTracker);
   private readonly assistant = inject(AssistantRepository);
   private readonly reportsRepo = inject(ReportDocumentsRepository);
@@ -314,7 +317,7 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
         dashboard,
         state.conversationId,
         abort.signal,
-        { scope: state.scope },
+        { scope: state.scope, dataClock: iso(this.clock.at()) },
       )) {
         this.add({ type: 'answered', run, event });
       }

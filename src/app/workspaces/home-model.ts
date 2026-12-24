@@ -7,6 +7,7 @@ import {
   AttentionItem,
   compareToUsual,
   Comparison,
+  DEFAULT_THRESHOLDS,
   eventSignals,
   ruleSignals,
   TERMINAL_SHARE,
@@ -81,14 +82,68 @@ function rowNounOf(ws: WorkspaceDef): string {
   return PRESET_ROW_NOUN[ws.preset] ?? 'records';
 }
 
+const RECENT_COUNT = new Intl.NumberFormat();
+
+/**
+ * Flags the worst historical spike day inside a workflow's recent `days` window when its final 24h is calm.
+ * Ensures monthly/batch ingests with a mid-month outage do not appear as "No spikes" on Home.
+ */
+export function recentWindowSignals(
+  cards: readonly WorkflowCard[],
+  alreadyFlagged: ReadonlySet<string> = new Set(),
+): AttentionItem[] {
+  const out: AttentionItem[] = [];
+  for (const c of cards) {
+    if (c.timed === false || alreadyFlagged.has(c.id)) continue;
+    const days = c.days ?? [];
+    if (days.length < 4) continue;
+    const sorted = [...days].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median =
+      sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    const peak = sorted[sorted.length - 1]!;
+    const t = c.thresholds ?? DEFAULT_THRESHOLDS;
+    const extra = peak - median;
+    if (extra < t.eventsMinExtra) continue;
+    const ratio = median > 0 ? peak / median : t.eventsRatio;
+    if (median > 0 && ratio < t.eventsRatio) continue;
+    out.push({
+      kind: 'events',
+      score: ratio * 0.9, // slightly below live final-24h spikes of the same ratio
+      short: median > 0 ? `${ratio.toFixed(1)}× peak` : `${RECENT_COUNT.format(Math.round(peak))} peak`,
+      text: `${c.id} spiked to ${RECENT_COUNT.format(Math.round(peak))} in one day`,
+      why:
+        median > 0
+          ? `${ratio.toFixed(1)}× usual day (${RECENT_COUNT.format(Math.round(median))}) in recent data`
+          : `${RECENT_COUNT.format(Math.round(peak))} events in one day in recent data`,
+      spark: [...days, c.last24h],
+      link: { path: ['/workflows', c.id] },
+    });
+  }
+  return out;
+}
+
 /** The event and rule signals of some workflows. */
 export function signalsOf(
   cards: readonly WorkflowCard[],
   terminalShare: number = TERMINAL_SHARE,
   includeEvents = true,
 ): AttentionItem[] {
+  const flaggedWfs = new Set<string>();
+  const liveEvents: AttentionItem[] = [];
+  if (includeEvents) {
+    for (const c of cards) {
+      const items = eventSignals(c, terminalShare);
+      if (items.length) {
+        flaggedWfs.add(c.id);
+        liveEvents.push(...items);
+      }
+    }
+  }
+  const recentEvents = includeEvents ? recentWindowSignals(cards, flaggedWfs) : [];
   return [
-    ...(includeEvents ? cards.map((c) => eventSignals(c, terminalShare)) : []),
+    ...liveEvents,
+    ...recentEvents,
     ...cards.flatMap((c) => c.rules.map((r) => ruleSignals(r))),
   ]
     .flat()

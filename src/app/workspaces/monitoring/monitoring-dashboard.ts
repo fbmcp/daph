@@ -12,6 +12,9 @@ import { WorkflowPicker } from '../../workflow-picker/workflow-picker';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { FleetGrid } from '../../ui/widgets/fleet-grid';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
+import { MlAttributionCard } from '../../ui/widgets/ml-attribution-card';
+import { MlRiskTable } from '../../ui/widgets/ml-risk-table';
+import { MlTimelineInsights } from '../../ui/widgets/ml-timeline-insights';
 import { VerdictBanner } from '../../ui/widgets/verdict-banner';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { GroupFilter } from '../shared/group-filter';
@@ -34,6 +37,9 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
     DrillBreadcrumbBar,
     VerdictBanner,
     KpiRibbon,
+    MlAttributionCard,
+    MlRiskTable,
+    MlTimelineInsights,
     TimeChart,
     FleetGrid,
     FacetPanel,
@@ -57,9 +63,12 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [canForward]="bloc.canForward()"
         [showReset]="true"
         [canReset]="bloc.canReset()"
+        [latestBatch]="bloc.latestBatch()"
+        [rangeTones]="bloc.rangeTones()"
         (back)="bloc.add({ type: 'steppedBack' })"
         (forward)="bloc.add({ type: 'steppedForward' })"
         (resetAll)="bloc.add({ type: 'resetPressed' })"
+        (latestBatchPick)="bloc.add({ type: 'latestBatchPicked', from: $event.from, to: $event.to })"
       >
         <!-- The pickers already show the picked workflows, so the bar draws no chips for them. -->
         @if (bloc.hasGroups()) {
@@ -104,6 +113,14 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [looks]="bloc.kpiLooks()"
         (pick)="bloc.add({ type: 'kpiPicked', id: $event })"
       />
+      @if (bloc.mlDrivers().length) {
+        <app-ml-attribution-card
+          [title]="bloc.mlDriverTitle()"
+          [subtitle]="bloc.mlDriverSubtitle()"
+          [drivers]="bloc.mlDrivers()"
+          (pick)="bloc.add({ type: 'mlDriverPicked', driver: $event })"
+        />
+      }
     </section>
 
     <!-- 01: the main chart, full width. -->
@@ -149,6 +166,11 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           <p class="muted empty">No events in this time window.</p>
         }
       </div>
+      <app-ml-timeline-insights
+        [anomalies]="bloc.mlAnomalies()"
+        [forecast]="bloc.mlForecast()"
+        (anomalyPick)="bloc.add({ type: 'mlAnomalyPicked', ts: $event })"
+      />
     </section>
 
     <!-- 02: where the events come from, one view at a time. -->
@@ -186,6 +208,14 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
 
       @switch (bloc.ui().breakdown) {
         @case ('fleet') {
+          @if (bloc.mlRiskScores().length) {
+            <app-ml-risk-table
+              title="Predicted risk"
+              [entityLabel]="plural(bloc.workspace().entityLabel).toLowerCase()"
+              [scores]="bloc.mlRiskScores()"
+              (pick)="bloc.add({ type: 'sourceToggled', source: $event.entity_id })"
+            />
+          }
           <app-fleet-grid
             [many]="plural(bloc.workspace().entityLabel)"
             [cards]="bloc.fleet()"

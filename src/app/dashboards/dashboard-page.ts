@@ -359,6 +359,7 @@ const SLOT_SPAN = Math.ceil((220 + GRID_GAP) / ROW_PX);
       <app-ai-chat
         [class.hidden]="collapsed()"
         [dashboard]="context()"
+        [scope]="bloc.scope()"
         [kept]="bloc.tileIds()"
         (keep)="keep($event)"
         (reveal)="reveal($event)"

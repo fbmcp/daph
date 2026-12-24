@@ -8,6 +8,7 @@ import { Bloc } from '../core/bloc/bloc';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 import { DataClock } from '../core/data-clock';
+import { iso } from '../dashboards/tile-data';
 import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
 import type { DashboardTile } from '../data/dashboard-types';
@@ -566,7 +567,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       null,
       conversation,
       signal,
-      extras,
+      { dataClock: iso(this.clock.at()), ...extras },
     ) as AsyncIterable<AssistEvent>) {
       if (ev.type === 'text') text += ev.delta;
       else if (ev.type === 'tile') tiles.push(ev.tile);

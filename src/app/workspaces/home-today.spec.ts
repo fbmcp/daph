@@ -108,7 +108,7 @@ describe('Home, Today', () => {
   it('is left out for property sales without houses', async () => {
     const el = await open('real-estate', null);
     expect(el.querySelector('#look-title')).toBeNull();
-    expect(el.textContent).toContain('01 · Workspaces');
+    expect(el.textContent).toContain('02 · Workspaces');
     expect(el.textContent).not.toContain('No spikes');
   });
 
@@ -149,6 +149,6 @@ describe('Home, Today', () => {
   it('keeps reporting spikes for monitoring workspaces', async () => {
     const el = await open('monitoring', null);
     expect(el.querySelector('.quiet')!.textContent).toContain('No spikes.');
-    expect(el.textContent).toContain('02 · Workspaces');
+    expect(el.textContent).toContain('03 · Workspaces');
   });
 });

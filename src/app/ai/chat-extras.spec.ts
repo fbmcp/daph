@@ -3,6 +3,7 @@
 
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataClock } from '../core/data-clock';
 import { UsageTracker } from '../core/usage';
 import { AssistRepository } from '../data/assist.repository';
 import { AssistantRepository } from '../data/assistant.repository';
@@ -31,14 +32,17 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
 };
 
+const DATA_END = Date.parse('2025-12-05T14:00:00Z') / 1000;
+
 function setup() {
   sessionStorage.clear();
   localStorage.clear();
-  const extras: { scope?: ScopeContext | null }[] = [];
+  const extras: { scope?: ScopeContext | null; dataClock?: string }[] = [];
   const rated: unknown[] = [];
   const created: { title: string; blocks: { type: string }[] }[] = [];
   TestBed.configureTestingModule({
     providers: [
+      { provide: DataClock, useValue: { at: () => DATA_END } },
       {
         provide: AssistRepository,
         useValue: {
@@ -51,7 +55,7 @@ function setup() {
             _d: unknown,
             _c: string,
             _s: AbortSignal,
-            x: { scope?: ScopeContext | null },
+            x: { scope?: ScopeContext | null; dataClock?: string },
           ) => {
             extras.push(x);
             return answer();
@@ -95,6 +99,7 @@ describe('the chat in a workspace', () => {
     chat.add({ type: 'asked', question: 'How many errors?', dashboard: null });
     await settle();
     expect(extras[0].scope).toEqual(scope);
+    expect(extras[0].dataClock).toBe('2025-12-05T14:00:00.000Z');
   });
 
   it('rates an answer with its question, model and vertical', async () => {

@@ -7,7 +7,9 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { MlRepository } from '../../data/ml.repository';
 import { RulesRepository } from '../../data/rules.repository';
+import { RunsRepository } from '../../data/runs.repository';
 import { DataClock } from '../../core/data-clock';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
@@ -31,6 +33,7 @@ function setup() {
     setState: vi.fn((state: DrillState) => url.set(state)),
     patch: vi.fn((part: Partial<DrillState>) => url.set({ ...url(), ...part })),
     setEntity: vi.fn(),
+    setWorkflows: vi.fn(),
   };
   const analytics = {
     workflowOverviews: async () => [
@@ -42,7 +45,13 @@ function setup() {
         terminalBaseline: [],
       },
     ],
-    dayTotals: async () => [],
+    dayTotals: async () =>
+      Array.from({ length: 12 }, (_, i) => ({
+        workflow: 'crashes',
+        terminal: null,
+        day: `2026-12-${String(i + 1).padStart(2, '0')}`,
+        matched: i === 11 ? 500 : 40,
+      })),
     query: async () => ({
       rows: [{ keys: ['Cash'], count: 4, values: { n: 4 } }],
       overall: {},
@@ -56,7 +65,136 @@ function setup() {
       { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
       detectionStub,
       { provide: AnalyticsRepository, useValue: analytics },
+      {
+        provide: MlRepository,
+        useValue: {
+          status: async () => ({ configured: true, reachable: true, version: '0.1.0' }),
+          explainAttribution: async () => ({
+            status: 'ok',
+            reason: null,
+            baseline_total: 0,
+            current_total: 500,
+            total_delta: 500,
+            relative_change: null,
+            drivers: [
+              {
+                dimensions: { workflow: 'crashes', terminal: 'T1' },
+                combination_size: 2,
+                baseline_value: 0,
+                current_value: 500,
+                delta: 500,
+                delta_share: 1,
+                baseline_share: 0,
+                current_share: 1,
+                lift: null,
+                share_lift: null,
+                is_new: true,
+                score: 2,
+              },
+            ],
+          }),
+          detectAnomalies: async () => ({
+            status: 'ok',
+            entities: [
+              {
+                entity_id: '_default',
+                status: 'ok',
+                reason: null,
+                method_used: 'ewma',
+                seasonal_period_used: null,
+                total_points: 12,
+                anomaly_count: 1,
+                points: [
+                  {
+                    ts: '2026-12-12T00:00:00Z',
+                    value: 500,
+                    expected: 40,
+                    lower: 20,
+                    upper: 60,
+                    seasonal: null,
+                    trend: null,
+                    score: 12,
+                    is_anomaly: true,
+                    direction: 'high',
+                    top_features: [],
+                  },
+                ],
+              },
+            ],
+          }),
+          predictForecast: async () => ({
+            status: 'ok',
+            entities: [
+              {
+                entity_id: '_default',
+                status: 'ok',
+                reason: null,
+                method_used: 'linear',
+                seasonal_period_used: null,
+                history_points: 12,
+                backtest_mae: 5,
+                backtest_mape: 0.1,
+                forecast: [{ ts: '2026-12-13T00:00:00Z', p10: 30, p50: 45, p90: 60 }],
+              },
+            ],
+          }),
+          listModels: async () => [
+            {
+              model_id: 'monitoring.terminal-risk',
+              version: 1,
+              algorithm_used: 'gbdt',
+              trained_at: '2026-12-12T00:00:00Z',
+              schema_hash: 'abc',
+              feature_names: ['events_24h'],
+              metrics: {
+                roc_auc: 0.92,
+                pr_auc: 0.9,
+                brier_score: 0.08,
+                positive_rate_train: 0.3,
+                positive_rate_val: 0.3,
+                train_rows: 100,
+                val_rows: 20,
+              },
+              feature_stats: [],
+              metadata: { vertical: 'monitoring' },
+            },
+          ],
+          scoreModel: async () => ({
+            status: 'ok',
+            model_id: 'monitoring.terminal-risk',
+            version: 1,
+            schema_warnings: [],
+            scores: [
+              {
+                entity_id: 'T1',
+                score: 0.91,
+                risk_band: 'high',
+                reasons: [{ feature: 'events_24h', value: 500, impact: 0.45 }],
+              },
+            ],
+          }),
+        },
+      },
       { provide: RulesRepository, useValue: { rules: async () => [] } },
+      {
+        provide: RunsRepository,
+        useValue: {
+          history: async () => ({
+            items: [
+              {
+                workflowId: 'crashes',
+                status: 'succeeded',
+                rowCount: 1200,
+                firstEventAt: '2026-12-01T00:00:00Z',
+                lastEventAt: '2026-12-12T23:59:59Z',
+              },
+            ],
+            page: 1,
+            pageSize: 50,
+            total: 1,
+          }),
+        },
+      },
     ],
   });
   const bloc = TestBed.inject(MonitoringBloc);
@@ -112,5 +250,52 @@ describe('MonitoringBloc', () => {
     expect(bloc.canReset()).toBe(false);
     bloc.add({ type: 'steppedBack' });
     expect(bloc.ui().scale).toBe('log');
+  });
+
+  it('loads ML statistical drivers and drills into workflow + terminal when picked', async () => {
+    const { bloc, drill, settle } = setup();
+    await settle();
+    expect(bloc.mlDrivers().length).toBe(1);
+    expect(bloc.mlDriverTitle()).toBe('Statistical drivers (2026-12-12 vs. usual day)');
+    expect(bloc.mlDriverSubtitle()).toContain('+500 vs. usual day');
+    expect(bloc.mlAnomalies().length).toBe(1);
+    expect(bloc.mlForecast().length).toBe(1);
+    expect(bloc.mlRiskScores()[0]).toMatchObject({ entity_id: 'T1', risk_band: 'high' });
+    expect(bloc.latestBatch()?.label).toBe('Latest batch (2026-12-01 – 2026-12-12)');
+    expect(bloc.rangeTones().batch).toBe('danger');
+
+    bloc.add({ type: 'mlDriverPicked', driver: bloc.mlDrivers()[0]! });
+    expect(drill.patch).toHaveBeenCalledWith({
+      workflows: ['crashes'],
+      entity: 'T1',
+      filters: [],
+      row: undefined,
+    });
+
+    bloc.add({ type: 'mlAnomalyPicked', ts: '2026-12-12T00:00:00Z' });
+    expect(drill.patch).toHaveBeenCalledWith({
+      from: '2026-12-12T00:00:00.000Z',
+      to: '2026-12-13T00:00:00.000Z',
+      row: undefined,
+    });
+  });
+
+  it('keeps rangeTones stable when switching between 7d and 30d ranges', async () => {
+    const { bloc, url, settle } = setup();
+    await settle();
+    const tones30d = bloc.rangeTones();
+    expect(tones30d['30d']).toBe('danger');
+    expect(tones30d['90d']).toBe('danger');
+
+    // Switch to 7d and back to 30d: range dots must remain stable
+    url.set({ ...url(), range: '7d' });
+    await settle();
+    expect(bloc.rangeTones()['30d']).toBe('danger');
+    expect(bloc.rangeTones()['90d']).toBe('danger');
+
+    url.set({ ...url(), range: '30d' });
+    await settle();
+    expect(bloc.rangeTones()['30d']).toBe('danger');
+    expect(bloc.rangeTones()['90d']).toBe('danger');
   });
 });

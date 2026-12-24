@@ -38,6 +38,19 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       <div class="controls">
         @if (showTime()) {
           <div class="seg-group" role="group" aria-label="Time range">
+            @if (latestBatch(); as lb) {
+              <button
+                type="button"
+                [class.on]="isLatestBatchActive()"
+                [title]="lb.label || 'Latest advancing ingest batch'"
+                (click)="latestBatchPick.emit(lb)"
+              >
+                Latest batch
+                @if (rangeTones()['batch']; as tone) {
+                  <span class="range-dot" [attr.data-tone]="tone" aria-hidden="true"></span>
+                }
+              </button>
+            }
             @for (r of ranges(); track r) {
               <button
                 type="button"
@@ -45,6 +58,9 @@ const RANGE_LABELS: Record<DrillRange, string> = {
                 (click)="pickPreset(r)"
               >
                 {{ rangeLabel(r) }}
+                @if (rangeTones()[r]; as tone) {
+                  <span class="range-dot" [attr.data-tone]="tone" aria-hidden="true"></span>
+                }
               </button>
             }
           </div>
@@ -289,6 +305,9 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       background: var(--surface);
     }
     .seg-group button {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       border: 0;
       border-radius: var(--r-pill);
       background: transparent;
@@ -300,6 +319,21 @@ const RANGE_LABELS: Record<DrillRange, string> = {
       transition:
         background var(--t-fast) var(--ease),
         color var(--t-fast) var(--ease);
+    }
+    .range-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .range-dot[data-tone='ok'] {
+      background: var(--ok);
+    }
+    .range-dot[data-tone='warn'] {
+      background: var(--warn);
+    }
+    .range-dot[data-tone='danger'] {
+      background: var(--danger);
     }
     .seg-group button:hover {
       color: var(--fg);
@@ -480,10 +514,15 @@ export class DrillBreadcrumbBar {
   readonly canForward = input(false);
   readonly showReset = input(false);
   readonly canReset = input(false);
+  /** Optional latest advancing ingest batch window shown as a range preset button. */
+  readonly latestBatch = input<{ from: string; to: string; label?: string } | null>(null);
+  /** Optional subtle status dot per range button ('ok' | 'warn' | 'danger'). */
+  readonly rangeTones = input<Partial<Record<DrillRange | 'batch', 'ok' | 'warn' | 'danger'>>>({});
 
   readonly back = output<void>();
   readonly forward = output<void>();
   readonly resetAll = output<void>();
+  readonly latestBatchPick = output<{ from: string; to: string; label?: string }>();
 
   private readonly draft = computed(() => this.bloc.state().draft);
 
@@ -493,6 +532,11 @@ export class DrillBreadcrumbBar {
   );
   protected readonly bounds = computed(() => this.bloc.bounds(this.workspace().defaultRange));
   protected readonly isCustomZoom = computed(() => !!(this.bloc.url().from && this.bloc.url().to));
+  protected readonly isLatestBatchActive = computed(() => {
+    const lb = this.latestBatch();
+    const u = this.bloc.url();
+    return !!(lb && u.from === lb.from && u.to === lb.to);
+  });
 
   protected readonly fromDateInput = computed(() => {
     const d = this.draft();

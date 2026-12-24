@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { QueryFilter } from '../data/query';
+import type { DashboardFilters } from '../dashboards/spec';
+import { iso, resolveRange } from '../dashboards/tile-data';
 import type { ScopeContext } from './assist';
 
 /** What the chat needs to know of a workspace. */
@@ -47,8 +49,12 @@ export function filtersInWords(filters: readonly QueryFilter[]): string {
     .slice(0, 400);
 }
 
-/** Where the user is, for the assistant: the workspace's vertical, its workflows and what the page shows. */
-export function scopeOf(ws: ScopeWorkspace, page: ScopePage): ScopeContext {
+/**
+ * Where the user is, for the assistant: the workspace's vertical, its workflows and what the page shows.
+ * When `at` (epoch seconds, DataClock) is given, a relative page range is resolved into exact `from`/`to` timestamps
+ * anchored to the data clock so the assistant does not count back from the wall clock.
+ */
+export function scopeOf(ws: ScopeWorkspace, page: ScopePage, at?: number): ScopeContext {
   const workflows = page.workflows.length ? page.workflows : ws.workflowIds;
   const scope: ScopeContext = {
     preset: ws.preset,
@@ -59,10 +65,35 @@ export function scopeOf(ws: ScopeWorkspace, page: ScopePage): ScopeContext {
     scope.from = page.from;
     scope.to = page.to;
   } else if (page.range && RANGES[page.range]) {
-    scope.range = RANGES[page.range];
+    if (at !== undefined) {
+      const days = resolveRange({ range: RANGES[page.range], from: null, to: null }, at);
+      scope.from = iso(days.from);
+      scope.to = iso(days.to);
+    } else {
+      scope.range = RANGES[page.range];
+    }
   }
   if (page.entity) scope.entity = page.entity;
   const filters = filtersInWords(page.filters);
   if (filters) scope.filters = filters;
   return scope;
+}
+
+/**
+ * The custom dashboard filter bar as a chat scope, with relative ranges resolved against `at` (epoch seconds,
+ * DataClock). Returns null when no filters are active.
+ */
+export function dashboardScope(filters: DashboardFilters, at: number): ScopeContext | null {
+  const scope: ScopeContext = {};
+  if (filters.from && filters.to) {
+    scope.from = filters.from;
+    scope.to = filters.to;
+  } else if (filters.range && filters.range !== 'every') {
+    const days = resolveRange({ range: filters.range, from: null, to: null }, at);
+    scope.from = iso(days.from);
+    scope.to = iso(days.to);
+  }
+  if (filters.workflows?.length) scope.workflows = filters.workflows.slice(0, 20);
+  if (filters.terminal) scope.entity = filters.terminal;
+  return Object.keys(scope).length ? scope : null;
 }

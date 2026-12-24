@@ -12,6 +12,7 @@ import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
 import { WorkspaceHubBloc } from './workspace-hub.bloc';
 import { HomeHouses } from '../houses/home-houses';
 import { UpcomingList } from '../houses/upcoming-list';
+import { ExecutiveOverview } from './executive-overview';
 
 /**
  * Home: what needs a look today, the user's own houses this week (when there are any), then one card per workspace
@@ -21,7 +22,7 @@ import { UpcomingList } from '../houses/upcoming-list';
   selector: 'app-workspace-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [WorkspaceHubBloc],
-  imports: [RouterLink, Sparkline, HomeHouses, UpcomingList],
+  imports: [RouterLink, Sparkline, HomeHouses, UpcomingList, ExecutiveOverview],
   template: `
     <header class="head">
       <div>
@@ -68,11 +69,25 @@ import { UpcomingList } from '../houses/upcoming-list';
         </div>
       </section>
     } @else {
+      <app-executive-overview
+        [kpis]="bloc.executiveKpis()"
+        [answers]="bloc.quickAnswers()"
+        [prompts]="bloc.executivePrompts()"
+        [aiEnabled]="ai()"
+        [aiInfo]="bloc.aiInfo()"
+        [inlineAnswer]="bloc.inlineAnswer()"
+        [loading]="bloc.loading()"
+        (asked)="bloc.add({ type: 'asked', question: $event })"
+        (stopped)="bloc.add({ type: 'askStopped' })"
+        (cleared)="bloc.add({ type: 'askCleared' })"
+        (openedInChat)="bloc.add({ type: 'askOpenedInChat', question: $event })"
+      />
+
       @if (bloc.showToday()) {
         <section class="section" aria-labelledby="look-title">
           <div class="section-head">
-            <span class="eyebrow">01 · Needs a look</span>
-            <h2 id="look-title" class="section-title">Today</h2>
+            <span class="eyebrow">02 · Needs a look</span>
+            <h2 id="look-title" class="section-title">{{ bloc.lookTitle() }}</h2>
           </div>
           @if (bloc.failed()) {
             <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
@@ -90,7 +105,8 @@ import { UpcomingList } from '../houses/upcoming-list';
                 } @else {
                   <strong>No spikes.</strong>
                   <p class="muted">
-                    No workflow, rule, run or agent is far above its usual day in the last 24 hours.
+                    No workflow, rule, run or agent is far above its usual day in
+                    {{ bloc.dataIsLagging() ? 'the latest data window' : 'the last 24 hours' }}.
                     Open a workspace to see which sources went quiet.
                   </p>
                 }
@@ -160,7 +176,7 @@ import { UpcomingList } from '../houses/upcoming-list';
 
       <section class="section" aria-labelledby="ws-title">
         <div class="section-head">
-          <span class="eyebrow">{{ bloc.showToday() ? '02' : '01' }} · Workspaces</span>
+          <span class="eyebrow">{{ bloc.showToday() ? '03' : '02' }} · Workspaces</span>
           <h2 id="ws-title" class="section-title">Your data</h2>
         </div>
         <div class="grid">

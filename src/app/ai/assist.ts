@@ -103,6 +103,8 @@ export interface ReportOutline {
 /** What a question carries besides the conversation. */
 export interface ChatExtras {
   scope?: ScopeContext | null;
+  /** End of the newest ingested data (ISO-8601 UTC, from DataClock), so relative timeframes anchor to the data clock. */
+  dataClock?: string;
   mode?: ChatMode;
   section?: SectionRequest;
 }
@@ -228,6 +230,7 @@ export class AssistService {
       dashboard,
       conversationId,
       ...(extras.scope ? { scope: extras.scope } : {}),
+      ...(extras.dataClock ? { dataClock: extras.dataClock } : {}),
       ...(extras.mode && extras.mode !== 'chat' ? { mode: extras.mode } : {}),
       ...(extras.section ? { section: extras.section } : {}),
     };

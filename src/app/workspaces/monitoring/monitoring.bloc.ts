@@ -9,6 +9,15 @@ import { DataClock } from '../../core/data-clock';
 import { DetectionSettings } from '../../core/detection-settings';
 import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { MlRepository } from '../../data/ml.repository';
+import { RunsRepository } from '../../data/runs.repository';
+import type {
+  MlAnomalyDetectResponse,
+  MlAttributionDriver,
+  MlAttributionExplainResponse,
+  MlForecastPredictResponse,
+  MlModelScoreResponse,
+} from '../../data/models/ml';
 import { RequestCache } from '../../data/request-cache';
 import { Look, lookOf } from '../../look/look';
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
@@ -19,7 +28,12 @@ import {
   activeFacetField,
   adaptiveMonitoringFacets,
   buildFleetCards,
+  buildMonitoringAnomalyRequest,
+  buildMonitoringAttributionRequest,
+  buildMonitoringFleetScoreRequest,
+  buildMonitoringForecastRequest,
   buildMonitoringKpis,
+  buildMonitoringRangeTones,
   buildMonitoringTimeline,
   buildMonitoringVerdict,
   DEFAULT_MONITORING_CONFIG,
@@ -27,9 +41,12 @@ import {
   facetQuery,
   facetRows,
   FleetHealthState,
+  formatMonitoringAttributionSubtitle,
+  formatMonitoringAttributionTitle,
   kpiWindow,
   MonitoringConfig,
   MonitoringScope,
+  resolveLatestAdvancingBatch,
 } from './monitoring-model';
 
 /** What the dashboard holds itself, with the app's own back and forward. The URL holds the scope. */
@@ -89,7 +106,10 @@ export type MonitoringEvent =
   | { type: 'facetValuePicked'; value: string }
   | { type: 'searchTyped'; text: string }
   | { type: 'rowOpened'; row: string }
-  | { type: 'rowClosed' };
+  | { type: 'rowClosed' }
+  | { type: 'mlDriverPicked'; driver: MlAttributionDriver }
+  | { type: 'mlAnomalyPicked'; ts: string }
+  | { type: 'latestBatchPicked'; from: string; to: string };
 
 const NO_WORKSPACE: WorkspaceDef = {
   slug: '',
@@ -111,6 +131,8 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly clock = inject(DataClock);
   private readonly detection = inject(DetectionSettings);
   private readonly drill = inject(DrillContext);
+  private readonly ml = inject(MlRepository);
+  private readonly runs = inject(RunsRepository);
 
   readonly workspace = computed(() => this.state().workspace);
   /** The built-in values, then the portal-wide settings (Settings › Detection), then what the dashboard is given. */
@@ -190,6 +212,21 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       loader: ({ params }) => this.analytics.dayTotals({ ...params, byTerminal: true }),
     }),
   );
+  // Scope-independent 90-day daily series anchored to DataClock so range status dots stay stable across range clicks.
+  private readonly pulseDaily = loaded(
+    resource({
+      params: () => {
+        const at = this.clock.at();
+        return {
+          v: this.cache.version(),
+          from: new Date((at - 90 * 86_400) * 1000).toISOString(),
+          to: new Date(at * 1000).toISOString(),
+          terminal: this.url().entity,
+        };
+      },
+      loader: ({ params }) => this.analytics.dayTotals(params),
+    }),
+  );
 
   private readonly workspaceOverviews = computed(() =>
     (this.overview.value() ?? []).filter((w) => this.workflowIds().includes(w.workflow)),
@@ -219,11 +256,186 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     );
   });
   readonly sources = computed(() => this.fleet().map((c) => c.terminal));
-  readonly verdict = computed(() => buildMonitoringVerdict(this.workspace(), this.fleet()));
+  private readonly recentRuns = resource({
+    params: () => ({ v: this.cache.version(), ids: this.workflowIds() }),
+    loader: async ({ params }) => {
+      if (!params.ids.length) return [];
+      try {
+        return (await this.runs.history(1, 50)).items;
+      } catch {
+        return [];
+      }
+    },
+  });
+  readonly latestBatch = computed(() =>
+    resolveLatestAdvancingBatch(this.recentRuns.value() ?? [], this.workflowIds()),
+  );
+  private readonly baselineDaysCount = computed(() => {
+    const ovs = this.workspaceOverviews();
+    if (!ovs.length) return undefined;
+    return Math.max(...ovs.map((o) => o.days.length));
+  });
+  readonly verdict = computed(() =>
+    buildMonitoringVerdict(
+      this.workspace(),
+      this.fleet(),
+      this.mlAnomalies(),
+      this.baselineDaysCount(),
+    ),
+  );
+  readonly rangeTones = computed(() =>
+    buildMonitoringRangeTones(
+      this.fleet(),
+      this.mlPulseAnomalies(),
+      this.latestBatch(),
+      this.clock.at(),
+    ),
+  );
   readonly timeline = computed(() =>
     buildMonitoringTimeline(this.daily.value() ?? [], this.activeIds()),
   );
   readonly timelineLoading = this.daily.loading;
+
+  // Optional fbmcp-ml statistical attribution anchored to ingested data dates (silent no-op when ML is off).
+  private readonly mlAttributionReq = computed(
+    () => {
+      const b = this.bounds();
+      return buildMonitoringAttributionRequest(
+        this.workspaceOverviews(),
+        this.activeIds(),
+        this.fleetDaily.value() ?? [],
+        { fromIso: b.fromIso, toIso: b.toIso, custom: b.custom },
+      );
+    },
+    { equal: sameRequest },
+  );
+  private readonly mlAttribution = resource<
+    MlAttributionExplainResponse | null,
+    ReturnType<typeof buildMonitoringAttributionRequest>
+  >({
+    params: () => this.mlAttributionReq(),
+    loader: async ({ params }) => {
+      if (!params) return null;
+      const st = await this.ml.status();
+      if (!st.reachable) return null;
+      try {
+        return await this.ml.explainAttribution(params);
+      } catch {
+        return null;
+      }
+    },
+  });
+  readonly mlDrivers = computed(() => {
+    const res = this.mlAttribution.value();
+    return res?.status === 'ok' ? res.drivers : [];
+  });
+  readonly mlDriverTitle = computed(() => {
+    const b = this.bounds();
+    return formatMonitoringAttributionTitle(
+      this.daily.value() ?? [],
+      { fromIso: b.fromIso, toIso: b.toIso, custom: b.custom },
+      this.clock.at(),
+    );
+  });
+  readonly mlDriverSubtitle = computed(() =>
+    formatMonitoringAttributionSubtitle(this.mlAttribution.value()),
+  );
+
+  // Optional fbmcp-ml seasonality-aware anomaly detection across the 90-day pulse (independent of selected range).
+  private readonly mlAnomalyReq = computed(
+    () => buildMonitoringAnomalyRequest(this.pulseDaily.value() ?? [], this.activeIds()),
+    { equal: sameRequest },
+  );
+  private readonly mlAnomalyRes = loaded(
+    resource<
+      MlAnomalyDetectResponse | null,
+      ReturnType<typeof buildMonitoringAnomalyRequest>
+    >({
+      params: () => this.mlAnomalyReq(),
+      loader: async ({ params }) => {
+        if (!params) return null;
+        const st = await this.ml.status();
+        if (!st.reachable) return null;
+        try {
+          return await this.ml.detectAnomalies(params);
+        } catch {
+          return null;
+        }
+      },
+    }),
+  );
+  private readonly mlPulseAnomalies = computed(() => {
+    const ent = this.mlAnomalyRes.value()?.entities[0];
+    return ent?.status === 'ok' ? ent.points : [];
+  });
+  /** Seasonal anomalies scoped to the currently viewed time window (for timeline chips and verdict). */
+  readonly mlAnomalies = computed(() => {
+    const pts = this.mlPulseAnomalies();
+    const from = this.fromSec();
+    const to = this.toSec();
+    if (!from || !to) return pts;
+    return pts.filter((p) => {
+      const sec = Math.floor(Date.parse(p.ts) / 1000);
+      return sec >= from && sec <= to;
+    });
+  });
+
+  // Optional fbmcp-ml 7-day volume forecast on the daily timeline.
+  private readonly mlForecastReq = computed(
+    () => buildMonitoringForecastRequest(this.daily.value() ?? [], this.activeIds()),
+    { equal: sameRequest },
+  );
+  private readonly mlForecastRes = resource<
+    MlForecastPredictResponse | null,
+    ReturnType<typeof buildMonitoringForecastRequest>
+  >({
+    params: () => this.mlForecastReq(),
+    loader: async ({ params }) => {
+      if (!params) return null;
+      const st = await this.ml.status();
+      if (!st.reachable) return null;
+      try {
+        return await this.ml.predictForecast(params);
+      } catch {
+        return null;
+      }
+    },
+  });
+  readonly mlForecast = computed(() => {
+    const ent = this.mlForecastRes.value()?.entities[0];
+    return ent?.status === 'ok' ? ent.forecast : [];
+  });
+
+  // Optional fbmcp-ml fleet risk scoring when a monitoring.* supervised model has been trained.
+  private readonly mlFleetScoreReq = computed(
+    () => buildMonitoringFleetScoreRequest(this.fleet()),
+    { equal: sameRequest },
+  );
+  private readonly mlRiskRes = resource<
+    MlModelScoreResponse | null,
+    ReturnType<typeof buildMonitoringFleetScoreRequest>
+  >({
+    params: () => this.mlFleetScoreReq(),
+    loader: async ({ params }) => {
+      if (!params) return null;
+      const st = await this.ml.status();
+      if (!st.reachable) return null;
+      try {
+        const models = await this.ml.listModels();
+        const mon = models.find(
+          (m) => m.metadata['vertical'] === 'monitoring' || m.model_id.startsWith('monitoring.'),
+        );
+        if (!mon) return null;
+        return await this.ml.scoreModel(mon.model_id, params);
+      } catch {
+        return null;
+      }
+    },
+  });
+  readonly mlRiskScores = computed(() => {
+    const res = this.mlRiskRes.value();
+    return res?.status === 'ok' ? res.scores : [];
+  });
 
   // The subsystem and technical breakdowns.
   readonly subsystem = computed(() =>
@@ -398,6 +610,27 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         break;
       case 'rowClosed':
         this.drill.closeRow();
+        break;
+      case 'mlDriverPicked': {
+        const { workflow, terminal } = event.driver.dimensions;
+        if (workflow && terminal) {
+          this.drill.patch({ workflows: [workflow], entity: terminal, ...picks });
+        } else if (terminal) {
+          this.drill.setEntity(this.url().entity === terminal ? undefined : terminal);
+        } else if (workflow) {
+          this.drill.setWorkflows([workflow]);
+        }
+        break;
+      }
+      case 'mlAnomalyPicked': {
+        const start = Math.floor(Date.parse(event.ts) / 1000);
+        if (Number.isFinite(start)) {
+          this.drill.patch({ ...iso({ from: start, to: start + 86_400 }), row: undefined });
+        }
+        break;
+      }
+      case 'latestBatchPicked':
+        this.drill.patch({ from: event.from, to: event.to, row: undefined });
         break;
     }
   }

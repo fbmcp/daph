@@ -7,6 +7,14 @@ The portal opens on **Home** (`/workspaces`). It answers "what needs me today?" 
 - **A greeting and one sentence**, such as "3 things need a look in the last 24 hours" when monitoring workspaces are
   present. For deployments without monitoring workspaces (such as hotels, schools, financial or real estate), it reads
   "Nothing needs a look today" (or "Nothing needs you today" when the user has houses) without monitoring spike copy.
+- **Executive overview.** Always shown above the existing Home sections, in two modes:
+  - **Without AI mode:** A 4-cell KPI strip (workspace health, activity/records, operations run & agent health, and data
+    freshness or monthly house income) paired with deterministic Quick Answers (what needs attention, biggest movement,
+    pipeline health, and the newest automatic briefing when present).
+  - **With AI mode:** The same instant 4-cell KPI strip (with a subtle **Latest briefing** link in the section header
+    when an automatic report exists), plus an inline **Quick answer** bar with preset-aware starter chips and saved
+    questions that streams a compact answer card directly on Home (including live tool steps, up to two charts,
+    follow-up chips, and an option to open in full chat).
 - **Needs a look.** First the user's own houses: overdue maintenance, and today's arrivals, departures and tasks. Then
   everything that needs attention, worst first: monitoring event spikes (for monitoring workspaces only), rules, failed
   runs and offline agents. Each line links to the page to act on it. See [attention.md](attention.md). The section is

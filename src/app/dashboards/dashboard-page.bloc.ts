@@ -4,6 +4,7 @@
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { DashboardContext } from '../ai/assist';
+import { dashboardScope } from '../ai/scope';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
 import { addView, asView, WorkflowViews } from '../core/workflow-views';
@@ -141,6 +142,8 @@ export class DashboardPageBloc extends Bloc<DashboardPageEvent, DashboardPageSta
         }
       : null;
   });
+  /** The filter bar's time window and filters, anchored to DataClock, for the assistant. */
+  readonly scope = computed(() => dashboardScope(this.filters(), this.clock.at()));
   /** Where the tiles' numbers end: now, or the newest data when that is older (with its year then). */
   readonly stamp = computed(() => {
     this.requestCache.version();
