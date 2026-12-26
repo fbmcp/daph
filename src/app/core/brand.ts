@@ -34,21 +34,122 @@ export interface BrandFont {
   css: string;
 }
 
+export type BrandPresetId = 'prehead' | 'closr' | 'stayd' | 'nautes' | 'scholasticos';
+
+/** Built-in default brand settings for each vertical deployment. */
+export const BRAND_PRESETS: Readonly<Record<BrandPresetId, Readonly<BrandConfig>>> = {
+  prehead: {
+    name: 'prehead',
+    logo: 'brands/prehead/logo.svg',
+    logoDark: 'brands/prehead/logo-dark.svg',
+    favicon: 'brands/prehead/favicon.svg',
+    accent: '#b45309',
+    accentDark: '#f59e0b',
+    font: null,
+    monoFont: null,
+  },
+  closr: {
+    name: 'closr',
+    logo: 'brands/closr/logo.svg',
+    logoDark: 'brands/closr/logo-dark.svg',
+    favicon: 'brands/closr/favicon.svg',
+    accent: '#166534',
+    accentDark: '#4ade80',
+    font: null,
+    monoFont: null,
+  },
+  stayd: {
+    name: 'stayd',
+    logo: 'brands/stayd/logo.svg',
+    logoDark: 'brands/stayd/logo-dark.svg',
+    favicon: 'brands/stayd/favicon.svg',
+    accent: '#0f766e',
+    accentDark: '#2dd4bf',
+    font: null,
+    monoFont: null,
+  },
+  nautes: {
+    name: 'nautes',
+    logo: 'brands/nautes/logo.svg',
+    logoDark: 'brands/nautes/logo-dark.svg',
+    favicon: 'brands/nautes/favicon.svg',
+    accent: '#1d4ed8',
+    accentDark: '#60a5fa',
+    font: null,
+    monoFont: null,
+  },
+  scholasticos: {
+    name: 'scholasticOS',
+    logo: 'brands/scholasticos/logo.svg',
+    logoDark: 'brands/scholasticos/logo-dark.svg',
+    favicon: 'brands/scholasticos/favicon.svg',
+    accent: '#4f46e5',
+    accentDark: '#818cf8',
+    font: null,
+    monoFont: null,
+  },
+};
+
+const BRAND_PRESET_ALIASES: Readonly<Record<string, BrandPresetId>> = {
+  prehead: 'prehead',
+  monitoring: 'prehead',
+  closr: 'closr',
+  'real-estate': 'closr',
+  real_estate: 'closr',
+  realestate: 'closr',
+  stayd: 'stayd',
+  hotels: 'stayd',
+  hotel: 'stayd',
+  nautes: 'nautes',
+  financials: 'nautes',
+  financial: 'nautes',
+  scholasticos: 'scholasticos',
+  scholastic: 'scholasticos',
+  schools: 'scholasticos',
+  school: 'scholasticos',
+};
+
+/** Resolves a vertical brand name or domain alias (case-insensitive) to its built-in default preset. */
+export function resolveBrandPreset(name: unknown): BrandConfig | null {
+  const key = str(name).toLowerCase();
+  if (!key) return null;
+  const id = BRAND_PRESET_ALIASES[key];
+  return id ? { ...BRAND_PRESETS[id] } : null;
+}
+
 const UI_FALLBACK = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 const MONO_FALLBACK = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-/** Reads the `brand` section leniently: anything missing or of the wrong type is left empty. */
+/**
+ * Reads the `brand` section leniently: accepts a preset name string or an object with optional `preset` and field
+ * overrides. Anything missing or of the wrong type falls back to the preset default or remains empty.
+ */
 export function readBrand(raw: unknown): BrandConfig {
+  if (typeof raw === 'string') {
+    return (
+      resolveBrandPreset(raw) ?? {
+        name: '',
+        logo: '',
+        logoDark: '',
+        favicon: '',
+        accent: '',
+        accentDark: '',
+        font: null,
+        monoFont: null,
+      }
+    );
+  }
   const b = isObject(raw) ? raw : {};
+  const preset = resolveBrandPreset(b['preset']);
   return {
-    name: str(b['name']),
-    logo: str(b['logo']),
-    logoDark: str(b['logoDark']),
-    favicon: str(b['favicon']),
-    accent: str(b['accent']),
-    accentDark: str(b['accentDark']),
-    font: readFont(b['font']),
-    monoFont: readFont(b['monoFont']),
+    name: str(b['name']) || preset?.name || '',
+    logo: str(b['logo']) || preset?.logo || '',
+    logoDark: str(b['logoDark']) || preset?.logoDark || '',
+    favicon: str(b['favicon']) || preset?.favicon || '',
+    accent: str(b['accent']) || preset?.accent || '',
+    accentDark: str(b['accentDark']) || preset?.accentDark || '',
+    font: readFont(b['font']) ?? preset?.font ?? null,
+    monoFont: readFont(b['monoFont']) ?? preset?.monoFont ?? null,
   };
 }
 

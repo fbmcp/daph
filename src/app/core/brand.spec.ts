@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { brandCss, brandTitle, cssString, portalName, readBrand, textOn } from './brand';
+import {
+  BRAND_PRESETS,
+  brandCss,
+  brandTitle,
+  cssString,
+  portalName,
+  readBrand,
+  resolveBrandPreset,
+  textOn,
+} from './brand';
 
 const noColors = { accent: '', accentText: '', accentDark: '', accentDarkText: '' };
 
@@ -37,6 +46,47 @@ describe('readBrand', () => {
     expect(b.accentDark).toBe('');
     expect(b.font).toEqual({ family: 'Inter', src: 'brand/Inter.woff2', css: '' });
     expect(b.monoFont).toBeNull();
+  });
+
+  it('resolves all five built-in vertical presets by brand name and domain alias', () => {
+    const cases: [string, keyof typeof BRAND_PRESETS, string][] = [
+      ['prehead', 'prehead', 'prehead'],
+      ['monitoring', 'prehead', 'prehead'],
+      ['closr', 'closr', 'closr'],
+      ['real-estate', 'closr', 'closr'],
+      ['stayd', 'stayd', 'stayd'],
+      ['hotels', 'stayd', 'stayd'],
+      ['nautes', 'nautes', 'nautes'],
+      ['financials', 'nautes', 'nautes'],
+      ['scholasticOS', 'scholasticos', 'scholasticOS'],
+      ['schools', 'scholasticos', 'scholasticOS'],
+    ];
+    for (const [input, key, expectedName] of cases) {
+      expect(resolveBrandPreset(input)).toEqual(BRAND_PRESETS[key]);
+      expect(readBrand(input)).toEqual(BRAND_PRESETS[key]);
+      expect(readBrand({ preset: ` ${input.toUpperCase()} ` }).name).toBe(expectedName);
+    }
+  });
+
+  it('allows explicit fields to override a built-in preset while preserving unspecified defaults', () => {
+    const b = readBrand({
+      preset: 'closr',
+      name: 'My Agency',
+      accent: '#000000',
+    });
+    expect(b.name).toBe('My Agency');
+    expect(b.accent).toBe('#000000');
+    expect(b.accentDark).toBe(BRAND_PRESETS.closr.accentDark);
+    expect(b.logo).toBe('brands/closr/logo.svg');
+    expect(b.logoDark).toBe('brands/closr/logo-dark.svg');
+    expect(b.favicon).toBe('brands/closr/favicon.svg');
+  });
+
+  it('ignores an unknown preset while keeping explicit fields', () => {
+    const b = readBrand({ preset: 'unknown-vertical', name: 'Custom' });
+    expect(b.name).toBe('Custom');
+    expect(b.logo).toBe('');
+    expect(b.accent).toBe('');
   });
 });
 
