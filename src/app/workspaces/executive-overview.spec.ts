@@ -13,17 +13,13 @@ import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { AssistRepository } from '../data/assist.repository';
-import { HousesRepository } from '../data/houses.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { RunsRepository } from '../data/runs.repository';
 import { OverviewNumbers } from '../overview/overview-numbers';
 import { WorkspaceStore } from './shared/workspace-store';
 import { WorkspaceHub } from './workspace-hub';
 
-async function renderHome(opts: {
-  aiEnabled: boolean;
-  streamEvents?: AssistEvent[];
-}) {
+async function renderHome(opts: { aiEnabled: boolean; streamEvents?: AssistEvent[] }) {
   const aiSig = signal(opts.aiEnabled);
   const askOnBoards = vi.fn(async () => undefined);
   const chat = vi.fn(async function* () {
@@ -62,7 +58,6 @@ async function renderHome(opts: {
           refresh: () => undefined,
         },
       },
-      { provide: HousesRepository, useValue: { available: false, summary: async () => null } },
       { provide: OverviewNumbers, useValue: { load: async () => [] } },
       {
         provide: AnalyticsRepository,
@@ -115,7 +110,9 @@ async function renderHome(opts: {
       { provide: DataClock, useValue: { at: () => Math.floor(Date.now() / 1000) - 120 } },
       {
         provide: DetectionSettings,
-        useValue: { values: () => ({ overviewMaxItems: 5, terminalShare: 0.5, agentStaleMinutes: 5 }) },
+        useValue: {
+          values: () => ({ overviewMaxItems: 5, terminalShare: 0.5, agentStaleMinutes: 5 }),
+        },
       },
       { provide: Me, useValue: { userName: () => null, canChangeWorkflows: () => false } },
       { provide: AssistService, useValue: { available: aiSig.asReadonly() } },

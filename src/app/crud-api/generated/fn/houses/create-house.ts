@@ -11,22 +11,25 @@ import { HouseDto } from '../../models/house-dto';
 import { HouseInput } from '../../models/house-input';
 
 export interface CreateHouse$Params {
-      body: HouseInput
+  body: HouseInput;
 }
 
-export function createHouse(http: HttpClient, rootUrl: string, params: CreateHouse$Params, context?: HttpContext): Observable<StrictHttpResponse<HouseDto>> {
+export function createHouse(
+  http: HttpClient,
+  rootUrl: string,
+  params: CreateHouse$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<HouseDto>> {
   const rb = new RequestBuilder(rootUrl, createHouse.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<HouseDto>;
-    })
+    }),
   );
 }
 

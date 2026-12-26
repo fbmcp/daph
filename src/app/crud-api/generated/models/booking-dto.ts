@@ -8,15 +8,19 @@ export interface BookingDto {
   checkIn: string;
   checkOut: string;
   createdAt: string;
+  currency: string | null;
+  doubleBooked: boolean;
   fees: number;
   grossAmount: number;
   guestName: string;
-  guests: (number | null);
+  guests: number | null;
   houseId: string;
   id: string;
   netAmount: number;
   nights: number;
-  notes: (string | null);
+  notes: string | null;
+  reservationCode: string | null;
+  source: string | null;
   status: BookingStatus;
   updatedAt: string;
 }

@@ -4,14 +4,14 @@
 import { EvidenceKind } from '../models/evidence-kind';
 export interface IncidentEvidenceDto {
   createdAt: string;
-  deepLinkQuery?: (string | null);
-  entity?: (string | null);
+  deepLinkQuery?: string | null;
+  entity?: string | null;
   id: string;
   kind: EvidenceKind;
-  recordId?: (string | null);
-  ruleId?: (string | null);
+  recordId?: string | null;
+  ruleId?: string | null;
   summary: string;
-  timeFrom?: (string | null);
-  timeTo?: (string | null);
-  workflowId?: (string | null);
+  timeFrom?: string | null;
+  timeTo?: string | null;
+  workflowId?: string | null;
 }

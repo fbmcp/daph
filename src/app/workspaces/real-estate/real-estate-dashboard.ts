@@ -13,7 +13,7 @@ import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { RuleSections } from '../shared/rule-sections';
 import { WorkspaceDef } from '../shared/workspace-resolver';
-import { currencySymbol, RealEstateConfig } from './real-estate-model';
+import { RealEstateConfig } from './real-estate-model';
 import { RealEstateBloc } from './real-estate.bloc';
 
 /**
@@ -49,16 +49,13 @@ import { RealEstateBloc } from './real-estate.bloc';
     </div>
 
     @if (bloc.failed()) {
-      <div class="error-box">Some figures could not be loaded from fbmcp-c.</div>
+      <div class="error-box">Some figures could not be loaded. Try again later.</div>
     }
 
     @if (bloc.roles().piiCount > 0) {
       <div class="privacy-strip" role="note">
         <span>🔒</span>
-        <span>
-          <strong>Privacy active:</strong> {{ bloc.roles().piiCount }} street-address fields are
-          masked server-side for non-admin viewers.
-        </span>
+        <span> Street addresses are hidden, except for administrators. </span>
       </div>
     }
 
@@ -66,15 +63,13 @@ import { RealEstateBloc } from './real-estate.bloc';
 
     <!-- Row 1: Monthly Market Trend (~55%) + Geographic Drill-Down (~45%) -->
     <section class="block">
-      <span class="eyebrow">01 · Market trend</span>
+      <span class="eyebrow">01 · Over time</span>
       <div class="row-1">
         <section class="panel trend-panel">
           <header class="p-head">
             <div>
-              <h2>Market trend (monthly)</h2>
-              <p class="faint sub">
-                Drag to zoom or click a month to filter geographic &amp; property breakdowns.
-              </p>
+              <h2>Sales by month</h2>
+              <p class="faint sub">Click a month, or drag over some, to see only those.</p>
             </div>
             <div class="seg-mini">
               <button
@@ -82,14 +77,14 @@ import { RealEstateBloc } from './real-estate.bloc';
                 [class.on]="bloc.state().trendMode === 'volume'"
                 (click)="bloc.add({ type: 'trendModeSet', mode: 'volume' })"
               >
-                Sales Volume
+                Sales
               </button>
               <button
                 type="button"
                 [class.on]="bloc.state().trendMode === 'median'"
                 (click)="bloc.add({ type: 'trendModeSet', mode: 'median' })"
               >
-                Median Price
+                Middle price
               </button>
             </div>
             <app-look [look]="bloc.looks().trend" />
@@ -103,7 +98,7 @@ import { RealEstateBloc } from './real-estate.bloc';
           } @else if (bloc.trendLoading()) {
             <div class="skeleton" style="height: 240px"></div>
           } @else {
-            <p class="muted empty">No sales trend data in this time window.</p>
+            <p class="muted empty">No sales in this period.</p>
           }
         </section>
 
@@ -126,21 +121,21 @@ import { RealEstateBloc } from './real-estate.bloc';
                 [class.on]="bloc.state().geoMetric === 'n'"
                 (click)="bloc.add({ type: 'geoMetricSet', metric: 'n' })"
               >
-                Volume
+                Sales
               </button>
               <button
                 type="button"
                 [class.on]="bloc.state().geoMetric === 'p50'"
                 (click)="bloc.add({ type: 'geoMetricSet', metric: 'p50' })"
               >
-                Median {{ currencySymbol(bloc.roles().currency) }}
+                Middle price
               </button>
             </div>
           </div>
           <app-facet-panel
             [embedded]="true"
             [title]="'Top ' + plural(bloc.geoLabel()).toLowerCase()"
-            subtitle="Click any location to drill down into districts, towns &amp; transactions"
+            subtitle="Click a place to see only its sales"
             [rows]="bloc.geoRows()"
             [loading]="bloc.geoLoading()"
             (pick)="bloc.add({ type: 'geoPicked', value: $event })"
@@ -152,11 +147,11 @@ import { RealEstateBloc } from './real-estate.bloc';
 
     <!-- Row 2: 3-Column Valuation & Composition Matrix -->
     <section class="block">
-      <span class="eyebrow">02 · Valuation &amp; mix</span>
+      <span class="eyebrow">02 · Prices by type</span>
       <div class="row-2">
         <app-facet-panel
           title="Price bands"
-          subtitle="Click a price bracket to filter the market"
+          subtitle="Click one to see only those sales"
           [rows]="bloc.bandRows()"
           [loading]="bloc.bandLoading()"
           (pick)="bloc.add({ type: 'priceBandPicked', value: $event })"
@@ -166,8 +161,7 @@ import { RealEstateBloc } from './real-estate.bloc';
         <section class="panel grid-panel">
           <header class="p-head">
             <div>
-              <h2>Median price: Type × Tenure</h2>
-              <p class="faint sub">Valuation matrix across property type &amp; tenure</p>
+              <h2>Middle price by {{ gridNames().join(' and ').toLowerCase() }}</h2>
             </div>
             <app-look [look]="bloc.looks().valuation" />
           </header>
@@ -176,7 +170,7 @@ import { RealEstateBloc } from './real-estate.bloc';
           } @else if (bloc.valuationLoading()) {
             <div class="skeleton" style="height: 190px"></div>
           } @else {
-            <p class="muted empty">No valuation pairs available for this filter.</p>
+            <p class="muted empty">No prices for this choice.</p>
           }
         </section>
 
@@ -194,8 +188,8 @@ import { RealEstateBloc } from './real-estate.bloc';
           </div>
           <app-facet-panel
             [embedded]="true"
-            [title]="'Median price by ' + bloc.compLabel().toLowerCase()"
-            subtitle="Click any bar to cross-filter sales"
+            [title]="'Middle price by ' + bloc.compLabel().toLowerCase()"
+            subtitle="Click one to see only those sales"
             [rows]="bloc.compRows()"
             [loading]="bloc.compLoading()"
             (pick)="bloc.add({ type: 'compPicked', value: $event })"
@@ -206,23 +200,25 @@ import { RealEstateBloc } from './real-estate.bloc';
     </section>
 
     <!-- One section per rule of the workspace: its question and its answer for the same period. -->
-    <app-rule-sections [workspace]="bloc.workspace()" [entityField]="bloc.topGeoField()" />
+    @if (expert()) {
+      <app-rule-sections [workspace]="bloc.workspace()" [entityField]="bloc.topGeoField()" />
+    }
 
     <!-- Row 3: Property Sales Ledger & Registry Drawer -->
     <section class="block">
-      <span class="eyebrow">03 · Sales registry</span>
+      <span class="eyebrow">03 · All sales</span>
       <section class="panel ledger-panel">
         <div class="panel-head">
           <div>
-            <h2>Property sales registry</h2>
-            <p class="faint sub">
-              Click any sale to inspect full transaction details &amp; PII-masked street address.
-            </p>
+            <h2>Every sale</h2>
+            @if (!plain()) {
+              <p class="faint sub">Click a sale to see all of it.</p>
+            }
           </div>
           <input
             type="search"
             class="input small search"
-            placeholder="Search postcode, town, tx ID…"
+            placeholder="Search the sales…"
             [value]="bloc.url().q ?? ''"
             (input)="bloc.add({ type: 'searchTyped', text: $any($event.target).value })"
           />
@@ -236,6 +232,8 @@ import { RealEstateBloc } from './real-estate.bloc';
             [attrs]="bloc.ledgerAttrs()"
             [text]="bloc.url().q ?? ''"
             [selected]="bloc.url().row"
+            [words]="saleWords"
+            [fields]="plain() ? bloc.saleFields() : undefined"
             (open)="bloc.add({ type: 'rowOpened', row: $event })"
           />
         }
@@ -277,7 +275,7 @@ import { RealEstateBloc } from './real-estate.bloc';
     @media (max-width: 1120px) {
       .row-1,
       .row-2 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
     .trend-panel,
@@ -364,10 +362,15 @@ import { RealEstateBloc } from './real-estate.bloc';
 export class RealEstateDashboard implements OnChanges {
   protected readonly bloc = inject(RealEstateBloc);
   protected readonly plural = plural;
-  protected readonly currencySymbol = currencySymbol;
+  protected readonly saleWords = { one: 'sale', many: 'sales' };
+  protected readonly gridNames = this.bloc.gridNames;
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly config = input<Partial<RealEstateConfig>>({});
+  /** For people who own houses: each sale in words, without the stored line behind it. */
+  readonly plain = input(false);
+  /** Shows what only administrators use, such as the rules. */
+  readonly expert = input(true);
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', workspace: this.workspace(), config: this.config() });

@@ -12,23 +12,26 @@ import { IncidentUpdateInput } from '../../models/incident-update-input';
 
 export interface UpdateIncident$Params {
   id: string;
-      body: IncidentUpdateInput
+  body: IncidentUpdateInput;
 }
 
-export function updateIncident(http: HttpClient, rootUrl: string, params: UpdateIncident$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentDetailDto>> {
+export function updateIncident(
+  http: HttpClient,
+  rootUrl: string,
+  params: UpdateIncident$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<IncidentDetailDto>> {
   const rb = new RequestBuilder(rootUrl, updateIncident.PATH, 'patch');
   if (params) {
     rb.path('id', params.id, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentDetailDto>;
-    })
+    }),
   );
 }
 

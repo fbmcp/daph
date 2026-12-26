@@ -8,6 +8,7 @@ import { expiryText, LicenseStatePill } from '../license/status';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
+import { cap, WORDS } from '../core/words';
 
 /** Every license of the installation: daph and fbmcp-c here, fbmcp-w and its libraries on each agent. */
 @Component({
@@ -63,11 +64,13 @@ import { Me } from '../core/me';
     </section>
 
     <section class="panel">
-      <div class="panel-head"><h3>Agents</h3></div>
+      <div class="panel-head">
+        <h3>{{ cap(words.agents) }}</h3>
+      </div>
       <table class="table">
         <thead>
           <tr>
-            <th>Agent</th>
+            <th>{{ cap(words.agent) }}</th>
             <th>fbmcp-w</th>
             <th>fbme</th>
             <th>fbmp</th>
@@ -94,7 +97,7 @@ import { Me } from '../core/me';
             </tr>
           } @empty {
             <tr>
-              <td colspan="8" class="muted">No agents yet.</td>
+              <td colspan="8" class="muted">No {{ words.agents }} yet.</td>
             </tr>
           }
         </tbody>
@@ -105,7 +108,7 @@ import { Me } from '../core/me';
       <section class="panel pad">
         <h3>Upload a license</h3>
         <p class="muted">
-          For fbmcp-c and {{ portal }}. Agent licenses are files on each agent's machine
+          For fbmcp-c and {{ portal }}. Those of the {{ words.agents }} are files on their machines
           (license.dir in fbmcp.json).
         </p>
         <app-license-upload />
@@ -138,6 +141,8 @@ import { Me } from '../core/me';
   `,
 })
 export class LicensesSettings {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
   protected readonly isAdmin = inject(Me).isAdmin;

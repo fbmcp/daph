@@ -5,6 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Me } from '../core/me';
 import { MAX_SHARED_GROUP_NAME, SharedGroup, workflowGroup } from '../core/shared-groups';
 import { GroupsBloc } from './groups.bloc';
+import { cap, WORDS } from '../core/words';
 
 /**
  * Settings > Groups: the shared `dataset.group` labels on workflows. A group is a filter on the dashboards, not a
@@ -20,9 +21,8 @@ import { GroupsBloc } from './groups.bloc';
       <div>
         <h2>Groups</h2>
         <p class="muted">
-          A group is a filter on the dashboards. It is stored as
-          <span class="mono">dataset.group</span> in each workflow; saving a group writes a new
-          revision of the workflows it changes.
+          A group is a filter on the dashboards. Saving one writes a new revision of the
+          {{ words.workflows }} it changes.
         </p>
       </div>
       @if (me.canChangeWorkflows()) {
@@ -37,7 +37,7 @@ import { GroupsBloc } from './groups.bloc';
     }
 
     @if (!me.canChangeWorkflows()) {
-      <div class="note">Your role can view groups but not change workflows (operator needed).</div>
+      <div class="note">You can see the groups. Only operators and admins can change them.</div>
     }
 
     @if (draft(); as d) {
@@ -55,7 +55,11 @@ import { GroupsBloc } from './groups.bloc';
           />
         </label>
 
-        <div class="wf-list" role="group" aria-label="Workflows in this group">
+        <div
+          class="wf-list"
+          role="group"
+          [attr.aria-label]="cap(words.workflows) + ' in this group'"
+        >
           @for (w of workflows(); track w.id) {
             <label class="wf-row">
               <input
@@ -71,7 +75,7 @@ import { GroupsBloc } from './groups.bloc';
               }
             </label>
           } @empty {
-            <p class="faint">No workflows yet.</p>
+            <p class="faint">No {{ words.workflows }} yet.</p>
           }
         </div>
 
@@ -96,7 +100,7 @@ import { GroupsBloc } from './groups.bloc';
           <thead>
             <tr>
               <th>Group</th>
-              <th>Workflows</th>
+              <th>{{ cap(words.workflows) }}</th>
               <th></th>
             </tr>
           </thead>
@@ -117,7 +121,8 @@ import { GroupsBloc } from './groups.bloc';
             } @empty {
               <tr>
                 <td colspan="3" class="muted">
-                  No groups yet. Create one to filter dashboards by a named set of workflows.
+                  No groups yet. Create one to filter dashboards by a named set of
+                  {{ words.workflows }}.
                 </td>
               </tr>
             }
@@ -204,6 +209,8 @@ import { GroupsBloc } from './groups.bloc';
   `,
 })
 export class GroupsSettings {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   private readonly bloc = inject(GroupsBloc);
   protected readonly me = inject(Me);
   protected readonly maxName = MAX_SHARED_GROUP_NAME;

@@ -1,7 +1,7 @@
 # Usage
 
 Admins can see how long each user was active in daph, where, and what they did there. The page is
-`/settings/usage`; everyone else does not see the link, and the route sends them to their workspaces. fbmcp-c checks
+`/settings/usage`; everyone else does not see the link, and the route sends them to Home. fbmcp-c checks
 the admin role too.
 
 ## What is measured

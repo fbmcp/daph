@@ -13,19 +13,22 @@ export interface SyncIncident$Params {
   id: string;
 }
 
-export function syncIncident(http: HttpClient, rootUrl: string, params: SyncIncident$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentDetailDto>> {
+export function syncIncident(
+  http: HttpClient,
+  rootUrl: string,
+  params: SyncIncident$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<IncidentDetailDto>> {
   const rb = new RequestBuilder(rootUrl, syncIncident.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentDetailDto>;
-    })
+    }),
   );
 }
 

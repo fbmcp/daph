@@ -5,12 +5,7 @@
 // Whether backed natively or bridged to Jira / another ITSM system, daph works exclusively with these types.
 
 export type IncidentStatus =
-  | 'open'
-  | 'acknowledged'
-  | 'investigating'
-  | 'mitigated'
-  | 'resolved'
-  | 'closed';
+  'open' | 'acknowledged' | 'investigating' | 'mitigated' | 'resolved' | 'closed';
 
 export type IncidentSeverity = 'critical' | 'high' | 'medium' | 'low';
 
@@ -23,20 +18,10 @@ export type SyncState = 'synced' | 'pending' | 'conflict' | 'failed';
 export type SyncDirection = 'outbound_only' | 'bidirectional';
 
 export type EvidenceKind =
-  | 'attention_signal'
-  | 'terminal'
-  | 'rule'
-  | 'ml_anomaly'
-  | 'record'
-  | 'run'
-  | 'workflow';
+  'attention_signal' | 'terminal' | 'rule' | 'ml_anomaly' | 'record' | 'run' | 'workflow';
 
 export type TimelineEntryKind =
-  | 'comment'
-  | 'status_change'
-  | 'assignment'
-  | 'evidence_added'
-  | 'bridge_sync';
+  'comment' | 'status_change' | 'assignment' | 'evidence_added' | 'bridge_sync';
 
 export interface IncidentConfig {
   enabled: boolean;

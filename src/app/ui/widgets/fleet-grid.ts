@@ -122,7 +122,10 @@ const SEARCH_FROM = 9;
                 (click)="$event.stopPropagation(); viewIncident.emit(inc.incidentId)"
                 (keydown.enter)="$event.stopPropagation(); viewIncident.emit(inc.incidentId)"
               >
-                {{ inc.key }}@if (inc.externalKey) { · {{ inc.externalKey }} }
+                {{ inc.key }}
+                @if (inc.externalKey) {
+                  · {{ inc.externalKey }}
+                }
               </span>
             } @else if (canOpenIncident() && c.state !== 'healthy') {
               <span

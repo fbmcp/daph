@@ -31,9 +31,9 @@ export const adminOnly: CanActivateFn = async () => {
   const session = inject(SessionRepository);
   const router = inject(Router);
   try {
-    return (await session.roles()).includes('admin') || router.createUrlTree(['/workspaces']);
+    return (await session.roles()).includes('admin') || router.createUrlTree(['/home']);
   } catch {
-    return router.createUrlTree(['/workspaces']);
+    return router.createUrlTree(['/home']);
   }
 };
 

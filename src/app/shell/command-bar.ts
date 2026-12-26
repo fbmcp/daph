@@ -126,9 +126,7 @@ export class CommandTrigger {
             aria-controls="command-list"
             aria-expanded="true"
             [attr.aria-activedescendant]="'cmd-' + bloc.active()"
-            [placeholder]="
-              ai() ? 'Go to a workspace or page, or ask a question…' : 'Go to a workspace or page…'
-            "
+            [placeholder]="placeholder()"
             [value]="bloc.query()"
             (input)="bloc.add({ type: 'typed', query: box.value })"
             (keydown)="key($event)"
@@ -157,7 +155,12 @@ export class CommandTrigger {
               }
             </li>
           } @empty {
-            <li class="none muted">Nothing matches “{{ bloc.query() }}”.</li>
+            <li class="none muted">
+              {{ bloc.searching() ? 'Searching…' : 'Nothing matches “' + bloc.query() + '”.' }}
+            </li>
+          }
+          @if (bloc.searchFailed()) {
+            <li class="none muted">Your houses, guests and tenants could not be searched.</li>
           }
         </ul>
       </div>
@@ -263,6 +266,12 @@ export class CommandTrigger {
 export class CommandBar {
   protected readonly bloc = inject(CommandBarBloc);
   private readonly assist = inject(AssistService);
+  protected readonly placeholder = computed(() => {
+    const where = this.bloc.ownHouses
+      ? 'Find a house, a guest or a tenant'
+      : 'Go to a workspace or page';
+    return this.ai() ? `${where}, or ask a question…` : `${where}…`;
+  });
   protected readonly ai = computed(() => this.assist.available());
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
 

@@ -13,19 +13,22 @@ export interface ListHouses$Params {
   archived?: boolean;
 }
 
-export function listHouses(http: HttpClient, rootUrl: string, params?: ListHouses$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HouseDto>>> {
+export function listHouses(
+  http: HttpClient,
+  rootUrl: string,
+  params?: ListHouses$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<Array<HouseDto>>> {
   const rb = new RequestBuilder(rootUrl, listHouses.PATH, 'get');
   if (params) {
     rb.query('archived', params.archived, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<HouseDto>>;
-    })
+    }),
   );
 }
 

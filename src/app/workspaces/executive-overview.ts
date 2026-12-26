@@ -177,7 +177,10 @@ function splitBold(text: string): TextPart[] {
             <div class="ask-head">
               <span class="eyebrow ask-title">✦ Quick answer</span>
               @if (aiInfo(); as info) {
-                <span class="where faint" [title]="(info.host ?? info.provider) + ' · ' + info.model">
+                <span
+                  class="where faint"
+                  [title]="(info.host ?? info.provider) + ' · ' + info.model"
+                >
                   {{ info.cloud ? 'Cloud model' : 'Local model' }} ·
                   <span class="mono">{{ info.model }}</span>
                 </span>
@@ -197,11 +200,7 @@ function splitBold(text: string): TextPart[] {
               @if (inlineAnswer()?.busy) {
                 <button type="button" class="btn small" (click)="stopped.emit()">Stop</button>
               } @else {
-                <button
-                  type="submit"
-                  class="btn primary small"
-                  [disabled]="!draft().trim()"
-                >
+                <button type="submit" class="btn primary small" [disabled]="!draft().trim()">
                   Ask
                 </button>
               }
@@ -260,11 +259,7 @@ function splitBold(text: string): TextPart[] {
                 @if (ans.error) {
                   <div class="answer-error">
                     <span>{{ ans.error }}</span>
-                    <button
-                      type="button"
-                      class="btn small"
-                      (click)="asked.emit(ans.question)"
-                    >
+                    <button type="button" class="btn small" (click)="asked.emit(ans.question)">
                       Try again
                     </button>
                   </div>

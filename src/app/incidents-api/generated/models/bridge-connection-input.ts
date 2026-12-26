@@ -7,19 +7,19 @@ export interface BridgeConnectionInput {
   authType: string;
   baseUrl: string;
   enabled: boolean;
-  issueType?: (string | null);
+  issueType?: string | null;
   name: string;
   pollingIntervalSeconds: number;
-  projectKey?: (string | null);
+  projectKey?: string | null;
   provider: BridgeProvider;
-  secret?: (string | null);
+  secret?: string | null;
   severityMap: {
-[key: string]: string;
-};
+    [key: string]: string;
+  };
   statusMap: {
-[key: string]: string;
-};
+    [key: string]: string;
+  };
   syncDirection: SyncDirection;
-  username?: (string | null);
-  workspaceSlug?: (string | null);
+  username?: string | null;
+  workspaceSlug?: string | null;
 }

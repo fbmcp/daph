@@ -44,9 +44,11 @@ export class MlRepository {
   /** Checks whether fbmcp-ml is configured and reachable; cached for the session unless forced. */
   status(force = false): Promise<MlStatus> {
     if (!force && this.statusPromise) return this.statusPromise;
-    this.statusPromise = firstValueFrom(this.http.get<MlStatus>(this.url('status'))).catch(
-      () => ({ configured: false, reachable: false, version: null }),
-    );
+    this.statusPromise = firstValueFrom(this.http.get<MlStatus>(this.url('status'))).catch(() => ({
+      configured: false,
+      reachable: false,
+      version: null,
+    }));
     return this.statusPromise;
   }
 

@@ -6,5 +6,5 @@ export interface MonthFigures {
   income: number;
   month: string;
   net: number;
-  occupancy: (number | null);
+  occupancy: number | null;
 }

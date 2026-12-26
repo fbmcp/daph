@@ -75,10 +75,7 @@ export class IncidentCreateDialogBloc extends Bloc<CreateIncidentEvent, CreateIn
     super(emptyState());
   }
 
-  protected reduce(
-    state: CreateIncidentState,
-    event: CreateIncidentEvent,
-  ): CreateIncidentState {
+  protected reduce(state: CreateIncidentState, event: CreateIncidentEvent): CreateIncidentState {
     switch (event.type) {
       case 'initialized':
         return {

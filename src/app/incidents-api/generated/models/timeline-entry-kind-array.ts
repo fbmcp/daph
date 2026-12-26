@@ -11,5 +11,5 @@ export const TIMELINE_ENTRY_KIND: TimelineEntryKind[] = [
   'status_change',
   'assignment',
   'evidence_added',
-  'bridge_sync'
+  'bridge_sync',
 ];

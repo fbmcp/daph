@@ -6,9 +6,4 @@ import { BridgeProvider } from './bridge-provider';
 /**
  * Each possible value of `BridgeProvider`
  */
-export const BRIDGE_PROVIDER: BridgeProvider[] = [
-  'jira',
-  'webhook',
-  'servicenow',
-  'pagerduty'
-];
+export const BRIDGE_PROVIDER: BridgeProvider[] = ['jira', 'webhook', 'servicenow', 'pagerduty'];

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Home's "Today": the user's houses first, and no "No spikes" where spikes are not the news.
+// Home's "Today": no "No spikes" where spikes are not the news.
 
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -13,27 +13,14 @@ import { DetectionSettings } from '../core/detection-settings';
 import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
-import { HousesRepository } from '../data/houses.repository';
 import type { SummaryTotal } from '../data/models/analytics';
-import type { PortfolioSummary, UpcomingItem } from '../data/models/houses';
 import { RunsRepository } from '../data/runs.repository';
 import { OverviewNumbers, WorkflowCard } from '../overview/overview-numbers';
 import { WorkspaceStore } from './shared/workspace-store';
 import { WorkspaceHub } from './workspace-hub';
 
-const task: UpcomingItem = {
-  date: '2026-03-15',
-  kind: 'maintenance',
-  houseId: 'h1',
-  houseName: 'Seaside flat',
-  itemId: 't1',
-  title: 'Smoke alarms',
-  overdue: false,
-};
-
 async function open(
   preset: string,
-  upcoming: UpcomingItem[] | null,
   opts: { cards?: WorkflowCard[]; totals?: SummaryTotal[]; workflowIds?: string[] } = {},
 ) {
   const workflowIds = opts.workflowIds ?? [];
@@ -46,12 +33,6 @@ async function open(
       ruleSets: [],
     },
   ];
-  const summary = {
-    asOf: '2026-03-15',
-    houseCount: 1,
-    upcoming: upcoming ?? [],
-    months: [],
-  } as unknown as PortfolioSummary;
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -62,10 +43,6 @@ async function open(
           workspaces: () => workspaces,
           refresh: () => undefined,
         },
-      },
-      {
-        provide: HousesRepository,
-        useValue: { available: upcoming !== null, summary: async () => summary },
       },
       { provide: OverviewNumbers, useValue: { load: async () => opts.cards ?? [] } },
       { provide: AnalyticsRepository, useValue: { totals: async () => opts.totals ?? [] } },
@@ -92,28 +69,15 @@ async function open(
 }
 
 describe('Home, Today', () => {
-  it('lists what the houses need today', async () => {
-    const el = await open('real-estate', [task]);
-    expect(el.textContent).toContain('Smoke alarms is due');
-    expect(el.textContent).toContain('1 thing needs a look today.');
-    expect(el.textContent).not.toContain('No spikes');
-    expect(el.querySelector('ul.look')).toBeNull();
-  });
-
-  it('says so when the houses need nothing', async () => {
-    const el = await open('real-estate', []);
-    expect(el.querySelector('.quiet')!.textContent).toContain('Nothing needs you today.');
-  });
-
-  it('is left out for property sales without houses', async () => {
-    const el = await open('real-estate', null);
+  it('is left out for property sales', async () => {
+    const el = await open('real-estate');
     expect(el.querySelector('#look-title')).toBeNull();
     expect(el.textContent).toContain('02 · Workspaces');
     expect(el.textContent).not.toContain('No spikes');
   });
 
   it('does not show "No spikes" or 0 / 0.0× for a hotels workspace with stored data', async () => {
-    const el = await open('hotels', null, {
+    const el = await open('hotels', {
       workflowIds: ['bookings'],
       cards: [
         {
@@ -147,7 +111,7 @@ describe('Home, Today', () => {
   });
 
   it('keeps reporting spikes for monitoring workspaces', async () => {
-    const el = await open('monitoring', null);
+    const el = await open('monitoring');
     expect(el.querySelector('.quiet')!.textContent).toContain('No spikes.');
     expect(el.textContent).toContain('03 · Workspaces');
   });

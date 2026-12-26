@@ -9,6 +9,8 @@ import { UploadDialog } from '../upload/upload-dialog';
 import { inferPreset, PRESET_META } from '../workspaces/shared/workspace-resolver';
 import { relativeTime } from './format';
 import { WorkflowsBloc } from './workflows.bloc';
+import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
+import { cap, WORDS } from '../core/words';
 
 @Component({
   selector: 'app-workflows-settings',
@@ -18,16 +20,16 @@ import { WorkflowsBloc } from './workflows.bloc';
   template: `
     <div class="intro">
       <div>
-        <h2>Workflows</h2>
+        <h2>{{ cap(words.workflows) }}</h2>
         <p class="muted">
-          The workflow configs agents run. A change is stored as a new revision; agents pick it up
-          on their next sync.
+          What is read, from where and how often. A change is stored as a new revision, and is used
+          from the next {{ words.run }} on.
         </p>
       </div>
       <div class="head-actions">
         @if (me.canChangeWorkflows()) {
           <a class="btn primary small" routerLink="/settings/workflows/new"
-            >+ Set up data ingestion</a
+            >+ {{ words.addSource }}</a
           >
         }
         @if (canUpload()) {
@@ -42,13 +44,15 @@ import { WorkflowsBloc } from './workflows.bloc';
     />
     <section class="panel">
       @if (list.error()) {
-        <div class="error-box" style="margin: 16px">The workflows could not be loaded.</div>
+        <div class="error-box" style="margin: 16px">
+          These could not be loaded. Try again later.
+        </div>
       } @else if (list.hasValue()) {
         <table class="table">
           <thead>
             <tr>
-              <th>Workflow</th>
-              <th>Workspace · Preset</th>
+              <th>{{ cap(words.workflow) }}</th>
+              <th>{{ cap(words.workspace) }}</th>
               <th>Description</th>
               <th>Revision</th>
               <th>Updated</th>
@@ -59,14 +63,16 @@ import { WorkflowsBloc } from './workflows.bloc';
               <tr class="clickable" [routerLink]="[w.id]" tabindex="0" (keydown.enter)="open(w.id)">
                 <td class="mono">{{ w.id }}</td>
                 <td>
-                  <span class="preset-tag">{{ presetLabel(w) }}</span>
-                  @if (workspaceName(w); as grp) {
-                    <span class="faint"> · {{ grp }}</span>
+                  @if (ownHouses) {
+                    {{ workspaceName(w) ?? '' }}
+                  } @else {
+                    <span class="preset-tag">{{ presetLabel(w) }}</span>
+                    @if (workspaceName(w); as grp) {
+                      <span class="faint"> · {{ grp }}</span>
+                    }
                   }
                   @if (w.source) {
-                    <span class="faint">
-                      · reads {{ w.source === 'api' ? 'an API' : 'a database' }}</span
-                    >
+                    <span class="faint"> · reads {{ sourceText(w.source) }}</span>
                   }
                 </td>
                 <td class="mono muted">{{ w.description ?? '' }}</td>
@@ -76,9 +82,8 @@ import { WorkflowsBloc } from './workflows.bloc';
             } @empty {
               <tr>
                 <td colspan="5" class="muted">
-                  No workflows yet. Use
-                  <a routerLink="/settings/workflows/new">Set up data ingestion</a> to configure a
-                  dashboard preset and ingest your first dataset.
+                  No {{ words.workflows }} yet. Start with
+                  <a routerLink="/settings/workflows/new">{{ words.addSource }}</a>.
                 </td>
               </tr>
             }
@@ -120,6 +125,10 @@ import { WorkflowsBloc } from './workflows.bloc';
   `,
 })
 export class WorkflowsSettings {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
+  /** The data there is all of one kind: only the city tells them apart. */
+  protected readonly ownHouses = ownHousesPortal(inject(PORTAL_CONFIG));
   private readonly bloc = inject(WorkflowsBloc);
   protected readonly me = inject(Me);
   protected readonly uploadStatus = this.bloc.uploadStatus;
@@ -143,5 +152,10 @@ export class WorkflowsSettings {
 
   protected workspaceName(w: { dataset?: unknown }): string | undefined {
     return datasetOf(w as never).dashboard?.title;
+  }
+
+  /** What a source workflow reads. A plug is a program on the agent that fetches one website's data. */
+  protected sourceText(kind: string): string {
+    return kind === 'api' ? 'an API' : kind === 'plug' ? 'a website' : 'a database';
   }
 }

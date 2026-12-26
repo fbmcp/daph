@@ -198,8 +198,8 @@ const DEFAULTS: Record<DashboardPreset, Partial<WizardState>> = {
   },
   'real-estate': {
     workspaceTitle: 'Transactions',
-    workflowId: 'real-estate-uk-ppd',
-    currency: 'GBP',
+    workflowId: 'real-estate-sales',
+    currency: 'AED',
     extractKind: 'file',
     parser: 'csv',
   },

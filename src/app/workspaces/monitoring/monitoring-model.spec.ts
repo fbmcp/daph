@@ -200,8 +200,12 @@ describe('monitoring-model', () => {
       terminalBaseline: [{ terminal: 'T1', count: 1400 }],
     };
     const req = buildMonitoringAttributionRequest([ov], ['errors']);
-    expect(req?.baseline).toEqual([{ dimensions: { workflow: 'errors', terminal: 'T1' }, value: 100 }]);
-    expect(req?.current).toEqual([{ dimensions: { workflow: 'errors', terminal: 'T1' }, value: 300 }]);
+    expect(req?.baseline).toEqual([
+      { dimensions: { workflow: 'errors', terminal: 'T1' }, value: 100 },
+    ]);
+    expect(req?.current).toEqual([
+      { dimensions: { workflow: 'errors', terminal: 'T1' }, value: 300 },
+    ]);
   });
 
   it('resolves latest advancing batch and ignores older historical backfills', () => {

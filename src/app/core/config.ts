@@ -24,8 +24,8 @@ export interface PortalConfig {
   authApiUrl: string;
 
   /**
-   * fbmcp-crud's real-estate API: the signed-in user's own houses (My houses). Empty: no My houses in the real-estate
-   * workspace and none on Home.
+   * fbmcp-crud's real-estate API: the signed-in user's own houses. With it, Home and the menu are about them. Empty: no
+   * houses anywhere.
    */
   crudUrl: string;
 
@@ -61,6 +61,12 @@ export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
     brand: readBrand(c.brand),
   };
 }
+
+/**
+ * Whether this portal is for the user's own houses: Home, the menu and the search then lead with them, and the
+ * dashboards over ingested data are a separate part, Market.
+ */
+export const ownHousesPortal = (c: PortalConfig): boolean => c.crudUrl !== '';
 
 export async function loadConfig(): Promise<PortalConfig> {
   const response = await fetch('config.json', { cache: 'no-cache' });

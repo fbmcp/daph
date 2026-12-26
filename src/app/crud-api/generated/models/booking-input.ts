@@ -10,7 +10,7 @@ export interface BookingInput {
   fees: number;
   grossAmount: number;
   guestName: string;
-  guests: (number | null);
-  notes: (string | null);
+  guests: number | null;
+  notes: string | null;
   status: BookingStatus;
 }

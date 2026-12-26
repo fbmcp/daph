@@ -25,7 +25,7 @@ import { visibleOutcomes } from './rule-view';
             <span class="eyebrow">{{ eyebrow() }}</span>
             <h2>{{ rule().display.question }}</h2>
             @if (bloc.failed()) {
-              <p class="muted sub">This could not be loaded from fbmcp-c.</p>
+              <p class="muted sub">This could not be loaded. Try again later.</p>
             } @else if (bloc.sentence()) {
               <p class="answer-line">{{ bloc.sentence() }}</p>
             }

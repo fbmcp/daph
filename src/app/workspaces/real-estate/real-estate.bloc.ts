@@ -27,6 +27,7 @@ import {
   RealEstateConfig,
   RealEstateScope,
   resolveRealEstateRoles,
+  saleFields,
   summaryQuery,
   trendQuery,
   valuationQuery,
@@ -111,6 +112,14 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
     () => this.compTabs().find((t) => t.field === this.compField())?.label ?? this.compField(),
   );
 
+  /** What the rows and the columns of the price grid are. */
+  readonly gridNames = computed(() =>
+    this.compTabs()
+      .slice(0, 2)
+      .map((t) => t.label),
+  );
+  readonly saleFields = computed(() => saleFields(this.roles()));
+
   private readonly countyRead = queryRead(() => countiesQuery(this.roles(), this.config()));
   private readonly summaryRead = queryRead(() => summaryQuery(this.roles(), this.scope()));
   private readonly trendRead = queryRead(() =>
@@ -160,7 +169,7 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
   );
   readonly valuationLoading = this.valuationRead.loading;
   readonly valuationGrid = computed(() =>
-    buildValuationGrid(this.valuationRead.value(), 'Property Type', 'Tenure'),
+    buildValuationGrid(this.valuationRead.value(), this.gridNames()[0]!, this.gridNames()[1]!),
   );
   readonly compLoading = this.compRead.loading;
   readonly compRows = computed(() =>

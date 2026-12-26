@@ -6,6 +6,7 @@ import type { GridData } from '../../charts/grid-chart';
 import type { ChartData } from '../../charts/time-chart';
 import { personalFields } from '../../core/dataset';
 import type { FacetRow } from '../../ui/widgets/facet-panel';
+import type { RowField } from '../../graphs/view';
 import { KpiCardItem } from '../../ui/widgets/kpi-ribbon';
 import {
   listSlot,
@@ -101,41 +102,41 @@ export function buildRealEstateKpis(opts: {
   return [
     {
       id: 'median',
-      label: 'Median Sale Price',
+      label: 'Middle price',
       value: median !== null ? formatPropertyMoney(median, c) : '—',
-      sub: '50th percentile market price',
+      sub: 'Half of the sales were for less',
       tone: 'ok',
       clickable: false,
     },
     {
       id: 'avg',
-      label: 'Average Sale Price',
+      label: 'Average price',
       value: avg !== null ? formatPropertyMoney(avg, c) : '—',
-      sub: 'Mean completed transaction',
+      sub: 'Of all sales',
       tone: 'neutral',
       clickable: false,
     },
     {
       id: 'value',
-      label: 'Total Market Value',
+      label: 'Total paid',
       value: sum !== null ? formatPropertyMoney(sum, c) : '—',
-      sub: 'Aggregate value transacted',
+      sub: 'For all sales together',
       tone: 'neutral',
       clickable: false,
     },
     {
       id: 'volume',
-      label: 'Sales Volume',
+      label: 'Sales',
       value: opts.totalRows !== null ? INT.format(opts.totalRows) : '—',
-      sub: 'Completed property sales',
+      sub: 'Registered in this period',
       tone: 'neutral',
       clickable: false,
     },
     {
       id: 'p90',
-      label: 'Top Decile (p90)',
+      label: 'Most expensive 10%',
       value: p90 !== null ? formatPropertyMoney(p90, c) : '—',
-      sub: '90th percentile luxury threshold',
+      sub: 'Sold for this much or more',
       tone: 'neutral',
       clickable: false,
     },
@@ -157,7 +158,7 @@ export function buildRealEstateTrend(
     bucketSeconds: 30 * 86_400,
     series: [
       {
-        label: mode === 'median' ? 'Median Price' : 'Sales Volume',
+        label: mode === 'median' ? 'Middle price' : 'Sales',
         colorToken: mode === 'median' ? '--s6' : '--s1',
         counts: Float64Array.from(
           sorted.map((r) =>
@@ -171,6 +172,9 @@ export function buildRealEstateTrend(
   };
 }
 
+/** The name of a value the register left empty. */
+const NOT_GIVEN = 'Not given';
+
 export function buildValuationGrid(
   res: AnalyticsResult | null | undefined,
   rowLabel: string,
@@ -182,8 +186,8 @@ export function buildValuationGrid(
   const map = new Map<string, { v: number | null; n: number }>();
 
   for (const r of res.rows) {
-    const rk = r.keys[0] ?? 'Other';
-    const ck = r.keys[1] ?? 'Unknown';
+    const rk = r.keys[0] || NOT_GIVEN;
+    const ck = r.keys[1] || NOT_GIVEN;
     rowSet.add(rk);
     colSet.add(ck);
     const val = r.values['p50'];
@@ -240,12 +244,41 @@ export const geoTabs = (roles: RealEstateRoles) =>
     label: roles.sales?.dataset.fieldMeta[f]?.label ?? GEO_LABELS[f] ?? f,
   }));
 
+/** What the dataset itself calls a field, else the given name. */
+const labelOf = (roles: RealEstateRoles, field: string, name: string): string =>
+  roles.sales?.dataset.fieldMeta[field]?.label ?? name;
+
 export const compTabs = (roles: RealEstateRoles) => [
-  { field: roles.propertyTypeField, label: 'Type' },
-  { field: roles.tenureField, label: 'Tenure' },
-  { field: roles.newBuildField, label: 'Build' },
-  { field: roles.categoryField, label: 'Category' },
+  { field: roles.propertyTypeField, label: labelOf(roles, roles.propertyTypeField, 'Type') },
+  { field: roles.tenureField, label: labelOf(roles, roles.tenureField, 'Tenure') },
+  { field: roles.newBuildField, label: labelOf(roles, roles.newBuildField, 'Build') },
+  { field: roles.categoryField, label: labelOf(roles, roles.categoryField, 'Category') },
 ];
+
+/** What a list of sales tells about each one, in the dataset's words: the price first. */
+export function saleFields(roles: RealEstateRoles): RowField[] {
+  const d = roles.sales?.dataset;
+  if (!d) return [];
+  const homes = d.dashboard?.slots?.['homes'] as
+    { size?: unknown; bedrooms?: { field?: unknown } } | undefined;
+  const names = [
+    roles.priceField,
+    roles.propertyTypeField,
+    homes?.bedrooms?.field,
+    homes?.size,
+    roles.newBuildField,
+    ...roles.geography,
+  ].filter((f): f is string => typeof f === 'string' && f in d.fields);
+  return [...new Set(names)].map((key) => {
+    const meta = d.fieldMeta[key];
+    return {
+      key,
+      label: meta?.label ?? GEO_LABELS[key] ?? key,
+      unit: key === roles.priceField ? roles.currency : meta?.unit,
+      money: key === roles.priceField,
+    };
+  });
+}
 
 /** The URL's filters, with its entity as a condition on the first geography level. */
 export function activeFilters(roles: RealEstateRoles, url: RealEstateUrl): QueryFilter[] {
@@ -449,11 +482,12 @@ export function compRows(
 ): FacetRow[] {
   const active = new Set(picked(url.filters, field));
   return (res?.rows ?? []).map((r) => {
-    const key = r.keys[0] ?? 'Unknown';
+    const key = r.keys[0] ?? '';
     const p50 = r.values['p50'] ?? 0;
     const n = r.values['n'] ?? r.count ?? 0;
     return {
       key,
+      label: key || NOT_GIVEN,
       value: p50,
       formatted: formatPropertyMoney(p50, roles.currency),
       badge: INT.format(n),

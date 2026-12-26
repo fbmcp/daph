@@ -12,26 +12,29 @@ flowchart LR
   daph -- "roles, users<br/>Bearer token" --> a["fbmcp-a"]
   daph -- "JSON + SSE<br/>Bearer token" --> c["fbmcp-c<br/>operator API /api/v1/"]
   daph -- "chat, model settings<br/>Bearer token" --> assist["fbmcp-assist"]
-  daph -- "My houses<br/>Bearer token" --> crud["fbmcp-crud<br/>real-estate &amp; monitoring APIs"]
+  daph -- "Own houses<br/>Bearer token" --> crud["fbmcp-crud<br/>real-estate &amp; monitoring APIs"]
 ```
 
 daph never talks to agents, the libraries or the database. Data goes through fbmcp-c; the user's roles and the realm's
 users come from fbmcp-a. fbmcp-assist is optional: without `assistUrl` there is no AI mode.
-fbmcp-crud is optional too: without `crudUrl` the real-estate workspace has no My houses, and without `incidentsUrl`
+fbmcp-crud is optional too: without `crudUrl` the portal has no houses, and without `incidentsUrl`
 Monitoring workspaces have no opt-in Incident management.
 
 ## Screens
 
-| Route                   | Screen                                                                                                                            |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `/workspaces`           | The hub: one card per workspace.                                                                                                  |
-| `/w/{workspace}`        | A workspace dashboard, shaped by its preset.                                                                                      |
-| `/w/{workspace}/houses` | My houses (real estate only): the user's own houses. `/houses/{id}` is one house.                                                 |
-| `/w/{workspace}/incidents` | Incidents (monitoring, opt-in): unified incident queue and `/incidents/{id}` detail with optional Jira/ITSM bridges.           |
-| `/dashboards[/{id}]`    | Custom dashboards and the AI chat.                                                                                                |
-| `/reports[/{id}]`       | Reports: the list with templates, and the editor with PDF and DOCX export.                                                        |
-| `/settings/...`         | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, automatic reports, AI model, AI prompts, usage, theme. |
-| `/license`              | License state and upload.                                                                                                         |
+| Route                                      | Screen                                                                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/home`                                    | With `crudUrl`, the user's own houses ([houses.md](features/houses.md)). Otherwise the hub: one card per workspace.               |
+| `/w/{workspace}`                           | A workspace dashboard, shaped by its preset.                                                                                      |
+| `/houses`, `/calendar`, `/money`, `/tasks` | Only with `crudUrl`: the user's own houses, with one calendar, one money page and one task list. `/houses/{id}` is one house.     |
+| `/market`                                  | Only with `crudUrl`: goes on to the city looked at last, or to the first one with a map.                                          |
+| `/w/{workspace}/homes`                     | Asking prices (real estate with agencies' listings): homes counted once, and what they ask.                                       |
+| `/w/{workspace}/map`                       | Map (real estate with registered sales by area): prices, changes, rents and yields by area, with the user's houses.               |
+| `/w/{workspace}/incidents`                 | Incidents (monitoring, opt-in): unified incident queue and `/incidents/{id}` detail with optional Jira/ITSM bridges.              |
+| `/dashboards[/{id}]`                       | Custom dashboards and the AI chat.                                                                                                |
+| `/reports[/{id}]`                          | Reports: the list with templates, and the editor with PDF and DOCX export.                                                        |
+| `/settings/...`                            | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, automatic reports, AI model, AI prompts, usage, theme. |
+| `/license`                                 | License state and upload.                                                                                                         |
 
 Every data route needs a usable daph license; `/license` needs only sign-in.
 
@@ -172,10 +175,12 @@ flowchart LR
   page["Compare, look closer, upload,<br/>setup wizard, workspace pages<br/>+ their BLoCs"] --> repo["Repositories"]
   page --> workspaces["WorkspaceStore"]
   workspaces --> repo
-  column["AiChat<br/>(workspaces, custom boards)"] -- events --> chat["ChatBloc (one for the app)"]
+  column["AiChat<br/>(workspaces, custom boards,<br/>the houses' pages)"] -- events --> chat["ChatBloc (one for the app)"]
   bar["CommandBar + CommandBarBloc"] -- questions --> askp["AskPanel"]
   explain["Home, Monitoring<br/>Explain"] -- questions --> askp
   askp --> chat
+  hq["HouseQuestions<br/>the houses' pages"] -- questions --> askp
+  bar --> hq
   chat --> ratings["AssistantRepository<br/>ratings"]
   chat --> reportsrepo["ReportDocumentsRepository<br/>Add to report"]
   bar --> workspaces
@@ -186,12 +191,21 @@ flowchart LR
 ```
 
 - `WorkspaceStore` reads the workflows once for the header and every workspace page.
+- `core/words.ts` holds what each kind of portal calls its parts (`WORDS`): a portal for own houses says "data source",
+  "update" and "connection" where the others say workflow, run and agent. Titles and pages take the names from there.
+- `workspaces/shared/market.ts` decides which tabs a city has. Adverts are never shown as sales, so a city with adverts
+  alone has no "Sold prices".
+- `settings/settings-menu.ts` lists the settings pages for a user. The menu and the command bar both read it.
 - The app shell has its own BLoC (`app.bloc.ts`): the account menu, the current address, and starting what runs for as
   long as the app does.
 - The command bar (`shell/command-bar.ts`) has a root-provided BLoC, so its top-bar button and the Cmd-K shortcut open
-  the same bar. Its dialog sits at the app's root, outside the top bar: the bar's blur would otherwise be the box its
+  the same bar. With own houses it also reads the houses, guests and tenants each time it opens, and matches names in the
+  browser, so no name is ever in an address. Its dialog sits at the app's root, outside the top bar: the bar's blur would otherwise be the box its
   fixed dialog is placed in. A question goes to `AskPanel` (`ai/ask-panel.ts`): in a workspace it opens that
   workspace's chat; elsewhere the chat beside the custom boards.
+- With own houses, `HouseQuestions` (`ai/house-questions.ts`) says whether the assistant can read them, and which house
+  the page is about. The app shell then shows **Ask** and the chat beside every page of the houses; its code loads when
+  it first opens. A question from the search goes there, except on the market's pages.
 - Home (`workspace-hub.bloc.ts`) builds every workspace card from one overview answer (`home-model.ts`), never one
   request per workspace.
 - The workflow picker (`workflow-picker/`), the license upload, the pin button and the save-view button load or save

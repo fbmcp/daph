@@ -17,7 +17,8 @@ import type {
 import { IncidentsRepository } from '../data/incidents.repository';
 import { UsersRepository } from '../data/users.repository';
 import { LookCloser } from '../look/look-closer';
-import { settingsGroups } from '../settings/settings-page';
+import { wordsOf } from '../core/words';
+import { settingsGroups } from '../settings/settings-menu';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
 import { IncidentDetail as IncidentDetailComponent } from './incident-detail';
 import { IncidentsList } from './incidents-list';
@@ -166,13 +167,36 @@ describe('opt-in configuration and settings gating', () => {
   });
 
   it('shows Incident management in Settings only when incidents is configured and user is admin', () => {
-    const hidden = settingsGroups({ sandbox: false, admin: true, ai: false, incidents: false });
+    const hidden = settingsGroups(
+      {
+        sandbox: false,
+        admin: true,
+        ai: false,
+        incidents: false,
+        operator: true,
+        ownHouses: false,
+      },
+      wordsOf(false),
+    );
     expect(hidden.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(false);
 
-    const nonAdmin = settingsGroups({ sandbox: false, admin: false, ai: false, incidents: true });
+    const nonAdmin = settingsGroups(
+      {
+        sandbox: false,
+        admin: false,
+        ai: false,
+        incidents: true,
+        operator: true,
+        ownHouses: false,
+      },
+      wordsOf(false),
+    );
     expect(nonAdmin.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(false);
 
-    const shown = settingsGroups({ sandbox: false, admin: true, ai: false, incidents: true });
+    const shown = settingsGroups(
+      { sandbox: false, admin: true, ai: false, incidents: true, operator: true, ownHouses: false },
+      wordsOf(false),
+    );
     expect(shown.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(true);
   });
 });

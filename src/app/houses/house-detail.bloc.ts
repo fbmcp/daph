@@ -4,32 +4,46 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
-import { AnalyticsRepository } from '../data/analytics.repository';
+import { HomesRepository } from '../data/homes.repository';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
-import type { Booking, House, LedgerEntry, MaintenanceTask } from '../data/models/houses';
-import { resolveRealEstateRoles } from '../workspaces/real-estate/real-estate-model';
-import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
+import type {
+  Booking,
+  House,
+  LedgerEntry,
+  MaintenanceTask,
+  Rent,
+  Tenancy,
+} from '../data/models/houses';
 import { Editor, EditorEvent, isEditorEvent, reduceEditor } from './editor';
 import {
   bookingDraft,
   bookingInput,
-  districtField,
+  day,
   doneInput,
   draftProblem,
   EditorKind,
   entryDraft,
   entryInput,
+  gridRange,
   houseDraft,
   houseInput,
+  placeOptions,
+  PlaceOption,
+  pricesDraft,
+  pricesInput,
   taskDraft,
   taskInput,
+  tenancyDraft,
+  tenancyInput,
 } from './houses-model';
+import { houseMarket, toCompare } from './house-market';
 
 export interface HouseDetailState {
-  ws: WorkspaceDef | null;
   houseId: string;
   editor: Editor | null;
-  /** How the bookings tab shows the bookings. */
+  /** The stay whose details are open. It stays picked while its form is open, so Cancel goes back to it. */
+  stayId: string | null;
+  /** How the bookings tab shows the bookings and tenancies. */
   bookingsView: 'list' | 'calendar';
   /** The calendar's month ("2026-12"); null: the month of the data clock's today. */
   month: string | null;
@@ -37,41 +51,41 @@ export interface HouseDetailState {
   message: { kind: 'ok' | 'error'; text: string } | null;
 }
 
+/** What a form can edit. Prices have no record: they are set for a range. */
+export type HouseRecord = House | Booking | Tenancy | MaintenanceTask | LedgerEntry;
+
 export type HouseDetailEvent =
-  | { type: 'opened'; ws: WorkspaceDef; houseId: string }
+  | { type: 'opened'; houseId: string }
   | {
       type: 'editPressed';
       kind: EditorKind;
-      record: House | Booking | MaintenanceTask | LedgerEntry | null;
+      record: HouseRecord | null;
+      /** For a house: the areas it can be in. */
+      places?: readonly PlaceOption[];
       /** For a new record: the date it starts on (a booking's check-in), instead of today. */
       on?: string;
+      /** For a new tenancy: the house's monthly rent. */
+      usualRent?: number | null;
     }
   | { type: 'bookingsViewPicked'; view: 'list' | 'calendar' }
   | { type: 'monthPicked'; month: string | null }
+  | { type: 'stayPicked'; id: string }
+  | { type: 'stayClosed' }
   | { type: 'savePressed' }
   | { type: 'deletePressed'; kind: EditorKind; id: string }
   | { type: 'markDonePressed'; task: MaintenanceTask }
+  | { type: 'rentPaidPressed'; tenancy: Tenancy; rent: Rent }
   | { type: 'archiveToggled' }
   | { type: 'written'; ok: boolean; text: string; reload: EditorKind[] }
   | EditorEvent;
 
-/** The house's sales market: median prices in its postcode district, from the ingested sales. */
-export interface MarketContext {
-  district: string;
-  sales: number;
-  median: number | null;
-  /** The median of houses of the same type, when the district has any. */
-  typeMedian: number | null;
-  typeLabel: string | null;
-}
-
 const today = (): string => new Date().toISOString().slice(0, 10);
 
-/** One house: its figures, bookings, maintenance and money, and every form on them. */
+/** One house: its figures, bookings, tenancies, prices, maintenance and money, and every form on them. */
 @Injectable()
 export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   private readonly repo = inject(HousesRepository);
-  private readonly analytics = inject(AnalyticsRepository);
+  private readonly homes = inject(HomesRepository);
   private readonly router = inject(Router);
 
   private readonly id = computed(() => this.state().houseId || undefined);
@@ -88,6 +102,45 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     params: () => this.id(),
     loader: ({ params }) => this.repo.bookings(params),
   });
+  /** The platform's booking that is open, in its form or its details: only its notes change here. */
+  readonly platformBooking = computed(() => {
+    const { editor: ed, stayId } = this.state();
+    const id = ed ? (ed.kind === 'booking' ? ed.id : null) : stayId;
+    if (!id || !this.bookings.hasValue()) return null;
+    return this.bookings.value().find((b) => b.id === id && b.source !== null) ?? null;
+  });
+  private readonly platformBookingId = computed(() => this.platformBooking()?.id);
+  readonly contact = resource({
+    params: () => {
+      const houseId = this.id();
+      const id = this.platformBookingId();
+      return houseId && id ? { houseId, id } : undefined;
+    },
+    loader: ({ params: { houseId, id } }) => this.repo.bookingContact(houseId, id),
+  });
+  readonly tenancies = resource({
+    params: () => this.id(),
+    loader: ({ params }) => this.repo.tenancies(params),
+  });
+  /** The data clock's today, once the figures are read. */
+  readonly asOf = computed(() =>
+    this.summary.hasValue() && this.summary.value() ? this.summary.value()!.asOf : today(),
+  );
+  readonly calendarMonth = computed(() => this.state().month ?? this.asOf().slice(0, 7));
+  private readonly calendarShown = computed(() => this.state().bookingsView === 'calendar');
+  /** What the calendar's nights cost; read only while the calendar is shown. */
+  readonly prices = resource({
+    // Each value is its own signal, so typing in a form does not read the prices again.
+    params: () => {
+      const id = this.id();
+      const month = this.calendarMonth();
+      return id && this.calendarShown() ? { id, month } : undefined;
+    },
+    loader: ({ params: { id, month } }) => {
+      const { from, to } = gridRange(month);
+      return this.repo.prices(id, from, to);
+    },
+  });
   readonly maintenance = resource({
     params: () => this.id(),
     loader: ({ params }) => this.repo.maintenance(params),
@@ -97,20 +150,25 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     loader: ({ params }) => this.repo.ledger(params),
   });
 
+  private readonly cities = resource({ loader: () => this.homes.cities() });
+  /** The areas a house can be in; empty when no city's sales or rents are read. */
+  readonly places = computed(() => placeOptions(this.cities.hasValue() ? this.cities.value() : []));
+
+  /** The house against similar homes; null when nothing similar was sold or rented. */
   readonly market = resource({
     params: () => {
       const h = this.house.hasValue() ? this.house.value() : undefined;
-      const ws = this.state().ws;
-      return h && ws ? { district: h.postcodeDistrict, type: h.type, ws } : undefined;
+      const home = h && this.places().some((p) => p.id === h.placeId) ? toCompare(h) : null;
+      return h && home ? { h, home } : undefined;
     },
-    loader: ({ params }) => this.loadMarket(params.ws, params.district, params.type),
+    loader: async ({ params: { h, home } }) => houseMarket(h, home, await this.homes.compare(home)),
   });
 
   constructor() {
     super({
-      ws: null,
       houseId: '',
       editor: null,
+      stayId: null,
       bookingsView: 'list',
       month: null,
       message: null,
@@ -124,12 +182,12 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     }
     switch (event.type) {
       case 'opened':
-        return event.ws === state.ws && event.houseId === state.houseId
+        return event.houseId === state.houseId
           ? state
           : {
               ...state,
-              ws: event.ws,
               houseId: event.houseId,
+              stayId: null,
               message: event.houseId === state.houseId ? state.message : null,
               month: event.houseId === state.houseId ? state.month : null,
             };
@@ -140,18 +198,26 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
           editor: {
             kind: event.kind,
             id: event.record?.id ?? null,
-            draft: draftOf(event.kind, event.record, event.on),
+            draft: draftOf(event),
             problem: null,
             saving: false,
           },
         };
+      case 'stayPicked':
+        return { ...state, stayId: event.id, message: null };
+      case 'stayClosed':
+        return state.stayId === null ? state : { ...state, stayId: null };
       case 'bookingsViewPicked':
         return event.view === state.bookingsView ? state : { ...state, bookingsView: event.view };
       case 'monthPicked':
         return event.month === state.month ? state : { ...state, month: event.month };
       case 'deletePressed':
         // A form left open over the record being deleted would save to nothing.
-        return state.editor?.id === event.id ? { ...state, editor: null } : state;
+        return {
+          ...state,
+          editor: state.editor?.id === event.id ? null : state.editor,
+          stayId: state.stayId === event.id ? null : state.stayId,
+        };
       case 'written':
         return { ...state, message: { kind: event.ok ? 'ok' : 'error', text: event.text } };
       default:
@@ -178,6 +244,14 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
           ['task', 'entry'],
         );
         break;
+      case 'rentPaidPressed':
+        void this.write(
+          () => this.repo.payRent(state.houseId, event.tenancy.id, event.rent.dueOn, today()),
+          () =>
+            `The rent of ${day(event.rent.dueOn)} from ${event.tenancy.tenantName} is paid. It is in the money tab.`,
+          ['tenancy', 'entry'],
+        );
+        break;
       case 'archiveToggled': {
         const h = this.house.hasValue() ? this.house.value() : undefined;
         if (h)
@@ -201,7 +275,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   private async save(state: HouseDetailState): Promise<void> {
     const ed = state.editor;
     if (!ed || ed.saving) return;
-    const problem = draftProblem(ed.kind, ed.draft);
+    const problem = draftProblem(ed.kind, ed.draft, this.places());
     if (problem) return this.add({ type: 'saveFailed', problem });
     this.add({ type: 'saveStarted' });
     const houseId = state.houseId;
@@ -210,12 +284,20 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       let reload: EditorKind[];
       switch (ed.kind) {
         case 'house':
-          await this.repo.saveHouse(houseId, houseInput(ed.draft));
+          await this.repo.saveHouse(houseId, houseInput(ed.draft, this.places()));
           [text, reload] = ['The house is saved.', ['house']];
           break;
         case 'booking':
           await this.repo.saveBooking(houseId, ed.id, bookingInput(ed.draft));
           [text, reload] = ['The booking is saved.', ['booking']];
+          break;
+        case 'tenancy':
+          await this.repo.saveTenancy(houseId, ed.id, tenancyInput(ed.draft));
+          [text, reload] = ['The tenancy is saved.', ['tenancy']];
+          break;
+        case 'prices':
+          await this.repo.savePrices(houseId, pricesInput(ed.draft));
+          [text, reload] = ['The prices are saved.', ['prices']];
           break;
         case 'task': {
           const saved = await this.repo.saveMaintenance(houseId, ed.id, taskInput(ed.draft));
@@ -227,9 +309,10 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
         }
         case 'entry':
           await this.repo.saveLedgerEntry(houseId, ed.id, entryInput(ed.draft));
-          [text, reload] = ['The entry is saved.', ['entry']];
+          [text, reload] = ['The entry is saved.', ['entry', 'tenancy']];
           break;
       }
+      this.add({ type: 'stayClosed' });
       this.add({ type: 'editorClosed' });
       this.add({ type: 'written', ok: true, text, reload });
     } catch (e) {
@@ -242,7 +325,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     if (kind === 'house') {
       try {
         await this.repo.deleteHouse(houseId);
-        void this.router.navigate(['/w', state.ws?.slug ?? 'real-estate', 'houses']);
+        void this.router.navigate(['/houses']);
       } catch (e) {
         this.add({
           type: 'written',
@@ -253,12 +336,20 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       }
       return;
     }
-    const calls: Record<Exclude<EditorKind, 'house'>, () => Promise<void>> = {
+    if (kind === 'prices') return;
+    const calls: Record<Exclude<EditorKind, 'house' | 'prices'>, () => Promise<void>> = {
+      tenancy: () => this.repo.deleteTenancy(houseId, id),
       booking: () => this.repo.deleteBooking(houseId, id),
       task: () => this.repo.deleteMaintenance(houseId, id),
       entry: () => this.repo.deleteLedgerEntry(houseId, id),
     };
-    await this.write(calls[kind], () => 'Deleted.', kind === 'task' ? ['task', 'entry'] : [kind]);
+    // A finished task and a paid rent are ledger entries too, so each moves the other's list.
+    const also: Partial<Record<EditorKind, EditorKind[]>> = {
+      task: ['task', 'entry'],
+      tenancy: ['tenancy', 'entry'],
+      entry: ['entry', 'tenancy'],
+    };
+    await this.write(calls[kind], () => 'Deleted.', also[kind] ?? [kind]);
   }
 
   private async write<T>(
@@ -285,51 +376,28 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     this.summary.reload();
     if (kinds.includes('house')) this.house.reload();
     if (kinds.includes('booking')) this.bookings.reload();
+    if (kinds.includes('tenancy')) this.tenancies.reload();
+    // The house says the usual price.
+    if (kinds.includes('prices') || kinds.includes('house')) this.prices.reload();
     if (kinds.includes('task')) this.maintenance.reload();
     if (kinds.includes('entry')) this.ledger.reload();
   }
-
-  private async loadMarket(
-    ws: WorkspaceDef,
-    district: string,
-    type: string,
-  ): Promise<MarketContext | null> {
-    const roles = resolveRealEstateRoles(ws);
-    const field = districtField(roles.geography);
-    if (!roles.sales || !field || !district) return null;
-    const r = await this.analytics.query({
-      workflow: roles.sales.dto.id,
-      filters: [{ field, op: 'eq', value: district }],
-      groupBy: [{ field: roles.propertyTypeField }],
-      metrics: [{ agg: 'p50', field: roles.priceField, alias: 'p50' }],
-      pageSize: 20,
-    });
-    const norm = (s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z]/g, '');
-    const same = r.rows.find((row) => norm(row.keys[0] ?? null) === norm(type));
-    return {
-      district,
-      sales: r.rows.reduce((n, row) => n + row.count, 0),
-      median: r.overall['p50'] ?? null,
-      typeMedian: same?.values['p50'] ?? null,
-      typeLabel: same?.keys[0] ?? null,
-    };
-  }
 }
 
-function draftOf(
-  kind: EditorKind,
-  record: House | Booking | MaintenanceTask | LedgerEntry | null,
-  on?: string,
-) {
-  const t = on ?? today();
-  switch (kind) {
+function draftOf(e: Extract<HouseDetailEvent, { type: 'editPressed' }>) {
+  const t = e.on ?? today();
+  switch (e.kind) {
     case 'house':
-      return houseDraft(record as House | null);
+      return houseDraft(e.record as House | null, e.places);
     case 'booking':
-      return bookingDraft(record as Booking | null, t);
+      return bookingDraft(e.record as Booking | null, t);
+    case 'tenancy':
+      return tenancyDraft(e.record as Tenancy | null, t, e.usualRent);
+    case 'prices':
+      return pricesDraft(t);
     case 'task':
-      return taskDraft(record as MaintenanceTask | null, t);
+      return taskDraft(e.record as MaintenanceTask | null, t);
     case 'entry':
-      return entryDraft(record as LedgerEntry | null, t);
+      return entryDraft(e.record as LedgerEntry | null, t);
   }
 }

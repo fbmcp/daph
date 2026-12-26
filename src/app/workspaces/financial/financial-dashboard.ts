@@ -75,7 +75,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
     </div>
 
     @if (bloc.failed()) {
-      <div class="error-box">Some figures could not be loaded from fbmcp-c.</div>
+      <div class="error-box">Some figures could not be loaded. Try again later.</div>
     }
 
     <!-- Active Asset Quote KPIs -->

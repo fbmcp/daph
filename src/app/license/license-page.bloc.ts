@@ -45,7 +45,7 @@ export class LicensePageBloc extends Bloc<LicensePageEvent, LicensePageState> {
       await this.licenses.reload();
       const daph = this.licenses.daph()?.check.usable;
       const server = this.licenses.server()?.fbmcpC.usable;
-      if (daph && server) await this.router.navigateByUrl('/workspaces');
+      if (daph && server) await this.router.navigateByUrl('/home');
     } finally {
       this.add({ type: 'checked' });
     }

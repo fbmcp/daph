@@ -7,13 +7,11 @@
 import { compact } from '../charts/format';
 import type { DashboardPreset } from '../core/dataset';
 import type { Agent } from '../data/models/fleet';
-import type { PortfolioSummary } from '../data/models/houses';
 import type { ReportSummary } from '../data/models/reports';
 import type { WorkItem } from '../data/models/runs';
-import { money } from '../houses/houses-model';
 import { AttentionItem, compareToUsual, usualDay } from '../overview/attention';
 import { workState } from '../runs/status';
-import { houseToday, sumAligned, WorkspaceSummary } from './home-model';
+import { sumAligned, WorkspaceSummary } from './home-model';
 import type { WorkspaceDef } from './shared/workspace-resolver';
 
 export type ExecutiveTone = 'neutral' | 'ok' | 'warn' | 'danger';
@@ -50,8 +48,6 @@ export interface ExecutiveInput {
   items: readonly AttentionItem[];
   work: readonly WorkItem[];
   agents: readonly Agent[];
-  portfolio: PortfolioSummary | null;
-  realEstate: WorkspaceDef | null;
   latestReport: ReportSummary | null;
   /** Epoch seconds of the newest ingested data (0 when unknown). */
   clockAt: number;
@@ -127,22 +123,17 @@ function opsStats(work: readonly WorkItem[], agents: readonly Agent[]): OpsStats
 
 /** Four headline executive KPIs computed purely from Home's already-loaded aggregates. */
 export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
-  const { workspaces, summaries, items, work, agents, portfolio, realEstate, clockAt, now } = input;
+  const { workspaces, summaries, items, work, agents, clockAt, now } = input;
   const totalWs = workspaces.length;
   if (totalWs === 0) return [];
 
-  const todayHouses = portfolio && realEstate ? houseToday(portfolio) : [];
-  const totalIssues = items.length + todayHouses.length;
+  const totalIssues = items.length;
   const healthyWs = workspaces.filter((ws) => (summaries.get(ws.slug)?.issues.length ?? 0) === 0);
   const firstUnhealthy = workspaces.find((ws) => (summaries.get(ws.slug)?.issues.length ?? 0) > 0);
 
   // 1. Workspace health
   const healthTone: ExecutiveTone =
-    totalIssues === 0
-      ? 'ok'
-      : items.some((i) => i.kind !== 'slow') || todayHouses.some((h) => h.overdue)
-        ? 'danger'
-        : 'warn';
+    totalIssues === 0 ? 'ok' : items.some((i) => i.kind !== 'slow') ? 'danger' : 'warn';
   const healthKpi: ExecutiveKpi = {
     id: 'health',
     label: 'Workspace health',
@@ -160,7 +151,7 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
       totalIssues > 0
         ? firstUnhealthy
           ? { path: ['/w', firstUnhealthy.slug] }
-          : items[0]?.link ?? (realEstate ? { path: ['/w', realEstate.slug, 'houses'] } : null)
+          : (items[0]?.link ?? null)
         : null,
   };
 
@@ -168,7 +159,9 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
   const liveMonitoring = workspaces
     .filter((ws) => ws.preset === 'monitoring')
     .map((ws) => ({ ws, sum: summaries.get(ws.slug) }))
-    .filter((x): x is { ws: WorkspaceDef; sum: WorkspaceSummary } => !!x.sum && x.sum.spark.length > 0);
+    .filter(
+      (x): x is { ws: WorkspaceDef; sum: WorkspaceSummary } => !!x.sum && x.sum.spark.length > 0,
+    );
 
   let activityKpi: ExecutiveKpi;
   if (liveMonitoring.length > 0) {
@@ -176,7 +169,9 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
     const baselineSeries = sumAligned(liveMonitoring.map((x) => x.sum.spark.slice(0, -1)));
     const usual = usualDay(baselineSeries);
     const cmp = compareToUsual(total24h, usual);
-    const topMon = [...liveMonitoring].sort((a, b) => (b.sum.figure ?? 0) - (a.sum.figure ?? 0))[0]!;
+    const topMon = [...liveMonitoring].sort(
+      (a, b) => (b.sum.figure ?? 0) - (a.sum.figure ?? 0),
+    )[0]!;
     activityKpi = {
       id: 'activity',
       label: '24h activity',
@@ -258,49 +253,32 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
     };
   }
 
-  // 4. Portfolio income (when user has houses) OR Data freshness
-  let fourthKpi: ExecutiveKpi;
-  if (portfolio && realEstate && portfolio.houseCount > 0) {
-    const cur = realEstate.currency ?? 'GBP';
-    fourthKpi = {
-      id: 'portfolio',
-      label: 'Monthly income',
-      value: money(portfolio.incomeMonth, cur),
-      sub:
-        portfolio.overdueTasks > 0
-          ? `${portfolio.overdueTasks} overdue maintenance ${portfolio.overdueTasks === 1 ? 'task' : 'tasks'}`
-          : `${portfolio.checkInsWeek} ${portfolio.checkInsWeek === 1 ? 'arrival' : 'arrivals'} this week`,
-      tone: portfolio.overdueTasks > 0 ? 'warn' : 'ok',
-      link: { path: ['/w', realEstate.slug, 'houses'] },
-    };
-  } else {
-    const hasClock = Number.isFinite(clockAt) && clockAt > 0;
-    fourthKpi = {
-      id: 'freshness',
-      label: 'Data freshness',
-      value: hasClock ? formatFreshness(clockAt, now) : '—',
-      sub: !hasClock
-        ? 'Waiting for first ingest'
-        : input.dataIsLagging
-          ? 'Latest batch window'
-          : 'Live ingestion window',
-      tone: !hasClock ? 'neutral' : input.dataIsLagging ? 'warn' : 'ok',
-      link: workspaces[0] ? { path: ['/w', workspaces[0].slug] } : null,
-    };
-  }
+  // 4. Data freshness
+  const hasClock = Number.isFinite(clockAt) && clockAt > 0;
+  const freshnessKpi: ExecutiveKpi = {
+    id: 'freshness',
+    label: 'Data freshness',
+    value: hasClock ? formatFreshness(clockAt, now) : '—',
+    sub: !hasClock
+      ? 'Waiting for first ingest'
+      : input.dataIsLagging
+        ? 'Latest batch window'
+        : 'Live ingestion window',
+    tone: !hasClock ? 'neutral' : input.dataIsLagging ? 'warn' : 'ok',
+    link: workspaces[0] ? { path: ['/w', workspaces[0].slug] } : null,
+  };
 
-  return [healthKpi, activityKpi, opsKpi, fourthKpi];
+  return [healthKpi, activityKpi, opsKpi, freshnessKpi];
 }
 
 /** Deterministic quick answers for executives — always available without an LLM. */
 export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
-  const { workspaces, summaries, items, work, agents, portfolio, realEstate, latestReport } = input;
+  const { workspaces, summaries, items, work, agents, latestReport } = input;
   if (workspaces.length === 0) return [];
 
   const out: QuickAnswer[] = [];
 
   // 1. What needs attention right now?
-  const todayHouses = portfolio && realEstate ? houseToday(portfolio) : [];
   if (items.length > 0) {
     const top = items[0]!;
     out.push({
@@ -310,21 +288,6 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
       detail: items.length > 1 ? `${top.why} (+${items.length - 1} more)` : top.why,
       tone: top.kind === 'slow' ? 'warn' : 'danger',
       link: top.link ?? null,
-    });
-  } else if (todayHouses.length > 0 && realEstate) {
-    const first = todayHouses.find((h) => h.overdue) ?? todayHouses[0]!;
-    out.push({
-      id: 'attention',
-      question: 'What needs attention?',
-      answer: `${first.title} · ${first.houseName}`,
-      detail:
-        todayHouses.length > 1
-          ? `${first.overdue ? 'Overdue' : 'Due today'} (+${todayHouses.length - 1} more on your houses)`
-          : first.overdue
-            ? 'Overdue on your houses'
-            : 'Scheduled for today',
-      tone: first.overdue ? 'danger' : 'warn',
-      link: { path: ['/w', realEstate.slug, 'houses', first.houseId] },
     });
   } else {
     out.push({
@@ -343,7 +306,9 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
   // 2. Where is the biggest activity / movement?
   const withSum = workspaces
     .map((ws) => ({ ws, sum: summaries.get(ws.slug) }))
-    .filter((x): x is { ws: WorkspaceDef; sum: WorkspaceSummary } => !!x.sum && x.sum.figure !== null);
+    .filter(
+      (x): x is { ws: WorkspaceDef; sum: WorkspaceSummary } => !!x.sum && x.sum.figure !== null,
+    );
 
   if (withSum.length > 0) {
     const movers = withSum.filter((x) => x.sum.change !== null);
@@ -388,7 +353,8 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
           : `${ops.partial} partial ${ops.partial === 1 ? 'run' : 'runs'}`;
     const parts: string[] = [];
     if (ops.finished > 0) parts.push(`${ops.succeeded} of ${ops.finished} recent runs succeeded`);
-    if (ops.enabledAgents > 0) parts.push(`${ops.onlineAgents} of ${ops.enabledAgents} agents online`);
+    if (ops.enabledAgents > 0)
+      parts.push(`${ops.onlineAgents} of ${ops.enabledAgents} agents online`);
     out.push({
       id: 'pipelines',
       question: 'Are pipelines healthy?',
@@ -411,7 +377,7 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
     const period =
       latestReport.from && latestReport.to
         ? `${latestReport.from} – ${latestReport.to}`
-        : latestReport.to ?? '';
+        : (latestReport.to ?? '');
     out.push({
       id: 'briefing',
       question: 'Latest briefing',

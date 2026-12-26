@@ -12,26 +12,32 @@ import { describe, expect, it, vi } from 'vitest';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
-import { AnalyticsRepository } from '../data/analytics.repository';
-import type { Booking, MaintenanceTask, PortfolioSummary } from '../data/models/houses';
-import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
-import { houseToday } from '../workspaces/home-model';
+import { HomesRepository } from '../data/homes.repository';
+import type {
+  Booking,
+  MaintenanceTask,
+  PortfolioSummary,
+  RoiFigures,
+  Tenancy,
+} from '../data/models/houses';
 import { reduceEditor } from './editor';
-import { HomeHouses } from './home-houses';
 import { HouseDetail } from './house-detail';
 import {
   addDays,
   bookingInput,
   change,
-  districtField,
   doneInput,
   draftProblem,
   houseDraft,
   houseInput,
   houseLocation,
   houseSize,
+  gridRange,
   monthGrid,
+  nightText,
+  rentText,
   shiftMonth,
+  staysOf,
   summaryKpis,
   upcomingText,
   versus,
@@ -42,6 +48,8 @@ import { MyHouses } from './my-houses';
 
 const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
   asOf: '2026-03-15',
+  currency: 'GBP',
+  currencies: ['GBP'],
   houseCount: 1,
   occupancyMonth: 0.5,
   occupancy12m: 0.4,
@@ -77,6 +85,8 @@ const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
       id: 'h1',
       name: 'Seaside flat',
       postcode: 'BN1 1AA',
+      placeId: null,
+      currency: 'GBP',
       rentalMode: 'short-let',
       archived: false,
       occupancyMonth: 0.5,
@@ -84,20 +94,38 @@ const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
       incomeYtd: 3000,
       netYtd: 2600,
       net12m: 5000,
-      yield: 0.05,
+      roi: null,
       openTasks: 1,
       overdueTasks: 1,
+      requests: 0,
+      doubleBookings: 0,
+      channelProblem: false,
       next: null,
     },
   ],
+  roi: null,
   ...over,
 });
+
+const roi: RoiFigures = {
+  income: 13_000,
+  costs: 3_000,
+  net: 10_000,
+  purchasePrice: 160_000,
+  rate: 0.0625,
+  mortgage: 6_000,
+  houses: 1,
+};
 
 const house = {
   id: 'h1',
   name: 'Seaside flat',
   address: '1 Shore Road',
   postcode: 'BN1 1AA',
+  placeId: null,
+  currency: 'GBP',
+  sizeUnit: 'square-feet',
+  currentValue: null,
   postcodeDistrict: 'BN1',
   neighbourhood: 'Kemptown',
   city: 'Brighton',
@@ -113,6 +141,13 @@ const house = {
   rentalMode: 'short-let',
   nightlyRate: 120,
   monthlyRent: null,
+  minNights: null,
+  maxGuests: null,
+  timeZone: null,
+  contactEmail: null,
+  contactPhone: null,
+  latitude: null,
+  longitude: null,
   notes: null,
   archived: false,
   createdAt: '2026-01-01T00:00:00Z',
@@ -153,17 +188,33 @@ const booking: Booking = {
   notes: null,
   nights: 3,
   netAmount: 360,
+  source: null,
+  reservationCode: null,
+  currency: null,
+  doubleBooked: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-const ws = {
-  slug: 'real-estate',
-  title: 'Real Estate',
-  preset: 'real-estate',
-  currency: 'GBP',
-  workflows: [],
-} as unknown as WorkspaceDef;
+// In the house since autumn, with no end; March is owed on the data clock's 15 March 2026.
+const tenancy: Tenancy = {
+  id: 'n1',
+  houseId: 'h1',
+  tenantName: 'Grace Hopper',
+  startsOn: '2026-03-20',
+  endsOn: null,
+  monthlyRent: 900,
+  deposit: 1800,
+  rentDay: 1,
+  notes: null,
+  rents: [
+    { dueOn: '2026-02-01', amount: 900, paidOn: '2026-02-02', overdue: false },
+    { dueOn: '2026-03-01', amount: 900, paidOn: null, overdue: true },
+    { dueOn: '2026-04-01', amount: 900, paidOn: null, overdue: false },
+  ],
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+};
 
 @Component({ template: '' })
 class Blank {}
@@ -183,6 +234,7 @@ async function open<T>(
   component: Type<T>,
   answers: [unknown, Answer][],
   inputs: Record<string, unknown>,
+  homes: Partial<HomesRepository> = { cities: async () => [] },
 ) {
   const table = new Map(answers);
   const calls: { fn: unknown; params: Record<string, unknown> }[] = [];
@@ -197,8 +249,8 @@ async function open<T>(
       provideRouter([{ path: '**', component: Blank }]),
       { provide: CrudApi, useValue: { invoke, configured: true } },
       {
-        provide: AnalyticsRepository,
-        useValue: { query: async () => ({ rows: [], overall: {}, totalRows: 0 }) },
+        provide: HomesRepository,
+        useValue: homes,
       },
       { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: 'https://houses.test' }) },
       { provide: LookCloser, useValue: { open: () => {} } },
@@ -264,7 +316,8 @@ describe('houses model', () => {
       postcode: 'bn1 1aa',
       city: ' Brighton ',
       bedrooms: '2',
-      squareFeet: '650',
+      size: '650',
+      sizeUnit: 'square-feet',
       purchasePrice: '',
     });
     expect(input).toMatchObject({
@@ -316,13 +369,6 @@ describe('houses model', () => {
     expect(upcomingText(summary().upcoming[0]!)).toBe('Smoke alarms is overdue');
   });
 
-  it('finds the postcode district among the geography fields', () => {
-    expect(districtField(['county', 'district', 'town', 'postcode_district'])).toBe(
-      'postcode_district',
-    );
-    expect(districtField(['county', 'town'])).toBeNull();
-  });
-
   it('builds the headline figures, without the house count for one house', () => {
     const all = summaryKpis(summary(), 'GBP');
     expect(all.map((k) => k.id)).toEqual(['houses', 'occupancy', 'income', 'net', 'maintenance']);
@@ -332,6 +378,62 @@ describe('houses model', () => {
     });
     expect(summaryKpis(summary(), 'GBP', true).map((k) => k.id)).not.toContain('houses');
   });
+});
+
+describe('the return', () => {
+  const pages = (s: PortfolioSummary): [unknown, Answer][] => [
+    [crud.getPortfolioSummary, () => s],
+    [crud.getHouse, () => house],
+    [crud.getHouseSummary, () => s],
+    [crud.listHouses, () => []],
+    [crud.listBookings, () => []],
+    [crud.listMaintenance, () => []],
+    [crud.listLedger, () => []],
+  ];
+  const withRoi = (r: RoiFigures) =>
+    summary({ roi: r, houses: [{ ...summary().houses[0]!, roi: r }] });
+
+  it('is on the card and in the headline, with the net it comes from', async () => {
+    const { el } = await open(MyHouses, pages(withRoi(roi)), {});
+    const card = el.querySelector('a.card')!.textContent!;
+    expect(card).toContain('ROI');
+    expect(card).toContain('6.3%');
+    expect(card).toContain('Net before mortgage');
+    expect(el.querySelector('app-kpi-ribbon')!.textContent).toContain(
+      '1 house, last 12 full months',
+    );
+  });
+
+  it('shows the amounts behind it on the house page', async () => {
+    const { el } = await open(HouseDetail, pages(withRoi(roi)), { houseId: 'h1' });
+    const rows = [...el.querySelectorAll('.roi dt')].map((x) => x.textContent!.trim());
+    expect(rows).toEqual([
+      'Income',
+      'Running costs',
+      'Net',
+      'Purchase price',
+      'Mortgage paid',
+      'Left after the mortgage',
+    ]);
+  });
+
+  it('has another name without costs, and leaves out what was not entered', async () => {
+    const bare = { ...roi, costs: 0, net: 13_000, rate: 0.0813, mortgage: 0 };
+    const { el } = await open(HouseDetail, pages(withRoi(bare)), { houseId: 'h1' });
+    expect(el.textContent).toContain('8.1% ROI before costs');
+    const rows = [...el.querySelectorAll('.roi dt')].map((x) => x.textContent!.trim());
+    expect(rows).toEqual(['Income', 'Purchase price']);
+  });
+
+  it.each([MyHouses, HouseDetail] as Type<unknown>[])(
+    'says nothing at all when there is none',
+    async (page) => {
+      const inputs = page === HouseDetail ? { houseId: 'h1' } : {};
+      const { el } = await open(page, pages(summary()), inputs);
+      expect(el.textContent).toContain('Seaside flat');
+      expect(el.textContent).not.toMatch(/ROI|Return/);
+    },
+  );
 });
 
 describe('editor state', () => {
@@ -359,7 +461,7 @@ describe('My houses page', () => {
         [crud.getPortfolioSummary, () => summary()],
         [crud.listHouses, () => []],
       ],
-      { workspace: ws },
+      {},
     );
     expect(el.querySelector('.verdict')!.textContent).toContain(
       '1 overdue maintenance task, 2 guests arrive this week',
@@ -376,7 +478,7 @@ describe('My houses page', () => {
         [crud.listHouses, () => []],
         [crud.createHouse, () => house],
       ],
-      { workspace: ws },
+      {},
     );
     const router = TestBed.inject(Router);
     const go = vi.spyOn(router, 'navigate');
@@ -397,6 +499,7 @@ describe('My houses page', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
+    expect(el.querySelector('form')!.textContent).not.toContain('Market area');
     set('Name', 'Seaside flat');
     set('Postcode', 'BN1 1AA');
     await settle(fixture);
@@ -409,7 +512,47 @@ describe('My houses page', () => {
       postcode: 'BN1 1AA',
       type: 'flat',
     });
-    expect(go).toHaveBeenCalledWith(['/w', 'real-estate', 'houses', 'h1']);
+    expect(go).toHaveBeenCalledWith(['/houses', 'h1']);
+    // No city's prices are read here, so there is no area to pick, and none is sent.
+    expect(sent.params['body']).toMatchObject({ placeId: null });
+  });
+});
+
+describe('the link to add a house', () => {
+  it('opens the form, and leaves the address so that it opens once', async () => {
+    const go = vi.spyOn(Router.prototype, 'navigate');
+    const { el } = await open(
+      MyHouses,
+      [
+        [crud.getPortfolioSummary, () => summary({ houseCount: 0, houses: [], upcoming: [] })],
+        [crud.listHouses, () => []],
+      ],
+      { add: '1' },
+    );
+    expect(el.querySelector('form h2')!.textContent).toContain('Add a house');
+    expect(go).toHaveBeenCalledWith(['/houses'], { replaceUrl: true });
+    go.mockRestore();
+  });
+});
+
+describe('what the platforms need', () => {
+  it('leads My houses, and the card opens where it is solved', async () => {
+    const s = summary();
+    const { el } = await open(
+      MyHouses,
+      [
+        [
+          crud.getPortfolioSummary,
+          () => ({ ...s, houses: [{ ...s.houses[0]!, requests: 1, doubleBookings: 2 }] }),
+        ],
+        [crud.listHouses, () => []],
+      ],
+      {},
+    );
+    expect(el.querySelector('.verdict')!.textContent).toContain(
+      '1 guest waits for your answer, Seaside flat is double booked',
+    );
+    expect(el.querySelector('a.card')!.getAttribute('href')).toContain('tab=platforms');
   });
 });
 
@@ -431,9 +574,9 @@ describe('a house page', () => {
           }),
         ],
       ],
-      { workspace: ws, houseId: 'h1', tab: 'maintenance' },
+      { houseId: 'h1', tab: 'maintenance' },
     );
-    expect(el.querySelector('h2')!.textContent).toContain('Seaside flat');
+    expect(el.querySelector('h1')!.textContent).toContain('Seaside flat');
     expect(el.textContent).toContain('overdue');
     button('Mark done').click();
     await settle(fixture);
@@ -445,7 +588,7 @@ describe('a house page', () => {
   });
 
   it('says so when the house is not the user’s', async () => {
-    const { el } = await open(HouseDetail, [], { workspace: ws, houseId: 'nope' });
+    const { el } = await open(HouseDetail, [], { houseId: 'nope' });
     expect(el.querySelector('.error-box')!.textContent).toContain('not yours');
   });
 });
@@ -454,25 +597,25 @@ describe('the bookings calendar', () => {
   it('lays a month out in Monday weeks and keeps the check-out day free', () => {
     expect(shiftMonth('2026-12', 1)).toBe('2027-01');
     expect(shiftMonth('2026-01', -1)).toBe('2025-12');
-    const weeks = monthGrid('2026-03', [booking]);
+    const weeks = monthGrid('2026-03', staysOf([booking], []));
     // 1 March 2026 is a Sunday, so the grid runs Monday 23 February to Sunday 5 April.
     expect(weeks.length).toBe(6);
     expect(weeks[0]!.days[0]).toEqual({ iso: '2026-02-23', inMonth: false });
     expect(weeks[5]!.days[6]).toEqual({ iso: '2026-04-05', inMonth: false });
-    const bars = weeks.flatMap((w, i) =>
-      w.bars.map((b) => ({ week: i, ...b, booking: b.booking.id })),
-    );
+    const bars = weeks.flatMap((w, i) => w.bars.map((b) => ({ week: i, ...b, stay: b.stay.id })));
     expect(bars).toEqual([
-      { week: 2, booking: 'b1', col: 5, span: 2, lane: 0, starts: true, ends: false },
-      { week: 3, booking: 'b1', col: 0, span: 1, lane: 0, starts: false, ends: true },
+      { week: 2, stay: 'b1', col: 5, span: 2, lane: 0, starts: true, ends: false },
+      { week: 3, stay: 'b1', col: 0, span: 1, lane: 0, starts: false, ends: true },
     ]);
   });
 
   it('stacks a cancelled booking under the one that counts', () => {
     const cancelled = { ...booking, id: 'b0', checkIn: '2026-03-13', status: 'cancelled' } as const;
-    const [week] = monthGrid('2026-03', [cancelled, booking]).filter((w) => w.bars.length > 1);
+    const [week] = monthGrid('2026-03', staysOf([cancelled, booking], [])).filter(
+      (w) => w.bars.length > 1,
+    );
     expect(week!.lanes).toBe(2);
-    expect(week!.bars.map((b) => [b.booking.id, b.lane])).toEqual([
+    expect(week!.bars.map((b) => [b.stay.id, b.lane])).toEqual([
       ['b1', 0],
       ['b0', 1],
     ]);
@@ -489,7 +632,7 @@ describe('the bookings calendar', () => {
         [crud.listLedger, () => []],
         [crud.deleteBooking, () => undefined],
       ],
-      { workspace: ws, houseId: 'h1', tab: 'bookings' },
+      { houseId: 'h1', tab: 'bookings' },
     );
     button('Calendar').click();
     await settle(fixture);
@@ -506,8 +649,14 @@ describe('the bookings calendar', () => {
     button('Cancel').click();
     await settle(fixture);
 
-    // A booking opens its form, which can delete it.
+    // A booking opens its details; from there its form, which can delete it.
     (el.querySelector('.stay') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelector('app-stay-details')!.textContent).toContain('Ada');
+    expect(el.querySelector('form')).toBeNull();
+    [...el.querySelectorAll<HTMLButtonElement>('app-stay-details button')]
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
     await settle(fixture);
     expect(el.querySelector('form h2')!.textContent).toContain('Edit the booking');
     expect(inputs().map((i) => i.value)).toEqual(['2026-03-14', '2026-03-17']);
@@ -518,25 +667,261 @@ describe('the bookings calendar', () => {
       houseId: 'h1',
       id: 'b1',
     });
-    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(calls.filter((c) => c.fn === crud.listBookings).length).toBe(2);
   });
 });
 
-describe('when fbmcp-crud fails', () => {
-  it('Home draws nothing for houses, and does not break', async () => {
-    const { el } = await open(HomeHouses, [], { slug: 'real-estate' });
-    expect(el.textContent!.trim()).toBe('');
-  });
+describe('a booking from a platform', () => {
+  const sold: Booking = {
+    ...booking,
+    id: 'b2',
+    source: 'Airbnb',
+    reservationCode: 'HM5',
+    currency: 'EUR',
+    doubleBooked: true,
+  };
 
-  it('Home shows the week when there are houses', async () => {
-    const { el } = await open(HomeHouses, [[crud.getPortfolioSummary, () => summary()]], {
-      slug: 'real-estate',
+  it('shows it whole, lets only the notes change, and says where to change the rest', async () => {
+    const { el, calls, button, fixture } = await open(
+      HouseDetail,
+      [
+        [crud.getHouse, () => house],
+        [crud.getHouseSummary, () => summary()],
+        [crud.listBookings, () => [sold]],
+        [crud.listTenancies, () => []],
+        [crud.listMaintenance, () => []],
+        [crud.listLedger, () => []],
+        [
+          crud.getBookingContact,
+          () => ({ email: 'g@guest.test', phone: '+30 21 0', message: 'Late arrival' }),
+        ],
+        [crud.updateBooking, () => sold],
+      ],
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    const row = [...el.querySelectorAll('tbody tr')].find((r) => r.textContent!.includes('Ada'))!;
+    expect(row.textContent).toContain('double booked');
+    expect(row.textContent).toContain('€360');
+    expect(row.textContent).not.toContain('Delete');
+    expect(calls.some((c) => c.fn === crud.getBookingContact)).toBe(false);
+
+    button('Open').click();
+    await settle(fixture);
+    const form = el.querySelector('form')!;
+    expect(form.querySelector('h2')!.textContent).toContain('Booking from Airbnb');
+    expect(form.querySelector('.facts')!.textContent).toContain('Late arrival');
+    expect(form.querySelector('.facts a[href="tel:+30210"]')).not.toBeNull();
+    expect(form.querySelector<HTMLAnchorElement>('.elsewhere a')!.href).toBe(
+      'https://www.airbnb.com/hosting/reservations/details/HM5',
+    );
+    expect(form.querySelectorAll('input, select').length).toBe(0);
+    expect(form.querySelector('.danger')).toBeNull();
+
+    const notes = form.querySelector('textarea')!;
+    notes.value = 'Key in the box';
+    notes.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+    expect(calls.find((c) => c.fn === crud.updateBooking)!.params).toMatchObject({
+      id: 'b2',
+      body: { notes: 'Key in the box' },
     });
-    expect(el.textContent).toContain('Your houses');
-    expect(el.textContent).toContain('+20% on last month');
+    expect(calls.filter((c) => c.fn === crud.getBookingContact).length).toBe(1);
   });
 
+  it('marks a double booking in the calendar', () => {
+    const [stay] = staysOf([sold], []);
+    expect(stay).toMatchObject({ doubled: true, meta: '3n · Airbnb' });
+  });
+});
+
+describe('tenants and prices', () => {
+  const page = (over: [unknown, Answer][] = []): [unknown, Answer][] => [
+    [crud.getHouse, () => house],
+    [crud.getHouseSummary, () => summary()],
+    [crud.listBookings, () => [booking]],
+    [crud.listTenancies, () => [tenancy]],
+    [crud.listMaintenance, () => []],
+    [crud.listLedger, () => []],
+    [
+      crud.listPrices,
+      () => [
+        { night: '2026-03-20', price: 180, minNights: 3, own: true },
+        { night: '2026-03-21', price: 120, minNights: 1, own: false },
+      ],
+    ],
+    ...over,
+  ];
+  const submit = async (el: HTMLElement, fixture: ComponentFixture<unknown>) => {
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await settle(fixture);
+  };
+  const set = (el: HTMLElement, label: string, value: string) => {
+    const field = [...el.querySelectorAll('label.field')].find((l) =>
+      l.textContent!.includes(label),
+    )!;
+    const input = field.querySelector('input')!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+
+  it('draws a tenancy with no end to the end of the month', () => {
+    const weeks = monthGrid('2026-03', staysOf([], [tenancy]));
+    const bars = weeks.flatMap((w) => w.bars);
+    expect(bars.map((b) => [b.span, b.starts, b.ends])).toEqual([
+      [3, true, false],
+      [7, false, false],
+      [7, false, false],
+    ]);
+    expect(gridRange('2026-03')).toEqual({ from: '2026-02-23', to: '2026-04-05' });
+  });
+
+  it('says which rent is next, what a night costs, and what is wrong with a draft', () => {
+    expect(rentText(tenancy, '2026-03-15')).toMatch(/Mar.* · overdue$/);
+    expect(rentText({ ...tenancy, rents: [] }, '2026-03-15')).toBe('');
+    const n = { night: '2026-03-20', price: 180, minNights: 3, own: true };
+    expect(nightText(n, 'GBP')).toMatch(/180\.00 a night, at least 3 nights$/);
+    expect(nightText({ ...n, price: null }, 'GBP')).toBe('');
+    const d = { tenantName: 'G', startsOn: '2026-03-20', monthlyRent: '900', rentDay: '1' };
+    expect(draftProblem('tenancy', { ...d, endsOn: '' })).toBeNull();
+    expect(draftProblem('tenancy', { ...d, endsOn: '2026-03-20' })).toContain('must be after');
+    expect(
+      draftProblem('house', { ...houseDraft(null), name: 'A', longitude: '-0.12' }),
+    ).toBeNull();
+    const u = { ...summary().upcoming[0]!, kind: 'rent', title: 'Grace' } as const;
+    expect(upcomingText(u)).toBe('Rent from Grace is overdue');
+  });
+
+  it('lists a tenant and marks the oldest unpaid rent paid', async () => {
+    const { el, calls, button, fixture } = await open(
+      HouseDetail,
+      page([[crud.payRent, () => tenancy]]),
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    expect(el.querySelector('.tenants')!.textContent).toContain('Grace Hopper');
+    expect(el.querySelector('.tenants')!.textContent).toContain('no end');
+    button('Mark paid').click();
+    await settle(fixture);
+    expect(calls.find((c) => c.fn === crud.payRent)!.params).toMatchObject({
+      houseId: 'h1',
+      id: 'n1',
+      body: { dueOn: '2026-03-01' },
+    });
+    expect(el.querySelector('.note.ok')!.textContent).toContain('Grace Hopper is paid');
+    // The rent is in the ledger too.
+    expect(calls.filter((c) => c.fn === crud.listLedger).length).toBe(2);
+    expect(calls.filter((c) => c.fn === crud.listTenancies).length).toBe(2);
+  });
+
+  it('shows tenants and prices in the calendar, and reads the prices of its days only then', async () => {
+    const { el, calls, button, fixture } = await open(HouseDetail, page(), {
+      houseId: 'h1',
+      tab: 'bookings',
+    });
+    expect(calls.some((c) => c.fn === crud.listPrices)).toBe(false);
+    button('Calendar').click();
+    await settle(fixture);
+    expect(calls.find((c) => c.fn === crud.listPrices)!.params).toEqual({
+      houseId: 'h1',
+      from: '2026-02-23',
+      to: '2026-04-05',
+    });
+    const cell = (iso: string) => el.querySelector(`.day[data-day="${iso}"] .price`);
+    expect(cell('2026-03-20')!.textContent).toContain('180');
+    expect(cell('2026-03-20')!.classList).toContain('own');
+    expect(cell('2026-03-21')!.classList).not.toContain('own');
+    expect(cell('2026-03-22')).toBeNull();
+    (el.querySelector('.stay.tenancy') as HTMLButtonElement).click();
+    await settle(fixture);
+    const card = el.querySelector('app-stay-details')!;
+    expect(card.textContent).toContain('Grace Hopper');
+    expect(card.textContent).toContain('Mark paid');
+  });
+
+  it('sets prices for a range, and shows why a tenant cannot move in', async () => {
+    const { el, calls, button, fixture } = await open(
+      HouseDetail,
+      page([
+        [crud.setPrices, () => []],
+        [
+          crud.createTenancy,
+          () => {
+            throw new HttpErrorResponse({ status: 409, error: 'These nights overlap Ada.' });
+          },
+        ],
+      ]),
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    button('Calendar').click();
+    await settle(fixture);
+    button('Set prices').click();
+    await settle(fixture);
+    set(el, 'First night', '2026-04-01');
+    set(el, 'Last night', '2026-04-30');
+    await submit(el, fixture);
+    expect(el.querySelector('.problem')!.textContent).toContain('Give a price');
+    set(el, 'Price a night', '150');
+    await settle(fixture);
+    await submit(el, fixture);
+    expect(calls.find((c) => c.fn === crud.setPrices)!.params['body']).toEqual({
+      from: '2026-04-01',
+      to: '2026-04-30',
+      nights: 'all',
+      price: 150,
+      minNights: null,
+      reset: false,
+    });
+    expect(calls.filter((c) => c.fn === crud.listPrices).length).toBe(2);
+
+    button('Add a tenant').click();
+    await settle(fixture);
+    set(el, 'Tenant', 'Alan');
+    set(el, 'Monthly rent', '800');
+    await settle(fixture);
+    await submit(el, fixture);
+    expect(el.querySelector('.problem')!.textContent).toContain('These nights overlap Ada.');
+  });
+
+  it('adds a tenant from a free day of a long let', async () => {
+    const { el, button, fixture } = await open(
+      HouseDetail,
+      page([[crud.getHouse, () => ({ ...house, rentalMode: 'long-let', monthlyRent: 950 })]]),
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    button('Calendar').click();
+    await settle(fixture);
+    (el.querySelector('.day[data-day="2026-03-10"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelector('form h2')!.textContent).toContain('Add a tenant');
+    const values = [...el.querySelectorAll<HTMLInputElement>('form input')].map((i) => i.value);
+    expect(values).toEqual(['', '2026-03-10', '', '950', '1', '']);
+  });
+
+  it('says on My houses that a rent is overdue', async () => {
+    const late = { ...summary().upcoming[0]!, kind: 'rent', title: 'Grace' };
+    const card = { ...summary().houses[0]!, overdueTasks: 0 };
+    const s = {
+      ...summary(),
+      overdueTasks: 0,
+      checkInsWeek: 0,
+      upcoming: [late],
+      houses: [card],
+    };
+    const { el } = await open(
+      MyHouses,
+      [
+        [crud.getPortfolioSummary, () => s],
+        [crud.listHouses, () => []],
+      ],
+      {},
+    );
+    expect(el.querySelector('.verdict')!.textContent).toContain('1 overdue rent.');
+    expect(el.querySelector('.card .state')!.textContent).toContain('1 overdue');
+  });
+});
+
+describe('when fbmcp-crud fails', () => {
   it('a house page still draws when one of its lists fails', async () => {
     const { el } = await open(
       HouseDetail,
@@ -546,28 +931,14 @@ describe('when fbmcp-crud fails', () => {
         [crud.listMaintenance, () => [task]],
         [crud.listLedger, () => []],
       ],
-      { workspace: ws, houseId: 'h1', tab: 'bookings' },
+      { houseId: 'h1', tab: 'bookings' },
     );
-    expect(el.querySelector('h2')!.textContent).toContain('Seaside flat');
+    expect(el.querySelector('h1')!.textContent).toContain('Seaside flat');
     expect(el.textContent).toContain('No bookings yet.');
   });
 
   it('My houses offers to try again', async () => {
-    const { el } = await open(MyHouses, [], { workspace: ws });
+    const { el } = await open(MyHouses, [], {});
     expect(el.querySelector('.error-box')!.textContent).toContain('could not be loaded');
-  });
-});
-
-describe('Home today', () => {
-  it('keeps what is overdue or dated today', () => {
-    const [late] = summary().upcoming;
-    const s = summary({
-      upcoming: [
-        late!,
-        { ...late!, itemId: 't2', overdue: false, date: '2026-03-15' },
-        { ...late!, itemId: 't3', overdue: false, date: '2026-03-20' },
-      ],
-    });
-    expect(houseToday(s).map((u) => u.itemId)).toEqual(['t1', 't2']);
   });
 });

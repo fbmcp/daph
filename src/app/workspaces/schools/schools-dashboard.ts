@@ -48,7 +48,7 @@ import { SchoolsBloc } from './schools.bloc';
     </div>
 
     @if (bloc.failed()) {
-      <div class="error-box">Some figures could not be loaded from fbmcp-c.</div>
+      <div class="error-box">Some figures could not be loaded. Try again later.</div>
     }
 
     @if (bloc.roles().piiCount > 0) {

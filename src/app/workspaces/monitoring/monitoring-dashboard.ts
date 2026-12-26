@@ -68,7 +68,9 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         (back)="bloc.add({ type: 'steppedBack' })"
         (forward)="bloc.add({ type: 'steppedForward' })"
         (resetAll)="bloc.add({ type: 'resetPressed' })"
-        (latestBatchPick)="bloc.add({ type: 'latestBatchPicked', from: $event.from, to: $event.to })"
+        (latestBatchPick)="
+          bloc.add({ type: 'latestBatchPicked', from: $event.from, to: $event.to })
+        "
       >
         <!-- The pickers already show the picked workflows, so the bar draws no chips for them. -->
         @if (bloc.hasGroups()) {
@@ -88,7 +90,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
     </div>
 
     @if (bloc.failed()) {
-      <div class="error-box">Some figures could not be loaded from fbmcp-c.</div>
+      <div class="error-box">Some figures could not be loaded. Try again later.</div>
     }
 
     <!-- The answer: one sentence, then the headline figures. -->

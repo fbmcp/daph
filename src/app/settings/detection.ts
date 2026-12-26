@@ -5,6 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Me } from '../core/me';
 import { DETECTION_GROUPS, Detection } from '../overview/detection';
 import { DetectionBloc } from './detection.bloc';
+import { WORDS } from '../core/words';
 
 /**
  * What the portal calls unusual, for everyone: the Overview's "needs attention", the reports, the dashboards and the
@@ -19,7 +20,7 @@ import { DetectionBloc } from './detection.bloc';
       <h2>Detection</h2>
       <p class="muted">
         What counts as unusual, the same for everyone. An empty field uses the default shown in it.
-        A workflow's own thresholds, set on its page, win over these for that workflow.
+        A {{ words.workflow }}'s own limits, set on its page, win over these.
       </p>
     </div>
     @if (!canChange()) {
@@ -126,6 +127,7 @@ import { DetectionBloc } from './detection.bloc';
   `,
 })
 export class DetectionSettingsPage {
+  protected readonly words = inject(WORDS);
   private readonly bloc = inject(DetectionBloc);
   protected readonly groups = DETECTION_GROUPS;
   protected readonly canChange = inject(Me).canChangeWorkflows;

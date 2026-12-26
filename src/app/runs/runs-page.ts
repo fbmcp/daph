@@ -18,6 +18,7 @@ import { SegPill } from '../ui/seg-pill';
 import { rowsPerSecond, runDurationMs } from './run-stats';
 import { RUNS_STEP, RunsBloc } from './runs-page.bloc';
 import { duration, runGoing, StatePill, WorkStatus } from './status';
+import { cap, WORDS } from '../core/words';
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -39,26 +40,26 @@ const FILTERS = [
   template: `
     <div class="head">
       <div>
-        <h2>Runs</h2>
+        <h2>{{ cap(words.runs) }}</h2>
         <p class="muted sub">
-          Work for the agents. The list follows changes live.
+          Every time data was read. The list follows changes live.
           <span class="scope-wrap"><app-live-scope /></span>
         </p>
       </div>
       @if (!formOpen()) {
-        <button class="btn primary" (click)="openForm()">New run</button>
+        <button class="btn primary" (click)="openForm()">New {{ words.run }}</button>
       }
     </div>
 
     @if (formOpen()) {
       <section class="panel form fade-in">
         <div class="panel-head">
-          <h2>New run</h2>
+          <h2>New {{ words.run }}</h2>
           <button class="btn ghost small" (click)="closeForm()">Close</button>
         </div>
         <form (submit)="start($event)" class="fields">
           <label>
-            <span>Workflow</span>
+            <span>{{ cap(words.workflow) }}</span>
             <select
               class="input"
               [class.data]="wfChoice()"
@@ -66,7 +67,7 @@ const FILTERS = [
               [value]="wfChoice()"
               (change)="choose($any($event.target).value)"
             >
-              <option value="" disabled>Pick a workflow</option>
+              <option value="" disabled>Pick a {{ words.workflow }}</option>
               @for (w of workflows.value() ?? []; track w.id) {
                 <option [value]="w.id">{{ w.id }} · r{{ w.latestRevision }}</option>
               }
@@ -83,9 +84,9 @@ const FILTERS = [
             />
           </label>
           <label>
-            <span>Agent</span>
+            <span>{{ cap(words.agent) }}</span>
             <select class="input" #agent>
-              <option value="">Any agent that runs this workflow</option>
+              <option value="">Any that can do it</option>
               @for (a of agents.value() ?? []; track a.id) {
                 <option [value]="a.id" [disabled]="a.disabled">
                   {{ a.displayName ?? a.id
@@ -150,14 +151,14 @@ const FILTERS = [
     @if (history()) {
       <section class="panel">
         @if (past.error()) {
-          <div class="error-box" style="margin: 16px">The run history could not be loaded.</div>
+          <div class="error-box" style="margin: 16px">The history could not be loaded.</div>
         } @else if (past.hasValue()) {
           <table class="table">
             <thead>
               <tr>
-                <th>Run</th>
-                <th>Workflow</th>
-                <th>Agent</th>
+                <th>{{ cap(words.run) }}</th>
+                <th>{{ cap(words.workflow) }}</th>
+                <th>{{ cap(words.agent) }}</th>
                 <th>Status</th>
                 <th>Rows</th>
                 <th>Rows/s</th>
@@ -172,9 +173,9 @@ const FILTERS = [
                   [class.clickable]="!!r.workId"
                   [routerLink]="r.workId ? ['/settings/runs', r.workId] : null"
                 >
-                  <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
-                  <td data-label="Workflow" class="mono">{{ r.workflowId }}</td>
-                  <td data-label="Agent" class="mono muted">{{ r.agentId }}</td>
+                  <td [attr.data-label]="cap(words.run)" class="mono">{{ r.runId.slice(-8) }}</td>
+                  <td [attr.data-label]="cap(words.workflow)" class="mono">{{ r.workflowId }}</td>
+                  <td [attr.data-label]="cap(words.agent)" class="mono muted">{{ r.agentId }}</td>
                   <td data-label="Status">
                     @if (r.finishedAt) {
                       {{ r.status }}
@@ -191,13 +192,13 @@ const FILTERS = [
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="muted none">No runs yet.</td>
+                  <td colspan="8" class="muted none">No {{ words.runs }} yet.</td>
                 </tr>
               }
             </tbody>
           </table>
           <div class="pager">
-            <span class="faint">{{ past.value().total }} runs</span>
+            <span class="faint">{{ past.value().total }} {{ words.runs }}</span>
             <span class="grow"></span>
             <button class="btn small" [disabled]="page() <= 1" (click)="turn(page() - 1)">
               Newer
@@ -227,10 +228,10 @@ const FILTERS = [
           <table class="table">
             <thead>
               <tr>
-                <th>Run</th>
-                <th>Workflow</th>
+                <th>{{ cap(words.run) }}</th>
+                <th>{{ cap(words.workflow) }}</th>
                 <th>Archives</th>
-                <th>Agent</th>
+                <th>{{ cap(words.agent) }}</th>
                 <th>State</th>
                 <th>By</th>
                 <th>Started</th>
@@ -240,15 +241,15 @@ const FILTERS = [
             <tbody>
               @for (r of running(); track r.runId) {
                 <tr>
-                  <td data-label="Run" class="mono">{{ r.runId.slice(-8) }}</td>
-                  <td data-label="Workflow">
+                  <td [attr.data-label]="cap(words.run)" class="mono">{{ r.runId.slice(-8) }}</td>
+                  <td [attr.data-label]="cap(words.workflow)">
                     <span class="mono">{{ r.workflowId }}</span>&ngsp;
                     <span class="faint mono">{{
                       r.revision == null ? 'latest' : 'r' + r.revision
                     }}</span>
                   </td>
                   <td data-label="Archives" class="faint">—</td>
-                  <td data-label="Agent" class="mono muted">{{ r.agentId }}</td>
+                  <td [attr.data-label]="cap(words.agent)" class="mono muted">{{ r.agentId }}</td>
                   <td data-label="State">
                     <app-state-pill label="Running" tone="run" />&ngsp;
                     <span class="faint mono">{{ count(r.rowCount) }} rows</span>
@@ -265,15 +266,15 @@ const FILTERS = [
                   tabindex="0"
                   (keydown.enter)="open(w.workId)"
                 >
-                  <td data-label="Run" class="mono">{{ w.workId.slice(-8) }}</td>
-                  <td data-label="Workflow">
+                  <td [attr.data-label]="cap(words.run)" class="mono">{{ w.workId.slice(-8) }}</td>
+                  <td [attr.data-label]="cap(words.workflow)">
                     <span class="mono">{{ w.workflowId }}</span>&ngsp;
                     <span class="faint mono">{{
                       w.revision == null ? 'latest' : 'r' + w.revision
                     }}</span>
                   </td>
                   <td data-label="Archives" class="mono">{{ w.archives.length || 'source' }}</td>
-                  <td data-label="Agent" class="mono muted">
+                  <td [attr.data-label]="cap(words.agent)" class="mono muted">
                     {{ w.claimedBy ?? w.targetAgentId ?? 'any' }}
                   </td>
                   <td data-label="State"><app-work-status [work]="w" /></td>
@@ -450,6 +451,8 @@ const FILTERS = [
   `,
 })
 export class RunsPage implements OnChanges {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   readonly status = input<string>();
   /** `history`: every run the server has, paged, instead of the live work list. */
   readonly view = input<string>();

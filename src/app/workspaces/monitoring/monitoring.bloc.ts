@@ -392,10 +392,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     { equal: sameRequest },
   );
   private readonly mlAnomalyRes = loaded(
-    resource<
-      MlAnomalyDetectResponse | null,
-      ReturnType<typeof buildMonitoringAnomalyRequest>
-    >({
+    resource<MlAnomalyDetectResponse | null, ReturnType<typeof buildMonitoringAnomalyRequest>>({
       params: () => this.mlAnomalyReq(),
       loader: async ({ params }) => {
         if (!params) return null;

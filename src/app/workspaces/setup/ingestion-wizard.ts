@@ -8,6 +8,7 @@ import { UploadDialog } from '../../upload/upload-dialog';
 import { PRESET_META } from '../shared/workspace-resolver';
 import { IngestionWizardBloc, STEPS, WizardField, WizardList } from './ingestion-wizard.bloc';
 import { SlotMapper } from './slot-mapper';
+import { cap, WORDS } from '../../core/words';
 
 /**
  * 5-step Guided Ingestion Setup Wizard (`/settings/workflows/new`):
@@ -19,13 +20,12 @@ import { SlotMapper } from './slot-mapper';
   providers: [IngestionWizardBloc],
   imports: [RouterLink, SlotMapper, UploadDialog],
   template: `
-    <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
+    <a routerLink="/settings/workflows" class="back muted">← {{ cap(words.workflows) }}</a>
     <header class="head">
       <div>
-        <h2>Set up data ingestion</h2>
+        <h2>{{ words.addSource }}</h2>
         <p class="muted sub">
-          Choose the dedicated dashboard preset up front so ingested data opens immediately in a
-          purpose-built multi-dimensional console.
+          Say what the data is about first, so that it opens in the right dashboard.
         </p>
       </div>
     </header>
@@ -68,11 +68,12 @@ import { SlotMapper } from './slot-mapper';
         }
 
         @case (1) {
-          <h3>2. Workspace, workflow ID & role</h3>
+          <h3>2. Name and role</h3>
           <div class="form-grid">
             <label class="field">
               <span class="label"
-                >Workspace name <span class="faint">(title &amp; group)</span></span
+                >{{ cap(words.workspace) }} name
+                <span class="faint">(title &amp; group)</span></span
               >
               <input
                 type="text"
@@ -83,7 +84,9 @@ import { SlotMapper } from './slot-mapper';
               />
             </label>
             <label class="field">
-              <span class="label">Workflow ID <span class="faint">(lowercase, hyphens)</span></span>
+              <span class="label"
+                >{{ cap(words.workflow) }} id <span class="faint">(lowercase, hyphens)</span></span
+              >
               <input
                 type="text"
                 class="input mono"
@@ -93,7 +96,7 @@ import { SlotMapper } from './slot-mapper';
               />
             </label>
             <label class="field">
-              <span class="label">Role inside workspace</span>
+              <span class="label">Its role there</span>
               <select class="input" [value]="role()" (change)="pickRole($any($event.target).value)">
                 @for (r of roles(); track r.id) {
                   <option [value]="r.id">{{ r.label }} — {{ r.hint }}</option>
@@ -518,17 +521,17 @@ import { SlotMapper } from './slot-mapper';
           @if (saved()) {
             <div class="ok-box">
               <p>
-                <strong>Saved!</strong> Workflow <span class="mono">{{ workflowId() }}</span> is
-                preset for the <strong>{{ presetMeta().label }}</strong> dashboard in workspace
+                <strong>Saved!</strong> <span class="mono">{{ workflowId() }}</span> is preset for
+                the <strong>{{ presetMeta().label }}</strong> dashboard in {{ words.workspace }}
                 <strong>{{ workspaceTitle() }}</strong>.
               </p>
               <div class="ok-actions">
                 @if (uploadStatus.value()?.available) {
                   <button type="button" class="btn primary" (click)="uploadDlg.open(workflowId())">
-                    Upload &amp; ingest data now
+                    Upload data now
                   </button>
                 }
-                <a class="btn" [routerLink]="['/w', workspaceSlug()]">Open workspace dashboard ›</a>
+                <a class="btn" [routerLink]="['/w', workspaceSlug()]">Open the dashboard ›</a>
                 <a class="btn ghost" [routerLink]="['/settings/workflows', workflowId()]">
                   Edit full JSON
                 </a>
@@ -554,7 +557,7 @@ import { SlotMapper } from './slot-mapper';
           </button>
         } @else if (!saved()) {
           <button type="button" class="btn primary" [disabled]="saving()" (click)="save()">
-            {{ saving() ? 'Saving…' : 'Save workflow preset' }}
+            {{ saving() ? 'Saving…' : 'Save' }}
           </button>
         }
       </footer>
@@ -747,6 +750,8 @@ import { SlotMapper } from './slot-mapper';
   `,
 })
 export class IngestionWizard implements OnInit {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   private readonly bloc = inject(IngestionWizardBloc);
 
   /** Optional `?preset=...` query parameter pre-selecting Step 1. */

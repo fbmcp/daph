@@ -13,5 +13,5 @@ export const EVIDENCE_KIND: EvidenceKind[] = [
   'ml_anomaly',
   'record',
   'run',
-  'workflow'
+  'workflow',
 ];

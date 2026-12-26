@@ -29,6 +29,12 @@ export class RequestCache {
     this.entries.delete(key);
   }
 
+  /** Forget every answer whose key starts with `prefix`. */
+  forgetAll(prefix: string): void {
+    for (const key of [...this.entries.keys()])
+      if (key.startsWith(prefix)) this.entries.delete(key);
+  }
+
   /** The answer of `load` for `key`, asked once; a failed one is forgotten. */
   read<T>(key: string, load: () => Promise<T>): Promise<T> {
     const hit = this.entries.get(key);

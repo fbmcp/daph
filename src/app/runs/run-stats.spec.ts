@@ -54,6 +54,10 @@ describe('readRunSource', () => {
       ),
     ).toMatchObject({ kind: 'db', name: 'mysql://db:3306/shop', recordsSeen: 4, resumed: true });
   });
+  it('reads a plug run', () => {
+    const events = [started({ kind: 'plug', name: 'plug:dubai-dld' })];
+    expect(readRunSource(null, events)).toMatchObject({ kind: 'plug', name: 'plug:dubai-dld' });
+  });
 });
 
 describe('rowsPerSecond', () => {

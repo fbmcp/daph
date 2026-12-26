@@ -58,7 +58,7 @@ export function withoutNotes(text: string): string {
 export function followUps(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(FOLLOW_UP)) {
-    const q = m[1].replace(/^["“]|["”]$/g, '').trim();
+    const q = m[1].replace(/^[*_"“]+|[*_"”]+$/g, '').trim();
     if (q && q.length <= 200 && !out.includes(q)) out.push(q);
   }
   return out.slice(0, 3);

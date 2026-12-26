@@ -11,6 +11,7 @@ import { SegPill } from '../ui/seg-pill';
 import { VERDICT_TEXT, whyNot, suggestedDecimal, withDecimal } from './sandbox-model';
 import { SandboxEvent, SandboxPageBloc, SaveAs, sizeText, Tab } from './sandbox-page.bloc';
 import { SandboxService } from './sandbox-service';
+import { cap, WORDS } from '../core/words';
 
 /**
  * The workflow sandbox: run a config on a pasted sample or an uploaded file through
@@ -26,10 +27,10 @@ import { SandboxService } from './sandbox-service';
   template: `
     <div class="head">
       <div>
-        <h2>Sandbox</h2>
+        <h2>{{ cap(words.sandbox) }}</h2>
         <p class="muted sub">
-          Try a workflow config on a sample file. It runs through the agents' engine on the server;
-          nothing is stored, and a refresh clears the page.
+          Try a config on a sample file. It runs on the server; nothing is stored, and a refresh
+          clears the page.
         </p>
       </div>
       <div class="actions">
@@ -39,18 +40,18 @@ import { SandboxService } from './sandbox-service';
           [disabled]="!!parseError() || !sandbox.visible()"
           (click)="openSave()"
         >
-          {{ base() ? 'Save…' : 'Save as workflow…' }}
+          {{ base() ? 'Save…' : 'Save as ' + words.workflow + '…' }}
         </button>
       </div>
     </div>
 
     @if (sandbox.permitted() === false) {
-      <div class="error-box note">The sandbox is for operators. Your role cannot run it.</div>
+      <div class="error-box note">This is for operators. Your role cannot run it.</div>
     } @else if (sandbox.statusFailed()) {
-      <div class="error-box note">The server did not say whether the sandbox can run.</div>
+      <div class="error-box note">The server did not say whether this can run.</div>
     } @else if (sandbox.status(); as st) {
       @if (!st.available) {
-        <div class="note warn">The sandbox cannot run: {{ st.reason }}.</div>
+        <div class="note warn">This cannot run: {{ st.reason }}.</div>
       }
       @if (versionNote(); as v) {
         <div class="note warn">{{ v }}</div>
@@ -77,12 +78,14 @@ import { SandboxService } from './sandbox-service';
               <button [class.on]="s.as === 'revision'" (click)="saveAs('revision')">
                 New revision of {{ b.workflowId }}
               </button>
-              <button [class.on]="s.as === 'new'" (click)="saveAs('new')">New workflow</button>
+              <button [class.on]="s.as === 'new'" (click)="saveAs('new')">
+                New {{ words.workflow }}
+              </button>
             </div>
           }
           @if (s.as === 'new') {
             <label class="field">
-              <span class="muted">Workflow id</span>
+              <span class="muted">{{ cap(words.workflow) }} id</span>
               <input
                 class="mono"
                 [value]="s.name"
@@ -823,6 +826,8 @@ import { SandboxService } from './sandbox-service';
   `,
 })
 export class SandboxPage {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   private readonly bloc = inject(SandboxPageBloc);
   protected readonly sandbox = inject(SandboxService);
 

@@ -2,32 +2,88 @@
 // SPDX-License-Identifier: MIT
 
 import { inject } from '@angular/core';
-import { CanActivateFn, Router, Routes } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
 import { adminOnly, signedIn } from './core/auth';
-import { PORTAL_CONFIG } from './core/config';
+import { ownHousesPortal, PORTAL_CONFIG } from './core/config';
+import { cap, WORDS, Words } from './core/words';
 import { dataClockReady } from './core/data-clock';
 import { licensed } from './license/license-guard';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
 /** Settings > AI model exists when daph has an assistant service, also while AI mode is off. */
 const assistant: CanActivateFn = () =>
-  inject(AssistService).configured || inject(Router).createUrlTree(['/workspaces']);
+  inject(AssistService).configured || inject(Router).createUrlTree(['/home']);
 
 /** Settings > Incidents exists when daph has the monitoring incidents API configured (`incidentsUrl`). */
 const incidentsConfigured: CanActivateFn = () =>
-  inject(PORTAL_CONFIG).incidentsUrl !== '' || inject(Router).createUrlTree(['/workspaces']);
+  inject(PORTAL_CONFIG).incidentsUrl !== '' || inject(Router).createUrlTree(['/home']);
+
+/** The pages of the user's own houses exist only where daph has the houses API (`crudUrl`). */
+const ownHouses: CanMatchFn = () => ownHousesPortal(inject(PORTAL_CONFIG));
+
+/** A page's title in the platform's own words. */
+const titled = (name: (w: Words) => string) => () => cap(name(inject(WORDS))) + ' · daph';
 
 const dashboardPage = () => import('./dashboards/dashboard-page').then((m) => m.DashboardPage);
 const workspaceShell = () => import('./workspaces/workspace-shell').then((m) => m.WorkspaceShell);
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'workspaces' },
+  { path: '', pathMatch: 'full', redirectTo: 'home' },
   {
-    path: 'workspaces',
+    path: 'home',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Home · daph',
+    loadComponent: () => import('./houses/houses-home').then((m) => m.HousesHome),
+  },
+  {
+    path: 'houses',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Houses · daph',
+    loadComponent: () => import('./houses/my-houses').then((m) => m.MyHouses),
+  },
+  {
+    path: 'houses/:houseId',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'House · daph',
+    loadComponent: () => import('./houses/house-detail').then((m) => m.HouseDetail),
+  },
+  {
+    path: 'calendar',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Calendar · daph',
+    loadComponent: () => import('./houses/houses-calendar').then((m) => m.HousesCalendar),
+  },
+  {
+    path: 'money',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Money · daph',
+    loadComponent: () => import('./houses/houses-money').then((m) => m.HousesMoney),
+  },
+  {
+    path: 'tasks',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Tasks · daph',
+    loadComponent: () => import('./houses/houses-tasks').then((m) => m.HousesTasks),
+  },
+  {
+    path: 'market',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Market · daph',
+    loadComponent: () => import('./workspaces/market-page').then((m) => m.MarketPage),
+  },
+  {
+    path: 'home',
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },
-    title: 'Workspaces · daph',
+    title: 'Home · daph',
     loadComponent: () => import('./workspaces/workspace-hub').then((m) => m.WorkspaceHub),
   },
   {
@@ -35,23 +91,23 @@ export const routes: Routes = [
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'dashboard' },
-    title: 'Dashboard · daph',
+    title: () => (ownHousesPortal(inject(PORTAL_CONFIG)) ? 'Market · daph' : 'Dashboard · daph'),
     loadComponent: workspaceShell,
   },
   {
-    path: 'w/:workspace/houses',
+    path: 'w/:workspace/homes',
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },
-    data: { mode: 'houses' },
-    title: 'My houses · daph',
+    data: { mode: 'homes' },
+    title: 'Asking prices · daph',
     loadComponent: workspaceShell,
   },
   {
-    path: 'w/:workspace/houses/:houseId',
+    path: 'w/:workspace/map',
     canActivate: [signedIn, licensed],
     resolve: { dataClock: dataClockReady },
-    data: { mode: 'house' },
-    title: 'House · daph',
+    data: { mode: 'map' },
+    title: 'Map · daph',
     loadComponent: workspaceShell,
   },
   {
@@ -102,21 +158,25 @@ export const routes: Routes = [
     canActivate: [signedIn, licensed],
     loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'workflows' },
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: () => (ownHousesPortal(inject(PORTAL_CONFIG)) ? 'appearance' : 'workflows'),
+      },
       {
         path: 'workflows',
-        title: 'Workflows · daph',
+        title: titled((w) => w.workflows),
         loadComponent: () => import('./settings/workflows').then((m) => m.WorkflowsSettings),
       },
       {
         path: 'workflows/new',
-        title: 'Set up data ingestion · daph',
+        title: titled((w) => w.addSource),
         loadComponent: () =>
           import('./workspaces/setup/ingestion-wizard').then((m) => m.IngestionWizard),
       },
       {
         path: 'workflows/:workflowId',
-        title: 'Workflow · daph',
+        title: titled((w) => w.workflow),
         loadComponent: () => import('./settings/workflow-editor').then((m) => m.WorkflowEditor),
       },
       {
@@ -126,12 +186,12 @@ export const routes: Routes = [
       },
       {
         path: 'agents',
-        title: 'Agents · daph',
+        title: titled((w) => w.agents),
         loadComponent: () => import('./settings/agents').then((m) => m.AgentsSettings),
       },
       {
         path: 'agents/:agentId',
-        title: 'Agent · daph',
+        title: titled((w) => w.agent),
         loadComponent: () => import('./settings/agent-detail').then((m) => m.AgentDetail),
       },
       {
@@ -182,18 +242,18 @@ export const routes: Routes = [
       },
       {
         path: 'runs',
-        title: 'Runs · daph',
+        title: titled((w) => w.runs),
         loadComponent: () => import('./runs/runs-page').then((m) => m.RunsPage),
       },
       {
         path: 'runs/:workId',
-        title: 'Run · daph',
+        title: titled((w) => w.run),
         loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
       },
       {
         path: 'sandbox',
         canDeactivate: [sandboxLeaveGuard],
-        title: 'Sandbox · daph',
+        title: titled((w) => w.sandbox),
         loadComponent: () => import('./sandbox/sandbox-page').then((m) => m.SandboxPage),
       },
       {
@@ -215,5 +275,5 @@ export const routes: Routes = [
     title: 'License · daph',
     loadComponent: () => import('./license/license-page').then((m) => m.LicensePage),
   },
-  { path: '**', redirectTo: 'workspaces' },
+  { path: '**', redirectTo: 'home' },
 ];

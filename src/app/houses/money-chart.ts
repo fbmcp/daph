@@ -6,7 +6,7 @@ import type { MonthFigures } from '../data/models/houses';
 import { money, monthLabel, percent } from './houses-model';
 
 /**
- * Twelve months of income and costs, side by side, with the net under each month. Plain bars on one shared scale:
+ * Months of income and costs, side by side, with the net under each month. Plain bars on one shared scale:
  * the figures come from the server, this only draws them.
  */
 @Component({
@@ -17,7 +17,7 @@ import { money, monthLabel, percent } from './houses-model';
       <span><i class="sw income"></i>Income</span>
       <span><i class="sw costs"></i>Costs</span>
     </div>
-    <div class="chart" role="img" [attr.aria-label]="summary()">
+    <div class="chart" role="img" [style.--n]="bars().length" [attr.aria-label]="summary()">
       @for (m of bars(); track m.month) {
         <div class="col" [title]="m.title">
           <div class="bars">
@@ -50,7 +50,7 @@ import { money, monthLabel, percent } from './houses-model';
     }
     .chart {
       display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
       gap: var(--sp-2);
       align-items: end;
     }
@@ -92,6 +92,12 @@ import { money, monthLabel, percent } from './houses-model';
     .month {
       font-size: var(--fs-2xs);
     }
+    /* The amounts would run into each other. */
+    @media (max-width: 640px) {
+      .net {
+        display: none;
+      }
+    }
   `,
 })
 export class MoneyChart {
@@ -120,6 +126,6 @@ export class MoneyChart {
     const c = this.currency();
     const income = ms.reduce((a, m) => a + m.income, 0);
     const costs = ms.reduce((a, m) => a + m.costs, 0);
-    return `Last 12 months: ${money(income, c)} income and ${money(costs, c)} costs.`;
+    return `${ms.length} months: ${money(income, c)} income and ${money(costs, c)} costs.`;
   });
 }

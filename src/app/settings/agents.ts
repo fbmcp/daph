@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import type { Agent } from '../data/models/fleet';
 import { AgentsBloc } from './agents.bloc';
 import { relativeTime } from './format';
+import { cap, WORDS } from '../core/words';
 
 @Component({
   selector: 'app-agents-settings',
@@ -15,12 +16,12 @@ import { relativeTime } from './format';
   template: `
     <div class="intro">
       <div class="title">
-        <h2>Agents</h2>
-        <button class="btn small" (click)="toggleForm()">Enroll an agent</button>
+        <h2>{{ cap(words.agents) }}</h2>
+        <button class="btn small" (click)="toggleForm()">New {{ words.agent }}</button>
       </div>
       <p class="muted">
-        The fbmcp-w instances that analyze archives. A disabled agent gets no work and its calls are
-        refused.
+        The programs that read the data and send it here. A disabled {{ words.agent }} gets no work
+        and is refused.
       </p>
     </div>
     @if (enrolling()) {
@@ -30,7 +31,7 @@ import { relativeTime } from './format';
           class="input mono"
           placeholder="id, e.g. agent-7"
           maxlength="41"
-          aria-label="Agent id"
+          [attr.aria-label]="cap(words.agent) + ' id'"
           required
         />
         <input
@@ -41,7 +42,7 @@ import { relativeTime } from './format';
           aria-label="Name"
         />
         <button class="btn primary" type="submit" [disabled]="busy() === '+'">Enroll</button>
-        <span class="faint">Then make its token on the agent's page.</span>
+        <span class="faint">Then make its token on its own page.</span>
       </form>
     }
     @if (error(); as e) {
@@ -52,7 +53,7 @@ import { relativeTime } from './format';
         <table class="table">
           <thead>
             <tr>
-              <th>Agent</th>
+              <th>{{ cap(words.agent) }}</th>
               <th>Status</th>
               <th>Host</th>
               <th>Version</th>
@@ -89,13 +90,15 @@ import { relativeTime } from './format';
               </tr>
             } @empty {
               <tr>
-                <td colspan="6" class="muted">No agents yet.</td>
+                <td colspan="6" class="muted">No {{ words.agents }} yet.</td>
               </tr>
             }
           </tbody>
         </table>
       } @else if (list.error()) {
-        <div class="error-box" style="margin: 16px">The agents could not be loaded.</div>
+        <div class="error-box" style="margin: 16px">
+          These could not be loaded. Try again later.
+        </div>
       } @else {
         <div style="padding: 16px"><div class="skeleton" style="height: 160px"></div></div>
       }
@@ -141,6 +144,8 @@ import { relativeTime } from './format';
   `,
 })
 export class AgentsSettings {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   private readonly bloc = inject(AgentsBloc);
   protected readonly ago = relativeTime;
   protected readonly list = this.bloc.list;

@@ -12,23 +12,26 @@ import { HouseInput } from '../../models/house-input';
 
 export interface UpdateHouse$Params {
   id: string;
-      body: HouseInput
+  body: HouseInput;
 }
 
-export function updateHouse(http: HttpClient, rootUrl: string, params: UpdateHouse$Params, context?: HttpContext): Observable<StrictHttpResponse<HouseDto>> {
+export function updateHouse(
+  http: HttpClient,
+  rootUrl: string,
+  params: UpdateHouse$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<HouseDto>> {
   const rb = new RequestBuilder(rootUrl, updateHouse.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<HouseDto>;
-    })
+    }),
   );
 }
 

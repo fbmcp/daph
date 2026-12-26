@@ -6,15 +6,15 @@ import { MaintenancePriority } from '../models/maintenance-priority';
 import { MaintenanceStatus } from '../models/maintenance-status';
 import { Recurrence } from '../models/recurrence';
 export interface MaintenanceInput {
-  actualCost: (number | null);
+  actualCost: number | null;
   category: MaintenanceCategory;
-  completedOn: (string | null);
+  completedOn: string | null;
   dueDate: string;
-  estimatedCost: (number | null);
-  notes: (string | null);
+  estimatedCost: number | null;
+  notes: string | null;
   priority: MaintenancePriority;
   recurrence: Recurrence;
   status: MaintenanceStatus;
   title: string;
-  vendor: (string | null);
+  vendor: string | null;
 }

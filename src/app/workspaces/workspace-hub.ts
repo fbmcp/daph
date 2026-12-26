@@ -10,8 +10,6 @@ import { AttentionItem } from '../overview/attention';
 import { Sparkline } from '../ui/sparkline';
 import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
 import { WorkspaceHubBloc } from './workspace-hub.bloc';
-import { HomeHouses } from '../houses/home-houses';
-import { UpcomingList } from '../houses/upcoming-list';
 import { ExecutiveOverview } from './executive-overview';
 
 /**
@@ -22,7 +20,7 @@ import { ExecutiveOverview } from './executive-overview';
   selector: 'app-workspace-hub',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [WorkspaceHubBloc],
-  imports: [RouterLink, Sparkline, HomeHouses, UpcomingList, ExecutiveOverview],
+  imports: [RouterLink, Sparkline, ExecutiveOverview],
   template: `
     <header class="head">
       <div>
@@ -40,7 +38,7 @@ import { ExecutiveOverview } from './executive-overview';
     </header>
 
     @if (workflows.error()) {
-      <div class="error-box">Could not load workflows from fbmcp-c.</div>
+      <div class="error-box">We could not load this. Try again later.</div>
     } @else if (!workflows.hasValue()) {
       <div class="grid">
         @for (n of [1, 2, 3]; track n) {
@@ -90,46 +88,22 @@ import { ExecutiveOverview } from './executive-overview';
             <h2 id="look-title" class="section-title">{{ bloc.lookTitle() }}</h2>
           </div>
           @if (bloc.failed()) {
-            <div class="error-box">Could not load today's numbers from fbmcp-c.</div>
+            <div class="error-box">We could not load today's numbers. Try again later.</div>
           } @else if (bloc.loading()) {
             <div class="skeleton list-skeleton"></div>
-          } @else if (
-            bloc.items().length === 0 &&
-            !bloc.ownHouses()?.today?.length &&
-            bloc.urgentIncidents().length === 0
-          ) {
+          } @else if (bloc.items().length === 0 && bloc.urgentIncidents().length === 0) {
             <div class="quiet">
               <span class="ok-dot" aria-hidden="true"></span>
               <div>
-                @if (bloc.ownHouses()) {
-                  <strong>Nothing needs you today.</strong>
-                  <p class="muted">
-                    No overdue maintenance, and no arrivals, departures or tasks today.
-                  </p>
-                } @else {
-                  <strong>No spikes.</strong>
-                  <p class="muted">
-                    No workflow, rule, run or agent is far above its usual day in
-                    {{ bloc.dataIsLagging() ? 'the latest data window' : 'the last 24 hours' }}.
-                    Open a workspace to see which sources went quiet.
-                  </p>
-                }
+                <strong>No spikes.</strong>
+                <p class="muted">
+                  No workflow, rule, run or agent is far above its usual day in
+                  {{ bloc.dataIsLagging() ? 'the latest data window' : 'the last 24 hours' }}. Open
+                  a workspace to see which sources went quiet.
+                </p>
               </div>
             </div>
           } @else {
-            @if (bloc.ownHouses(); as own) {
-              @if (own.today.length) {
-                <div class="houses-today">
-                  <app-upcoming-list
-                    [items]="own.today"
-                    [today]="own.asOf"
-                    [slug]="bloc.realEstate()!.slug"
-                    [limit]="8"
-                    more="more on your houses"
-                  />
-                </div>
-              }
-            }
             @if (bloc.urgentIncidents().length) {
               <ul class="look">
                 @for (inc of bloc.urgentIncidents(); track inc.id) {
@@ -199,10 +173,6 @@ import { ExecutiveOverview } from './executive-overview';
             }
           }
         </section>
-      }
-
-      @if (bloc.realEstate(); as re) {
-        <app-home-houses [slug]="re.slug" [currency]="re.currency ?? 'GBP'" eyebrow="This week" />
       }
 
       <section class="section" aria-labelledby="ws-title">

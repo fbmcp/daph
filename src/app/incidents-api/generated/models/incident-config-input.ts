@@ -3,8 +3,8 @@
 
 import { IncidentMode } from '../models/incident-mode';
 export interface IncidentConfigInput {
-  defaultBridgeId?: (string | null);
+  defaultBridgeId?: string | null;
   enabled: boolean;
   mode: IncidentMode;
-  workspaceSlug?: (string | null);
+  workspaceSlug?: string | null;
 }

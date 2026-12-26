@@ -24,11 +24,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [IncidentCreateDialogBloc],
   template: `
-    <div
-      class="backdrop"
-      role="presentation"
-      (click)="bloc.add({ type: 'cancelled' })"
-    >
+    <div class="backdrop" role="presentation" (click)="bloc.add({ type: 'cancelled' })">
       <div
         class="dialog surface"
         role="dialog"
@@ -74,7 +70,12 @@ import {
               <select
                 class="input"
                 [value]="state().severity"
-                (change)="bloc.add({ type: 'severityChanged', value: asSeverity($any($event.target).value) })"
+                (change)="
+                  bloc.add({
+                    type: 'severityChanged',
+                    value: asSeverity($any($event.target).value),
+                  })
+                "
               >
                 @for (s of severities; track s) {
                   <option [value]="s">{{ severityLabel(s) }}</option>

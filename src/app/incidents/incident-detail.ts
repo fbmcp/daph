@@ -1,13 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  input,
-  OnChanges,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { IncidentSeverity, IncidentStatus } from '../data/models/incidents';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
@@ -179,9 +173,7 @@ import {
                       rows="3"
                       placeholder="Add an update or investigation note…"
                       [value]="state().commentBody"
-                      (input)="
-                        bloc.add({ type: 'commentTyped', value: $any($event.target).value })
-                      "
+                      (input)="bloc.add({ type: 'commentTyped', value: $any($event.target).value })"
                     ></textarea>
                     <div class="composer-foot">
                       <span class="muted small-txt">

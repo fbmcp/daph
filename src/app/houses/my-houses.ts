@@ -10,16 +10,21 @@ import {
   OnChanges,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { SegPill } from '../ui/seg-pill';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
-import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
 import {
   EDITOR_TITLES,
   FIELDS,
+  firstTab,
+  houseState,
   label,
+  lateRents,
   money,
   percent,
+  roiLabel,
   summaryKpis,
   upcomingText,
+  verdict,
   when,
 } from './houses-model';
 import { MoneyChart } from './money-chart';
@@ -28,16 +33,17 @@ import { RecordForm } from './record-form';
 import { UpcomingList } from './upcoming-list';
 
 /**
- * My houses, the first sector of the real-estate workspace: the user's own houses at a glance. The answer first
+ * The user's own houses at a glance. The answer first
  * (what needs them), then the money, what is coming up, and one card per house.
  */
 @Component({
   selector: 'app-my-houses',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MyHousesBloc],
-  imports: [RouterLink, KpiRibbon, MoneyChart, UpcomingList, RecordForm],
+  imports: [RouterLink, KpiRibbon, MoneyChart, UpcomingList, RecordForm, SegPill],
   template: `
     <div class="dash">
+      <h1>Houses</h1>
       @if (bloc.summary.error()) {
         <div class="error-box">
           Your houses could not be loaded.
@@ -66,7 +72,23 @@ import { UpcomingList } from './upcoming-list';
           </section>
         } @else {
           <section class="answer">
-            <p class="verdict">{{ verdict() }}</p>
+            <div class="top">
+              <p class="verdict">{{ verdict() }}</p>
+              @if (s.currencies.length > 1) {
+                <div class="seg" appSegPill role="group" aria-label="Money in">
+                  @for (c of s.currencies; track c) {
+                    <button
+                      type="button"
+                      [class.on]="c === s.currency"
+                      [attr.aria-pressed]="c === s.currency"
+                      (click)="bloc.add({ type: 'currencyPicked', currency: c })"
+                    >
+                      {{ c }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
             <app-kpi-ribbon [items]="kpis()" />
           </section>
 
@@ -92,7 +114,7 @@ import { UpcomingList } from './upcoming-list';
                 </div>
               </div>
               <div class="surface">
-                <app-upcoming-list [items]="s.upcoming" [today]="s.asOf" [slug]="slug()" />
+                <app-upcoming-list [items]="s.upcoming" [today]="s.asOf" />
               </div>
             </section>
           </div>
@@ -103,49 +125,66 @@ import { UpcomingList } from './upcoming-list';
                 <span class="eyebrow">03 · Houses</span>
                 <h2>{{ s.houseCount }} {{ s.houseCount === 1 ? 'house' : 'houses' }}</h2>
               </div>
-              <button
-                type="button"
-                class="btn primary small"
-                (click)="bloc.add({ type: 'addPressed' })"
-              >
-                + Add a house
-              </button>
+              <div class="actions">
+                <a class="btn small" [routerLink]="'/calendar'">Calendar</a>
+                <button
+                  type="button"
+                  class="btn primary small"
+                  (click)="bloc.add({ type: 'addPressed' })"
+                >
+                  + Add a house
+                </button>
+              </div>
             </div>
             <div class="cards">
               @for (h of s.houses; track h.id) {
-                <a class="card surface" [routerLink]="['/w', slug(), 'houses', h.id]">
+                <a
+                  class="card surface"
+                  [routerLink]="['/houses', h.id]"
+                  [queryParams]="{ tab: firstTab(h) }"
+                >
                   <div class="card-top">
                     <span class="eyebrow card-kind"
-                      ><span class="truncate">{{ label(h.rentalMode) }}</span> ·
-                      <span class="nowrap">{{ h.postcode }}</span></span
+                      ><span class="truncate">{{ label(h.rentalMode) }}</span>
+                      @if (placeName(h.placeId) ?? h.postcode; as where) {
+                        · <span class="nowrap">{{ where }}</span>
+                      }
+                    </span>
+                    @let state = houseState(h, lateRents().get(h.id) ?? 0);
+                    <span
+                      class="state"
+                      [class.ok]="state.tone === 'ok'"
+                      [class.bad]="state.tone === 'bad'"
+                      ><i></i>{{ state.text }}</span
                     >
-                    @if (h.overdueTasks) {
-                      <span class="state bad"><i></i>{{ h.overdueTasks }} overdue</span>
-                    } @else if (h.openTasks) {
-                      <span class="state"><i></i>{{ h.openTasks }} open</span>
-                    } @else {
-                      <span class="state ok"><i></i>On track</span>
-                    }
                   </div>
                   <h3>{{ h.name }}</h3>
                   <dl>
                     <div>
                       <dt class="faint">This month</dt>
-                      <dd>{{ money(h.incomeMonth, currency()) }}</dd>
+                      <dd>{{ money(h.incomeMonth, h.currency) }}</dd>
                     </div>
                     <div>
                       <dt class="faint">Occupancy</dt>
                       <dd>{{ percent(h.occupancyMonth) }}</dd>
                     </div>
                     <div>
-                      <dt class="faint">Net, 12 months</dt>
-                      <dd [class.neg]="h.net12m < 0">{{ money(h.net12m, currency()) }}</dd>
+                      <dt class="faint">
+                        {{ h.roi?.mortgage ? 'Net before mortgage' : 'Net, 12 months' }}
+                      </dt>
+                      @let net = h.roi?.net ?? h.net12m;
+                      <dd [class.neg]="net < 0">{{ money(net, h.currency) }}</dd>
                     </div>
-                    <div>
-                      <dt class="faint">Yield</dt>
-                      <dd>{{ percent(h.yield, 1) }}</dd>
-                    </div>
+                    @if (h.roi; as r) {
+                      <div>
+                        <dt class="faint">{{ roiLabel(r) }}</dt>
+                        <dd [class.neg]="r.rate < 0">{{ percent(r.rate, 1) }}</dd>
+                      </div>
+                    }
                   </dl>
+                  @if (hints()?.get(h.id); as hint) {
+                    <p class="hint">{{ hint }}</p>
+                  }
                   <p class="next faint">
                     @if (h.next; as n) {
                       Next: {{ upcomingText(n) }} {{ when(n.date, s.asOf) }}
@@ -165,7 +204,7 @@ import { UpcomingList } from './upcoming-list';
             <ul>
               @for (h of archivedHouses(); track h.id) {
                 <li>
-                  <a [routerLink]="['/w', slug(), 'houses', h.id]">{{ h.name }}</a>
+                  <a [routerLink]="['/houses', h.id]">{{ h.name }}</a>
                   <span class="faint">{{ h.postcode }}</span>
                 </li>
               }
@@ -179,6 +218,7 @@ import { UpcomingList } from './upcoming-list';
       <app-record-form
         [title]="titles[ed.kind][ed.id ? 1 : 0]"
         [fields]="fields[ed.kind]"
+        [places]="bloc.places()"
         [draft]="ed.draft"
         [problem]="ed.problem"
         [saving]="ed.saving"
@@ -241,6 +281,10 @@ import { UpcomingList } from './upcoming-list';
       align-items: center;
       gap: var(--sp-2);
     }
+    .actions {
+      display: flex;
+      gap: var(--sp-2);
+    }
     .card-kind {
       min-width: 0;
     }
@@ -293,6 +337,17 @@ import { UpcomingList } from './upcoming-list';
     dd.neg {
       color: var(--danger);
     }
+    .hint {
+      margin: 0;
+      font-size: var(--fs-sm);
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      flex-wrap: wrap;
+    }
     .next {
       margin: 0;
       font-size: var(--fs-xs);
@@ -313,10 +368,12 @@ import { UpcomingList } from './upcoming-list';
 export class MyHouses implements OnChanges {
   protected readonly bloc = inject(MyHousesBloc);
 
-  readonly workspace = input.required<WorkspaceDef>();
+  /** Query param `add`: Home's "Add your first house" opens the form. */
+  readonly add = input<string | undefined>(undefined);
 
-  protected readonly slug = computed(() => this.workspace().slug);
-  protected readonly currency = computed(() => this.workspace().currency ?? 'GBP');
+  protected readonly currency = computed(
+    () => this.summary()?.currency ?? this.bloc.homeCurrency(),
+  );
   protected readonly summary = computed(() =>
     this.bloc.summary.hasValue() ? this.bloc.summary.value() : null,
   );
@@ -328,37 +385,37 @@ export class MyHouses implements OnChanges {
     return s ? summaryKpis(s, this.currency()) : [];
   });
 
-  /** One sentence on what needs the user, before any figure. */
+  protected readonly hints = computed(() =>
+    this.bloc.hints.hasValue() ? this.bloc.hints.value() : null,
+  );
+
+  /** The name of a house's area, without its city. */
+  protected placeName(id: string | null): string | null {
+    const p = id ? this.bloc.places().find((x) => x.id === id) : undefined;
+    return p ? p.label.slice(0, -p.city.length - 2) : null;
+  }
+
+  protected readonly lateRents = computed(() => {
+    const s = this.summary();
+    return s ? lateRents(s) : new Map<string, number>();
+  });
   protected readonly verdict = computed(() => {
     const s = this.summary();
-    if (!s) return '';
-    const parts: string[] = [];
-    if (s.overdueTasks)
-      parts.push(
-        `${s.overdueTasks} overdue maintenance ${s.overdueTasks === 1 ? 'task' : 'tasks'}`,
-      );
-    if (s.checkInsWeek)
-      parts.push(
-        `${s.checkInsWeek} ${s.checkInsWeek === 1 ? 'guest arrives' : 'guests arrive'} this week`,
-      );
-    if (s.dueSoonTasks)
-      parts.push(
-        `${s.dueSoonTasks} ${s.dueSoonTasks === 1 ? 'task is' : 'tasks are'} due within 2 weeks`,
-      );
-    if (!parts.length) return 'Nothing needs you this week.';
-    const text = parts.join(', ');
-    return text.charAt(0).toUpperCase() + text.slice(1) + '.';
+    return s ? verdict(s) : '';
   });
 
+  protected readonly firstTab = firstTab;
+  protected readonly houseState = houseState;
   protected readonly fields = FIELDS;
   protected readonly titles = EDITOR_TITLES;
   protected readonly label = label;
   protected readonly money = money;
   protected readonly percent = percent;
+  protected readonly roiLabel = roiLabel;
   protected readonly upcomingText = upcomingText;
   protected readonly when = when;
 
   ngOnChanges(): void {
-    this.bloc.add({ type: 'opened', slug: this.slug() });
+    if (this.add()) this.bloc.add({ type: 'addLinked' });
   }
 }

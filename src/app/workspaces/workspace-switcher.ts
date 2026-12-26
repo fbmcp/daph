@@ -65,7 +65,7 @@ import { WorkspaceSwitcherBloc } from './workspace-switcher.bloc';
             <p class="empty muted">No workspaces configured yet.</p>
           }
           <div class="divider"></div>
-          <a class="action" routerLink="/workspaces" (click)="hide()">All workspaces</a>
+          <a class="action" routerLink="/home" (click)="hide()">All workspaces</a>
           <a class="action primary-act" routerLink="/settings/workflows/new" (click)="hide()">
             + Set up data ingestion
           </a>

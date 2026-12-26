@@ -65,6 +65,10 @@ describe('followUps', () => {
     expect(followUps(answer)).toEqual(['Which faults does T-013 have?', 'Show T-013 per day']);
   });
 
+  it('drops the marks a model puts around a question', () => {
+    expect(followUps('Follow-up: *What else needs doing?*')).toEqual(['What else needs doing?']);
+  });
+
   it('leaves them out of the answer text', () => {
     expect(withoutNotes(answer)).toBe('**Mostly one terminal.** T-013 had 6,854 fewer matches.');
   });

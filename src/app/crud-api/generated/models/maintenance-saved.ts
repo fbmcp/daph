@@ -3,6 +3,6 @@
 
 import { MaintenanceDto } from '../models/maintenance-dto';
 export interface MaintenanceSaved {
-  next: (null | MaintenanceDto);
+  next: null | MaintenanceDto;
   task: MaintenanceDto;
 }

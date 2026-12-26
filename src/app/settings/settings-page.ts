@@ -4,82 +4,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
-import { PORTAL_CONFIG } from '../core/config';
+import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
+import { WORDS } from '../core/words';
 import { SandboxService } from '../sandbox/sandbox-service';
-
-/** One link of the settings menu. */
-export interface SettingsLink {
-  path: string;
-  label: string;
-}
-
-/** A titled group of links. */
-export interface SettingsGroup {
-  title: string;
-  links: SettingsLink[];
-}
-
-/** What each role may see decides which links exist. */
-export interface SettingsAccess {
-  sandbox: boolean;
-  admin: boolean;
-  ai: boolean;
-  incidents?: boolean;
-}
-
-/** The menu: related pages under one title. A group with no link left for this user is not listed. */
-export function settingsGroups(a: SettingsAccess): SettingsGroup[] {
-  const groups: SettingsGroup[] = [
-    {
-      title: 'Data',
-      links: [
-        { path: 'workflows', label: 'Workflows' },
-        { path: 'groups', label: 'Groups' },
-        { path: 'runs', label: 'Runs' },
-        ...(a.sandbox ? [{ path: 'sandbox', label: 'Sandbox' }] : []),
-      ],
-    },
-    {
-      title: 'Detection',
-      links: [
-        { path: 'detection', label: 'Attention and limits' },
-        ...(a.incidents && a.admin ? [{ path: 'incidents', label: 'Incident management' }] : []),
-      ],
-    },
-    { title: 'Reports', links: [{ path: 'reports', label: 'Automatic reports' }] },
-    {
-      title: 'Fleet',
-      links: [
-        { path: 'agents', label: 'Agents' },
-        { path: 'licenses', label: 'Licenses' },
-      ],
-    },
-    {
-      title: 'Assistant',
-      links: a.ai
-        ? [
-            { path: 'ai-model', label: 'AI model' },
-            { path: 'ai-prompts', label: 'AI prompts' },
-          ]
-        : [],
-    },
-    {
-      title: 'Oversight',
-      links: [
-        { path: 'activity', label: 'Activity' },
-        ...(a.admin
-          ? [
-              { path: 'audit', label: 'Audit trail' },
-              { path: 'usage', label: 'Usage' },
-            ]
-          : []),
-      ],
-    },
-    { title: 'Personal', links: [{ path: 'appearance', label: 'Appearance' }] },
-  ];
-  return groups.filter((g) => g.links.length > 0);
-}
+import { settingsGroups } from './settings-menu';
 
 @Component({
   selector: 'app-settings-page',
@@ -177,16 +106,20 @@ export class SettingsPage {
   protected readonly aiMode = inject(AssistService).configured;
   /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
   protected readonly sandbox = inject(SandboxService);
-  /** The audit trail and Usage are for admins; the links show only for them. */
-  protected readonly isAdmin = inject(Me).isAdmin;
-  protected readonly incidentsConfigured =
-    (inject(PORTAL_CONFIG, { optional: true })?.incidentsUrl ?? '') !== '';
+  private readonly me = inject(Me);
+  private readonly words = inject(WORDS);
+  private readonly config = inject(PORTAL_CONFIG, { optional: true });
   protected readonly groups = computed(() =>
-    settingsGroups({
-      sandbox: this.sandbox.visible(),
-      admin: this.isAdmin(),
-      ai: this.aiMode,
-      incidents: this.incidentsConfigured,
-    }),
+    settingsGroups(
+      {
+        sandbox: this.sandbox.visible(),
+        admin: this.me.isAdmin(),
+        operator: this.me.canChangeWorkflows(),
+        ai: this.aiMode,
+        incidents: !!this.config?.incidentsUrl,
+        ownHouses: !!this.config && ownHousesPortal(this.config),
+      },
+      this.words,
+    ),
   );
 }

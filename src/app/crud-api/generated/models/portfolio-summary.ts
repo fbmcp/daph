@@ -3,12 +3,15 @@
 
 import { HouseFigures } from '../models/house-figures';
 import { MonthFigures } from '../models/month-figures';
+import { RoiFigures } from '../models/roi-figures';
 import { UpcomingItem } from '../models/upcoming-item';
 export interface PortfolioSummary {
   asOf: string;
   checkInsWeek: number;
   costsMonth: number;
   costsYtd: number;
+  currencies: Array<string>;
+  currency: string | null;
   dueSoonTasks: number;
   houseCount: number;
   houses: Array<HouseFigures>;
@@ -17,8 +20,9 @@ export interface PortfolioSummary {
   incomeYtd: number;
   months: Array<MonthFigures>;
   netYtd: number;
-  occupancy12m: (number | null);
-  occupancyMonth: (number | null);
+  occupancy12m: number | null;
+  occupancyMonth: number | null;
   overdueTasks: number;
+  roi: null | RoiFigures;
   upcoming: Array<UpcomingItem>;
 }

@@ -7,6 +7,7 @@ import { Me } from '../core/me';
 import type { ReportSchedule } from '../data/models/reports';
 import { CADENCES } from '../reports/automatic';
 import { ReportSchedulesBloc, scheduleKey } from './report-schedules.bloc';
+import { WORDS } from '../core/words';
 
 /** Which reports are made by themselves, for each workspace: how often, and with or without an AI summary. */
 @Component({
@@ -18,7 +19,7 @@ import { ReportSchedulesBloc, scheduleKey } from './report-schedules.bloc';
     <div class="intro">
       <h2>Automatic reports</h2>
       <p class="muted">
-        fbmcp-c makes these reports by itself from the data that arrives, and everyone can read them
+        These reports are made by themselves from the data that arrives, and everyone can read them
         on the <a routerLink="/reports">Reports</a> page. The numbers, charts and sentences are
         always calculated. When AI mode is on, a short AI summary is added on top. It is written
         from the report's own text, so with a cloud model that text goes to the model's provider.
@@ -105,7 +106,7 @@ import { ReportSchedulesBloc, scheduleKey } from './report-schedules.bloc';
           </table>
         </section>
       } @empty {
-        <p class="faint">No workspace has automatic reports yet. Monitoring workspaces get them.</p>
+        <p class="faint">No {{ words.workspace }} has automatic reports yet.</p>
       }
     }
   `,
@@ -150,6 +151,7 @@ import { ReportSchedulesBloc, scheduleKey } from './report-schedules.bloc';
   `,
 })
 export class ReportSchedulesSettings {
+  protected readonly words = inject(WORDS);
   protected readonly bloc = inject(ReportSchedulesBloc);
   protected readonly canChange = inject(Me).canChangeWorkflows;
   protected readonly key = scheduleKey;

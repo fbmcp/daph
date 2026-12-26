@@ -4,31 +4,54 @@
 import { inject, Injectable } from '@angular/core';
 import { CrudApi } from '../crud-api/crud-api';
 import {
+  answerChannelRequest,
+  checkChannel,
+  closeChannel,
   createBooking,
   createHouse,
   createLedgerEntry,
   createMaintenance,
+  createTenancy,
   deleteBooking,
   deleteHouse,
   deleteLedgerEntry,
   deleteMaintenance,
+  deleteTenancy,
+  getCalendar,
+  getChannel,
   getHouse,
   getHouseSummary,
+  getMoney,
   getPortfolioSummary,
+  getBookingContact,
+  linkChannelAccount,
+  listAllLedger,
+  listAllMaintenance,
+  listAllTenancies,
   listBookings,
   listHouses,
   listLedger,
   listMaintenance,
+  listPeople,
+  listPrices,
+  listTenancies,
+  openChannel,
+  payRent,
+  setPrices,
   updateBooking,
   updateHouse,
   updateLedgerEntry,
   updateMaintenance,
+  updateTenancy,
 } from '../crud-api/generated/functions';
 import { httpStatus, problemText } from './problem';
 import { RequestCache } from './request-cache';
 import type {
   Booking,
+  BookingContact,
   BookingInput,
+  CalendarHouse,
+  CurrencyMoney,
   House,
   HouseInput,
   LedgerEntry,
@@ -36,7 +59,14 @@ import type {
   MaintenanceInput,
   MaintenanceSaved,
   MaintenanceTask,
+  Night,
+  Person,
+  PlatformAnswer,
+  PlatformStatus,
   PortfolioSummary,
+  PricesInput,
+  Tenancy,
+  TenancyInput,
 } from './models/houses';
 
 const SUMMARY = 'houses:summary';
@@ -55,9 +85,12 @@ export class HousesRepository {
     return this.api.configured;
   }
 
-  summary(fresh = false): Promise<PortfolioSummary> {
-    if (fresh) this.cache.forget(SUMMARY);
-    return this.cache.read(SUMMARY, () => this.api.invoke(getPortfolioSummary));
+  /** The money figures are of the houses in one currency; null: the one most houses are in. */
+  summary(currency: string | null = null, fresh = false): Promise<PortfolioSummary> {
+    if (fresh) this.cache.forgetAll(SUMMARY);
+    return this.cache.read(`${SUMMARY}:${currency ?? ''}`, () =>
+      this.api.invoke(getPortfolioSummary, currency ? { currency } : {}),
+    );
   }
 
   houseSummary(id: string): Promise<PortfolioSummary> {
@@ -86,6 +119,11 @@ export class HousesRepository {
     return this.api.invoke(listBookings, { houseId });
   }
 
+  /** Read only when a booking is opened, so lists never carry a guest's contact details. */
+  bookingContact(houseId: string, id: string): Promise<BookingContact> {
+    return this.api.invoke(getBookingContact, { houseId, id });
+  }
+
   saveBooking(houseId: string, id: string | null, body: BookingInput): Promise<Booking> {
     return this.write(() =>
       id
@@ -96,6 +134,37 @@ export class HousesRepository {
 
   deleteBooking(houseId: string, id: string): Promise<void> {
     return this.write(() => this.api.invoke(deleteBooking, { houseId, id }));
+  }
+
+  tenancies(houseId: string): Promise<Tenancy[]> {
+    return this.api.invoke(listTenancies, { houseId });
+  }
+
+  saveTenancy(houseId: string, id: string | null, body: TenancyInput): Promise<Tenancy> {
+    return this.write(() =>
+      id
+        ? this.api.invoke(updateTenancy, { houseId, id, body })
+        : this.api.invoke(createTenancy, { houseId, body }),
+    );
+  }
+
+  /** The rent that was paid stays in the ledger. */
+  deleteTenancy(houseId: string, id: string): Promise<void> {
+    return this.write(() => this.api.invoke(deleteTenancy, { houseId, id }));
+  }
+
+  /** Writes the rent of one due day in the ledger, as paid in full. */
+  payRent(houseId: string, id: string, dueOn: string, paidOn: string): Promise<Tenancy> {
+    return this.write(() => this.api.invoke(payRent, { houseId, id, body: { dueOn, paidOn } }));
+  }
+
+  /** What each night costs, from the first to the last day given. */
+  prices(houseId: string, from: string, to: string): Promise<Night[]> {
+    return this.api.invoke(listPrices, { houseId, from, to });
+  }
+
+  savePrices(houseId: string, body: PricesInput): Promise<Night[]> {
+    return this.write(() => this.api.invoke(setPrices, { houseId, body }));
   }
 
   maintenance(houseId: string): Promise<MaintenanceTask[]> {
@@ -134,11 +203,67 @@ export class HousesRepository {
     return this.write(() => this.api.invoke(deleteLedgerEntry, { houseId, id }));
   }
 
+  /** Who holds the nights of every active house; `to` is not included. */
+  calendar(from: string, to: string): Promise<CalendarHouse[]> {
+    return this.api.invoke(getCalendar, { from, to });
+  }
+
+  /** The open tasks of every active house, and those done since a day. */
+  allMaintenance(doneSince: string): Promise<MaintenanceTask[]> {
+    return this.api.invoke(listAllMaintenance, { doneSince });
+  }
+
+  /** Every guest and tenant of the active houses, the latest stay first. */
+  people(): Promise<Person[]> {
+    return this.api.invoke(listPeople, {});
+  }
+
+  allTenancies(): Promise<Tenancy[]> {
+    return this.api.invoke(listAllTenancies, {});
+  }
+
+  /** What was entered for every active house from a day until before another one; bookings are not in it. */
+  allLedger(from: string, to: string): Promise<LedgerEntry[]> {
+    return this.api.invoke(listAllLedger, { from, to });
+  }
+
+  /** The money of a period, once per currency; `to` is not included. */
+  money(from: string, to: string): Promise<CurrencyMoney[]> {
+    return this.api.invoke(getMoney, { from, to });
+  }
+
+  platforms(houseId: string): Promise<PlatformStatus> {
+    return this.api.invoke(getChannel, { houseId });
+  }
+
+  putOnPlatforms(houseId: string): Promise<PlatformStatus> {
+    return this.write(() => this.api.invoke(openChannel, { houseId }));
+  }
+
+  /** Closes all its nights there; the bookings already made stay. */
+  takeOffPlatforms(houseId: string): Promise<PlatformStatus> {
+    return this.write(() => this.api.invoke(closeChannel, { houseId }));
+  }
+
+  /** The address of the page where an account is linked. It opens once. */
+  async accountPage(houseId: string): Promise<string> {
+    return (await this.api.invoke(linkChannelAccount, { houseId })).url;
+  }
+
+  /** Asks the platforms for news now. */
+  checkPlatforms(houseId: string): Promise<void> {
+    return this.api.invoke(checkChannel, { houseId });
+  }
+
+  answerRequest(houseId: string, requestId: string, body: PlatformAnswer): Promise<void> {
+    return this.write(() => this.api.invoke(answerChannelRequest, { houseId, requestId, body }));
+  }
+
   private async write<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } finally {
-      this.cache.forget(SUMMARY);
+      this.cache.forgetAll(SUMMARY);
     }
   }
 }

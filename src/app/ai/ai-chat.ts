@@ -20,6 +20,7 @@ import { RouterLink } from '@angular/router';
 import { DashboardContext, ScopeContext } from './assist';
 import { followUps, Turn, withoutNotes } from './chat-memory';
 import { ChatBloc } from './chat.bloc';
+import { HOUSES_PRESET } from './house-questions';
 
 /** A tile the user keeps, and where it was in the answer, so it can fly to the dashboard from there. */
 export interface KeepEvent {
@@ -47,7 +48,8 @@ export interface KeepEvent {
             [class.cloud]="i.cloud"
             [title]="(i.host ?? i.provider) + ' · ' + i.model"
           >
-            Read-only · {{ i.cloud ? 'Cloud model' : 'Local model' }} ·
+            {{ aboutHouses() ? 'Only reads, changes nothing' : 'Read-only' }} ·
+            {{ i.cloud ? 'Cloud model' : 'Local model' }} ·
             <span class="mono">{{ i.model }}</span>
           </span>
         } @else if (info.error()) {
@@ -73,8 +75,13 @@ export interface KeepEvent {
 
     @if (info.value()?.cloud) {
       <p class="notice">
-        Questions, and the numbers the model reads to answer them, are sent to
-        {{ info.value()!.host ?? info.value()!.provider }}.
+        @if (aboutHouses()) {
+          To answer, your question and what it needs about your houses, guests and tenants are sent
+          to {{ info.value()!.host ?? info.value()!.provider }}.
+        } @else {
+          Questions, and the numbers the model reads to answer them, are sent to
+          {{ info.value()!.host ?? info.value()!.provider }}.
+        }
       </p>
     }
 
@@ -86,9 +93,17 @@ export interface KeepEvent {
               <path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" />
             </svg>
           </span>
-          <p class="hello">Ask about your data.</p>
+          <p class="hello">
+            {{ aboutHouses() ? 'Ask about your houses.' : 'Ask about your data.' }}
+          </p>
           <p class="muted">
-            @if (scope()?.workspace; as ws) {
+            @if (aboutHouses()) {
+              @if (house(); as name) {
+                You are looking at {{ name }}. Ask about it, or about all your houses.
+              } @else {
+                Guests, rents, money, tasks and free days.
+              }
+            } @else if (scope()?.workspace; as ws) {
               I can see what this page of “{{ ws }}” shows. Ask about it, or ask something new.
             } @else if (dashboard()?.tiles?.length) {
               I can see the {{ dashboard()!.tiles.length }} tiles on “{{ dashboard()!.title }}”. Ask
@@ -193,30 +208,34 @@ export interface KeepEvent {
           }
           @if (t.done && (t.text || t.tiles.length)) {
             <div class="answer-actions">
-              <button
-                class="icon tiny"
-                [class.on]="t.rating === 'up'"
-                title="Good answer"
-                aria-label="Good answer"
-                [attr.aria-pressed]="t.rating === 'up'"
-                (click)="rate($index, 'up')"
-              >
-                👍
-              </button>
-              <button
-                class="icon tiny"
-                [class.on]="t.rating === 'down'"
-                title="Wrong or unhelpful answer"
-                aria-label="Wrong or unhelpful answer"
-                [attr.aria-pressed]="t.rating === 'down'"
-                (click)="rate($index, 'down')"
-              >
-                👎
-              </button>
+              @if (!aboutHouses()) {
+                <button
+                  class="icon tiny"
+                  [class.on]="t.rating === 'up'"
+                  title="Good answer"
+                  aria-label="Good answer"
+                  [attr.aria-pressed]="t.rating === 'up'"
+                  (click)="rate($index, 'up')"
+                >
+                  👍
+                </button>
+                <button
+                  class="icon tiny"
+                  [class.on]="t.rating === 'down'"
+                  title="Wrong or unhelpful answer"
+                  aria-label="Wrong or unhelpful answer"
+                  [attr.aria-pressed]="t.rating === 'down'"
+                  (click)="rate($index, 'down')"
+                >
+                  👎
+                </button>
+              }
               <button class="btn ghost small" (click)="pin(t.question)">
                 {{ saved().includes(t.question) ? '★ Saved' : '☆ Save question' }}
               </button>
-              @if (t.report; as r) {
+              @if (aboutHouses()) {
+                <!-- Ratings and reports are read by others: what is said about guests and tenants stays here. -->
+              } @else if (t.report; as r) {
                 <a class="btn ghost small" [routerLink]="['/reports', r.id]"
                   >In “{{ r.title }}” ↗</a
                 >
@@ -676,6 +695,8 @@ export class AiChat {
   readonly collapse = output<void>();
   /** Where the chat is: a workspace's vertical and what its page shows. */
   readonly scope = input<ScopeContext | null>(null);
+  /** On a house's page: its name. */
+  readonly house = input<string | null>(null);
   /** False where there is no dashboard to keep tiles on (a workspace): no "Add to my dashboard". */
   readonly keepable = input(true);
 
@@ -683,6 +704,8 @@ export class AiChat {
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('log');
   private readonly boxEl = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
 
+  /** The user's own houses: no dashboard, no charts, and plain words. */
+  protected readonly aboutHouses = computed(() => this.scope()?.preset === HOUSES_PRESET);
   protected readonly info = this.chat.info;
   protected readonly turns = this.chat.turns;
   protected readonly busy = this.chat.busy;
@@ -692,7 +715,7 @@ export class AiChat {
     this.reports.hasValue() ? this.reports.value().filter((r) => r.mine) : [],
   );
   protected readonly starters = computed(() =>
-    this.chat.starters().length ? this.chat.starters() : this.suggestions,
+    this.chat.starters().length ? this.chat.starters() : this.aboutHouses() ? [] : this.suggestions,
   );
 
   protected readonly placeholder = computed(() =>
@@ -700,7 +723,9 @@ export class AiChat {
       ? 'Ask a follow-up…'
       : this.dashboard()?.tiles.length
         ? 'Ask about this dashboard…'
-        : 'Ask about your data…',
+        : this.aboutHouses()
+          ? 'Ask about your houses…'
+          : 'Ask about your data…',
   );
 
   constructor() {
@@ -808,7 +833,8 @@ export class AiChat {
 
   protected stepSummary(t: Turn): string {
     const reads = t.steps.length;
-    return reads === 1 ? t.steps[0] : `Read the data in ${reads} steps`;
+    if (reads === 1) return t.steps[0]!;
+    return this.aboutHouses() ? `Looked in ${reads} places` : `Read the data in ${reads} steps`;
   }
 
   protected nextQuestions(t: Turn): string[] {

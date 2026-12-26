@@ -26,6 +26,8 @@ export interface AssistInfo {
   profile?: ModelProfile;
   /** Each user's daily token limit; 0 for none. */
   dailyTokens?: number;
+  /** The assistant can read the user's own houses. */
+  houses?: boolean;
 }
 
 /** How much the model is given at once: small local models get short rules, few tools and one call at a time. */
@@ -184,6 +186,11 @@ export class AssistService {
   readonly configured = this.config.assistUrl !== '';
 
   private readonly on = signal(false);
+  private readonly housesOn = signal(false);
+
+  /** Whether AI mode is on and can read the user's own houses. */
+  readonly houses = this.housesOn.asReadonly();
+
   private checking: Promise<boolean> | null = null;
 
   /** Whether AI mode is on: Ask, the chat and "Ask about this tile" show only then. Off until `check()` says so. */
@@ -197,12 +204,15 @@ export class AssistService {
   private async load(): Promise<boolean> {
     if (!this.configured) return false;
     try {
-      const on = (await this.info()).enabled !== false;
+      const info = await this.info();
+      const on = info.enabled !== false;
       this.on.set(on);
+      this.housesOn.set(on && info.houses === true);
       return on;
     } catch {
       // Not reachable: no AI mode now, ask again next time.
       this.on.set(false);
+      this.housesOn.set(false);
       this.checking = null;
       return false;
     }

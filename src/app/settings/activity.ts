@@ -5,14 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { ActivityBloc, PAGE_SIZE } from './activity.bloc';
 import { actionLabel, pageCount } from './admin-model';
 import { relativeTime } from './format';
-
-const TARGETS = [
-  { id: '', label: 'Everything' },
-  { id: 'dashboard', label: 'Dashboards' },
-  { id: 'workflow', label: 'Workflows' },
-  { id: 'agent', label: 'Agents' },
-  { id: 'work', label: 'Runs' },
-];
+import { cap, WORDS } from '../core/words';
 
 /** Who changed what in the portal: the operators' own actions, newest first. */
 @Component({
@@ -23,8 +16,8 @@ const TARGETS = [
     <div class="intro">
       <h2>Activity</h2>
       <p class="muted">
-        Every change made in the portal, by whom and when. Agents keep their own signed trail under
-        Audit trail.
+        Every change made in the portal, by whom and when. The {{ words.agents }} keep their own
+        signed trail under Audit trail.
       </p>
     </div>
     <div class="filters seg" role="group" aria-label="Filter by what changed">
@@ -102,8 +95,15 @@ const TARGETS = [
   `,
 })
 export class ActivitySettings {
+  protected readonly words = inject(WORDS);
+  protected readonly targets = [
+    { id: '', label: 'Everything' },
+    { id: 'dashboard', label: 'Dashboards' },
+    { id: 'workflow', label: cap(this.words.workflows) },
+    { id: 'agent', label: cap(this.words.agents) },
+    { id: 'work', label: cap(this.words.runs) },
+  ];
   private readonly bloc = inject(ActivityBloc);
-  protected readonly targets = TARGETS;
   protected readonly ago = relativeTime;
   protected readonly label = actionLabel;
   protected readonly target = computed(() => this.bloc.state().target);

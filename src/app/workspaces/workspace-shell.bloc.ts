@@ -11,15 +11,19 @@ import {
   untracked,
 } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
 import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
-import { HousesRepository } from '../data/houses.repository';
+import { AgentsRepository } from '../data/agents.repository';
 import { IncidentsRepository } from '../data/incidents.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { IncidentCreator } from '../incidents/incident-creator';
+import { RunsRepository } from '../data/runs.repository';
+import { agentSignals, runSignals } from '../overview/attention';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { latestAutomatic } from '../reports/automatic';
+import { keepMarket, marketTabs, MarketTab } from './shared/market';
 import { WorkspaceStore } from './shared/workspace-store';
 import { ruleWorkflowIds } from './shared/workspace-resolver';
 import { LookCloser } from '../look/look-closer';
@@ -65,6 +69,8 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly ruleEditor = inject(RuleEditor);
   private readonly incidentCreator = inject(IncidentCreator);
   private readonly incidentsRepo = inject(IncidentsRepository);
+  private readonly runsRepo = inject(RunsRepository);
+  private readonly agentsRepo = inject(AgentsRepository);
 
   /** The open rule form's task, for those who may change rules. */
   readonly ruleTask = computed(() =>
@@ -81,14 +87,33 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   readonly chatOpen = computed(() => this.state().chatOpen && this.ai());
 
   readonly workflows = this.shared.list;
-  /**
-   * The real-estate workspace has two sectors, My houses and Analytics, when the deployment has the houses API
-   * (`crudUrl`). Other workspaces have only their analytics.
-   */
-  readonly housesAvailable = inject(HousesRepository).available;
-  readonly hasHouses = computed(
-    () => this.housesAvailable && this.active()?.preset === 'real-estate',
-  );
+  /** The user's houses lead this portal, and the workspaces are the cities of its Market. */
+  readonly ownHouses = ownHousesPortal(inject(PORTAL_CONFIG));
+  /** The cities to pick from. */
+  readonly markets = this.shared.workspaces;
+  readonly tabs = computed<MarketTab[]>(() => {
+    const ws = this.active();
+    return ws ? marketTabs(ws) : [];
+  });
+  /** Where a market for owners hides what only its administrators use. */
+  readonly expert = computed(() => !this.ownHouses || this.me.canChangeWorkflows());
+
+  /** What went wrong with the prices' updates; read only for those who can do something about it. */
+  private readonly upkeep = resource({
+    params: () => (this.ownHouses && this.me.canChangeWorkflows() ? true : undefined),
+    loader: async () => {
+      const [work, agents] = await Promise.all([
+        this.runsRepo.work(200).catch(() => []),
+        this.agentsRepo.agents().catch(() => []),
+      ]);
+      const now = Math.floor(Date.now() / 1000);
+      return {
+        updates: runSignals(work, now).length > 0,
+        connections: agentSignals(agents, now).length > 0,
+      };
+    },
+  });
+  readonly broken = computed(() => (this.upkeep.hasValue() ? this.upkeep.value() : null));
   readonly incidentsConfigured = this.incidentsRepo.available;
   private readonly incidentConfig = resource({
     params: () => {
@@ -186,6 +211,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   }
 
   protected override handle(event: ShellEvent): void {
+    if (event.type === 'opened' && this.ownHouses) keepMarket(event.slug);
     if (event.type === 'explorePressed') {
       const first = this.active()?.workflows[0];
       if (first) this.closer.open({ workflows: [first.dto.id], filters: [] });

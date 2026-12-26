@@ -215,6 +215,34 @@ export function formatRowTime(ts: string | null | undefined): FormattedRowTime {
   };
 }
 
+/** A field that a plain list shows of each row. */
+export interface RowField {
+  key: string;
+  label: string;
+  /** What its numbers count: a currency goes before them, any other unit after. */
+  unit?: string;
+  money?: boolean;
+}
+
+const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+
+/** A row's fields in words, without the ones it does not have. */
+export function plainFields(
+  r: Row,
+  fields: readonly RowField[],
+): { label: string; value: string }[] {
+  const attrs = (r.attrs ?? {}) as Record<string, unknown>;
+  return fields.flatMap(({ key, label, unit, money }) => {
+    const text = scalarText(attrs[key]);
+    if (text === null) return [];
+    const n = Number(text);
+    if (!unit || !Number.isFinite(n)) return [{ label, value: text }];
+    return [
+      { label, value: money ? `${unit} ${NUMBER.format(n)}` : `${NUMBER.format(n)} ${unit}` },
+    ];
+  });
+}
+
 export interface RowSummary {
   level: string;
   levelKind: 'error' | 'warn' | 'info' | 'other';

@@ -18,7 +18,15 @@ import type { QueryFilter } from '../data/models/analytics';
 import type { Row } from '../data/models/records';
 import { RowsTableBloc } from './rows-table.bloc';
 import { SegPill } from '../ui/seg-pill';
-import { FormattedRowTime, formatRowTime, pageBounds, RowSummary, summarizeRow } from './view';
+import {
+  FormattedRowTime,
+  formatRowTime,
+  pageBounds,
+  plainFields,
+  RowField,
+  RowSummary,
+  summarizeRow,
+} from './view';
 import { RuleRowSummary, summarizeRuleRow } from './rules';
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -30,6 +38,8 @@ interface RowView {
   summary: RowSummary;
   /** Set for a rule row: its outcome, duration and captures. */
   rule?: RuleRowSummary;
+  /** Set for a plain list: the named fields. */
+  plain?: { label: string; value: string }[];
 }
 
 /**
@@ -59,20 +69,22 @@ interface RowView {
             >
           }
         </div>
-        <div class="seg" appSegPill role="group" aria-label="Row display mode">
-          <button
-            [class.on]="mode() === 'parsed'"
-            (click)="bloc.add({ type: 'modeSet', mode: 'parsed' })"
-          >
-            Parsed
-          </button>
-          <button
-            [class.on]="mode() === 'raw'"
-            (click)="bloc.add({ type: 'modeSet', mode: 'raw' })"
-          >
-            Raw
-          </button>
-        </div>
+        @if (!fields()) {
+          <div class="seg" appSegPill role="group" aria-label="Row display mode">
+            <button
+              [class.on]="mode() === 'parsed'"
+              (click)="bloc.add({ type: 'modeSet', mode: 'parsed' })"
+            >
+              Parsed
+            </button>
+            <button
+              [class.on]="mode() === 'raw'"
+              (click)="bloc.add({ type: 'modeSet', mode: 'raw' })"
+            >
+              Raw
+            </button>
+          </div>
+        }
       </div>
 
       <div class="progress-track" [class.active]="loading()" aria-hidden="true">
@@ -83,9 +95,11 @@ interface RowView {
         @if (!untimed()) {
           <span>{{ rule() ? 'Start (UTC)' : 'Time (UTC)' }}</span>
         }
-        <span>{{ sourceLabel() }}</span>
-        @if (!rule()) {
-          <span>Workflow</span>
+        @if (!fields()) {
+          <span>{{ sourceLabel() }}</span>
+          @if (!rule()) {
+            <span>Workflow</span>
+          }
         }
         @if (rule()) {
           <span>Outcome</span>
@@ -119,29 +133,32 @@ interface RowView {
           @for (r of rows(); track r.raw.id) {
             <div
               class="row"
-              role="button"
-              tabindex="0"
+              [class.flat]="!!fields()"
+              [attr.role]="fields() ? null : 'button'"
+              [attr.tabindex]="fields() ? null : 0"
               [style.--cols]="gridCols()"
               [class.sel]="String(r.raw.id) === selected()"
-              (click)="open.emit(String(r.raw.id))"
-              (keydown.enter)="open.emit(String(r.raw.id))"
-              (keydown.space)="$event.preventDefault(); open.emit(String(r.raw.id))"
+              (click)="pick(r.raw)"
+              (keydown.enter)="pick(r.raw)"
+              (keydown.space)="$event.preventDefault(); pick(r.raw)"
             >
               @if (!untimed()) {
                 <span class="time mono" [title]="r.time.full">
                   <span class="faint">{{ r.time.date }}</span>
-                  @if (r.time.clock) {
+                  @if (r.time.clock && !fields()) {
                     <span> {{ r.time.clock }}</span>
                   }
-                  @if (r.time.ms) {
+                  @if (r.time.ms && !fields()) {
                     <span class="faint">{{ r.time.ms }}</span>
                   }
                 </span>
               }
 
-              <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
-              @if (!rule()) {
-                <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
+              @if (!fields()) {
+                <span class="mono" [title]="r.raw.terminal || ''">{{ r.raw.terminal || '—' }}</span>
+                @if (!rule()) {
+                  <span class="muted mono" [title]="r.raw.workflow">{{ r.raw.workflow }}</span>
+                }
               }
 
               @if (r.rule; as rr) {
@@ -163,9 +180,18 @@ interface RowView {
 
               <span
                 class="details"
-                [title]="mode() === 'raw' ? r.raw.raw : r.summary.message || r.raw.raw"
+                [title]="
+                  r.plain ? '' : mode() === 'raw' ? r.raw.raw : r.summary.message || r.raw.raw
+                "
               >
-                @if (mode() === 'parsed' && r.rule; as rr) {
+                @if (r.plain) {
+                  @for (p of r.plain; track p.label) {
+                    <span class="kv"
+                      ><span class="k">{{ p.label }}</span
+                      >&ngsp;<span class="v">{{ p.value }}</span></span
+                    >
+                  }
+                } @else if (mode() === 'parsed' && r.rule; as rr) {
                   @if (rr.failedStep) {
                     <span class="kv mono"
                       ><span class="k">failed at</span>&ngsp;<span class="v">{{
@@ -197,52 +223,54 @@ interface RowView {
                 }
               </span>
 
-              <span class="actions">
-                <button
-                  type="button"
-                  class="act-btn"
-                  [title]="copiedId() === String(r.raw.id) ? 'Copied raw line' : 'Copy raw line'"
-                  [attr.aria-label]="'Copy raw line for row ' + r.raw.id"
-                  (click)="copyRaw($event, r.raw)"
-                >
-                  @if (copiedId() === String(r.raw.id)) {
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="13"
-                      height="13"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    >
-                      <path d="M5 13l4 4L19 7" />
-                    </svg>
-                  } @else {
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="13"
-                      height="13"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                    >
-                      <rect x="9" y="9" width="11" height="11" rx="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    </svg>
-                  }
-                </button>
-                <svg
-                  class="chev"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  aria-hidden="true"
-                >
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
-              </span>
+              @if (!fields()) {
+                <span class="actions">
+                  <button
+                    type="button"
+                    class="act-btn"
+                    [title]="copiedId() === String(r.raw.id) ? 'Copied raw line' : 'Copy raw line'"
+                    [attr.aria-label]="'Copy raw line for row ' + r.raw.id"
+                    (click)="copyRaw($event, r.raw)"
+                  >
+                    @if (copiedId() === String(r.raw.id)) {
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path d="M5 13l4 4L19 7" />
+                      </svg>
+                    } @else {
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                      >
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    }
+                  </button>
+                  <svg
+                    class="chev"
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    aria-hidden="true"
+                  >
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </span>
+              }
             </div>
           }
         </div>
@@ -391,6 +419,20 @@ interface RowView {
     .row > span {
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    /* A plain list: nothing opens, and every field shows. */
+    .row.flat {
+      height: auto;
+      min-height: 36px;
+      padding-block: 7px;
+      cursor: default;
+    }
+    .flat .details {
+      flex-wrap: wrap;
+    }
+    .flat .kv {
+      max-width: 100%;
+      gap: 6px;
     }
     .row:hover,
     .row:focus-visible,
@@ -599,6 +641,8 @@ export class RowsTable implements OnChanges {
   readonly attrs = input<Record<string, string>>();
   /** Conditions on fields, as the charts use them. */
   readonly filters = input<readonly QueryFilter[]>();
+  /** Show only these fields, by their names: a list for people who never need the stored line. */
+  readonly fields = input<readonly RowField[]>();
   readonly open = output<string>();
 
   protected readonly bloc = inject(RowsTableBloc);
@@ -638,12 +682,18 @@ export class RowsTable implements OnChanges {
       time: formatRowTime(raw.ts),
       summary: summarizeRow(raw),
       rule: raw.rule ? summarizeRuleRow(raw) : undefined,
+      plain: this.fields() && plainFields(raw, this.fields()!),
     })),
   );
+
+  protected pick(r: Row): void {
+    if (!this.fields()) this.open.emit(String(r.id));
+  }
 
   protected readonly showLevel = computed(() => this.rows().some((r) => r.summary.level !== ''));
 
   protected readonly gridCols = computed(() => {
+    if (this.fields()) return this.untimed() ? 'minmax(0, 1fr)' : '110px minmax(0, 1fr)';
     // A rule's cases belong to the rule, not to a workflow, so they have no workflow column.
     const workflow = this.rule() ? [] : ['148px'];
     const cols = this.untimed() ? ['120px', ...workflow] : ['196px', '88px', ...workflow];

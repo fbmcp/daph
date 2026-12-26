@@ -16,6 +16,7 @@ import { RouterLink } from '@angular/router';
 import type { PortalUploadStatus, Workflow } from '../data/models/workflows';
 import { UploadDialogBloc } from './upload-dialog.bloc';
 import { formatBytes } from './upload-model';
+import { cap, WORDS } from '../core/words';
 
 /**
  * Modal streaming uploader for arbitrary files or archives (.zip, .cab, .xlsx, .csv, logs).
@@ -40,7 +41,7 @@ import { formatBytes } from './upload-model';
           <h1 id="upload-dlg-title">Upload data</h1>
           <p class="muted sub">
             Stream archives (.zip, .cab, nested), spreadsheets (.xlsx, .csv), or raw logs directly
-            into a workflow.
+            into a {{ words.workflow }}.
           </p>
         </div>
         <button class="btn ghost icon" type="button" aria-label="Close dialog" (click)="close()">
@@ -50,10 +51,10 @@ import { formatBytes } from './upload-model';
 
       <div class="dlg-body">
         <label class="field">
-          <span class="label">Workflow</span>
+          <span class="label">{{ cap(words.workflow) }}</span>
           <select
             class="input"
-            aria-label="Target workflow"
+            [attr.aria-label]="cap(words.workflow)"
             autofocus
             [disabled]="uploading() || tracking()"
             [value]="workflowId()"
@@ -70,9 +71,7 @@ import { formatBytes } from './upload-model';
         <label class="field">
           <span class="label">
             Source / Terminal override
-            <span class="faint"
-              >(optional — leaves workflow extractor rules active when blank)</span
-            >
+            <span class="faint">(optional)</span>
           </span>
           <input
             type="text"
@@ -173,14 +172,16 @@ import { formatBytes } from './upload-model';
           <div class="status-box" [attr.data-ok]="rs.done ? rs.ok : null" aria-live="polite">
             <p class="status-text">{{ rs.text }}</p>
             @if (runId(); as rid) {
-              <p class="faint mono status-id">Run {{ rid }}</p>
+              <p class="faint mono status-id">{{ cap(words.run) }} {{ rid }}</p>
             }
             @if (rs.done && rs.ok) {
               <div class="status-actions">
                 <a class="btn primary small" [routerLink]="workspaceLink()" (click)="close()">
                   Open dashboard ›
                 </a>
-                <a class="btn small" routerLink="/settings/runs" (click)="close()">View runs</a>
+                <a class="btn small" routerLink="/settings/runs" (click)="close()"
+                  >See {{ words.runs }}</a
+                >
               </div>
             }
           </div>
@@ -193,7 +194,7 @@ import { formatBytes } from './upload-model';
         </button>
         @if (!runState()?.done) {
           <button type="button" class="btn primary" [disabled]="!canSubmit()" (click)="submit()">
-            {{ uploading() ? 'Uploading…' : tracking() ? 'Ingesting…' : 'Upload & ingest' }}
+            {{ uploading() ? 'Uploading…' : tracking() ? 'Reading…' : 'Upload' }}
           </button>
         }
       </div>
@@ -407,6 +408,8 @@ import { formatBytes } from './upload-model';
   `,
 })
 export class UploadDialog implements OnChanges {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   private readonly bloc = inject(UploadDialogBloc);
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
 

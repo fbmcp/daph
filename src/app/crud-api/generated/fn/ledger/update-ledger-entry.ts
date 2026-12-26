@@ -13,10 +13,15 @@ import { LedgerInput } from '../../models/ledger-input';
 export interface UpdateLedgerEntry$Params {
   houseId: string;
   id: string;
-      body: LedgerInput
+  body: LedgerInput;
 }
 
-export function updateLedgerEntry(http: HttpClient, rootUrl: string, params: UpdateLedgerEntry$Params, context?: HttpContext): Observable<StrictHttpResponse<LedgerDto>> {
+export function updateLedgerEntry(
+  http: HttpClient,
+  rootUrl: string,
+  params: UpdateLedgerEntry$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<LedgerDto>> {
   const rb = new RequestBuilder(rootUrl, updateLedgerEntry.PATH, 'put');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -24,13 +29,11 @@ export function updateLedgerEntry(http: HttpClient, rootUrl: string, params: Upd
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<LedgerDto>;
-    })
+    }),
   );
 }
 

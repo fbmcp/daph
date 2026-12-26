@@ -599,7 +599,10 @@ export function buildMonitoringAttributionRequest(
       if (!active.has(ov.workflow)) continue;
       for (const t of ov.terminals24h) {
         if (t.count > 0) {
-          current.push({ dimensions: { workflow: ov.workflow, terminal: t.terminal }, value: t.count });
+          current.push({
+            dimensions: { workflow: ov.workflow, terminal: t.terminal },
+            value: t.count,
+          });
         }
       }
     }
@@ -741,7 +744,9 @@ export function resolveLatestAdvancingBatch(
       firstMs: Date.parse(r.firstEventAt!),
       lastMs: Date.parse(r.lastEventAt!),
     }))
-    .filter((r) => Number.isFinite(r.firstMs) && Number.isFinite(r.lastMs) && r.lastMs >= r.firstMs);
+    .filter(
+      (r) => Number.isFinite(r.firstMs) && Number.isFinite(r.lastMs) && r.lastMs >= r.firstMs,
+    );
 
   if (!valid.length) return null;
 

@@ -30,7 +30,12 @@ export interface StartupIntegrityOptions {
 export type IntegrityResult = { ok: true } | { ok: false; code: string };
 
 const PROTECTED_ROUTES = [
-  'workspaces',
+  'home',
+  'houses',
+  'houses/:houseId',
+  'calendar',
+  'money',
+  'tasks',
   'w/:workspace',
   'dashboards',
   'dashboards/:dashboardId',
@@ -277,9 +282,13 @@ export function verifyRuntimeIntegrity(router?: Router, requiredGuard?: CanActiv
   if (!verifyKeyDigests() || !runCryptoSelfTest()) return false;
   if (router) {
     for (const path of PROTECTED_ROUTES) {
-      const route = router.config.find((r) => r.path === path);
-      if (!route?.canActivate?.length) return false;
-      if (requiredGuard && !route.canActivate.includes(requiredGuard)) return false;
+      // An address can have several routes: Home is one page with own houses and another without.
+      const same = router.config.filter((r) => r.path === path);
+      if (!same.length) return false;
+      for (const route of same) {
+        if (!route.canActivate?.length) return false;
+        if (requiredGuard && !route.canActivate.includes(requiredGuard)) return false;
+      }
     }
   }
   return true;

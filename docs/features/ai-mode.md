@@ -30,6 +30,21 @@ saves a model again.
   questions. Moving to another workspace, or between a workspace and the custom boards, starts a new conversation, so a
   follow-up never carries answers about other data. "New chat", closing the tab and signing out forget it. Nothing is stored on the server.
 
+## Questions about the user's own houses
+
+In a portal for own houses, **✦ Ask** is in the top bar on Home, Houses, Calendar, Money and Tasks, for example for "Which
+rents are unpaid?". The chat opens beside the page. The rest of this page is about the data chat; here is what differs:
+
+- It reads only the user's own houses, through fbmcp-houses-mcp. The market's pages keep their own chat, about prices only.
+  Going from one to the other starts a new conversation.
+- It answers in words, with no charts, and changes nothing: it says where to do it.
+- On a house's page it knows the house, so "When does the tenant leave?" is about that one.
+- A question typed in the search is answered there. From Settings, Home opens with the answer.
+- With a cloud model the notice says that what the answer needs about houses, guests and tenants is sent to the provider.
+- There is no rating and no "Add to report": admins read ratings with the answer's text, and it may name guests and tenants.
+- The questions show only when fbmcp-assist can read houses (`houses` in its `GET /v1/info`). There are no notes for them
+  in Settings.
+
 ## How an answer works
 
 ```

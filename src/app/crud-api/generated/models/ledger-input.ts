@@ -7,6 +7,6 @@ export interface LedgerInput {
   amount: number;
   category: LedgerCategory;
   date: string;
-  description: (string | null);
+  description: string | null;
   kind: LedgerKind;
 }

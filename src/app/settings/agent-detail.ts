@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { credentialState } from './admin-model';
 import { AgentDetailBloc } from './agent-detail.bloc';
 import { relativeTime } from './format';
+import { cap, WORDS } from '../core/words';
 
 /** One agent: what it reports about itself, and the tokens that let it call fbmcp-c. */
 @Component({
@@ -21,9 +22,11 @@ import { relativeTime } from './format';
   providers: [AgentDetailBloc],
   imports: [RouterLink],
   template: `
-    <a class="back faint" routerLink="/settings/agents">← Agents</a>
+    <a class="back faint" routerLink="/settings/agents">← {{ cap(words.agents) }}</a>
     @if (agent.error()) {
-      <div class="error-box" style="margin-top: 12px">This agent could not be loaded.</div>
+      <div class="error-box" style="margin-top: 12px">
+        This {{ words.agent }} could not be loaded.
+      </div>
     } @else if (agent.hasValue()) {
       @let a = agent.value();
       <div class="intro">
@@ -44,8 +47,8 @@ import { relativeTime } from './format';
           <dt>Registered</dt>
           <dd>{{ ago(a.registeredAt) }}</dd>
           <dt>At once</dt>
-          <dd>{{ a.maxConcurrentRuns ?? '—' }} runs</dd>
-          <dt>Workflows</dt>
+          <dd>{{ a.maxConcurrentRuns ?? '—' }} {{ words.runs }}</dd>
+          <dt>{{ cap(words.workflows) }}</dt>
           <dd>
             @for (w of a.workflows; track w) {
               <span class="chip mono">{{ w }}</span>
@@ -67,8 +70,8 @@ import { relativeTime } from './format';
       <div class="intro cred-intro">
         <h3>Tokens</h3>
         <p class="muted">
-          What the agent presents to fbmcp-c. A token is shown once, when it is made; revoke one
-          that leaks or is no longer used.
+          What this {{ words.agent }} proves itself with. A token is shown once, when it is made;
+          revoke one that leaks or is no longer used.
         </p>
       </div>
 
@@ -234,6 +237,8 @@ import { relativeTime } from './format';
   `,
 })
 export class AgentDetail implements OnChanges {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   /** From the route: /settings/agents/:agentId. */
   readonly agentId = input.required<string>();
 

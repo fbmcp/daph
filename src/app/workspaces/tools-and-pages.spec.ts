@@ -258,13 +258,15 @@ describe('setup wizard', () => {
     fixture.componentRef.setInput('preset', 'hotels');
     await settle();
     const el = fixture.nativeElement as HTMLElement;
-    const click = async (label: string) => {
-      const b = [...el.querySelectorAll('button')].find((x) => x.textContent!.includes(label))!;
+    const click = async (label: string, whole = false) => {
+      const b = [...el.querySelectorAll('button')].find((x) =>
+        whole ? x.textContent!.trim() === label : x.textContent!.includes(label),
+      )!;
       b.click();
       await settle();
     };
     for (let i = 0; i < 4; i++) await click('Continue');
-    await click('Save workflow preset');
+    await click('Save', true);
     expect(t.sent(api.storeWorkflowConfig)).toEqual([
       expect.objectContaining({ workflowId: 'hotel-pnl-monthly', 'If-None-Match': '*' }),
     ]);
@@ -360,7 +362,7 @@ describe('core stores', () => {
     const answer = await TestBed.runInInjectionContext(
       () => adminOnly(null as never, null as never) as Promise<boolean | UrlTree>,
     );
-    expect(TestBed.inject(Router).serializeUrl(answer as UrlTree)).toBe('/workspaces');
+    expect(TestBed.inject(Router).serializeUrl(answer as UrlTree)).toBe('/home');
   });
 
   it('keeps the last usage report alive while the page goes away', () => {

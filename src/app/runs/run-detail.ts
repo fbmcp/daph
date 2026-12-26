@@ -16,6 +16,7 @@ import { Sparkline } from '../ui/sparkline';
 import { formatBytes, formatCount, formatPct, readRunSource, readRunStats } from './run-stats';
 import { RunDetailBloc } from './run-detail.bloc';
 import { active, duration, WorkStatus } from './status';
+import { cap, WORDS } from '../core/words';
 
 const numberFormat = new Intl.NumberFormat();
 
@@ -26,7 +27,7 @@ const numberFormat = new Intl.NumberFormat();
   providers: [RunDetailBloc],
   imports: [RouterLink, WorkStatus, Sparkline],
   template: `
-    <a routerLink="/settings/runs" class="back muted">← Runs</a>
+    <a routerLink="/settings/runs" class="back muted">← {{ cap(words.runs) }}</a>
     @if (error(); as e) {
       <div class="error-box">{{ e }}</div>
     }
@@ -48,7 +49,7 @@ const numberFormat = new Intl.NumberFormat();
         <div class="actions">
           <app-work-status [work]="w" />
           @if (canCancel()) {
-            <button class="btn" [disabled]="busy()" (click)="cancel()">Cancel run</button>
+            <button class="btn" [disabled]="busy()" (click)="cancel()">Cancel</button>
           }
           @if (w.status === 'abandoned' || w.status === 'cancelled') {
             <button class="btn primary" [disabled]="busy()" (click)="retry()">Run again</button>
@@ -177,7 +178,7 @@ const numberFormat = new Intl.NumberFormat();
         <section class="panel side">
           <div class="panel-head"><h2>Asked for</h2></div>
           <dl class="facts">
-            <dt>Agent</dt>
+            <dt>{{ cap(words.agent) }}</dt>
             <dd class="mono">{{ w.claimedBy ?? w.targetAgentId ?? 'any' }}</dd>
             <dt>Attempts</dt>
             <dd class="mono">{{ w.attempts }} / {{ w.maxAttempts }}</dd>
@@ -194,14 +195,14 @@ const numberFormat = new Intl.NumberFormat();
               }
             </ul>
           } @else if (source(); as src) {
-            <h3>{{ src.kind === 'api' ? 'API' : 'Database' }}</h3>
+            <h3>{{ sourceTitle(src.kind) }}</h3>
             <dl class="facts">
               <dt>Read from</dt>
               <dd class="mono wrap">{{ src.name }}</dd>
               @if (w.finishedAt) {
                 <dt>Started at</dt>
                 <dd>{{ src.resumed ? 'where the last run ended' : 'the beginning' }}</dd>
-                @if (src.requests !== null && src.kind === 'api') {
+                @if (src.requests !== null && src.kind !== 'db') {
                   <dt>Requests</dt>
                   <dd class="mono">{{ fmt(src.requests) }}</dd>
                 }
@@ -421,6 +422,8 @@ const numberFormat = new Intl.NumberFormat();
   `,
 })
 export class RunDetail implements OnChanges {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   readonly workId = input.required<string>();
 
   private readonly bloc = inject(RunDetailBloc);
@@ -493,6 +496,10 @@ export class RunDetail implements OnChanges {
 
   protected retry(): void {
     this.bloc.add({ type: 'retryPressed' });
+  }
+
+  protected sourceTitle(kind: string): string {
+    return kind === 'api' ? 'API' : kind === 'plug' ? 'Plug' : 'Database';
   }
 
   protected fmt(n: number): string {

@@ -14,7 +14,7 @@ import type { WorkspaceDef } from './workspace-resolver';
   imports: [RuleSection],
   template: `
     @if (bloc.failed()) {
-      <div class="error-box">The rules could not be loaded from fbmcp-c.</div>
+      <div class="error-box">The rules could not be loaded. Try again later.</div>
     }
     @for (r of bloc.rules(); track r.workflow + '/' + r.name) {
       <app-rule-section

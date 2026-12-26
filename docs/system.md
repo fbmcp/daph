@@ -7,21 +7,23 @@ records in it, and shows them to people.
 
 All repositories are siblings in one folder.
 
-| Repository   | What it is                                                                                                                                      |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                                  |
-| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                             |
-| fbma         | Fast bare metal API reader. Reads JSON from web APIs page by page into the same record shape.                                                   |
-| fbmq         | Fast bare metal query reader. Reads PostgreSQL, MySQL, MariaDB, SQL Server, SQLite and DuckDB into the same record shape.                       |
-| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.          |
-| fbmcp-w      | The agent. Runs workflows: fbme and fbmp read files, fbma APIs, fbmq databases; fbmdr reports. Signed audit trail; work from fbmcp-c.           |
-| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards, reports and audit copies. Serves the operator API. |
-| fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                 |
-| daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                        |
-| fbmcp-crud   | CRUD APIs per vertical (.NET 10, EF Core). Real estate: each user's houses, bookings, maintenance and money. Hotels and schools are skeletons.  |
+| Repository   | What it is                                                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fbme         | Fast bare metal extractor. Pulls the wanted files out of ZIP, CAB and nested ZIP/CAB archives.                                                                                                                                  |
+| fbmp         | Fast bare metal parser. Reads raw files of any format into one record shape: a timestamp plus key-value attributes.                                                                                                             |
+| fbma         | Fast bare metal API reader. Reads JSON from web APIs page by page into the same record shape.                                                                                                                                   |
+| fbmq         | Fast bare metal query reader. Reads PostgreSQL, MySQL, MariaDB, SQL Server, SQLite and DuckDB into the same record shape.                                                                                                       |
+| fbmcp-plugs  | Programs that each fetch one website's data as CSV files: Dubai Land Department, ADREC, estate agencies. fbmcp-w starts them.                                                                                                   |
+| fbmdr        | Fast bare metal data reporter. Turns JSON/NDJSON into typed columns and writes them to CSV, JSON, XLSX, SQLite, DuckDB or an HTTP API.                                                                                          |
+| fbmcp-w      | The agent. Runs workflows: fbme and fbmp read files, fbma APIs, fbmq databases; fbmdr reports. Signed audit trail; work from fbmcp-c.                                                                                           |
+| fbmcp-c      | The server. Hands out work, stores configs, run events, matched rows, summaries, dashboards, reports and audit copies. Serves the operator API.                                                                                 |
+| fbmcp-a      | The Keycloak integration. Checks tokens, exchanges them, and reads the realm's users and roles.                                                                                                                                 |
+| daph         | The portal (this repository). Charts, dashboards, reports, the fleet, runs and settings.                                                                                                                                        |
+| fbmcp-crud   | CRUD APIs per vertical (.NET 10, EF Core). Real estate: each user's houses, bookings, tenancies, prices, maintenance and money. Hotels and schools are skeletons.                                                               |
+| fbmcp-ml     | Optional statistics and machine learning engine (Python). fbmcp-c asks it to compare the adverts of agencies; only fbmcp-c calls it.                                                                                            |
 | fbmcp-ai     | AI access per domain: fbmcp-assist (AI mode), the fbmcp-query, fbmcp-admin and local MCP servers, and one plugin per domain (`domains/`). Its `platform/fbmcp-onboarding` plugin holds the skills for bringing in a new client. |
-| fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                      |
-| fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                        |
+| fbmcp-l      | Licensing. The FBM1 license format, one Ed25519 key set per product, and the license tool.                                                                                                                                      |
+| fbmcp-docker | The installation. Docker Compose for every service, Keycloak, the portal's nginx, licenses and branding.                                                                                                                        |
 
 ## Where daph fits
 
@@ -32,16 +34,20 @@ daph is the only graphical user interface. It never talks to agents, libraries o
 - **fbmcp-assist**: the AI mode chat, report drafting, the AI model settings and the assistant's usage. It reads each
   vertical's notes from fbmcp-c; daph edits them there. fbmcp-c calls it too, for the AI summary of an automatic report,
   with a secret of its own.
-- **fbmcp-crud**: the real-estate API for My houses, with the same token (it carries the `fbmcp-crud` audience).
+- **fbmcp-c** also compares a house with its market: daph sends where it is and what it is, never whose it is.
+- **fbmcp-crud**: the real-estate API for the user's own houses, with the same token (it carries the `fbmcp-crud` audience). It also
+  syncs houses with Airbnb and Booking.com through Channex. daph never calls Channex; it only shows, in a frame, the page
+  where an owner links an account, whose one-time address fbmcp-crud gives.
 - **Keycloak**: sign-in, through the public client `fbmcp-portal`.
 
-| Screen     | What it does                                                                                                           |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Workspaces | The hub of domain dashboards, with charts, rules, records and Look closer.                                             |
-| Dashboards | Personal and shared dashboards of tiles.                                                                               |
+| Screen     | What it does                                                                                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own houses | Home, Houses, Calendar, Money and Tasks, in a portal with the houses API. The workspaces are then the cities of its separate Market part.                                    |
+| Workspaces | The hub of domain dashboards, with charts, rules, records and Look closer.                                                                                                   |
+| Dashboards | Personal and shared dashboards of tiles.                                                                                                                                     |
 | Reports    | Written reports of headings, text, charts and figures, drafted by hand or by the assistant, exported as PDF or DOCX. fbmcp-c makes daily, weekly and monthly ones by itself. |
-| Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage and appearance. |
-| License    | daph's license state and the upload form.                                                                              |
+| Settings   | Workflows, groups, agents, runs, sandbox, activity, audit trail, licenses, AI model, AI prompts, usage and appearance.                                                       |
+| License    | daph's license state and the upload form.                                                                                                                                    |
 
 ## How work flows
 
@@ -49,13 +55,14 @@ fbmcp-c hands work to agents. An operator starts a run from daph; the run become
 a lease. The agent reports progress, sends matched rows as compressed segments, and finishes with a result. daph
 follows the run live through a Server-Sent Events stream.
 
-A workflow reads one of three things: files and archives, a web API, or a database.
+A workflow reads one of four things: files and archives, a web API, a database, or a website through a plug.
 
 ```mermaid
 flowchart LR
   f[("Files, archives")] --> me["fbme, fbmp"]
   api["Web APIs"] --> ma["fbma"]
   db[("Databases")] --> mq["fbmq"]
+  web["Websites"] --> pl["fbmcp-plugs"] -- "CSV files" --> me
   subgraph w["fbmcp-w (agent)"]
     me --> s["filter, summaries, rules"]
     ma --> s
@@ -66,7 +73,7 @@ flowchart LR
   c --> d["daph"]
 ```
 
-- Only the agent connects to APIs and databases, and only to the hosts its own config lists. Passwords stay in the
+- Only the agent and its plugs connect to APIs, databases and websites, and only to the hosts its own config lists. Passwords stay in the
   agent's environment; a workflow holds just their names.
 - fbmcp-c keeps how far each source was read (the cursor), so the next run reads only newer records. A read lease lets
   one run read a source at a time.
@@ -103,6 +110,7 @@ flowchart LR
   q -- "GET /api/v1/workflows?preset=" --> c
   p -- MCP --> q
   p -- "MCP (real-estate)" --> h
+  as -- "MCP, questions about own houses" --> h
   h --> cr
 ```
 
@@ -110,6 +118,8 @@ flowchart LR
   workflows only. It narrows what the user sees; fbmcp-c still checks every call.
 - **One pack per domain.** `fbmcp-ai/domains/<id>/` holds what the chat is told about the domain, its skills, its own
   MCP servers and its Claude Code plugin. fbmcp-assist compiles the texts in.
+- **Own houses apart.** A question on the houses' pages reads only fbmcp-houses-mcp, with rules of its own. A question on
+  the market's pages reads only fbmcp-query.
 - **Same ids everywhere.** The domain id is daph's preset, fbmcp-c's `preset`, fbmcp-query's path and fbmcp-assist's
   vertical.
 

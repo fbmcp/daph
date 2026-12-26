@@ -141,7 +141,7 @@ export function readRunStats(
   };
 }
 
-/** What a run read from an API or a database, from its result's `source` block. */
+/** What a run read from an API, a database or a plug, from its result's `source` block. */
 export interface RunSource {
   kind: string;
   /** Host and path, or database: never a query string or a password. */

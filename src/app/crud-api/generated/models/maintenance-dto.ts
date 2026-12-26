@@ -6,20 +6,20 @@ import { MaintenancePriority } from '../models/maintenance-priority';
 import { MaintenanceStatus } from '../models/maintenance-status';
 import { Recurrence } from '../models/recurrence';
 export interface MaintenanceDto {
-  actualCost: (number | null);
+  actualCost: number | null;
   category: MaintenanceCategory;
-  completedOn: (string | null);
+  completedOn: string | null;
   createdAt: string;
   dueDate: string;
-  estimatedCost: (number | null);
+  estimatedCost: number | null;
   houseId: string;
   id: string;
-  notes: (string | null);
+  notes: string | null;
   overdue: boolean;
   priority: MaintenancePriority;
   recurrence: Recurrence;
   status: MaintenanceStatus;
   title: string;
   updatedAt: string;
-  vendor: (string | null);
+  vendor: string | null;
 }

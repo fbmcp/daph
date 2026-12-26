@@ -3,13 +3,16 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AnalyticsResult } from '../../data/query';
+import { plainFields } from '../../graphs/view';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 import {
   buildRealEstateKpis,
   buildRealEstateTrend,
   buildValuationGrid,
   formatPropertyMoney,
+  compRows,
   resolveRealEstateRoles,
+  saleFields,
 } from './real-estate-model';
 
 describe('real-estate-model', () => {
@@ -56,6 +59,23 @@ describe('real-estate-model', () => {
     });
     expect(kpis[0]!.value).toBe('£285k');
     expect(kpis[3]!.value).toBe('861,999');
+    expect(kpis.map((k) => k.label + k.sub).join()).not.toMatch(/median|p90|percentile|decile/i);
+  });
+
+  it('names what the register left empty', () => {
+    const roles = resolveRealEstateRoles(ws);
+    const res = { rows: [{ keys: ['', 'Residential'], values: { p50: 5, n: 2 }, count: 2 }] };
+    const row = compRows(res as never, roles, roles.propertyTypeField, { filters: [] } as never)[0];
+    expect(row).toMatchObject({ key: '', label: 'Not given' });
+    expect(buildValuationGrid(res as never, 'Type', 'Usage')!.rows).toEqual(['Not given']);
+  });
+
+  it('tells of each sale in words, without what it does not have', () => {
+    const fields = saleFields(resolveRealEstateRoles(ws));
+    expect(fields.map((f) => f.key)).toEqual(['price', 'county']);
+    expect(plainFields({ attrs: { price: '285000.00', county: '' } } as never, fields)).toEqual([
+      { label: 'price', value: 'GBP 285,000' },
+    ]);
   });
 
   it('shapes monthly trend and property-type x tenure valuation heatmap', () => {

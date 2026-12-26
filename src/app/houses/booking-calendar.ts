@@ -2,14 +2,25 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import type { Booking } from '../data/models/houses';
-import { day, exactMoney, label, monthGrid, monthTitle, shiftMonth } from './houses-model';
+import type { Night } from '../data/models/houses';
+import {
+  day,
+  exactMoney,
+  label,
+  money,
+  monthGrid,
+  monthTitle,
+  nightText,
+  shiftMonth,
+  Stay,
+} from './houses-model';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /**
- * A month of a house's bookings. It holds nothing itself: the page's BLoC keeps the month. A click on a free day asks
- * for a new booking from that day; a click on a booking asks to edit it.
+ * A month of a house: its bookings and tenancies over their nights, and what each night costs. It holds nothing
+ * itself: the page's BLoC keeps the month. A click on a free day asks for a new stay from that day; a click on a stay
+ * asks for its details.
  */
 @Component({
   selector: 'app-booking-calendar',
@@ -63,31 +74,36 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
               [class.today]="d.iso === today()"
               [style.grid-column]="i + 1"
               [attr.data-day]="d.iso"
-              [attr.aria-label]="'Add a booking from ' + dayLabel(d.iso)"
-              [title]="'Add a booking from ' + dayLabel(d.iso)"
+              [attr.aria-label]="dayTip(d.iso)"
+              [title]="dayTip(d.iso)"
               (click)="dayPicked.emit(d.iso)"
             >
               <span class="num">{{ dayOfMonth(d.iso) }}</span>
+              @if (d.inMonth && nights().get(d.iso); as n) {
+                @if (n.price !== null) {
+                  <span class="price" [class.own]="n.own">{{ money(n.price, currency()) }}</span>
+                }
+              }
             </button>
           }
-          @for (bar of week.bars; track bar.booking.id) {
+          @for (bar of week.bars; track bar.stay.id) {
             <button
               type="button"
               class="stay"
-              [class.tentative]="bar.booking.status === 'tentative'"
-              [class.cancelled]="bar.booking.status === 'cancelled'"
+              [class.tentative]="bar.stay.look === 'tentative'"
+              [class.cancelled]="bar.stay.look === 'cancelled'"
+              [class.tenancy]="bar.stay.look === 'tenancy'"
+              [class.doubled]="bar.stay.doubled"
               [class.cont-l]="!bar.starts"
               [class.cont-r]="!bar.ends"
               [style.grid-column]="bar.col + 1 + ' / span ' + bar.span"
               [style.grid-row]="bar.lane + 2"
-              [title]="tip(bar.booking)"
-              (click)="bookingPicked.emit(bar.booking)"
+              [title]="tip(bar.stay)"
+              (click)="stayPicked.emit(bar.stay)"
             >
-              {{ bar.booking.guestName }}
+              {{ bar.stay.name }}
               @if (bar.starts && bar.span > 1) {
-                <span class="meta"
-                  >· {{ bar.booking.nights }}n · {{ label(bar.booking.channel) }}</span
-                >
+                <span class="meta">· {{ bar.stay.meta }}</span>
               }
             </button>
           }
@@ -95,8 +111,8 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       }
     </div>
     <p class="faint legend">
-      Click a free day to add a booking from it, or a booking to edit or delete it. The check-out
-      day stays free for the next guest.
+      Click a free day to add a {{ adds() }} from it, or a stay to see its details. The day a stay
+      ends is free for the next one.
     </p>
   `,
   styles: `
@@ -152,6 +168,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       padding: 4px 8px;
       display: flex;
       align-items: flex-start;
+      justify-content: space-between;
       cursor: copy;
       font: inherit;
     }
@@ -171,6 +188,16 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       line-height: 18px;
       min-width: 18px;
       text-align: center;
+    }
+    .price {
+      font-size: var(--fs-2xs);
+      line-height: 18px;
+      color: var(--fg-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .price.own {
+      color: var(--fg);
+      font-weight: var(--fw-strong);
     }
     .day.today .num {
       border-radius: var(--r-pill);
@@ -208,6 +235,15 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       border-color: var(--line-strong);
       text-decoration: line-through;
     }
+    .stay.tenancy {
+      background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+      color: var(--fg);
+    }
+    .stay.doubled {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: var(--bg);
+    }
     .stay.cont-l {
       margin-left: 0;
       border-top-left-radius: 0;
@@ -230,23 +266,28 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   `,
 })
 export class BookingCalendar {
-  readonly bookings = input.required<readonly Booking[]>();
+  readonly stays = input.required<readonly Stay[]>();
+  /** What the nights cost; empty until they are read. */
+  readonly prices = input<readonly Night[]>([]);
+  /** What a click on a free day adds. */
+  readonly adds = input<'booking' | 'tenant'>('booking');
   /** "2026-12". */
   readonly month = input.required<string>();
   /** The data clock's today, ISO date. */
   readonly today = input.required<string>();
   readonly currency = input('GBP');
 
-  /** A free day was clicked: add a booking from it. */
+  /** A free day was clicked: add a stay from it. */
   readonly dayPicked = output<string>();
-  readonly bookingPicked = output<Booking>();
+  readonly stayPicked = output<Stay>();
   /** Null: back to the month of today. */
   readonly monthPicked = output<string | null>();
 
   protected readonly weekdays = WEEKDAYS;
-  protected readonly weeks = computed(() => monthGrid(this.month(), this.bookings()));
+  protected readonly weeks = computed(() => monthGrid(this.month(), this.stays()));
   protected readonly title = computed(() => monthTitle(this.month()));
-  protected readonly label = label;
+  protected readonly nights = computed(() => new Map(this.prices().map((n) => [n.night, n])));
+  protected readonly money = money;
 
   protected shift(n: number): string {
     return shiftMonth(this.month(), n);
@@ -260,7 +301,18 @@ export class BookingCalendar {
     return day(iso, this.today());
   }
 
-  protected tip(b: Booking): string {
-    return `${b.guestName} · ${this.dayLabel(b.checkIn)} → ${this.dayLabel(b.checkOut)} · ${b.nights} nights · ${label(b.status)} · ${exactMoney(b.netAmount, this.currency())}`;
+  protected dayTip(iso: string): string {
+    const price = nightText(this.nights().get(iso), this.currency());
+    return `Add a ${this.adds()} from ${this.dayLabel(iso)}${price ? ` · ${price}` : ''}`;
+  }
+
+  protected tip(s: Stay): string {
+    const to = s.to ? this.dayLabel(s.to) : 'no end';
+    const r = s.record;
+    const rest =
+      r.kind === 'booking'
+        ? `${r.booking.nights} nights · ${label(r.booking.status)} · ${exactMoney(r.booking.netAmount, r.booking.currency ?? this.currency())}${s.doubled ? ' · double booked' : ''}`
+        : `${exactMoney(r.tenancy.monthlyRent, this.currency())} a month`;
+    return `${s.name} · ${this.dayLabel(s.from)} → ${to} · ${rest}`;
   }
 }

@@ -64,7 +64,7 @@ import { RuleFormBloc } from './rule-form.bloc';
       } @else {
         <div class="body">
           @if (bloc.configRead.error()) {
-            <div class="error-box">The workflow could not be read from fbmcp-c.</div>
+            <div class="error-box">The workflow could not be read. Try again later.</div>
           }
           @if (bloc.draft(); as d) {
             <fieldset>

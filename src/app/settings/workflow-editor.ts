@@ -18,6 +18,7 @@ import { WorkflowSource } from './workflow-source';
 import { WorkflowThresholds } from './workflow-thresholds';
 import { EditorBloc } from './workflow-editor.bloc';
 import { relativeTime } from './format';
+import { cap, WORDS } from '../core/words';
 
 /** A workflow's config as JSON: edit, save as a new revision, and compare with earlier ones. */
 @Component({
@@ -26,7 +27,7 @@ import { relativeTime } from './format';
   providers: [EditorBloc],
   imports: [RouterLink, WorkflowThresholds, WorkflowSource, ConfigEditor],
   template: `
-    <a routerLink="/settings/workflows" class="back muted">← Workflows</a>
+    <a routerLink="/settings/workflows" class="back muted">← {{ cap(words.workflows) }}</a>
     <div class="head">
       <div>
         <h2 class="mono">{{ workflowId() }}</h2>
@@ -44,7 +45,7 @@ import { relativeTime } from './format';
           <button
             class="btn ghost"
             [disabled]="!!parseError()"
-            title="Run this config, with your edits, on a sample file in the sandbox. Nothing is saved."
+            title="Try this config, with your edits, on a sample file. Nothing is saved."
             (click)="test()"
           >
             Test in sandbox
@@ -273,6 +274,8 @@ import { relativeTime } from './format';
   `,
 })
 export class WorkflowEditor implements OnChanges {
+  protected readonly words = inject(WORDS);
+  protected readonly cap = cap;
   readonly workflowId = input.required<string>();
 
   private readonly bloc = inject(EditorBloc);

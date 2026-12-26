@@ -18,21 +18,22 @@ import { FinancialDashboard } from './financial/financial-dashboard';
 import { SchoolsDashboard } from './schools/schools-dashboard';
 import { MonitoringDashboard } from './monitoring/monitoring-dashboard';
 import { RealEstateDashboard } from './real-estate/real-estate-dashboard';
+import { homesRegion, mapCity, marketLink, MarketTab } from './shared/market';
 import { PRESET_META } from './shared/workspace-resolver';
 import { WorkspaceShellBloc } from './workspace-shell.bloc';
 import { RouterLink } from '@angular/router';
 import { LookPanel } from '../look/look-panel';
 import { RuleForm } from '../rules/rule-form';
 import { AiChat } from '../ai/ai-chat';
-import { HouseDetail } from '../houses/house-detail';
-import { MyHouses } from '../houses/my-houses';
+import { AreaMap } from '../homes/area-map';
+import { MarketHomes } from '../homes/market-homes';
 import { IncidentCreateDialog } from '../incidents/incident-create-dialog';
 import { IncidentDetail } from '../incidents/incident-detail';
 import { IncidentsList } from '../incidents/incidents-list';
 
 /**
- * Host page for `/w/:workspace`: the dashboard of the workspace's preset, with the Look closer panel over it, or its
- * houses.
+ * Host page for `/w/:workspace`: the dashboard of the workspace's preset, with the Look closer panel over it, or
+ * one of its other sectors (map, market homes, incidents).
  */
 @Component({
   selector: 'app-workspace-shell',
@@ -49,46 +50,67 @@ import { IncidentsList } from '../incidents/incidents-list';
     LookPanel,
     RuleForm,
     AiChat,
-    MyHouses,
-    HouseDetail,
+    MarketHomes,
+    AreaMap,
     IncidentsList,
     IncidentDetail,
     IncidentCreateDialog,
   ],
   template: `
     @if (workflows.error()) {
-      <div class="error-box">Could not load workspace configuration from fbmcp-c.</div>
+      <div class="error-box">
+        We could not load this.
+        <button type="button" class="btn ghost small" (click)="refresh()">Try again</button>
+      </div>
     } @else if (!workflows.hasValue()) {
       <div class="skeleton" style="height: 280px"></div>
     } @else if (active(); as ws) {
       @if (!kiosk.active()) {
         <header class="ws-head">
           <div class="ws-title">
-            <span class="eyebrow preset">
-              <span
-                class="dot"
-                [style.background]="'var(' + presetMeta(ws.preset).badgeToken + ')'"
-              ></span>
-              {{ presetMeta(ws.preset).label }}
-              @if (ws.inferred) {
-                ·
-                <a
-                  class="inferred-link"
-                  [routerLink]="['/settings/workflows', ws.workflows[0]!.dto.id]"
-                  title="Lock in a dashboard preset in workflow settings"
-                >
-                  inferred, configure
-                </a>
-              }
-            </span>
+            @if (ownHouses) {
+              <span class="eyebrow">Market</span>
+            } @else {
+              <span class="eyebrow preset">
+                <span
+                  class="dot"
+                  [style.background]="'var(' + presetMeta(ws.preset).badgeToken + ')'"
+                ></span>
+                {{ presetMeta(ws.preset).label }}
+                @if (ws.inferred) {
+                  ·
+                  <a
+                    class="inferred-link"
+                    [routerLink]="['/settings/workflows', ws.workflows[0]!.dto.id]"
+                    title="Lock in a dashboard preset in workflow settings"
+                  >
+                    inferred, configure
+                  </a>
+                }
+              </span>
+            }
             <h1>{{ ws.title }}</h1>
           </div>
 
-          <div class="ws-actions">
-            @if (hasHouses()) {
-              <nav class="sub-nav sectors" aria-label="Workspace sectors">
-                <a [routerLink]="['/w', ws.slug, 'houses']" [class.on]="inHouses()">My houses</a>
-                <a [routerLink]="['/w', ws.slug]" [class.on]="!inHouses()">Analytics</a>
+          @if (ownHouses && markets().length > 1) {
+            <nav class="sub-nav cities" aria-label="City">
+              @for (m of markets(); track m.slug) {
+                <a
+                  [routerLink]="marketLink(m, tab())"
+                  [class.on]="m.slug === ws.slug"
+                  [attr.aria-current]="m.slug === ws.slug ? 'page' : null"
+                  >{{ m.title }}</a
+                >
+              }
+            </nav>
+          }
+
+          <div class="ws-actions" [class.own]="ownHouses">
+            @if (tabs().length > 1) {
+              <nav class="sub-nav sectors" aria-label="What to see">
+                @for (t of tabs(); track t) {
+                  <a [routerLink]="marketLink(ws, t)" [class.on]="tab() === t">{{ tabNames[t] }}</a>
+                }
               </nav>
             }
             @if (hasIncidents()) {
@@ -102,7 +124,11 @@ import { IncidentsList } from '../incidents/incidents-list';
                 </a>
               </nav>
             }
-            @if (!inSecondarySector()) {
+            @if (ownHouses) {
+              <a class="btn ghost" routerLink="/dashboards">Boards</a>
+              <a class="btn ghost" routerLink="/reports">Reports</a>
+            }
+            @if (!inSecondarySector() && expert()) {
               <button type="button" class="btn" (click)="explore()">Explore data</button>
             }
             @if (latestReport(); as latest) {
@@ -132,6 +158,22 @@ import { IncidentsList } from '../incidents/incidents-list';
           </div>
         </header>
 
+        @if (broken(); as b) {
+          @if (b.connections) {
+            <p class="upkeep">
+              <span class="warn-dot" aria-hidden="true"></span>
+              New prices are not arriving: a connection is off.
+              <a routerLink="/settings/agents">See connections</a>
+            </p>
+          } @else if (b.updates) {
+            <p class="upkeep">
+              <span class="warn-dot" aria-hidden="true"></span>
+              Some prices could not be updated today.
+              <a routerLink="/settings/runs">See updates</a>
+            </p>
+          }
+        }
+
         <app-upload-dialog
           #uploadDlg
           [workflows]="wsDtos()"
@@ -142,19 +184,20 @@ import { IncidentsList } from '../incidents/incidents-list';
 
       <div class="ws-body" [class.with-chat]="chatOpen() && !kiosk.active()">
         <div class="ws-main">
-          @if (inHouses() && !hasHouses()) {
+          @if (inHomes() && !tabs().includes('homes')) {
             <section class="panel missing">
-              <h2>My houses is not set up here</h2>
-              <p class="muted">
-                Only the real-estate workspace has it, and only when the portal knows the houses
-                service (<span class="mono">crudUrl</span> in config.json).
-              </p>
-              <a class="btn primary small" [routerLink]="['/w', ws.slug]">Open the analytics</a>
+              <h2>Asking prices are not available here</h2>
+              <a class="btn primary small" [routerLink]="marketLink(ws)">Open {{ ws.title }}</a>
             </section>
-          } @else if (mode() === 'houses') {
-            <app-my-houses [workspace]="ws" />
-          } @else if (mode() === 'house') {
-            <app-house-detail [workspace]="ws" [houseId]="houseId() ?? ''" [tab]="tab()" />
+          } @else if (inHomes()) {
+            <app-market-homes [currency]="ws.currency ?? null" [region]="homesRegion(ws)" />
+          } @else if (inMap() && !tabs().includes('map')) {
+            <section class="panel missing">
+              <h2>The map is not available here</h2>
+              <a class="btn primary small" [routerLink]="marketLink(ws)">Open {{ ws.title }}</a>
+            </section>
+          } @else if (inMap()) {
+            <app-area-map [place]="mapCity(ws)" />
           } @else if (inIncidents() && !hasIncidents()) {
             <section class="panel missing">
               <h2>Incident management is not enabled here</h2>
@@ -195,7 +238,11 @@ import { IncidentsList } from '../incidents/incidents-list';
                   <app-financial-dashboard [workspace]="ws" />
                 }
                 @case ('real-estate') {
-                  <app-real-estate-dashboard [workspace]="ws" />
+                  <app-real-estate-dashboard
+                    [workspace]="ws"
+                    [plain]="ownHouses"
+                    [expert]="expert()"
+                  />
                 }
               }
             }
@@ -216,11 +263,16 @@ import { IncidentsList } from '../incidents/incidents-list';
       }
     } @else {
       <section class="panel missing">
-        <h2>Workspace not found</h2>
-        <p class="muted">
-          No configured workspace matches <span class="mono">{{ workspace() }}</span>.
-        </p>
-        <a class="btn primary small" routerLink="/workspaces">Back to Workspaces</a>
+        @if (ownHouses) {
+          <h2>There are no prices for this place</h2>
+          <a class="btn primary small" routerLink="/market">Open the market</a>
+        } @else {
+          <h2>Workspace not found</h2>
+          <p class="muted">
+            No configured workspace matches <span class="mono">{{ workspace() }}</span>.
+          </p>
+          <a class="btn primary small" routerLink="/home">Back to Home</a>
+        }
       </section>
     }
   `,
@@ -318,7 +370,40 @@ import { IncidentsList } from '../incidents/incidents-list';
       background: var(--accent);
       color: var(--accent-fg);
     }
-    /* The two sectors of the real-estate workspace come first, a step apart from the analytics' own views. */
+    /* A portal for own houses: the city beside its name, and what to see of it on a line of its own. */
+    .ws-actions.own {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+    }
+    .ws-actions.own .sectors {
+      margin-right: auto;
+    }
+    .cities,
+    .sectors {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .cities a,
+    .sectors a {
+      flex: none;
+      white-space: nowrap;
+    }
+    .upkeep {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+      margin: 0 0 var(--sp-5);
+      font-size: var(--fs-sm);
+    }
+    .warn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    /* The sectors of the real-estate workspace come first, a step apart from the analytics' own views. */
     .sub-nav.sectors {
       margin-right: var(--sp-2);
     }
@@ -352,14 +437,10 @@ export class WorkspaceShell implements OnChanges {
 
   /** Route param `:workspace` slug. */
   readonly workspace = input.required<string>();
-  /** Route data `mode`: `'dashboard'` (default), houses (`'houses'`, `'house'`), or incidents (`'incidents'`, `'incident'`). */
-  readonly mode = input<'dashboard' | 'houses' | 'house' | 'incidents' | 'incident'>('dashboard');
-  /** Route param `:houseId`, on a house's page. */
-  readonly houseId = input<string | undefined>(undefined);
+  /** Route data `mode`: `'dashboard'` (default), `'homes'`, `'map'`, or incidents (`'incidents'`, `'incident'`). */
+  readonly mode = input<'dashboard' | 'homes' | 'map' | 'incidents' | 'incident'>('dashboard');
   /** Route param `:incidentId`, on an incident's page. */
   readonly incidentId = input<string | undefined>(undefined);
-  /** Query param `tab`, on a house's page. */
-  readonly tab = input<string | undefined>(undefined);
   /** Query params for the incidents list filter. */
   readonly status = input<string | undefined>(undefined);
   readonly severity = input<string | undefined>(undefined);
@@ -375,14 +456,38 @@ export class WorkspaceShell implements OnChanges {
   protected readonly ai = this.bloc.ai;
   protected readonly chatOpen = this.bloc.chatOpen;
   protected readonly scope = this.bloc.scope;
-  protected readonly hasHouses = this.bloc.hasHouses;
-  protected readonly inHouses = computed(() => this.mode() === 'houses' || this.mode() === 'house');
+  protected readonly ownHouses = this.bloc.ownHouses;
+  protected readonly markets = this.bloc.markets;
+  protected readonly expert = this.bloc.expert;
+  protected readonly broken = this.bloc.broken;
+  protected readonly tabs = this.bloc.tabs;
+  protected readonly tabNames: Record<MarketTab, string> = {
+    homes: 'Asking prices',
+    dashboard: 'Sold prices',
+    map: 'Map',
+  };
+  protected readonly marketLink = marketLink;
+  protected readonly homesRegion = homesRegion;
+  protected readonly mapCity = mapCity;
+  /** The tab that shows. The plain address of a city with adverts alone shows them: it has no sold homes. */
+  protected readonly tab = computed<MarketTab>(() => {
+    const mode = this.mode();
+    if (mode === 'homes' || mode === 'map') return mode;
+    const tabs = this.tabs();
+    return mode === 'dashboard' && tabs.length && !tabs.includes('dashboard')
+      ? tabs[0]!
+      : 'dashboard';
+  });
+  protected readonly inHomes = computed(() => this.tab() === 'homes');
+  protected readonly inMap = computed(() => this.tab() === 'map');
   protected readonly hasIncidents = this.bloc.hasIncidents;
   protected readonly openIncidentsCount = this.bloc.openIncidentsCount;
   protected readonly inIncidents = computed(
     () => this.mode() === 'incidents' || this.mode() === 'incident',
   );
-  protected readonly inSecondarySector = computed(() => this.inHouses() || this.inIncidents());
+  protected readonly inSecondarySector = computed(
+    () => this.inHomes() || this.inMap() || this.inIncidents(),
+  );
 
   protected readonly ruleTask = this.bloc.ruleTask;
   protected readonly incidentDraft = this.bloc.incidentDraft;

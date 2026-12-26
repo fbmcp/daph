@@ -4,6 +4,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 export interface FacetRow {
+  /** What a click filters by; empty: there is nothing to filter by, so the row only shows. */
   key: string;
   label?: string;
   value: number;
@@ -50,6 +51,7 @@ export interface FacetRow {
           @for (r of visible(); track r.key) {
             <li>
               <button
+                [disabled]="!r.key"
                 type="button"
                 class="row-btn"
                 [class.active]="!!r.active"

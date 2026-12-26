@@ -16,7 +16,6 @@ import { Me } from '../core/me';
 import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import { AssistRepository } from '../data/assist.repository';
-import { HousesRepository } from '../data/houses.repository';
 import { IncidentsRepository } from '../data/incidents.repository';
 import type { SummaryTotal } from '../data/models/analytics';
 import type { Agent } from '../data/models/fleet';
@@ -39,7 +38,6 @@ import {
   greeting,
   headline,
   HeadlineMode,
-  houseToday,
   signalsOf,
   summarize,
   WorkspaceSummary,
@@ -84,8 +82,8 @@ function initialHubState(): HubState {
 
 /**
  * The home page: executive overview, what needs a look today, then every workspace with its headline figure.
- * Four core requests (the overview, all-time workflow totals, the recent runs and the agents), plus non-blocking
- * houses summary and automatic reports list.
+ * Four core requests (the overview, all-time workflow totals, the recent runs and the agents), plus the
+ * automatic reports list, which nothing waits for. A portal for own houses has another Home (houses/houses-home.ts).
  */
 @Injectable()
 export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
@@ -94,7 +92,6 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
   private readonly analytics = inject(AnalyticsRepository);
   private readonly runs = inject(RunsRepository);
   private readonly agents = inject(AgentsRepository);
-  private readonly houses = inject(HousesRepository);
   private readonly incidents = inject(IncidentsRepository, { optional: true });
   private readonly reportsRepo = inject(ReportDocumentsRepository, { optional: true });
   private readonly assistRepo = inject(AssistRepository, { optional: true });
@@ -131,12 +128,6 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
       ]);
       return { cards, totals, work, agents, now };
     },
-  });
-
-  /** Apart from the numbers above, so a slow houses service does not hold up the rest of Home. */
-  private readonly portfolio = resource({
-    params: () => (this.houses.available ? true : undefined),
-    loader: () => this.houses.summary().catch(() => null),
   });
 
   /** Non-blocking list of reports so Executive Overview can link to the newest automatic briefing. */
@@ -190,17 +181,6 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
     );
   });
 
-  /** The real-estate workspace, where the user's own houses live (My houses). */
-  readonly realEstate = computed(
-    () => this.workspaces().find((w) => w.preset === 'real-estate') ?? null,
-  );
-
-  /** The user's houses, only when they have any and there is a workspace to open them in. */
-  readonly ownHouses = computed(() => {
-    const s = this.portfolio.hasValue() ? this.portfolio.value() : null;
-    return this.realEstate() && s?.houseCount ? { asOf: s.asOf, today: houseToday(s) } : null;
-  });
-
   /** Urgent open incidents across Monitoring workspaces, when incident management is opted in. */
   private readonly incidentSummary = resource({
     params: () => (this.incidents?.available && this.hasMonitoring() ? true : undefined),
@@ -213,12 +193,11 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
 
   readonly urgentIncidents = computed(() => this.incidentSummary.value()?.urgent ?? []);
 
-  /** Whether "Today" has something to say: non-monitoring deployments without houses or alerts skip it. */
+  /** Whether "Today" has something to say: non-monitoring deployments without alerts skip it. */
   readonly showToday = computed(
     () =>
       this.failed() ||
       this.loading() ||
-      !!this.ownHouses() ||
       this.urgentIncidents().length > 0 ||
       this.items().length > 0 ||
       this.hasMonitoring(),
@@ -237,7 +216,6 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
   private readonly executiveInput = computed((): ExecutiveInput | null => {
     if (!this.numbers.hasValue()) return null;
     const { work, agents, now } = this.numbers.value();
-    const portfolio = this.portfolio.hasValue() ? (this.portfolio.value() ?? null) : null;
     const latestReport = this.reports.hasValue()
       ? latestAutomaticReport(this.reports.value())
       : null;
@@ -247,8 +225,6 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
       items: this.items(),
       work,
       agents,
-      portfolio,
-      realEstate: this.realEstate(),
       latestReport,
       clockAt: this.clock.at(),
       now,
@@ -276,16 +252,8 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
 
   readonly headline = computed(() => {
     if (!this.numbers.hasValue()) return '';
-    const mode: HeadlineMode = this.ownHouses()
-      ? 'houses'
-      : this.hasMonitoring()
-        ? 'monitoring'
-        : 'workspace';
-    return headline(
-      this.items().length + (this.ownHouses()?.today.length ?? 0),
-      this.workspaces().length,
-      mode,
-    );
+    const mode: HeadlineMode = this.hasMonitoring() ? 'monitoring' : 'workspace';
+    return headline(this.items().length, this.workspaces().length, mode);
   });
 
   readonly today = new Date().toLocaleDateString(undefined, {
@@ -301,9 +269,9 @@ export class WorkspaceHubBloc extends Bloc<HubEvent, HubState> {
     return at > 0 && at < now - 3600;
   });
 
-  /** Heading for Needs a look: "Today" for live data or houses, or the newest ingested data date when lagging. */
+  /** Heading for Needs a look: "Today" for live data, or the newest ingested data date when lagging. */
   readonly lookTitle = computed(() => {
-    if (this.ownHouses() || !this.dataIsLagging()) return 'Today';
+    if (!this.dataIsLagging()) return 'Today';
     const label = new Date(this.clock.at() * 1000).toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',

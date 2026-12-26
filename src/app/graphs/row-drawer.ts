@@ -48,11 +48,7 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
         </h2>
         <div class="head-actions">
           @if (canOpenIncident() && row.hasValue() && !given()) {
-            <button
-              type="button"
-              class="btn ghost small"
-              (click)="openIncident.emit(row.value())"
-            >
+            <button type="button" class="btn ghost small" (click)="openIncident.emit(row.value())">
               + Incident
             </button>
           }

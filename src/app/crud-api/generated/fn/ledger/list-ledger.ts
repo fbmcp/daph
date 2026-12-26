@@ -15,7 +15,12 @@ export interface ListLedger$Params {
   to?: string;
 }
 
-export function listLedger(http: HttpClient, rootUrl: string, params: ListLedger$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LedgerDto>>> {
+export function listLedger(
+  http: HttpClient,
+  rootUrl: string,
+  params: ListLedger$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<Array<LedgerDto>>> {
   const rb = new RequestBuilder(rootUrl, listLedger.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -23,13 +28,11 @@ export function listLedger(http: HttpClient, rootUrl: string, params: ListLedger
     rb.query('to', params.to, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<LedgerDto>>;
-    })
+    }),
   );
 }
 

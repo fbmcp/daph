@@ -54,7 +54,12 @@ export type IncidentsSettingsEvent =
   | { type: 'bridgeBusy'; saving: boolean; problem?: string | null }
   | { type: 'bridgeDeletePressed'; id: string }
   | { type: 'bridgeTestPressed'; id: string }
-  | { type: 'bridgeTestDone'; bridgeId: string; result: BridgeTestResult | null; problem?: string | null };
+  | {
+      type: 'bridgeTestDone';
+      bridgeId: string;
+      result: BridgeTestResult | null;
+      problem?: string | null;
+    };
 
 function blankBridge(provider: BridgeProvider): BridgeDraft {
   return {
@@ -175,10 +180,7 @@ export class IncidentsSettingsBloc extends Bloc<IncidentsSettingsEvent, Incident
     }
   }
 
-  protected override handle(
-    event: IncidentsSettingsEvent,
-    state: IncidentsSettingsState,
-  ): void {
+  protected override handle(event: IncidentsSettingsEvent, state: IncidentsSettingsState): void {
     if (event.type === 'configSaved') {
       void this.saveConfig(event.enabled, event.mode, event.defaultBridgeId);
       return;

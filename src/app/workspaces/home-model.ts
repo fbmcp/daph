@@ -15,7 +15,6 @@ import {
 } from '../overview/attention';
 import type { DashboardPreset } from '../core/dataset';
 import type { SummaryTotal } from '../data/models/analytics';
-import type { PortfolioSummary, UpcomingItem } from '../data/models/houses';
 import type { WorkflowCard } from '../overview/overview-numbers';
 import { ruleWorkflowIds, type WorkspaceDef } from './shared/workspace-resolver';
 
@@ -99,8 +98,7 @@ export function recentWindowSignals(
     if (days.length < 4) continue;
     const sorted = [...days].sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
-    const median =
-      sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    const median = sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
     const peak = sorted[sorted.length - 1]!;
     const t = c.thresholds ?? DEFAULT_THRESHOLDS;
     const extra = peak - median;
@@ -110,7 +108,8 @@ export function recentWindowSignals(
     out.push({
       kind: 'events',
       score: ratio * 0.9, // slightly below live final-24h spikes of the same ratio
-      short: median > 0 ? `${ratio.toFixed(1)}× peak` : `${RECENT_COUNT.format(Math.round(peak))} peak`,
+      short:
+        median > 0 ? `${ratio.toFixed(1)}× peak` : `${RECENT_COUNT.format(Math.round(peak))} peak`,
       text: `${c.id} spiked to ${RECENT_COUNT.format(Math.round(peak))} in one day`,
       why:
         median > 0
@@ -311,31 +310,24 @@ export function firstName(userName: string | null): string | null {
   return first[0]!.toUpperCase() + first.slice(1).toLowerCase();
 }
 
-/** What the user's own houses need today: overdue maintenance, and today's arrivals, departures and tasks. */
-export function houseToday(s: PortfolioSummary): UpcomingItem[] {
-  return s.upcoming.filter((u) => u.overdue || u.date === s.asOf);
-}
-
-export type HeadlineMode = 'monitoring' | 'houses' | 'workspace';
+export type HeadlineMode = 'monitoring' | 'workspace';
 
 /**
- * The sentence under the greeting. It claims only what Home checks (the user's houses, and spikes against the usual
- * day for monitoring workspaces), so it never uses monitoring language on non-monitoring deployments.
+ * The sentence under the greeting. It claims only what Home checks (spikes against the usual day for
+ * monitoring workspaces), so it never uses monitoring language on non-monitoring deployments.
  */
 export function headline(
   issues: number,
   workspaces: number,
-  mode: HeadlineMode | boolean = 'monitoring',
+  mode: HeadlineMode = 'monitoring',
 ): string {
-  const m: HeadlineMode = typeof mode === 'boolean' ? (mode ? 'houses' : 'monitoring') : mode;
   if (!workspaces) return 'No workspaces yet. Set up data ingestion to get your first dashboard.';
   if (!issues) {
-    if (m === 'monitoring') {
+    if (mode === 'monitoring') {
       return 'No spikes in the last 24 hours: nothing is far above its usual day.';
     }
-    if (m === 'houses') return 'Nothing needs you today.';
     return 'Nothing needs a look today.';
   }
   const things = issues === 1 ? '1 thing needs' : `${issues} things need`;
-  return `${things} a look ${m === 'monitoring' ? 'in the last 24 hours' : 'today'}.`;
+  return `${things} a look ${mode === 'monitoring' ? 'in the last 24 hours' : 'today'}.`;
 }

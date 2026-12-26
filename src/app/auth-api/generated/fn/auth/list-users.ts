@@ -11,23 +11,26 @@ import { UserDto } from '../../models/user-dto';
 
 export interface ListUsers$Params {
   q?: string;
-  max?: (number | string);
+  max?: number | string;
 }
 
-export function listUsers(http: HttpClient, rootUrl: string, params?: ListUsers$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<UserDto>>> {
+export function listUsers(
+  http: HttpClient,
+  rootUrl: string,
+  params?: ListUsers$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<Array<UserDto>>> {
   const rb = new RequestBuilder(rootUrl, listUsers.PATH, 'get');
   if (params) {
     rb.query('q', params.q, {});
     rb.query('max', params.max, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<UserDto>>;
-    })
+    }),
   );
 }
 

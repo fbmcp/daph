@@ -8,10 +8,11 @@ export interface LedgerDto {
   category: LedgerCategory;
   createdAt: string;
   date: string;
-  description: (string | null);
+  description: string | null;
   houseId: string;
   id: string;
   kind: LedgerKind;
-  maintenanceTaskId: (string | null);
+  maintenanceTaskId: string | null;
+  tenancyId: string | null;
   updatedAt: string;
 }

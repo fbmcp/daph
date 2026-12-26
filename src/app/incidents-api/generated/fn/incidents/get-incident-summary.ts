@@ -13,19 +13,22 @@ export interface GetIncidentSummary$Params {
   workspace?: string;
 }
 
-export function getIncidentSummary(http: HttpClient, rootUrl: string, params?: GetIncidentSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentSummaryDto>> {
+export function getIncidentSummary(
+  http: HttpClient,
+  rootUrl: string,
+  params?: GetIncidentSummary$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<IncidentSummaryDto>> {
   const rb = new RequestBuilder(rootUrl, getIncidentSummary.PATH, 'get');
   if (params) {
     rb.query('workspace', params.workspace, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentSummaryDto>;
-    })
+    }),
   );
 }
 

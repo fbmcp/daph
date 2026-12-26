@@ -92,7 +92,7 @@ export class UploadDialogBloc extends Bloc<UploadEvent, UploadState> {
     const ws = resolveWorkspaces(this.state().workflows).find((w) =>
       w.workflows.some((x) => x.dto.id === id),
     );
-    return ws ? ['/w', ws.slug] : ['/workspaces'];
+    return ws ? ['/w', ws.slug] : ['/home'];
   });
 
   private sending: Subscription | null = null;

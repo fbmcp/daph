@@ -2,11 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { settingsGroups } from './settings-page';
+import { wordsOf } from '../core/words';
+import { SettingsAccess, settingsGroups } from './settings-menu';
 
-const titles = (a: Parameters<typeof settingsGroups>[0]) => settingsGroups(a).map((g) => g.title);
-const paths = (a: Parameters<typeof settingsGroups>[0]) =>
-  settingsGroups(a).flatMap((g) => g.links.map((l) => l.path));
+const menu = (a: Partial<SettingsAccess>) =>
+  settingsGroups(
+    { sandbox: false, admin: false, ai: false, operator: false, ownHouses: false, ...a },
+    wordsOf(!!a.ownHouses),
+  );
+const titles = (a: Partial<SettingsAccess>) => menu(a).map((g) => g.title);
+const paths = (a: Partial<SettingsAccess>) => menu(a).flatMap((g) => g.links.map((l) => l.path));
 
 describe('settingsGroups', () => {
   it('groups the pages and leaves out what a plain user may not use', () => {
@@ -33,5 +38,21 @@ describe('settingsGroups', () => {
   it('lists each page once', () => {
     const p = paths({ sandbox: true, admin: true, ai: true });
     expect(new Set(p).size).toBe(p.length);
+  });
+
+  it('shows an owner only their own settings', () => {
+    expect(menu({ ownHouses: true })).toEqual([
+      { title: 'My settings', links: [{ path: 'appearance', label: 'Appearance' }] },
+    ]);
+  });
+
+  it('gives those who look after an owners’ portal every page, without technical names', () => {
+    const all = { sandbox: true, admin: true, ai: true, operator: true, incidents: true };
+    const own = { ...all, ownHouses: true };
+    expect(titles(own)).toEqual(['My settings', 'Administration']);
+    expect([...paths(own)].sort()).toEqual([...paths(all)].sort());
+    const labels = menu(own).flatMap((g) => g.links.map((l) => l.label));
+    expect(labels).toEqual(expect.arrayContaining(['Data sources', 'Updates', 'Connections']));
+    expect(labels.join()).not.toMatch(/workflow|agent|\brun/i);
   });
 });

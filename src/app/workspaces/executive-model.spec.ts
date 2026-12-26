@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardPreset } from '../core/dataset';
 import type { Agent } from '../data/models/fleet';
-import type { PortfolioSummary } from '../data/models/houses';
 import type { ReportSummary } from '../data/models/reports';
 import type { WorkItem } from '../data/models/runs';
 import type { AttentionItem } from '../overview/attention';
@@ -57,8 +56,6 @@ const baseInput = (overrides: Partial<ExecutiveInput> = {}): ExecutiveInput => (
   items: [],
   work: [workItem('finished', 'succeeded'), workItem('finished', 'succeeded')],
   agents: [agent('a1', true), agent('a2', true)],
-  portfolio: null,
-  realEstate: null,
   latestReport: null,
   clockAt: 1_700_000_000,
   now: 1_700_000_240,
@@ -163,33 +160,6 @@ describe('buildExecutiveKpis', () => {
       link: { path: ['/settings/runs'] },
     });
   });
-
-  it('shows portfolio monthly income when user has houses', () => {
-    const re = { ...ws('sales', 'Sales', 'real-estate'), currency: 'EUR' };
-    const portfolio = {
-      asOf: '2026-04-01',
-      houseCount: 2,
-      checkInsWeek: 3,
-      overdueTasks: 0,
-      dueSoonTasks: 1,
-      incomeMonth: 4500,
-      upcoming: [],
-    } as unknown as PortfolioSummary;
-    const kpis = buildExecutiveKpis(
-      baseInput({
-        workspaces: [re],
-        summaries: new Map([['sales', sum('sales')]]),
-        realEstate: re,
-        portfolio,
-      }),
-    );
-    expect(kpis[3]).toMatchObject({
-      id: 'portfolio',
-      label: 'Monthly income',
-      tone: 'ok',
-      link: { path: ['/w', 'sales', 'houses'] },
-    });
-  });
 });
 
 describe('buildQuickAnswers', () => {
@@ -247,7 +217,10 @@ describe('executivePrompts', () => {
   it('creates preset-aware prompts and appends saved questions without duplicates', () => {
     const prompts = executivePrompts(
       [ws('atm', 'ATM', 'monitoring'), ws('hotels', 'Hotels', 'hotels')],
-      ['How did weekend revenue compare?', 'Summarize occupancy, revenue highlights, and standout properties.'],
+      [
+        'How did weekend revenue compare?',
+        'Summarize occupancy, revenue highlights, and standout properties.',
+      ],
     );
     expect(prompts[0]).toContain('across all workspaces');
     expect(prompts).toContain('Summarize the last 24 hours of activity and any anomalies.');

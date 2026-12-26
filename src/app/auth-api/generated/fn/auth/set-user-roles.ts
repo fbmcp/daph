@@ -11,23 +11,26 @@ import { SetRolesRequest } from '../../models/set-roles-request';
 
 export interface SetUserRoles$Params {
   userId: string;
-      body: SetRolesRequest
+  body: SetRolesRequest;
 }
 
-export function setUserRoles(http: HttpClient, rootUrl: string, params: SetUserRoles$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<string>>> {
+export function setUserRoles(
+  http: HttpClient,
+  rootUrl: string,
+  params: SetUserRoles$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<Array<string>>> {
   const rb = new RequestBuilder(rootUrl, setUserRoles.PATH, 'put');
   if (params) {
     rb.path('userId', params.userId, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<string>>;
-    })
+    }),
   );
 }
 

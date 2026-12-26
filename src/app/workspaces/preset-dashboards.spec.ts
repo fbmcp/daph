@@ -122,7 +122,7 @@ describe('preset dashboards', () => {
       bucket: 'month',
     });
 
-    button('Median £').click();
+    button('Middle price').click();
     await fixture.whenStable();
     expect(queries.at(-1)?.sortBy).toBe('p50');
   });

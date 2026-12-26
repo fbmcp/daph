@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, effect, inject, Injectable, Injector } from '@angular/core';
+import { computed, effect, inject, Injectable, Injector, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { AskPanel } from './ai/ask-panel';
 import { AssistService } from './ai/assist';
 import { forgetChat } from './ai/chat-storage';
+import { HouseQuestions } from './ai/house-questions';
 import { ActiveRunsService } from './core/active-runs';
 import { AuthState, signOut } from './core/auth';
 import { Bloc } from './core/bloc/bloc';
@@ -21,12 +23,15 @@ export interface AppState {
   url: string;
   /** The account menu is open. */
   menuOpen: boolean;
+  /** The chat about the houses is open. */
+  chatOpen: boolean;
 }
 
 export type AppEvent =
   | { type: 'navigated'; url: string }
   | { type: 'menuToggled' }
   | { type: 'menuClosed' }
+  | { type: 'chatToggled'; open: boolean }
   | { type: 'signOutPressed' };
 
 /** The app shell: the header's state, and starting what runs for as long as the app does. */
@@ -40,7 +45,6 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
   readonly signedIn = inject(AuthState).signedIn;
 
   readonly workspaces = inject(WorkspaceStore).workspaces;
-  readonly aiAvailable = inject(AssistService).available;
   readonly userName = this.me.userName;
   readonly initials = computed(() =>
     (this.userName() ?? '')
@@ -51,6 +55,9 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
       .join(''),
   );
   readonly menuOpen = computed(() => this.state().menuOpen);
+  /** The chat about the user's houses, beside each of their pages. The market has its own. */
+  readonly questions = inject(HouseQuestions);
+  readonly chatOpen = computed(() => this.questions.here() && this.state().chatOpen);
   /** What is being ingested now, as a sentence; null when nothing is. */
   readonly ingesting = computed(() => {
     const ids = [...new Set(this.activeRuns.runs().map((r) => r.workflowId))];
@@ -61,9 +68,14 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
     return m ? decodeURIComponent(m[1]!) : null;
   });
 
+  /** The market's pages: its cities, and the boards and reports made from them. */
+  readonly inMarket = computed(() =>
+    /^\/(market|w|dashboards|reports)([/?#]|$)/.test(this.state().url),
+  );
+
   constructor() {
     const router = inject(Router);
-    super({ url: router.url, menuOpen: false });
+    super({ url: router.url, menuOpen: false, chatOpen: false });
     const usage = inject(UsageTracker);
     const sandbox = inject(SandboxService);
     const live = inject(LiveService);
@@ -79,6 +91,15 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
     });
     effect(() => {
       if (this.me.known()) usage.start();
+    });
+    // A question typed in the search opens the chat that answers it.
+    const panel = inject(AskPanel);
+    effect(() => {
+      if (!panel.wantOpen() || !this.questions.here()) return;
+      untracked(() => {
+        panel.wantOpen.set(false);
+        this.add({ type: 'chatToggled', open: true });
+      });
     });
     router.events
       .pipe(
@@ -96,6 +117,8 @@ export class AppBloc extends Bloc<AppEvent, AppState> {
         return { ...state, menuOpen: !state.menuOpen };
       case 'menuClosed':
         return state.menuOpen ? { ...state, menuOpen: false } : state;
+      case 'chatToggled':
+        return { ...state, chatOpen: event.open };
       case 'signOutPressed':
         return state;
     }

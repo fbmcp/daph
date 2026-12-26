@@ -14,20 +14,23 @@ export interface ListMaintenance$Params {
   open?: boolean;
 }
 
-export function listMaintenance(http: HttpClient, rootUrl: string, params: ListMaintenance$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<MaintenanceDto>>> {
+export function listMaintenance(
+  http: HttpClient,
+  rootUrl: string,
+  params: ListMaintenance$Params,
+  context?: HttpContext,
+): Observable<StrictHttpResponse<Array<MaintenanceDto>>> {
   const rb = new RequestBuilder(rootUrl, listMaintenance.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
     rb.query('open', params.open, {});
   }
 
-  return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
-  ).pipe(
+  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<MaintenanceDto>>;
-    })
+    }),
   );
 }
 

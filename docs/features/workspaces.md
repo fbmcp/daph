@@ -2,33 +2,32 @@
 
 ## Home
 
-The portal opens on **Home** (`/workspaces`). It answers "what needs me today?" before anything else:
+In a portal for own houses (`crudUrl` is set), Home and the menu are about the houses: see [houses.md](houses.md). The
+workspaces are then the cities of the **Market** ([houses.md](houses.md#market)), and this part does not apply.
+
+The portal opens on **Home** (`/home`). It answers "what needs me today?" before anything else:
 
 - **A greeting and one sentence**, such as "3 things need a look in the last 24 hours" when monitoring workspaces are
   present. For deployments without monitoring workspaces (such as hotels, schools, financial or real estate), it reads
-  "Nothing needs a look today" (or "Nothing needs you today" when the user has houses) without monitoring spike copy.
+  "Nothing needs a look today" without monitoring spike copy.
 - **Executive overview.** Always shown above the existing Home sections, in two modes:
   - **Without AI mode:** A 4-cell KPI strip (workspace health, activity/records, operations run & agent health, and data
-    freshness or monthly house income) paired with deterministic Quick Answers (what needs attention, biggest movement,
+    freshness) paired with deterministic Quick Answers (what needs attention, biggest movement,
     pipeline health, and the newest automatic briefing when present).
   - **With AI mode:** The same instant 4-cell KPI strip (with a subtle **Latest briefing** link in the section header
     when an automatic report exists), plus an inline **Quick answer** bar with preset-aware starter chips and saved
     questions that streams a compact answer card directly on Home (including live tool steps, up to two charts,
     follow-up chips, and an option to open in full chat).
-- **Needs a look.** First the user's own houses: overdue maintenance, and today's arrivals, departures and tasks. Then
-  everything that needs attention, worst first: monitoring event spikes (for monitoring workspaces only), rules, failed
+- **Needs a look.** Everything that needs attention, worst first: monitoring event spikes (for monitoring workspaces only), rules, failed
   runs and offline agents. Each line links to the page to act on it. See [attention.md](attention.md). The section is
-  left out when there are no monitoring workspaces, no houses and no alerts.
-- **Your houses.** The user's own houses this week, when they have any: arrivals, maintenance, this month's income, and what comes
-  after today.
-  See [houses.md](houses.md).
+  left out when there are no monitoring workspaces and no alerts.
 - **Your data.** One card per workspace. Monitoring cards show the events of the last 24 hours, the change against the
   usual day, a sparkline of the last two weeks, and a "No spikes" status pill when quiet. Non-monitoring cards (hotels,
   schools, financial, real estate) show total stored records across their workflows, the dataset's date coverage, and an
   "Up to date" (or "No data yet") status pill.
 
-Home reads four answers (the overview, all-time workflow totals, the recent runs and the agents), plus the houses
-summary where the deployment has houses, however many workspaces there are.
+Home reads four answers (the overview, all-time workflow totals, the recent runs and the agents), however many
+workspaces there are.
 It no longer jumps straight into the dashboard when there is only one workspace.
 
 A workspace is a set of workflows that describe the same domain, grouped by `dataset.dashboard` or inferred from the
@@ -38,7 +37,9 @@ A workflow can also run only rules and have no rows (`dataset.dashboard.role` is
 the user: it is left out of the pickers, the counts and the heatmap, and it makes no workspace on its own. Its rules
 show in the workspace of its `dashboard.title`, like any other rule. See [rules.md](rules.md).
 
-The real-estate workspace also has the **My houses** sector, beside its analytics. See [houses.md](houses.md).
+A real-estate workspace has up to three tabs: **Asking prices** with agencies' listings ([homes.md](homes.md)), **Sold
+prices** with registered sales or rents, and the **Map** ([map.md](map.md)). With listings alone it has no Sold prices:
+adverts are not sales.
 
 **Explore data** in the header opens [Look closer](#look-closer) with starter questions for the workspace.
 
@@ -47,7 +48,7 @@ The real-estate workspace also has the **My houses** sector, beside its analytic
 The search box in the top bar (or Cmd-K / Ctrl-K) opens the **command bar**. Typing filters every workspace,
 the custom boards and the settings pages; Enter opens the highlighted one. When AI mode is on, the first
 line asks the assistant the typed question. In a workspace, the workspace's own chat answers it, in the page's scope;
-elsewhere the chat beside the custom boards does. Saved questions are listed too. **Reports** is also here.
+elsewhere the chat beside the custom boards does. In a portal for own houses it finds houses, guests and tenants first ([houses.md](houses.md#search)). Saved questions are listed too. **Reports** is also here.
 
 With AI mode on, **✦ Ask** in a workspace's header opens the assistant beside the dashboard. It knows the
 workspace's vertical, its workflows and what the page shows (period, filters, subject). Home's findings and the
@@ -119,7 +120,7 @@ The panel has its own address, so it can be shared and Back closes it.
   directory and Compare. See [subjects.md](subjects.md).
 - **Hotels**: revenue trend, income-statement waterfall, entity performance and snapshots.
 - **Financial**: candlesticks, a market screener, a session heatmap and the largest moves.
-- **Real estate**: market trend, median price by type and tenure, and the sales registry.
+- **Real estate**: sales by month, the middle price by type, and every sale.
 
 Each of them also has one section per rule of its workflows. See [rules.md](rules.md).
 

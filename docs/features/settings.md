@@ -11,6 +11,10 @@ signed-in user is not listed (under 760 px the menu is one row, the groups divid
 - **Oversight:** Activity, and Audit trail and [Usage](usage.md) (admins).
 - **Personal:** Appearance.
 
+In a portal for own houses there are two groups: **My settings** (Appearance), where Settings opens for everyone, and
+**Administration**, with all the other pages, for operators and admins only. It says data sources, updates, connections and
+test area instead of workflows, runs, agents and sandbox (`core/words.ts`).
+
 ## Detection
 
 Detection holds what the portal calls unusual, the same for everyone, in groups: Events, Terminals, Rules, The usual

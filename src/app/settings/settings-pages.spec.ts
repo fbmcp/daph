@@ -206,7 +206,7 @@ describe('settings, runs and license pages', () => {
         () => agents.push({ id: 'agent-7', displayName: 'Seven', workflows: [], disabled: false }),
       ],
     ]);
-    button('Enroll an agent').click();
+    button('New agent').click();
     await settle(fixture);
     type(el.querySelector<HTMLInputElement>('form input')!, 'agent-7');
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
