@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnChanges, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { PORTAL_CONFIG } from '../core/config';
+import { buildAlertsCurl } from '../core/headless-snippets';
 import { AlertsListBloc } from './alerts-list.bloc';
 
 /** Monitoring workspace Alerts sector (`/w/:workspace/alerts`). */
@@ -20,6 +22,9 @@ import { AlertsListBloc } from './alerts-list.bloc';
           <h2>Alerts</h2>
         </div>
         <div class="actions">
+          <button type="button" class="btn ghost small" (click)="copyApi()">
+            {{ copied() ? 'Copied curl' : 'Copy API curl' }}
+          </button>
           <a class="btn ghost small" routerLink="/settings/alerting">Channels &amp; routing</a>
           <button
             type="button"
@@ -302,9 +307,28 @@ import { AlertsListBloc } from './alerts-list.bloc';
 })
 export class AlertsList implements OnChanges {
   protected readonly bloc = inject(AlertsListBloc);
+  private readonly config = inject(PORTAL_CONFIG);
   readonly workspace = input.required<string>();
+  protected readonly copied = signal(false);
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', workspace: this.workspace() });
+  }
+
+  protected async copyApi(): Promise<void> {
+    const s = this.bloc.state();
+    const cmd = buildAlertsCurl(this.config.apiUrl, {
+      workspace: this.workspace(),
+      state: s.stateFilter,
+      severity: s.severityFilter,
+      q: s.query,
+    });
+    try {
+      await navigator.clipboard?.writeText(cmd);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch {
+      this.copied.set(false);
+    }
   }
 }

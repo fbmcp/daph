@@ -280,6 +280,13 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/licenses').then((m) => m.LicensesSettings),
       },
       {
+        path: 'headless',
+        canActivate: [adminOnly],
+        title: 'Headless access · daph',
+        loadComponent: () =>
+          import('./settings/headless-settings').then((m) => m.HeadlessSettings),
+      },
+      {
         path: 'ai-model',
         canActivate: [assistant],
         title: 'AI model · daph',

@@ -48,6 +48,7 @@ npm run api        # regenerate the client from fbmcp-c's OpenAPI document
   - [docs/features/map.md](docs/features/map.md): Map, prices and rents by area with the user's own houses.
   - [docs/features/houses.md](docs/features/houses.md): Home, Houses and Calendar, in a portal for the user's own houses.
   - [docs/features/incidents.md](docs/features/incidents.md): opt-in incident management for Monitoring, with Jira and ITSM bridges.
+  - [docs/features/headless-monitoring.md](docs/features/headless-monitoring.md): cross-repo specification for running headless monitoring in parallel with daph.
   - [docs/features/filters.md](docs/features/filters.md): filters and scope.
   - [docs/features/dashboards.md](docs/features/dashboards.md): custom dashboards and tiles.
   - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant, its notes per vertical, model size and ratings.

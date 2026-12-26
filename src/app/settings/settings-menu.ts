@@ -48,6 +48,7 @@ export function settingsGroups(a: SettingsAccess, words: Words): SettingsGroup[]
   const fleet = [
     { path: 'agents', label: cap(words.agents) },
     { path: 'licenses', label: 'Licenses' },
+    ...(a.admin ? [{ path: 'headless', label: 'Headless access' }] : []),
   ];
   const assistant = a.ai
     ? [

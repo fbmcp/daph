@@ -9,7 +9,10 @@ import {
   inject,
   input,
   OnChanges,
+  signal,
 } from '@angular/core';
+import { PORTAL_CONFIG } from '../core/config';
+import { buildQueryCurl } from '../core/headless-snippets';
 import { QueryWorkbench } from '../graphs/query-workbench';
 import { RowDrawer } from '../graphs/row-drawer';
 import { RowsTable } from '../graphs/rows-table';
@@ -59,6 +62,9 @@ import { LookPanelBloc } from './look-panel.bloc';
                 </select>
               </label>
             }
+            <button type="button" class="btn ghost small" (click)="copyApi()">
+              {{ copied() ? 'Copied curl' : 'Copy API curl' }}
+            </button>
             <button
               type="button"
               class="btn ghost"
@@ -239,13 +245,33 @@ import { LookPanelBloc } from './look-panel.bloc';
 export class LookPanel implements OnChanges {
   protected readonly bloc = inject(LookPanelBloc);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly config = inject(PORTAL_CONFIG);
 
   private readonly editor = inject(RuleEditor);
 
   readonly workspace = input.required<WorkspaceDef>();
+  protected readonly copied = signal(false);
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', workspace: this.workspace() });
+  }
+
+  protected async copyApi(): Promise<void> {
+    const look = this.bloc.look();
+    if (!look) return;
+    const b = this.bloc.bounds();
+    const cmd = buildQueryCurl(this.config.apiUrl, {
+      workflows: look.workflows,
+      from: b.fromIso,
+      to: b.toIso,
+    });
+    try {
+      await navigator.clipboard?.writeText(cmd);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch {
+      this.copied.set(false);
+    }
   }
 
   /** Escape closes what is on top: an open record or the pin's box first, the panel itself after. */
