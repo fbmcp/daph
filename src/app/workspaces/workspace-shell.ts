@@ -29,9 +29,6 @@ import { AreaMap } from '../homes/area-map';
 import { MarketHomes } from '../homes/market-homes';
 import { AlertDetail } from '../alerts/alert-detail';
 import { AlertsList } from '../alerts/alerts-list';
-import { TopologyPage } from '../topology/topology-page';
-import { TraceDetail } from '../traces/trace-detail';
-import { TracesPage } from '../traces/traces-page';
 import { IncidentCreateDialog } from '../incidents/incident-create-dialog';
 import { IncidentDetail } from '../incidents/incident-detail';
 import { IncidentsList } from '../incidents/incidents-list';
@@ -59,9 +56,6 @@ import { IncidentsList } from '../incidents/incidents-list';
     AreaMap,
     AlertsList,
     AlertDetail,
-    TracesPage,
-    TraceDetail,
-    TopologyPage,
     IncidentsList,
     IncidentDetail,
     IncidentCreateDialog,
@@ -127,7 +121,7 @@ import { IncidentsList } from '../incidents/incidents-list';
               <nav class="sub-nav sectors" aria-label="Workspace sectors">
                 <a
                   [routerLink]="['/w', ws.slug]"
-                  [class.on]="!inAlerts() && !inTraces() && !inTopology() && !inIncidents()"
+                  [class.on]="!inAlerts() && !inIncidents()"
                   >Analytics</a
                 >
                 @if (hasAlerts()) {
@@ -137,10 +131,6 @@ import { IncidentsList } from '../incidents/incidents-list';
                       <span class="inc-badge">{{ firingAlertsCount() }}</span>
                     }
                   </a>
-                  <a [routerLink]="['/w', ws.slug, 'traces']" [class.on]="inTraces()">Traces</a>
-                  <a [routerLink]="['/w', ws.slug, 'topology']" [class.on]="inTopology()"
-                    >Topology</a
-                  >
                 }
                 @if (hasIncidents()) {
                   <a [routerLink]="['/w', ws.slug, 'incidents']" [class.on]="inIncidents()">
@@ -230,12 +220,6 @@ import { IncidentsList } from '../incidents/incidents-list';
             <app-alerts-list [workspace]="ws.slug" />
           } @else if (mode() === 'alert') {
             <app-alert-detail [workspace]="ws.slug" [alertId]="alertId() ?? ''" />
-          } @else if (mode() === 'traces') {
-            <app-traces-page [workspace]="ws.slug" />
-          } @else if (mode() === 'trace') {
-            <app-trace-detail [workspace]="ws.slug" [traceId]="traceId() ?? ''" />
-          } @else if (mode() === 'topology') {
-            <app-topology-page [workspace]="ws.slug" />
           } @else if (inIncidents() && !hasIncidents()) {
             <section class="panel missing">
               <h2>Incident management is not enabled here</h2>
@@ -482,16 +466,11 @@ export class WorkspaceShell implements OnChanges {
     | 'map'
     | 'alerts'
     | 'alert'
-    | 'traces'
-    | 'trace'
-    | 'topology'
     | 'incidents'
     | 'incident'
   >('dashboard');
   /** Route param `:alertId`, on an alert's page. */
   readonly alertId = input<string | undefined>(undefined);
-  /** Route param `:traceId`, on a trace's waterfall page. */
-  readonly traceId = input<string | undefined>(undefined);
   /** Route param `:incidentId`, on an incident's page. */
   readonly incidentId = input<string | undefined>(undefined);
   /** Query params for the incidents list filter. */
@@ -538,10 +517,6 @@ export class WorkspaceShell implements OnChanges {
   protected readonly inAlerts = computed(
     () => this.mode() === 'alerts' || this.mode() === 'alert',
   );
-  protected readonly inTraces = computed(
-    () => this.mode() === 'traces' || this.mode() === 'trace',
-  );
-  protected readonly inTopology = computed(() => this.mode() === 'topology');
   protected readonly hasIncidents = this.bloc.hasIncidents;
   protected readonly openIncidentsCount = this.bloc.openIncidentsCount;
   protected readonly inIncidents = computed(
@@ -552,8 +527,6 @@ export class WorkspaceShell implements OnChanges {
       this.inHomes() ||
       this.inMap() ||
       this.inAlerts() ||
-      this.inTraces() ||
-      this.inTopology() ||
       this.inIncidents(),
   );
 

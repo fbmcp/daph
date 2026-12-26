@@ -6,7 +6,7 @@ import { HeadlessSettingsBloc } from './headless-settings.bloc';
 
 /**
  * Settings > Headless access (admin only): lists Keycloak service accounts from fbmcp-a and provides
- * ready-to-copy snippets for headless monitoring (REST, SSE, Prometheus, OTLP/HTTP, and MCP).
+ * ready-to-copy snippets for headless monitoring (REST, SSE, Prometheus, and MCP).
  */
 @Component({
   selector: 'app-headless-settings',
@@ -17,8 +17,8 @@ import { HeadlessSettingsBloc } from './headless-settings.bloc';
       <div>
         <h2>Headless monitoring &amp; service clients</h2>
         <p class="sub">
-          Connect CI/CD pipelines, Prometheus, OpenTelemetry collectors, OEM UIs, and AI agents (MCP)
-          in parallel with this portal using Keycloak service accounts.
+          Connect CI/CD pipelines, Prometheus, OEM UIs, and AI agents (MCP) in parallel with this
+          portal using Keycloak service accounts.
         </p>
       </div>
       <button type="button" class="btn ghost small" (click)="bloc.refresh()">Refresh</button>
@@ -112,10 +112,6 @@ import { HeadlessSettingsBloc } from './headless-settings.bloc';
         </div>
 
         <div class="kv-grid">
-          <div class="kv">
-            <span class="kv-label">OTLP/HTTP JSON traces</span>
-            <code>{{ bloc.otlpEndpoint() }}</code>
-          </div>
           <div class="kv">
             <span class="kv-label">Live alerts SSE stream</span>
             <code>{{ bloc.alertsStreamUrl() }}</code>

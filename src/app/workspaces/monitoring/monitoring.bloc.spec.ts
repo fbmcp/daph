@@ -7,6 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { ChangesRepository } from '../../data/changes.repository';
 import { MlRepository } from '../../data/ml.repository';
 import { RulesRepository } from '../../data/rules.repository';
 import { RunsRepository } from '../../data/runs.repository';
@@ -27,9 +28,48 @@ const workspace = resolveWorkspaces([dto])[0]!;
 
 function setup() {
   const url = signal<DrillState>(INITIAL_DRILL_STATE);
+  const storedChanges: {
+    id: string;
+    workspace: string;
+    ts: string;
+    kind: string;
+    title: string;
+    version?: string | null;
+  }[] = [];
+  const changesRepo = {
+    list: vi.fn(async (q: { from?: string; to?: string }) =>
+      storedChanges.filter((c) => {
+        if (q.from && c.ts < q.from) return false;
+        if (q.to && c.ts > q.to) return false;
+        return true;
+      }),
+    ),
+    create: vi.fn(async (body: { workspace: string; ts?: string | null; kind: string; title: string; version?: string | null }) => {
+      const created = {
+        id: `chg-${storedChanges.length + 1}`,
+        workspace: body.workspace,
+        ts: body.ts ?? new Date().toISOString(),
+        kind: body.kind,
+        title: body.title,
+        version: body.version ?? null,
+      };
+      storedChanges.push(created);
+      return created;
+    }),
+    remove: vi.fn(async (id: string) => {
+      const idx = storedChanges.findIndex((c) => c.id === id);
+      if (idx >= 0) storedChanges.splice(idx, 1);
+    }),
+  };
   const drill = {
     state: url,
-    bounds: () => ({ range: '30d', seconds: 30 * 86_400, custom: false }),
+    bounds: () => ({
+      fromIso: '2026-11-13T00:00:00.000Z',
+      toIso: '2026-12-13T00:00:00.000Z',
+      range: '30d',
+      seconds: 30 * 86_400,
+      custom: false,
+    }),
     setState: vi.fn((state: DrillState) => url.set(state)),
     patch: vi.fn((part: Partial<DrillState>) => url.set({ ...url(), ...part })),
     setEntity: vi.fn(),
@@ -176,6 +216,7 @@ function setup() {
         },
       },
       { provide: RulesRepository, useValue: { rules: async () => [] } },
+      { provide: ChangesRepository, useValue: changesRepo },
       {
         provide: RunsRepository,
         useValue: {
@@ -200,7 +241,7 @@ function setup() {
   const bloc = TestBed.inject(MonitoringBloc);
   bloc.add({ type: 'opened', workspace, config: {} });
   const settle = () => TestBed.inject(ApplicationRef).whenStable();
-  return { bloc, drill, url, settle };
+  return { bloc, drill, url, settle, changesRepo };
 }
 
 describe('MonitoringBloc', () => {
@@ -297,5 +338,48 @@ describe('MonitoringBloc', () => {
     await settle();
     expect(bloc.rangeTones()['30d']).toBe('danger');
     expect(bloc.rangeTones()['90d']).toBe('danger');
+  });
+
+  it('anchors new markers inside the active timeline window, toggles visibility, and removes them', async () => {
+    const { bloc, settle, changesRepo } = setup();
+    await settle();
+
+    // Default timestamp must sit inside [fromIso, toIso] and the timeline's last day (2026-12-12)
+    expect(bloc.defaultMarkerTs()).toBe('2026-12-12T23:59:00.000Z');
+    expect(bloc.defaultMarkerInput()).toBe('2026-12-12T23:59');
+
+    bloc.add({ type: 'changeMarked', kind: 'deploy', title: 'v2.14.0 rollout', version: '2.14.0' });
+    await settle();
+    await settle();
+
+    expect(changesRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'deploy',
+        title: 'v2.14.0 rollout',
+        version: '2.14.0',
+        ts: '2026-12-12T23:59:00.000Z',
+      }),
+    );
+    expect(bloc.allChangeMarkers()).toHaveLength(1);
+    expect(bloc.changeMarkers()).toHaveLength(1);
+    expect(bloc.showMarkers()).toBe(true);
+
+    // Toggling hides markers on the chart while keeping allChangeMarkers count available
+    bloc.add({ type: 'markersToggled' });
+    expect(bloc.showMarkers()).toBe(false);
+    expect(bloc.changeMarkers()).toHaveLength(0);
+    expect(bloc.allChangeMarkers()).toHaveLength(1);
+
+    bloc.add({ type: 'markersToggled' });
+    expect(bloc.showMarkers()).toBe(true);
+    expect(bloc.changeMarkers()).toHaveLength(1);
+
+    // Removing deletes the marker and refreshes
+    bloc.add({ type: 'changeRemoved', id: bloc.allChangeMarkers()[0]!.id });
+    await settle();
+    await settle();
+    expect(changesRepo.remove).toHaveBeenCalledWith('chg-1');
+    expect(bloc.allChangeMarkers()).toHaveLength(0);
+    expect(bloc.changeMarkers()).toHaveLength(0);
   });
 });

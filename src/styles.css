@@ -404,6 +404,13 @@ textarea {
   background: transparent;
 }
 
+.btn.ghost.on {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--fg);
+  font-weight: var(--fw-strong);
+}
+
 .btn.ghost:hover:not(:disabled) {
   background: var(--hover);
 }

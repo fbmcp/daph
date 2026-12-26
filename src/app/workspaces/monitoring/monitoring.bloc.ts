@@ -138,6 +138,7 @@ export type MonitoringEvent =
       version?: string;
       ts?: string;
     }
+  | { type: 'changeRemoved'; id: string }
   | { type: 'powerQuerySubmitted'; raw: string }
   | { type: 'powerQueryNlAsked'; question: string }
   | { type: 'patternPicked'; cluster: LogPatternCluster };
@@ -201,9 +202,8 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       }).catch(() => []),
   });
 
-  readonly changeMarkers = computed<ChangeMarker[]>(() => {
-    if (!this.showMarkers()) return [];
-    return (this.changeEvents.value() ?? [])
+  readonly allChangeMarkers = computed<ChangeMarker[]>(() =>
+    (this.changeEvents.value() ?? [])
       .map((c) => ({
         id: c.id,
         ts: Math.floor(Date.parse(c.ts) / 1000),
@@ -213,8 +213,37 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         actor: c.actor,
         url: c.url,
       }))
-      .filter((m) => Number.isFinite(m.ts));
+      .filter((m) => Number.isFinite(m.ts)),
+  );
+
+  readonly changeMarkers = computed<ChangeMarker[]>(() =>
+    this.showMarkers() ? this.allChangeMarkers() : [],
+  );
+
+  /** Default UTC timestamp for a new marker: anchored inside the active chart and query window. */
+  readonly defaultMarkerTs = computed<string>(() => {
+    const b = this.bounds();
+    const tl = this.timeline();
+    let ts = b.toIso ? Math.floor(Date.parse(b.toIso) / 1000) - 1 : this.clock.at() - 1;
+    if (tl && tl.x.length > 0) {
+      const chartStart = tl.x[0]!;
+      const chartEnd = tl.x[tl.x.length - 1]! + tl.bucketSeconds - 60;
+      if (ts > chartEnd) ts = chartEnd;
+      if (ts < chartStart) ts = chartStart;
+    }
+    if (b.fromIso) {
+      const fromSec = Math.floor(Date.parse(b.fromIso) / 1000);
+      if (Number.isFinite(fromSec) && ts < fromSec) ts = fromSec;
+    }
+    if (b.toIso) {
+      const toSec = Math.floor(Date.parse(b.toIso) / 1000) - 1;
+      if (Number.isFinite(toSec) && ts > toSec) ts = toSec;
+    }
+    return new Date(ts * 1000).toISOString();
   });
+
+  /** Value formatted for `<input type="datetime-local">` in UTC (`YYYY-MM-DDTHH:mm`). */
+  readonly defaultMarkerInput = computed(() => this.defaultMarkerTs().slice(0, 16));
 
   readonly powerQueryValue = computed(() => serializePowerQuery(this.url()));
   readonly powerQueryFields = computed(() => {
@@ -897,7 +926,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
             kind: event.kind,
             title: event.title.trim(),
             version: event.version?.trim() || null,
-            ts: event.ts || new Date().toISOString(),
+            ts: event.ts || this.defaultMarkerTs(),
             workflowIds: this.url().workflows.length ? this.url().workflows : null,
             entity: this.url().entity ?? null,
           })
@@ -911,6 +940,14 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
             this.markSaving.set(false);
             this.markError.set('Could not save change marker.');
           });
+        break;
+      }
+      case 'changeRemoved': {
+        if (!this.changesRepo) break;
+        void this.changesRepo
+          .remove(event.id)
+          .then(() => this.changesVersion.update((v) => v + 1))
+          .catch(() => undefined);
         break;
       }
       case 'powerQuerySubmitted': {

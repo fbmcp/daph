@@ -19,7 +19,7 @@ Map of every documentation file in the `daph` repository.
 - [docs/features/houses.md](./docs/features/houses.md) — Own-houses portal mode (`crudUrl`): home dashboard, property management, Channex platform sync, booking calendar, financial tracking, tasks, asking prices, and area map.
 - [docs/features/dashboards.md](./docs/features/dashboards.md) — Custom boards (`/dashboards`): drag-and-drop tiles, filters, folders, templates, pinning, sharing, status tiles, and kiosk TV rotation mode.
 - [docs/features/query-workbench-and-graphs.md](./docs/features/query-workbench-and-graphs.md) — Query workbench, Look Closer overlay, charts, compare panel, record table and row drawer, saved views, and multipart file upload dialog.
-- [docs/features/alerts-traces-topology.md](./docs/features/alerts-traces-topology.md) — Monitoring workspace sectors for server-side alerts, distributed tracing and RED metrics, and service topology with causal root-cause analysis.
+- [docs/features/alerts.md](./docs/features/alerts.md) — Monitoring workspace sector for server-side alerts, filtering, lifecycle actions, and notification routing.
 - [docs/features/incidents.md](./docs/features/incidents.md) — Opt-in incident management (`incidentsUrl`): incident queue, detail view, creation dialog, event scope picker, and external bridge configuration.
 - [docs/features/reports.md](./docs/features/reports.md) — Draft, final, and automatic reports, block editor, snapshot freezing, automatic report schedules, and client-side PDF and DOCX export.
 - [docs/features/ai-assistant.md](./docs/features/ai-assistant.md) — AI chat panel (`assistUrl`), house-scoped questions, chat memory and storage, saved questions, and admin model and prompt settings.

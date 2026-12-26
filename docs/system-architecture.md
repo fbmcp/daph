@@ -33,7 +33,7 @@ In `fbmcp-docker/docker-compose.yml`:
 
 | Config Key | Env Var (`entrypoint.sh`) | Target Service | Purpose in `daph` |
 | --- | --- | --- | --- |
-| `apiUrl` | `API_URL` | `fbmcp-c` (port `5080`) | Primary operator API (`/api/v1/*`): workflows, groups, runs, SSE work/run streams, analytics queries, records, rules, alerts, traces, topology/RCA, ML endpoints, dashboards, reports, schedules, detection/hygiene/alerting settings, agents, audit trail, usage, licenses, multipart file uploads, and workflow sandbox execution. |
+| `apiUrl` | `API_URL` | `fbmcp-c` (port `5080`) | Primary operator API (`/api/v1/*`): workflows, groups, runs, SSE work/run streams, analytics queries, records, rules, alerts, ML endpoints, dashboards, reports, schedules, detection/hygiene/alerting settings, agents, audit trail, usage, licenses, multipart file uploads, and workflow sandbox execution. |
 | `authApiUrl` | `AUTH_URL` | `fbmcp-a` (port `5120`) | Authenticated user profile/roles (`/v1/me`) and user directory for dashboard sharing. |
 | `assistUrl` | `ASSIST_URL` | `fbmcp-assist` (port `5100`) | Optional AI chat (`/v1/chat`), assistant metadata (`/v1/info`), model configuration and diagnostics (`/v1/settings`), vertical prompt modules, and AI usage metrics. `fbmcp-assist` itself calls `fbmcp-query` and optionally `fbmcp-houses-mcp` on the internal `app` network. |
 | `crudUrl` | `CRUD_URL` | `fbmcp-crud-real-estate` (port `5130`) | Optional own-houses CRUD API (`/api/*`): properties, stays, bookings, calendar, money/expenses, tasks, and Channex booking platform synchronization. Setting `CRUD_URL` switches `daph` into own-houses portal mode and allows `CHANNEX_URL` in `frame-src`. |

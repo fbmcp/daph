@@ -56,7 +56,6 @@ export class HeadlessSettingsBloc {
       `      credentials_file: /run/secrets/fbmcp_bearer_token`,
   );
 
-  readonly otlpEndpoint = computed(() => `${this.apiBase()}/api/v1/traces/otlp?workspace=monitoring`);
   readonly alertsStreamUrl = computed(() => `${this.apiBase()}/api/v1/stream/alerts`);
 
   refresh(): void {

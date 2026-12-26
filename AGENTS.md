@@ -26,7 +26,7 @@ Mandatory rules for agents modifying or documenting `/Users/ioannis/Documents/Gi
   - `data/` — Repositories, domain models (`data/models/`), and `RequestCache`.
   - `core/` — Startup config, OIDC auth helpers, BLoC base classes (`core/bloc/`), `DataClock`, `LiveService` (SSE), `Integrity`, `Brand`, `ThemeService`, `Kiosk`, `Me`, `UsageTracker`, `Words`.
   - `ui/` & `charts/` — Presentational components and uPlot/Canvas/SVG charts.
-  - Feature directories: `ai/`, `alerts/`, `dashboards/`, `fleet/`, `graphs/`, `homes/`, `houses/`, `incidents/`, `license/`, `look/`, `overview/`, `reports/`, `rules/`, `runs/`, `sandbox/`, `settings/`, `shell/`, `topology/`, `traces/`, `upload/`, `usage/`, `workflow-picker/`, `workspaces/`.
+  - Feature directories: `ai/`, `alerts/`, `dashboards/`, `fleet/`, `graphs/`, `homes/`, `houses/`, `incidents/`, `license/`, `look/`, `overview/`, `reports/`, `rules/`, `runs/`, `sandbox/`, `settings/`, `shell/`, `upload/`, `usage/`, `workflow-picker/`, `workspaces/`.
 
 ## Enforced Architecture Boundaries
 

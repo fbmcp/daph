@@ -190,12 +190,13 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           type="button"
           class="btn ghost small"
           [class.on]="bloc.showMarkers()"
+          [attr.aria-pressed]="bloc.showMarkers()"
           title="Show deployment and change markers on the timeline"
           (click)="bloc.add({ type: 'markersToggled' })"
         >
           Markers
-          @if (bloc.changeMarkers().length) {
-            ({{ bloc.changeMarkers().length }})
+          @if (bloc.allChangeMarkers().length) {
+            ({{ bloc.allChangeMarkers().length }})
           }
         </button>
         @if (bloc.canMarkChange()) {
@@ -214,7 +215,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           class="change-bar"
           (submit)="
             $event.preventDefault();
-            submitChange(chgKind.value, chgTitle.value, chgVer.value);
+            submitChange(chgKind.value, chgTitle.value, chgVer.value, chgWhen.value);
             chgTitle.value = '';
             chgVer.value = ''
           "
@@ -227,6 +228,13 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           </select>
           <input #chgTitle type="text" placeholder="What changed? (e.g. v2.14.0 rollout)" required />
           <input #chgVer type="text" placeholder="Version (optional)" />
+          <input
+            #chgWhen
+            type="datetime-local"
+            [value]="bloc.defaultMarkerInput()"
+            aria-label="Timestamp (UTC)"
+            title="Timestamp (UTC)"
+          />
           <button type="submit" class="btn primary small" [disabled]="bloc.markSaving()">
             Save marker
           </button>
@@ -258,6 +266,31 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           <p class="muted empty">No events in this time window.</p>
         }
       </div>
+      @if (bloc.showMarkers() && bloc.allChangeMarkers().length) {
+        <div class="marker-strip" aria-label="Change markers">
+          @for (m of bloc.allChangeMarkers(); track m.id) {
+            <span class="marker-chip" [attr.data-kind]="m.kind">
+              <i class="marker-dot"></i>
+              <span class="marker-title">{{ m.title }}</span>
+              @if (m.version) {
+                <span class="marker-meta">{{ m.version }}</span>
+              }
+              <span class="marker-meta">{{ formatMarkerTime(m.ts) }}</span>
+              @if (bloc.canMarkChange()) {
+                <button
+                  type="button"
+                  class="marker-del"
+                  title="Delete marker"
+                  aria-label="Delete marker"
+                  (click)="bloc.add({ type: 'changeRemoved', id: m.id })"
+                >
+                  ×
+                </button>
+              }
+            </span>
+          }
+        </div>
+      }
       <app-ml-timeline-insights
         [anomalies]="bloc.mlAnomalies()"
         [forecast]="bloc.mlForecast()"
@@ -472,6 +505,59 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
       color: var(--danger);
       font-size: var(--fs-xs);
     }
+    .marker-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: var(--sp-2);
+    }
+    .marker-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      background: var(--surface);
+      font-size: var(--fs-xs);
+      color: var(--fg);
+    }
+    .marker-dot {
+      width: 7px;
+      height: 7px;
+      transform: rotate(45deg);
+      background: var(--fg-2);
+      flex: none;
+    }
+    .marker-chip[data-kind='deploy'] .marker-dot {
+      background: var(--accent);
+    }
+    .marker-chip[data-kind='incident'] .marker-dot {
+      background: var(--danger);
+    }
+    .marker-chip[data-kind='config'] .marker-dot {
+      background: var(--warn);
+    }
+    .marker-title {
+      font-weight: var(--fw-medium);
+    }
+    .marker-meta {
+      color: var(--fg-3);
+      font-family: var(--ub-mono);
+      font-size: var(--fs-2xs);
+    }
+    .marker-del {
+      border: 0;
+      background: transparent;
+      color: var(--fg-3);
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: var(--fs-sm);
+      line-height: 1;
+    }
+    .marker-del:hover {
+      color: var(--danger);
+    }
     .breakdown {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -552,14 +638,25 @@ export class MonitoringDashboard implements OnChanges {
     this.bloc.add({ type: 'opened', workspace: this.workspace(), config: this.config() });
   }
 
-  protected submitChange(kind: string, title: string, version: string): void {
+  protected submitChange(kind: string, title: string, version: string, when?: string): void {
     const clean = title.trim();
     if (!clean) return;
+    let ts: string | undefined;
+    const rawWhen = when?.trim();
+    if (rawWhen) {
+      const parsed = Date.parse(rawWhen.endsWith('Z') ? rawWhen : `${rawWhen}Z`);
+      if (Number.isFinite(parsed)) ts = new Date(parsed).toISOString();
+    }
     this.bloc.add({
       type: 'changeMarked',
       kind: (kind as 'deploy' | 'config' | 'incident' | 'annotation') || 'deploy',
       title: clean,
       version: version.trim() || undefined,
+      ts,
     });
+  }
+
+  protected formatMarkerTime(tsSec: number): string {
+    return new Date(tsSec * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
   }
 }

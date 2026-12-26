@@ -4,13 +4,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   inject,
   OnChanges,
   input,
   output,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
 import type { Row } from '../data/models/records';
 import { RowDrawerBloc } from './row-drawer.bloc';
 import {
@@ -32,7 +30,6 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
   selector: 'app-row-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [RowDrawerBloc],
-  imports: [RouterLink],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="backdrop" (click)="closed.emit()"></div>
@@ -49,9 +46,6 @@ import { formatDuration, ruleTimeline, summarizeRuleRow, TimelineStep } from './
           }
         </h2>
         <div class="head-actions">
-          @if (traceLink(); as tl) {
-            <a class="btn ghost small" [routerLink]="tl">View trace →</a>
-          }
           @if (canOpenIncident() && row.hasValue() && !given()) {
             <button type="button" class="btn ghost small" (click)="openIncident.emit(row.value())">
               + Incident
@@ -544,17 +538,7 @@ export class RowDrawer implements OnChanges {
   readonly openIncident = output<Row>();
 
   protected readonly bloc = inject(RowDrawerBloc);
-  private readonly router = inject(Router, { optional: true });
   protected readonly row = this.bloc.row;
-  protected readonly traceLink = computed<string[] | null>(() => {
-    if (!this.row.hasValue() || this.given()) return null;
-    const attrs = (this.row.value().attrs ?? {}) as Record<string, unknown>;
-    const raw = attrs['trace_id'] ?? attrs['traceId'] ?? attrs['trace.id'];
-    if (typeof raw !== 'string' || !raw.trim()) return null;
-    const match = /^\/w\/([^/?#]+)/.exec(this.router?.url ?? '');
-    const ws = match?.[1] ?? 'monitoring';
-    return ['/w', ws, 'traces', raw.trim()];
-  });
   protected readonly related = this.bloc.related;
   protected readonly relatedBy = this.bloc.relatedBy;
   protected readonly relatedChoices = this.bloc.relatedChoices;

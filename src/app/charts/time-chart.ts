@@ -429,9 +429,9 @@ export class TimeChart {
     ctx.save();
     for (const m of list) {
       const px = u.valToPos(m.ts, 'x', true);
-      if (px < left || px > right) continue;
+      if (px < left - 1 || px > right + 1) continue;
       const color = markerColor(m.kind);
-      const x = Math.round(px) + 0.5;
+      const x = Math.round(Math.min(right - 1, Math.max(left + 1, px))) + 0.5;
       ctx.strokeStyle = withAlpha(color, 0.72);
       ctx.lineWidth = Math.max(1, dpr);
       ctx.setLineDash([3 * dpr, 3 * dpr]);

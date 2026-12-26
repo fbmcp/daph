@@ -14,7 +14,7 @@ Incident management is an opt-in Monitoring feature enabled when `config.inciden
 | --- | --- |
 | `IncidentsList` / `IncidentsListBloc` | Displays a unified queue of native and externally bridged incidents with a `KpiRibbon` summary, severity/status/search filters, bridge indicator badge, and `+ Open incident` trigger for editors. |
 | `IncidentDetail` / `IncidentDetailBloc` | Shows incident metadata, status transitions, severity, timeline updates, linked events/alerts, and external bridge synchronization status (`syncStateLabel`). |
-| `IncidentCreateDialog` / `IncidentCreateDialogBloc` / `IncidentCreator` | Modal dialog hosted by `WorkspaceShell` to open a new incident manually, from an alert, or from a Topology RCA suspect. |
+| `IncidentCreateDialog` / `IncidentCreateDialogBloc` / `IncidentCreator` | Modal dialog hosted by `WorkspaceShell` to open a new incident manually or from an alert. |
 | `EventScopePicker` / `EventScopePickerBloc` | Selects the time range and event scope attached to an incident. |
 | `incidents-model.ts` | Shared severity constants (`INCIDENT_SEVERITIES`), status constants (`INCIDENT_STATUSES`), provider labels, sync-state labels, and relative age formatting. |
 
