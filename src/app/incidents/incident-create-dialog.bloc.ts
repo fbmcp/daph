@@ -1,16 +1,20 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { inject, Injectable, resource } from '@angular/core';
+import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
 import { incidentProblem, IncidentsRepository } from '../data/incidents.repository';
-import type { IncidentEvidenceInput, IncidentSeverity } from '../data/models/incidents';
+import type {
+  EntityIncidentBadge,
+  IncidentEvidenceInput,
+  IncidentSeverity,
+} from '../data/models/incidents';
 import type { User } from '../data/models/session';
 import { UsersRepository } from '../data/users.repository';
 import type { IncidentCreateDraft } from './incident-creator';
 import { IncidentCreator } from './incident-creator';
-import { validateIncidentDraft } from './incidents-model';
+import { evidenceKey, validateIncidentDraft } from './incidents-model';
 
 export interface CreateIncidentState {
   workspaceSlug: string;
@@ -23,6 +27,7 @@ export interface CreateIncidentState {
   userResults: User[];
   syncToBridge: boolean;
   evidence: IncidentEvidenceInput[];
+  pickerOpen: boolean;
   saving: boolean;
   problem: string | null;
 }
@@ -33,7 +38,10 @@ export type CreateIncidentEvent =
   | { type: 'descriptionChanged'; value: string }
   | { type: 'severityChanged'; value: IncidentSeverity }
   | { type: 'syncToggled'; value: boolean }
+  | { type: 'pickerToggled'; open?: boolean }
+  | { type: 'evidenceAdded'; evidence: IncidentEvidenceInput }
   | { type: 'evidenceRemoved'; index: number }
+  | { type: 'existingIncidentOpened'; incidentId: string }
   | { type: 'userQueryTyped'; value: string }
   | { type: 'usersLoaded'; users: User[] }
   | { type: 'assigneePicked'; user: User | null }
@@ -54,6 +62,7 @@ function emptyState(): CreateIncidentState {
     userResults: [],
     syncToBridge: true,
     evidence: [],
+    pickerOpen: false,
     saving: false,
     problem: null,
   };
@@ -71,21 +80,50 @@ export class IncidentCreateDialogBloc extends Bloc<CreateIncidentEvent, CreateIn
     loader: ({ params }) => this.repo.config(params).catch(() => null),
   });
 
+  readonly summary = resource({
+    params: () => this.state().workspaceSlug || undefined,
+    loader: ({ params }) => this.repo.summary(params).catch(() => null),
+  });
+
+  /** Existing open incidents that already cover one of the attached entities (prevents duplicates). */
+  readonly overlappingIncidents = computed((): EntityIncidentBadge[] => {
+    const active = this.summary.value()?.activeByEntity ?? [];
+    if (!active.length) return [];
+    const entities = new Set(
+      this.state()
+        .evidence.map((e) => e.entity?.trim())
+        .filter((v): v is string => !!v),
+    );
+    if (!entities.size) return [];
+    const seen = new Set<string>();
+    const matches: EntityIncidentBadge[] = [];
+    for (const b of active) {
+      if (entities.has(b.entity) && !seen.has(b.incidentId)) {
+        seen.add(b.incidentId);
+        matches.push(b);
+      }
+    }
+    return matches;
+  });
+
   constructor() {
     super(emptyState());
   }
 
   protected reduce(state: CreateIncidentState, event: CreateIncidentEvent): CreateIncidentState {
     switch (event.type) {
-      case 'initialized':
+      case 'initialized': {
+        const evidence = event.draft.evidence ? [...event.draft.evidence] : [];
         return {
           ...emptyState(),
           workspaceSlug: event.draft.workspaceSlug,
           title: event.draft.title ?? '',
           description: event.draft.description ?? '',
           severity: event.draft.severity ?? 'high',
-          evidence: event.draft.evidence ? [...event.draft.evidence] : [],
+          evidence,
+          pickerOpen: evidence.length === 0,
         };
+      }
       case 'titleChanged':
         return { ...state, title: event.value, problem: null };
       case 'descriptionChanged':
@@ -94,6 +132,20 @@ export class IncidentCreateDialogBloc extends Bloc<CreateIncidentEvent, CreateIn
         return { ...state, severity: event.value };
       case 'syncToggled':
         return { ...state, syncToBridge: event.value };
+      case 'pickerToggled':
+        return { ...state, pickerOpen: event.open ?? !state.pickerOpen };
+      case 'evidenceAdded': {
+        const key = evidenceKey(event.evidence);
+        if (state.evidence.some((e) => evidenceKey(e) === key)) {
+          return { ...state, pickerOpen: false };
+        }
+        return {
+          ...state,
+          evidence: [...state.evidence, event.evidence],
+          title: state.title.trim() ? state.title : event.evidence.summary,
+          pickerOpen: false,
+        };
+      }
       case 'evidenceRemoved':
         return {
           ...state,
@@ -123,6 +175,11 @@ export class IncidentCreateDialogBloc extends Bloc<CreateIncidentEvent, CreateIn
   protected override handle(event: CreateIncidentEvent, state: CreateIncidentState): void {
     if (event.type === 'cancelled') {
       this.creator.close();
+      return;
+    }
+    if (event.type === 'existingIncidentOpened') {
+      this.creator.close();
+      void this.router.navigate(['/w', state.workspaceSlug, 'incidents', event.incidentId]);
       return;
     }
     if (event.type === 'userQueryTyped') {

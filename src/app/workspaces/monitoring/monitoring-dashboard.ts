@@ -100,7 +100,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [headline]="bloc.verdict().headline"
         [sub]="bloc.verdict().sub"
       />
-      @if (ai() || bloc.canOpenIncident()) {
+      @if (ai() || bloc.canOpenIncident() || bloc.activeScopeIncident()) {
         <div class="verdict-actions">
           @if (ai()) {
             <button
@@ -110,6 +110,16 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
               (click)="bloc.add({ type: 'explainPressed' })"
             >
               ✦ Explain this
+            </button>
+          }
+          @if (bloc.activeScopeIncident(); as inc) {
+            <button
+              type="button"
+              class="btn ghost small"
+              title="View active incident for this source"
+              (click)="bloc.add({ type: 'incidentViewed', incidentId: inc.incidentId })"
+            >
+              ● {{ inc.key }} active →
             </button>
           }
           @if (bloc.canOpenIncident()) {

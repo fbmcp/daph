@@ -10,6 +10,8 @@ import {
   OnChanges,
 } from '@angular/core';
 import type { IncidentSeverity } from '../data/models/incidents';
+import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
+import { EventScopePicker } from './event-scope-picker';
 import type { IncidentCreateDraft } from './incident-creator';
 import { IncidentCreateDialogBloc } from './incident-create-dialog.bloc';
 import {
@@ -17,12 +19,14 @@ import {
   INCIDENT_SEVERITIES,
   providerLabel,
   severityLabel,
+  statusLabel,
 } from './incidents-model';
 
 @Component({
   selector: 'app-incident-create-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [IncidentCreateDialogBloc],
+  imports: [EventScopePicker],
   template: `
     <div class="backdrop" role="presentation" (click)="bloc.add({ type: 'cancelled' })">
       <div
@@ -134,9 +138,39 @@ import {
             ></textarea>
           </label>
 
-          @if (state().evidence.length) {
-            <div class="field">
-              <span class="label">Attached monitoring evidence</span>
+          <div class="field">
+            <div class="ev-head">
+              <span class="label">Linked events</span>
+              <button
+                type="button"
+                class="btn ghost small"
+                (click)="bloc.add({ type: 'pickerToggled' })"
+              >
+                {{ state().pickerOpen ? 'Hide scope picker' : '+ Link events' }}
+              </button>
+            </div>
+
+            @if (bloc.overlappingIncidents().length) {
+              <div class="dup-banner" role="status">
+                @for (dup of bloc.overlappingIncidents(); track dup.incidentId) {
+                  <div class="dup-row">
+                    <span>
+                      Open incident <strong class="mono">{{ dup.key }}</strong> ({{ statusLabel(dup.status) }}) already tracks
+                      <strong class="mono">{{ dup.entity }}</strong>.
+                    </span>
+                    <button
+                      type="button"
+                      class="btn ghost small"
+                      (click)="bloc.add({ type: 'existingIncidentOpened', incidentId: dup.incidentId })"
+                    >
+                      View {{ dup.key }} →
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+
+            @if (state().evidence.length) {
               <ul class="ev-list">
                 @for (ev of state().evidence; track $index) {
                   <li class="ev-item">
@@ -153,8 +187,23 @@ import {
                   </li>
                 }
               </ul>
-            </div>
-          }
+            } @else if (!state().pickerOpen) {
+              <p class="muted small-txt">
+                No event scope linked yet. Link a source, workflow, rule, or time window so matching
+                events appear inside the incident.
+              </p>
+            }
+
+            @if (state().pickerOpen) {
+              <app-event-scope-picker
+                [workspace]="workspace()"
+                submitLabel="+ Attach scope"
+                [showCancel]="state().evidence.length > 0"
+                (picked)="bloc.add({ type: 'evidenceAdded', evidence: $event })"
+                (cancelled)="bloc.add({ type: 'pickerToggled', open: false })"
+              />
+            }
+          </div>
 
           @if (bridgeInfo(); as br) {
             <label class="bridge-toggle">
@@ -269,6 +318,33 @@ import {
     .user-opt:hover {
       background: var(--surface-2, rgba(127, 127, 127, 0.1));
     }
+    .ev-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-2);
+    }
+    .dup-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--warn, #d97706);
+      background: rgba(217, 119, 6, 0.08);
+      font-size: var(--fs-sm);
+    }
+    .dup-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+    }
+    .small-txt {
+      font-size: var(--fs-xs);
+      margin: 0;
+    }
     .ev-list {
       list-style: none;
       margin: 0;
@@ -319,11 +395,13 @@ import {
 })
 export class IncidentCreateDialog implements OnChanges {
   protected readonly bloc = inject(IncidentCreateDialogBloc);
+  readonly workspace = input.required<WorkspaceDef>();
   readonly draft = input.required<IncidentCreateDraft>();
 
   protected readonly state = this.bloc.state;
   protected readonly severities = INCIDENT_SEVERITIES;
   protected readonly severityLabel = severityLabel;
+  protected readonly statusLabel = statusLabel;
   protected readonly evidenceKindLabel = evidenceKindLabel;
   protected readonly providerLabel = providerLabel;
 

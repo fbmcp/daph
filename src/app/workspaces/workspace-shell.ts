@@ -259,7 +259,7 @@ import { IncidentsList } from '../incidents/incidents-list';
         }
       }
       @if (incidentDraft(); as draft) {
-        <app-incident-create-dialog [draft]="draft" />
+        <app-incident-create-dialog [workspace]="ws" [draft]="draft" />
       }
     } @else {
       <section class="panel missing">

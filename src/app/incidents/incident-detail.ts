@@ -3,8 +3,12 @@
 
 import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { plural } from '../core/dataset';
 import type { IncidentSeverity, IncidentStatus } from '../data/models/incidents';
+import { RowDrawer } from '../graphs/row-drawer';
+import { RowsTable } from '../graphs/rows-table';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
+import { EventScopePicker } from './event-scope-picker';
 import { IncidentDetailBloc } from './incident-detail.bloc';
 import {
   evidenceKindLabel,
@@ -27,7 +31,7 @@ import {
   selector: 'app-incident-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [IncidentDetailBloc],
-  imports: [RouterLink],
+  imports: [RouterLink, EventScopePicker, RowsTable, RowDrawer],
   template: `
     <div class="dash">
       <div class="crumb">
@@ -106,33 +110,116 @@ import {
               <header class="block-head">
                 <div>
                   <span class="eyebrow">01 · Monitoring context</span>
-                  <h3>Linked evidence</h3>
+                  <h3>Linked events &amp; evidence</h3>
                 </div>
+                @if (bloc.canEdit()) {
+                  <button
+                    type="button"
+                    class="btn ghost small"
+                    [disabled]="state().busy"
+                    (click)="bloc.add({ type: 'pickerToggled' })"
+                  >
+                    {{ state().pickerOpen ? 'Close picker' : '+ Link events' }}
+                  </button>
+                }
               </header>
               <div class="surface ev-wrap">
+                @if (state().pickerOpen) {
+                  <div class="picker-slot">
+                    <app-event-scope-picker
+                      [workspace]="workspace()"
+                      submitLabel="Link to incident"
+                      [showCancel]="true"
+                      [busy]="state().busy"
+                      (picked)="bloc.add({ type: 'evidenceAdded', evidence: $event })"
+                      (cancelled)="bloc.add({ type: 'pickerToggled', open: false })"
+                    />
+                  </div>
+                }
+
                 @if (inc.evidence.length === 0) {
-                  <p class="muted">No monitoring evidence attached yet.</p>
+                  <p class="muted">
+                    No event scopes linked yet. Use <strong>+ Link events</strong> to connect a
+                    source, workflow, rule, or time window so matching events appear here.
+                  </p>
                 } @else {
                   <ul class="ev-cards">
                     @for (ev of inc.evidence; track ev.id) {
-                      <li>
-                        <a
-                          class="ev-card"
-                          [routerLink]="['/w', workspace().slug]"
-                          [queryParams]="parseDeepLinkQuery(ev.deepLinkQuery)"
+                      <li
+                        class="ev-row"
+                        [class.selected]="bloc.activeEvidence()?.id === ev.id"
+                      >
+                        <button
+                          type="button"
+                          class="ev-select"
+                          (click)="bloc.add({ type: 'evidenceSelected', evidenceId: ev.id })"
                         >
                           <span class="ev-kind">{{ evidenceKindLabel(ev.kind) }}</span>
                           <span class="ev-summary">{{ ev.summary }}</span>
                           @if (ev.entity) {
                             <span class="mono muted">{{ ev.entity }}</span>
                           }
-                          <span class="ev-open">Open in Analytics →</span>
-                        </a>
+                        </button>
+                        <div class="ev-actions">
+                          <a
+                            class="ev-open"
+                            [routerLink]="['/w', workspace().slug]"
+                            [queryParams]="parseDeepLinkQuery(ev.deepLinkQuery)"
+                          >
+                            Open in Analytics →
+                          </a>
+                          @if (bloc.canEdit()) {
+                            <button
+                              type="button"
+                              class="btn ghost small"
+                              aria-label="Unlink evidence"
+                              [disabled]="state().busy"
+                              (click)="bloc.add({ type: 'evidenceRemoved', evidenceId: ev.id })"
+                            >
+                              ✕
+                            </button>
+                          }
+                        </div>
                       </li>
                     }
                   </ul>
                 }
               </div>
+
+              @if (bloc.hasTelemetry && bloc.activeScope(); as scope) {
+                <div class="live-events">
+                  <div class="live-head">
+                    <div>
+                      <span class="eyebrow">Live telemetry</span>
+                      <span class="muted small-txt">
+                        Matching events for
+                        <strong>{{ bloc.activeEvidence()?.summary }}</strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn ghost small"
+                      (click)="bloc.add({ type: 'eventsToggled' })"
+                    >
+                      {{ state().eventsOpen ? 'Hide events' : 'Show matching events' }}
+                    </button>
+                  </div>
+                  @if (state().eventsOpen) {
+                    <app-rows-table
+                      [workflow]="scope.workflow"
+                      [rule]="scope.rule"
+                      [terminal]="scope.entity"
+                      [from]="scope.fromSec"
+                      [to]="scope.toSec"
+                      [text]="scope.text"
+                      [filters]="scope.filters"
+                      [sourceLabel]="plural(workspace().entityLabel)"
+                      [selected]="state().openRowId ?? scope.recordId"
+                      (open)="bloc.add({ type: 'rowOpened', rowId: $event })"
+                    />
+                  }
+                </div>
+              }
             </section>
 
             <section class="block">
@@ -314,6 +401,17 @@ import {
           </aside>
         </div>
       }
+
+      @if (bloc.hasTelemetry && state().openRowId; as rid) {
+        <app-row-drawer
+          [rowId]="rid"
+          [sourceLabel]="plural(workspace().entityLabel)"
+          [canOpenIncident]="bloc.canEdit()"
+          (closed)="bloc.add({ type: 'rowClosed' })"
+          (openRow)="bloc.add({ type: 'rowOpened', rowId: $event })"
+          (openIncident)="bloc.add({ type: 'rowPinned', row: $event })"
+        />
+      }
     </div>
   `,
   styles: `
@@ -405,6 +503,9 @@ import {
     .timeline-wrap {
       padding: var(--sp-4);
     }
+    .picker-slot {
+      margin-bottom: var(--sp-3);
+    }
     .ev-cards {
       list-style: none;
       margin: 0;
@@ -413,19 +514,37 @@ import {
       flex-direction: column;
       gap: var(--sp-2);
     }
-    .ev-card {
+    .ev-row {
       display: flex;
       align-items: center;
-      gap: var(--sp-3);
-      padding: 10px 12px;
+      justify-content: space-between;
+      gap: var(--sp-2);
+      padding: 8px 10px;
       border: 1px solid var(--line);
       border-radius: var(--r-sm);
-      text-decoration: none;
-      color: var(--fg);
       flex-wrap: wrap;
     }
-    .ev-card:hover {
-      border-color: var(--fg-2);
+    .ev-row.selected {
+      border-color: var(--accent, #2563eb);
+      background: var(--surface-2, rgba(37, 99, 235, 0.04));
+    }
+    .ev-select {
+      flex: 1 1 240px;
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      border: 0;
+      padding: 2px 0;
+      background: transparent;
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      flex-wrap: wrap;
+    }
+    .ev-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
     }
     .ev-kind {
       font-size: var(--fs-xs);
@@ -441,6 +560,31 @@ import {
     .ev-open {
       font-size: var(--fs-xs);
       color: var(--fg-2);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .ev-open:hover {
+      color: var(--fg);
+      text-decoration: underline;
+    }
+    .live-events {
+      margin-top: var(--sp-3);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+    }
+    .live-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+    }
+    .live-head > div {
+      display: flex;
+      align-items: baseline;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
     }
     .timeline {
       list-style: none;
@@ -587,11 +731,12 @@ export class IncidentDetail implements OnChanges {
   protected readonly evidenceKindLabel = evidenceKindLabel;
   protected readonly relativeAge = relativeAge;
   protected readonly parseDeepLinkQuery = parseDeepLinkQuery;
+  protected readonly plural = plural;
 
   ngOnChanges(): void {
     this.bloc.add({
       type: 'opened',
-      slug: this.workspace().slug,
+      workspace: this.workspace(),
       incidentId: this.incidentId(),
     });
   }

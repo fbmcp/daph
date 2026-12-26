@@ -15,6 +15,7 @@ import { IncidentsRepository } from '../../data/incidents.repository';
 import { MlRepository } from '../../data/ml.repository';
 import { RunsRepository } from '../../data/runs.repository';
 import { IncidentCreator } from '../../incidents/incident-creator';
+import { buildDeepLinkQuery } from '../../incidents/incidents-model';
 import type {
   MlAnomalyDetectResponse,
   MlAttributionDriver,
@@ -178,6 +179,13 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   readonly canOpenIncident = computed(
     () => this.incidentsEnabled() && (this.me?.canChangeWorkflows() ?? false),
   );
+
+  /** Active open incident for the currently drilled-in entity (if any). */
+  readonly activeScopeIncident = computed((): EntityIncidentBadge | null => {
+    const entity = this.url().entity;
+    if (!entity) return null;
+    return this.activeIncidentsByEntity().get(entity) ?? null;
+  });
 
   readonly workspace = computed(() => this.state().workspace);
   /** The built-in values, then the portal-wide settings (Settings › Detection), then what the dashboard is given. */
@@ -610,6 +618,9 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       const ws = this.workspace();
       const v = this.verdict();
       const scope = this.url();
+      const fromIso = new Date(this.fromSec() * 1000).toISOString();
+      const toIso = new Date(this.toSec() * 1000).toISOString();
+      const workflows = scope.workflows.length ? scope.workflows : this.activeIds();
       const severity = v.tone === 'danger' ? 'critical' : v.tone === 'warn' ? 'high' : 'medium';
       this.incidentCreator.open({
         workspaceSlug: ws.slug,
@@ -619,12 +630,17 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         evidence: [
           {
             kind: scope.entity ? 'terminal' : 'attention_signal',
-            workflowId: scope.workflows[0] ?? ws.workflows[0]?.dto.id ?? null,
+            workflowId: workflows.join(',') || null,
             entity: scope.entity ?? null,
-            timeFrom: new Date(this.fromSec() * 1000).toISOString(),
-            timeTo: new Date(this.toSec() * 1000).toISOString(),
+            timeFrom: fromIso,
+            timeTo: toIso,
             summary: v.headline,
-            deepLinkQuery: typeof location !== 'undefined' ? location.search : null,
+            deepLinkQuery: buildDeepLinkQuery({
+              ...scope,
+              workflows: scope.workflows,
+              from: fromIso,
+              to: toIso,
+            }),
           },
         ],
       });
@@ -633,6 +649,9 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     if (event.type === 'fleetIncidentOpened') {
       const ws = this.workspace();
       const c = event.card;
+      const fromIso = new Date(this.fromSec() * 1000).toISOString();
+      const toIso = new Date(this.toSec() * 1000).toISOString();
+      const wf = c.worstWorkflow ?? ws.workflows[0]?.dto.id ?? null;
       const ratioText = c.ratio !== null ? `${c.ratio.toFixed(1)}× usual` : c.state;
       const title = `${ws.entityLabel} ${c.terminal}: ${ratioText} (${c.events24h} events / 24h)`;
       this.incidentCreator.open({
@@ -642,12 +661,17 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         evidence: [
           {
             kind: 'terminal',
-            workflowId: c.worstWorkflow ?? ws.workflows[0]?.dto.id ?? null,
+            workflowId: wf,
             entity: c.terminal,
-            timeFrom: new Date(this.fromSec() * 1000).toISOString(),
-            timeTo: new Date(this.toSec() * 1000).toISOString(),
+            timeFrom: fromIso,
+            timeTo: toIso,
             summary: title,
-            deepLinkQuery: `?entity=${encodeURIComponent(c.terminal)}`,
+            deepLinkQuery: buildDeepLinkQuery({
+              entity: c.terminal,
+              workflows: wf ? [wf] : [],
+              from: fromIso,
+              to: toIso,
+            }),
           },
         ],
       });
@@ -674,7 +698,11 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
             recordId: String(r.id),
             timeFrom: r.ts ?? null,
             summary: snippet || `Row #${r.id}`,
-            deepLinkQuery: `?row=${encodeURIComponent(String(r.id))}`,
+            deepLinkQuery: buildDeepLinkQuery({
+              workflows: r.workflow ? [r.workflow] : [],
+              entity: r.terminal ?? undefined,
+              row: String(r.id),
+            }),
           },
         ],
       });

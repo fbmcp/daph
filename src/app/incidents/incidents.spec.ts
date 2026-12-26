@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
+import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
 import { IncidentsApi } from '../incidents-api/incidents-api';
 import * as incFn from '../incidents-api/generated/functions';
@@ -14,20 +15,28 @@ import type {
   IncidentListItem,
   IncidentSummary,
 } from '../data/models/incidents';
+import { AnalyticsRepository } from '../data/analytics.repository';
 import { IncidentsRepository } from '../data/incidents.repository';
+import { RecordsRepository } from '../data/records.repository';
+import { RulesRepository } from '../data/rules.repository';
 import { UsersRepository } from '../data/users.repository';
 import { LookCloser } from '../look/look-closer';
 import { wordsOf } from '../core/words';
 import { settingsGroups } from '../settings/settings-menu';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
+import { IncidentCreateDialog } from './incident-create-dialog';
 import { IncidentDetail as IncidentDetailComponent } from './incident-detail';
 import { IncidentsList } from './incidents-list';
 import {
+  buildDeepLinkQuery,
+  buildScopeEvidence,
   defaultSeverityMap,
   defaultStatusMap,
+  evidenceKey,
   formatDuration,
   parseDeepLinkQuery,
   relativeAge,
+  resolveEvidenceScope,
   summaryKpis,
   validateIncidentDraft,
 } from './incidents-model';
@@ -218,6 +227,7 @@ describe('Incidents UI components', () => {
           useValue: parseConfig({ incidentsUrl: 'https://crud.example/monitoring' }),
         },
         { provide: IncidentsApi, useValue: { configured: true, invoke } },
+        { provide: DataClock, useValue: { at: () => 1_798_286_400 } },
         { provide: UsersRepository, useValue: { search: vi.fn(async () => []) } },
         { provide: LookCloser, useValue: { open: vi.fn() } },
         {
@@ -268,5 +278,128 @@ describe('Incidents UI components', () => {
     expect(text).toContain('Open in Analytics');
     expect(text).toContain('via Jira');
     expect(text).toContain('Investigating from Jira side.');
+  });
+
+  it('builds and resolves live event scopes for incident evidence', () => {
+    const ev = buildScopeEvidence({
+      workflowId: 'crashes',
+      entity: 'ATM-104',
+      range: '24h',
+      fromIso: '2026-12-25T12:00:00.000Z',
+      toIso: '2026-12-26T12:00:00.000Z',
+      text: 'timeout',
+      entityLabel: 'Terminal',
+      matchCount: 342,
+    });
+    expect(ev.kind).toBe('terminal');
+    expect(ev.entity).toBe('ATM-104');
+    expect(ev.workflowId).toBe('crashes');
+    expect(ev.summary).toContain('Terminal ATM-104');
+    expect(ev.summary).toContain('342 events');
+    expect(ev.deepLinkQuery).toContain('entity=ATM-104');
+    expect(ev.deepLinkQuery).toContain('q=timeout');
+
+    const scope = resolveEvidenceScope(ev, ['fallback'], 1_798_286_400);
+    expect(scope.workflow).toBe('crashes');
+    expect(scope.entity).toBe('ATM-104');
+    expect(scope.text).toBe('timeout');
+    expect(scope.fromSec).toBe(Math.floor(Date.parse('2026-12-25T12:00:00.000Z') / 1000));
+    expect(scope.toSec).toBe(Math.ceil(Date.parse('2026-12-26T12:00:00.000Z') / 1000));
+    expect(evidenceKey(ev)).toBe(evidenceKey({ ...ev }));
+    expect(buildDeepLinkQuery({ entity: 'ATM-104', workflows: ['crashes'] })).toBe(
+      '?wf=crashes&entity=ATM-104',
+    );
+  });
+
+  it('auto-opens EventScopePicker in IncidentCreateDialog for empty drafts and warns on overlapping entity incidents', async () => {
+    const summaryWithActive: IncidentSummary = {
+      ...SUMMARY,
+      activeByEntity: [
+        {
+          entity: 'ATM-104',
+          incidentId: 'inc-1',
+          key: 'INC-42',
+          severity: 'critical',
+          status: 'open',
+        },
+      ],
+    };
+    const invoke = vi.fn(async (fn: unknown) => {
+      if (fn === incFn.getIncidentSummary) return summaryWithActive;
+      if (fn === incFn.getIncidentConfig) return CONFIG_BRIDGED;
+      return null;
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: PORTAL_CONFIG,
+          useValue: parseConfig({ incidentsUrl: 'https://crud.example/monitoring' }),
+        },
+        { provide: IncidentsApi, useValue: { configured: true, invoke } },
+        { provide: DataClock, useValue: { at: () => 1_798_286_400 } },
+        { provide: UsersRepository, useValue: { search: vi.fn(async () => []) } },
+        {
+          provide: AnalyticsRepository,
+          useValue: {
+            totalsOf: vi.fn(async () => [{ terminal: 'ATM-104', matched: 342 }]),
+          },
+        },
+        {
+          provide: RecordsRepository,
+          useValue: {
+            rows: vi.fn(async () => ({ items: [], total: 342, page: 1, pageSize: 1 })),
+          },
+        },
+        { provide: RulesRepository, useValue: { rules: vi.fn(async () => []) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(IncidentCreateDialog);
+    fixture.componentRef.setInput('workspace', WORKSPACE);
+    fixture.componentRef.setInput('draft', { workspaceSlug: 'ops' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('342 matching events');
+
+    // Attach scope for ATM-104 and verify duplicate-incident warning appears.
+    const dlg = fixture.componentInstance as unknown as {
+      bloc: { add: (e: unknown) => void };
+    };
+    dlg.bloc.add({
+      type: 'evidenceAdded',
+      evidence: buildScopeEvidence({ entity: 'ATM-104', range: '24h', matchCount: 342 }),
+    });
+    fixture.detectChanges();
+
+    const updated = fixture.nativeElement.textContent as string;
+    expect(updated).toContain('INC-42');
+    expect(updated).toContain('already tracks');
+    expect(updated).toContain('ATM-104');
+  });
+
+  it('calls deleteIncidentEvidence when unlinking evidence in IncidentDetail', async () => {
+    const { invoke } = setupApiMock();
+    const fixture = TestBed.createComponent(IncidentDetailComponent);
+    fixture.componentRef.setInput('workspace', WORKSPACE);
+    fixture.componentRef.setInput('incidentId', 'inc-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const unlinkBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Unlink evidence"]',
+    ) as HTMLButtonElement | null;
+    expect(unlinkBtn).toBeTruthy();
+    unlinkBtn!.click();
+    await fixture.whenStable();
+
+    expect(invoke).toHaveBeenCalledWith(incFn.deleteIncidentEvidence, {
+      id: 'inc-1',
+      evidenceId: 'ev-1',
+    });
   });
 });

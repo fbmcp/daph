@@ -4,12 +4,22 @@
 import type {
   BridgeProvider,
   EvidenceKind,
+  IncidentEvidence,
+  IncidentEvidenceInput,
   IncidentSeverity,
   IncidentStatus,
   IncidentSummary,
   SyncState,
 } from '../data/models/incidents';
 import type { KpiCardItem } from '../ui/widgets/kpi-ribbon';
+import {
+  decodeDrillState,
+  encodeDrillState,
+  resolveTimeBounds,
+  type DrillDimFilter,
+  type DrillRange,
+  type DrillState,
+} from '../workspaces/shared/drill-context';
 
 export const INCIDENT_STATUSES: readonly IncidentStatus[] = [
   'open',
@@ -219,4 +229,176 @@ export function validateIncidentDraft(title: string): string | null {
   if (!trimmed) return 'Give the incident a short title.';
   if (trimmed.length > 200) return 'Keep the title under 200 characters.';
   return null;
+}
+
+/** Resolved query parameters for loading live events from `fbmcp-c` for a linked evidence item. */
+export interface EvidenceScope {
+  workflow?: string;
+  entity?: string;
+  rule?: string;
+  fromSec: number;
+  toSec: number;
+  text: string;
+  filters: DrillDimFilter[];
+  recordId?: string;
+}
+
+export interface ScopeEvidenceDraft {
+  workflowId?: string | null;
+  entity?: string | null;
+  ruleId?: string | null;
+  range?: Exclude<DrillRange, 'all'>;
+  fromIso?: string | null;
+  toIso?: string | null;
+  text?: string | null;
+  filters?: DrillDimFilter[];
+  entityLabel?: string;
+  matchCount?: number | null;
+}
+
+const SCOPE_NUM = new Intl.NumberFormat();
+
+/** Encodes a `DrillState` into a `?a=1&b=2` deep-link string (omitting empty params). */
+export function buildDeepLinkQuery(state: Partial<DrillState>): string | null {
+  const encoded = encodeDrillState({
+    range: state.range,
+    from: state.from,
+    to: state.to,
+    workflows: state.workflows ?? [],
+    entity: state.entity,
+    filters: state.filters ?? [],
+    compare: state.compare ?? false,
+    row: state.row,
+    q: state.q,
+  });
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(encoded)) {
+    if (v !== null && v !== undefined && String(v).trim() !== '') {
+      sp.set(k, String(v));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : null;
+}
+
+/** Builds a canonical `IncidentEvidenceInput` representing a live set of events matching a scope filter. */
+export function buildScopeEvidence(draft: ScopeEvidenceDraft): IncidentEvidenceInput {
+  const workflowId = draft.workflowId?.trim() || null;
+  const entity = draft.entity?.trim() || null;
+  const ruleId = draft.ruleId?.trim() || null;
+  const text = draft.text?.trim() || null;
+  const filters = draft.filters ?? [];
+
+  const kind: EvidenceKind = ruleId
+    ? 'rule'
+    : entity
+      ? 'terminal'
+      : workflowId
+        ? 'workflow'
+        : 'attention_signal';
+
+  const parts: string[] = [];
+  if (entity) parts.push(`${draft.entityLabel ?? 'Source'} ${entity}`);
+  if (ruleId) parts.push(`Rule ${ruleId}`);
+  if (workflowId) parts.push(workflowId);
+  if (text) parts.push(`"${text}"`);
+  if (!parts.length) parts.push('All monitoring events');
+  if (draft.range) parts.push(`last ${draft.range}`);
+  if (draft.matchCount !== null && draft.matchCount !== undefined) {
+    parts.push(`${SCOPE_NUM.format(draft.matchCount)} ${draft.matchCount === 1 ? 'event' : 'events'}`);
+  }
+
+  const deepLinkQuery = buildDeepLinkQuery({
+    workflows: workflowId ? workflowId.split(',').map((s) => s.trim()).filter(Boolean) : [],
+    entity: entity ?? undefined,
+    from: draft.fromIso ?? undefined,
+    to: draft.toIso ?? undefined,
+    range: draft.fromIso && draft.toIso ? undefined : draft.range,
+    filters,
+    q: text ?? undefined,
+  });
+
+  return {
+    kind,
+    workflowId,
+    entity,
+    ruleId,
+    timeFrom: draft.fromIso ?? null,
+    timeTo: draft.toIso ?? null,
+    summary: parts.join(' · '),
+    deepLinkQuery,
+  };
+}
+
+/**
+ * Decodes an incident evidence item into concrete `fbmcp-c` query parameters so `IncidentDetail`
+ * can load the live matching events table and timeline directly.
+ */
+export function resolveEvidenceScope(
+  ev: Pick<
+    IncidentEvidence,
+    'kind' | 'workflowId' | 'entity' | 'ruleId' | 'recordId' | 'timeFrom' | 'timeTo' | 'deepLinkQuery'
+  >,
+  fallbackWorkflows: readonly string[],
+  nowSec: number,
+): EvidenceScope {
+  const drill = decodeDrillState(parseDeepLinkQuery(ev.deepLinkQuery));
+  const wfList = ev.workflowId
+    ? ev.workflowId.split(',').map((s) => s.trim()).filter(Boolean)
+    : drill.workflows.length
+      ? drill.workflows
+      : [...fallbackWorkflows];
+
+  const entity = ev.entity?.trim() || drill.entity || undefined;
+  const rule = ev.ruleId?.trim() || undefined;
+  const recordId = ev.recordId?.trim() || drill.row || undefined;
+  const text = drill.q ?? '';
+  const filters = drill.filters ?? [];
+
+  let fromSec: number;
+  let toSec: number;
+  const parsedFrom = ev.timeFrom ? Date.parse(ev.timeFrom) : NaN;
+  const parsedTo = ev.timeTo ? Date.parse(ev.timeTo) : NaN;
+
+  if (Number.isFinite(parsedFrom) && Number.isFinite(parsedTo) && parsedTo > parsedFrom) {
+    fromSec = Math.floor(parsedFrom / 1000);
+    toSec = Math.ceil(parsedTo / 1000);
+  } else if (Number.isFinite(parsedFrom)) {
+    // Single-timestamp evidence (e.g. a pinned log record): show ±15 minutes of surrounding context.
+    const center = Math.floor(parsedFrom / 1000);
+    fromSec = center - 900;
+    toSec = center + 900;
+  } else {
+    const bounds = resolveTimeBounds(drill, '24h', nowSec * 1000);
+    fromSec = bounds.fromIso ? Math.floor(Date.parse(bounds.fromIso) / 1000) : nowSec - 86_400;
+    toSec = bounds.toIso ? Math.ceil(Date.parse(bounds.toIso) / 1000) : nowSec;
+  }
+
+  return {
+    workflow: wfList.length ? wfList.join(',') : undefined,
+    entity,
+    rule,
+    fromSec,
+    toSec,
+    text,
+    filters,
+    recordId,
+  };
+}
+
+/** Stable deduplication key for an evidence item. */
+export function evidenceKey(
+  ev: Pick<
+    IncidentEvidenceInput,
+    'kind' | 'workflowId' | 'entity' | 'ruleId' | 'recordId' | 'deepLinkQuery'
+  >,
+): string {
+  return [
+    ev.kind,
+    ev.workflowId ?? '',
+    ev.entity ?? '',
+    ev.ruleId ?? '',
+    ev.recordId ?? '',
+    ev.deepLinkQuery ?? '',
+  ].join('|');
 }
