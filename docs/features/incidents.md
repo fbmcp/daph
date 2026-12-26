@@ -1,52 +1,26 @@
-# Incident management
+# Incident Management
 
-Monitoring workspaces support opt-in incident management, backed by `fbmcp-crud`'s monitoring API. When enabled, a
-Monitoring workspace gains an **Incidents** sector alongside **Analytics**, switched in its header:
+Incident management is an opt-in Monitoring feature enabled when `config.incidentsUrl` points to `fbmcp-crud-monitoring`. When `incidentsUrl` is empty, incident routes and UI controls are hidden and `/settings/incidents` redirects to `/home`.
 
-- **Analytics** (`/w/{slug}`): the Monitoring dashboard over ingested telemetry and rules.
-- **Incidents** (`/w/{slug}/incidents`): the unified incident queue, KPI ribbon, and `/incidents/{id}` detail pages.
+## Routes
 
-## Opt-in
+- `/w/:workspace/incidents` (`IncidentsList`, `src/app/incidents/incidents-list.ts`, `mode: 'incidents'`): Unified incident queue inside `WorkspaceShell`.
+- `/w/:workspace/incidents/:incidentId` (`IncidentDetail`, `src/app/incidents/incident-detail.ts`, `mode: 'incident'`): Single-incident detail, timeline, and bridge sync state.
+- `/settings/incidents` (`IncidentsSettings`, `src/app/settings/incidents-settings.ts`, guarded by `incidentsConfigured` and `adminOnly`): Admin configuration for external ITSM bridges (Jira, webhooks) and auto-incident rules.
 
-Incident management is opt-in at two levels:
+## Implemented Components
 
-1. **Deployment (`config.json`):** set `incidentsUrl` to `fbmcp-crud`'s monitoring API. When empty, no incident UI is
-   rendered and no incident requests are made.
-2. **Runtime (`Settings › Incident management`):** an admin enables incident management and selects either **Native**
-   mode (managed directly in `fbmcp-crud`) or **Bridged** mode (unified in `daph`, synced with Jira or another external
-   ITSM system).
+| Component / Service | Responsibility |
+| --- | --- |
+| `IncidentsList` / `IncidentsListBloc` | Displays a unified queue of native and externally bridged incidents with a `KpiRibbon` summary, severity/status/search filters, bridge indicator badge, and `+ Open incident` trigger for editors. |
+| `IncidentDetail` / `IncidentDetailBloc` | Shows incident metadata, status transitions, severity, timeline updates, linked events/alerts, and external bridge synchronization status (`syncStateLabel`). |
+| `IncidentCreateDialog` / `IncidentCreateDialogBloc` / `IncidentCreator` | Modal dialog hosted by `WorkspaceShell` to open a new incident manually, from an alert, or from a Topology RCA suspect. |
+| `EventScopePicker` / `EventScopePickerBloc` | Selects the time range and event scope attached to an incident. |
+| `incidents-model.ts` | Shared severity constants (`INCIDENT_SEVERITIES`), status constants (`INCIDENT_STATUSES`), provider labels, sync-state labels, and relative age formatting. |
 
-## Unified experience and external bridges
+Urgent open incidents are also surfaced on `WorkspaceHub` (`/home`) under the "Needs a look" section with direct links to `/w/:workspace/incidents/:incidentId`.
 
-`daph` never talks to Jira or other external systems directly. `fbmcp-crud` owns the canonical incident model
-(statuses, severities, monitoring evidence, and unified timeline) and syncs with external systems through pluggable
-bridges (Jira Cloud/Data Center, signed Webhooks, ServiceNow, PagerDuty):
+## Data Layer
 
-- Operators work in one consistent portal UI whether incidents are native or bridged.
-- Bridged incidents display a subtle external key badge (e.g. `Jira · OPS-412 ↗`) and sync status, with a manual
-  **Sync now** action if an outbound sync needs retrying.
-- Inbound updates and comments from Jira appear in the same unified timeline, tagged `via Jira`.
-- External credentials are stored encrypted at rest in `fbmcp-crud` and never returned to the browser.
-
-## Triage from Monitoring and Home
-
-- **Verdict banner:** **+ Open incident** pre-fills the incident title, severity, timeframe, and Monitoring deep-link.
-- **Fleet cards:** sources with an active incident show a clickable badge (`INC-42` / `OPS-412`); non-healthy sources
-  without one offer **+ Incident** directly on the card.
-- **Row drawer:** **+ Incident** opens an incident linked to that specific raw log line.
-- **Home:** urgent open incidents surface under **Needs a look** alongside attention signals.
-
-## Roles
-
-- **Viewer:** read incidents, summaries, evidence links, and timelines.
-- **Operator:** open incidents, change status/severity/assignee, post updates, and trigger sync.
-- **Admin:** enable/disable opt-in, configure and test external bridges, and delete incidents.
-
-## Code
-
-- `api/crud-monitoring.openapi.json` and `ng-openapi-gen.incidents.json` (`npm run api:incidents`): the OpenAPI 3.1.1
-  contract and generated client (`src/app/incidents-api/`).
-- `src/app/data/incidents.repository.ts` and `src/app/data/models/incidents.ts`: repository and canonical domain types.
-- `src/app/incidents/`: `IncidentsList`, `IncidentDetail`, `IncidentCreateDialog`, `IncidentCreator`, and pure helpers
-  in `incidents-model.ts`.
-- `src/app/settings/incidents-settings.ts`: admin opt-in and bridge configuration page.
+- `IncidentsRepository` (`src/app/data/incidents.repository.ts`, domain models in `src/app/data/models/incidents.ts`) communicates with `fbmcp-crud-monitoring` via `IncidentsApi` (`src/app/incidents-api/incidents-api.ts`), using OpenAPI clients generated from `api/crud-monitoring.openapi.json`.
+- `authInterceptor` attaches the Keycloak bearer token automatically because `config.incidentsUrl + '/api/'` is registered in `secureRoutes`.

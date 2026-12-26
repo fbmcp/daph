@@ -1,71 +1,47 @@
 # daph
 
-The portal of fbmcp. It charts what the agents found, follows runs live, and edits workflow configs and agents.
-It stays fast with millions of rows because charts only receive aggregates computed by the server.
+`daph` (v4.0.0) is the Angular 22 single-page portal for `fbmcp-suite`. It authenticates users through Keycloak (OIDC authorization code flow with PKCE), reads runtime service URLs and branding from `/config.json`, verifies its Ed25519 license and asset integrity in the browser, and provides workspace dashboards, custom boards, reports, alerting, distributed tracing, topology/RCA, incident management, AI chat, own-houses property operations, workflow editing, and sandbox execution.
 
-daph is the browser front end of fbmcp-c's operator API and asks fbmcp-a for the signed-in user's roles and the
-realm's users.
+## Prerequisites
 
-Angular 22 (zoneless, signals), uPlot for charts, CodeMirror for configs.
+- Node.js 22 (container builds use `node:22-slim`)
+- npm 11 (`packageManager` is pinned to `npm@11.12.1`)
+- For production builds (`npm run build`), an Ed25519 signing key in `INTEGRITY_SIGNING_KEY` (and optional `INTEGRITY_KEY_ID`, defaulting to `int-2026-01`)
+- For OpenAPI and workflow schema regeneration, sibling repositories (`../fbmcp-c`, `../fbmcp-a`, `../fbmcp-crud`, `../fbmcp-w`)
 
-## Run
+## Common Commands
 
-```sh
-npm install
-npm start          # http://localhost:4200
-```
+```bash
+# Install dependencies
+npm ci
 
-The portal needs a running fbmcp-c, fbmcp-a and Keycloak. Point `public/config.json` at them:
+# Start local Angular dev server (development configuration, integrity checks disabled)
+npm start
 
-```json
-{
-  "apiUrl": "https://fbmcp-c.example:5443",
-  "authApiUrl": "https://fbmcp-a.example:5120",
-  "auth": { "authority": "https://keycloak.example/realms/fbmcp", "clientId": "fbmcp-portal" }
-}
-```
+# Production build: compiles Angular bundle, injects masked keys, obfuscates chunks,
+# injects SHA-384 SRI into index.html, and writes signed dist/daph/browser/integrity.json
+INTEGRITY_SIGNING_KEY=<key> npm run build
 
-An empty `apiUrl` means the same origin, when fbmcp-c serves the built portal itself (`Portal:Path`).
+# Verify built dist/daph/browser/ (SRI, Ed25519 manifest signature, SHA-512 hashes,
+# ES module syntax, forbidden plaintext checks, and negative tamper tests)
+INTEGRITY_SIGNING_KEY=<key> npm run verify:dist
 
-## Build and test
+# Watch build in development mode
+npm run watch
 
-```sh
-npm run build      # dist/daph/browser
-npm test           # Vitest
-npm run api        # regenerate the client from fbmcp-c's OpenAPI document
+# Run architecture layer checks and Vitest unit tests
+npm test
+
+# Regenerate OpenAPI TypeScript clients from sibling repos
+npm run api           # operator (fbmcp-c), auth (fbmcp-a), and crud-real-estate
+npm run api:auth      # auth (fbmcp-a) only
+npm run api:crud      # real-estate CRUD (fbmcp-crud) only
+npm run api:incidents # monitoring incidents CRUD (fbmcp-crud) only
+
+# Copy workflow JSON schema from fbmcp-w into src/app/settings/workflow.schema.json
+npm run schema
 ```
 
 ## Documentation
 
-- [docs/system.md](docs/system.md): the fbmcp system and where daph fits.
-- [docs/architecture.md](docs/architecture.md): daph's screens, services and data rules.
-- [docs/data-flow.md](docs/data-flow.md): one click on a chart, followed end to end.
-- Features
-  - [docs/features/workspaces.md](docs/features/workspaces.md): Home, the command bar, the domain dashboards and Look closer.
-  - [docs/features/design.md](docs/features/design.md): the design language, its tokens and the series colours.
-  - [docs/features/attention.md](docs/features/attention.md): the signals behind the verdict, KPIs and fleet states.
-  - [docs/features/homes.md](docs/features/homes.md): Market homes, the agencies' homes counted once.
-  - [docs/features/map.md](docs/features/map.md): Map, prices and rents by area with the user's own houses.
-  - [docs/features/houses.md](docs/features/houses.md): Home, Houses and Calendar, in a portal for the user's own houses.
-  - [docs/features/incidents.md](docs/features/incidents.md): opt-in incident management for Monitoring, with Jira and ITSM bridges.
-  - [docs/features/headless-monitoring.md](docs/features/headless-monitoring.md): cross-repo specification for running headless monitoring in parallel with daph.
-  - [docs/features/filters.md](docs/features/filters.md): filters and scope.
-  - [docs/features/dashboards.md](docs/features/dashboards.md): custom dashboards and tiles.
-  - [docs/features/ai-mode.md](docs/features/ai-mode.md): the assistant, its notes per vertical, model size and ratings.
-  - [docs/features/reports.md](docs/features/reports.md): reports drafted by hand or by the assistant, exported as PDF or DOCX.
-  - [docs/features/subjects.md](docs/features/subjects.md): workflows linked by a subject field.
-  - [docs/features/runs.md](docs/features/runs.md): starting, following, cancelling and retrying runs.
-  - [docs/features/settings.md](docs/features/settings.md): workflow editor, groups, agents, appearance.
-  - [docs/features/rules.md](docs/features/rules.md): the questions a workspace answers, and how to add one.
-  - [docs/features/sandbox.md](docs/features/sandbox.md): try a workflow config on a sample file.
-  - [docs/features/usage.md](docs/features/usage.md): admin usage reporting.
-  - [docs/features/live-updates.md](docs/features/live-updates.md): Server-Sent Events and live graphs.
-  - [docs/features/sign-in.md](docs/features/sign-in.md): `config.json`, Keycloak sign-in, the token.
-  - [docs/features/branding.md](docs/features/branding.md): a customer's name, logo, accent color and fonts.
-  - [docs/features/licensing.md](docs/features/licensing.md): the offline license and the license banner.
-- Performance
-  - [docs/performance/aggregates-only.md](docs/performance/aggregates-only.md): charts never get rows.
-  - [docs/performance/caching.md](docs/performance/caching.md): the aggregate cache.
-  - [docs/performance/rendering.md](docs/performance/rendering.md): signals, canvas charts, updating in place.
-  - [docs/performance/memory.md](docs/performance/memory.md): what is bounded and what is cleaned up.
-  - [docs/performance/bundle.md](docs/performance/bundle.md): lazy loading and bundle size.
+See [index.md](./index.md) for the complete documentation map covering internal architecture, suite integration, agent rules, and every implemented feature.
