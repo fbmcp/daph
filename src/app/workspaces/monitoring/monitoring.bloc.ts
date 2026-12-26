@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { AskPanel, explainQuestion } from '../../ai/ask-panel';
-import { computed, inject, Injectable, resource } from '@angular/core';
+import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../../core/bloc/bloc';
 import { History, historyOf, record, redo, undo } from '../../core/bloc/history';
@@ -11,6 +11,8 @@ import { DetectionSettings } from '../../core/detection-settings';
 import { Me } from '../../core/me';
 import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
+import { ChangesRepository } from '../../data/changes.repository';
+import { HygieneRepository } from '../../data/hygiene.repository';
 import { IncidentsRepository } from '../../data/incidents.repository';
 import { MlRepository } from '../../data/ml.repository';
 import { RunsRepository } from '../../data/runs.repository';
@@ -23,12 +25,16 @@ import type {
   MlForecastPredictResponse,
   MlModelScoreResponse,
 } from '../../data/models/ml';
+import type { ChangeMarker } from '../../charts/time-chart';
+import type { ChangeEventKind } from '../../data/models/alerts';
+import type { LogPatternCluster } from '../../data/models/hygiene';
 import type { EntityIncidentBadge } from '../../data/models/incidents';
 import type { Row } from '../../data/models/records';
 import type { FleetTerminalCard } from '../../ui/widgets/fleet-grid';
 import { RequestCache } from '../../data/request-cache';
 import { Look, lookOf } from '../../look/look';
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
+import { parsePowerQuery, serializePowerQuery } from '../shared/power-query';
 import { loaded, queryRead, sameRequest } from '../shared/query-read';
 import { resolveSemanticField } from '../shared/schema-introspect';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -69,8 +75,8 @@ export interface MonitoringUi {
   records: boolean;
 }
 
-/** The tabs of the "Breakdown" section, under the main chart: by source, or by category value. */
-export type BreakdownTab = 'fleet' | 'categories';
+/** The tabs of the "Breakdown" section, under the main chart: by source, category value, or clustered log patterns. */
+export type BreakdownTab = 'fleet' | 'categories' | 'patterns';
 
 export const INITIAL_MONITORING_UI: MonitoringUi = {
   scale: 'linear',
@@ -122,7 +128,19 @@ export type MonitoringEvent =
   | { type: 'rowClosed' }
   | { type: 'mlDriverPicked'; driver: MlAttributionDriver }
   | { type: 'mlAnomalyPicked'; ts: string }
-  | { type: 'latestBatchPicked'; from: string; to: string };
+  | { type: 'latestBatchPicked'; from: string; to: string }
+  | { type: 'markersToggled' }
+  | { type: 'markFormToggled'; open: boolean }
+  | {
+      type: 'changeMarked';
+      kind: ChangeEventKind;
+      title: string;
+      version?: string;
+      ts?: string;
+    }
+  | { type: 'powerQuerySubmitted'; raw: string }
+  | { type: 'powerQueryNlAsked'; question: string }
+  | { type: 'patternPicked'; cluster: LogPatternCluster };
 
 const NO_WORKSPACE: WorkspaceDef = {
   slug: '',
@@ -149,7 +167,92 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly me = inject(Me, { optional: true });
   private readonly router = inject(Router, { optional: true });
   private readonly incidentsRepo = inject(IncidentsRepository, { optional: true });
+  private readonly changesRepo = inject(ChangesRepository, { optional: true });
+  private readonly hygieneRepo = inject(HygieneRepository, { optional: true });
   private readonly incidentCreator = inject(IncidentCreator);
+
+  readonly showMarkers = signal(true);
+  readonly markFormOpen = signal(false);
+  readonly markSaving = signal(false);
+  readonly markError = signal<string | null>(null);
+  readonly canMarkChange = computed(() => this.me?.canChangeWorkflows() ?? false);
+
+  private readonly changesVersion = signal(0);
+  private readonly changeEvents = resource({
+    params: () => {
+      const slug = this.workspace().slug;
+      const b = this.bounds();
+      return slug && this.changesRepo
+        ? {
+            v: this.cache.version() + this.changesVersion(),
+            workspace: slug,
+            from: b.fromIso,
+            to: b.toIso,
+            entity: this.url().entity,
+          }
+        : undefined;
+    },
+    loader: ({ params }) =>
+      this.changesRepo!.list({
+        workspace: params.workspace,
+        from: params.from,
+        to: params.to,
+        entity: params.entity,
+      }).catch(() => []),
+  });
+
+  readonly changeMarkers = computed<ChangeMarker[]>(() => {
+    if (!this.showMarkers()) return [];
+    return (this.changeEvents.value() ?? [])
+      .map((c) => ({
+        id: c.id,
+        ts: Math.floor(Date.parse(c.ts) / 1000),
+        kind: c.kind,
+        title: c.title,
+        version: c.version,
+        actor: c.actor,
+        url: c.url,
+      }))
+      .filter((m) => Number.isFinite(m.ts));
+  });
+
+  readonly powerQueryValue = computed(() => serializePowerQuery(this.url()));
+  readonly powerQueryFields = computed(() => {
+    const fields = new Set<string>();
+    for (const w of this.workspace().workflows) {
+      for (const f of Object.keys(w.dataset.fields)) fields.add(f);
+    }
+    return [...fields].sort();
+  });
+
+  private readonly patternsRes = resource({
+    params: () => {
+      if (this.ui().breakdown !== 'patterns' || !this.hygieneRepo) return undefined;
+      const ids = this.activeIds();
+      if (!ids.length) return undefined;
+      const b = this.bounds();
+      return {
+        v: this.cache.version(),
+        workflow: ids.join(','),
+        from: b.fromIso,
+        to: b.toIso,
+        terminal: this.url().entity,
+        q: this.url().q,
+      };
+    },
+    loader: ({ params }) =>
+      this.hygieneRepo!
+        .patterns({
+          workflow: params.workflow,
+          from: params.from,
+          to: params.to,
+          terminal: params.terminal,
+          q: params.q,
+        })
+        .catch(() => ({ totalLines: 0, clusters: [] })),
+  });
+  readonly logPatterns = computed(() => this.patternsRes.value() ?? { totalLines: 0, clusters: [] });
+  readonly logPatternsLoading = computed(() => this.patternsRes.isLoading());
 
   private readonly incidentConfig = resource({
     params: () => {
@@ -776,6 +879,65 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       case 'latestBatchPicked':
         this.drill.patch({ from: event.from, to: event.to, row: undefined });
         break;
+      case 'markersToggled':
+        this.showMarkers.update((v) => !v);
+        break;
+      case 'markFormToggled':
+        this.markError.set(null);
+        this.markFormOpen.set(event.open);
+        break;
+      case 'changeMarked': {
+        const ws = this.workspace().slug;
+        if (!ws || !this.changesRepo) break;
+        this.markSaving.set(true);
+        this.markError.set(null);
+        void this.changesRepo
+          .create({
+            workspace: ws,
+            kind: event.kind,
+            title: event.title.trim(),
+            version: event.version?.trim() || null,
+            ts: event.ts || new Date().toISOString(),
+            workflowIds: this.url().workflows.length ? this.url().workflows : null,
+            entity: this.url().entity ?? null,
+          })
+          .then(() => {
+            this.markSaving.set(false);
+            this.markFormOpen.set(false);
+            this.showMarkers.set(true);
+            this.changesVersion.update((v) => v + 1);
+          })
+          .catch(() => {
+            this.markSaving.set(false);
+            this.markError.set('Could not save change marker.');
+          });
+        break;
+      }
+      case 'powerQuerySubmitted': {
+        const parsed = parsePowerQuery(event.raw);
+        this.drill.patch({
+          entity: parsed.entity,
+          workflows: parsed.workflows,
+          filters: parsed.filters,
+          q: parsed.q,
+          row: undefined,
+        });
+        break;
+      }
+      case 'powerQueryNlAsked':
+        void this.askPanel.ask(event.question);
+        break;
+      case 'patternPicked': {
+        // Pick the longest literal segment (between <...> wildcards) to filter matching raw lines.
+        const literals = event.cluster.template
+          .split(/<[^>]+>/g)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 3)
+          .sort((a, b) => b.length - a.length);
+        const term = literals[0] ?? event.cluster.sample.slice(0, 48);
+        this.drill.setSearch(term);
+        break;
+      }
     }
   }
 

@@ -42,6 +42,18 @@ export interface TimeRange {
   to: number;
 }
 
+/** A deployment, config change, incident or manual annotation overlaid on a time chart. */
+export interface ChangeMarker {
+  id: string;
+  /** Epoch seconds (UTC). */
+  ts: number;
+  kind: 'deploy' | 'config' | 'incident' | 'annotation' | string;
+  title: string;
+  version?: string | null;
+  actor?: string | null;
+  url?: string | null;
+}
+
 const numberFormat = new Intl.NumberFormat();
 
 /**
@@ -96,6 +108,8 @@ export class TimeChart {
   readonly syncKey = input<string | null>(null);
   /** Names each series under the chart, so colour is never the only way to tell them apart. */
   readonly legend = input(false);
+  /** Optional vertical change/deployment markers drawn over the chart. */
+  readonly markers = input<readonly ChangeMarker[]>([]);
   /** Clicked bucket: [start, start + bucketSeconds). */
   readonly bucketClick = output<TimeRange>();
   /** Dragged range. */
@@ -147,6 +161,12 @@ export class TimeChart {
     effect(() => {
       const height = this.height();
       if (this.ready) untracked(() => this.plot?.setSize({ width: this.width(), height }));
+    });
+
+    // Redraw canvas overlays when change markers update.
+    effect(() => {
+      this.markers();
+      if (this.ready) untracked(() => this.plot?.redraw(false));
     });
 
     // Colors come from CSS tokens, so a theme change redraws the chart.
@@ -307,8 +327,8 @@ export class TimeChart {
       hooks: {
         // Before the series, so the band is behind the bars.
         drawAxes: [(u) => this.drawUsual(u, 'band')],
-        // After the series, so the median shows across the bars.
-        draw: [(u) => this.drawUsual(u, 'line')],
+        // After the series, so the median and change markers show across the bars.
+        draw: [(u) => this.drawUsual(u, 'line'), (u) => this.drawMarkers(u)],
         setCursor: [(u) => this.tooltip(u)],
         setSelect: [
           (u) => {
@@ -397,6 +417,45 @@ export class TimeChart {
     ctx.restore();
   }
 
+  /** Vertical dashed lines + top diamond markers for deployments, config changes, and annotations. */
+  private drawMarkers(u: uPlot): void {
+    const list = this.markers();
+    if (!list.length) return;
+    const { left, top, width, height } = u.bbox;
+    const right = left + width;
+    const bottom = top + height;
+    const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
+    const ctx = u.ctx;
+    ctx.save();
+    for (const m of list) {
+      const px = u.valToPos(m.ts, 'x', true);
+      if (px < left || px > right) continue;
+      const color = markerColor(m.kind);
+      const x = Math.round(px) + 0.5;
+      ctx.strokeStyle = withAlpha(color, 0.72);
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.beginPath();
+      ctx.moveTo(x, top + 6 * dpr);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+
+      // Top diamond badge
+      const r = 4 * dpr;
+      const cy = top + 5 * dpr;
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, cy - r);
+      ctx.lineTo(x + r, cy);
+      ctx.lineTo(x, cy + r);
+      ctx.lineTo(x - r, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private tooltip(u: uPlot): void {
     const tip = this.tipEl().nativeElement;
     const i = u.cursor.idx;
@@ -417,15 +476,27 @@ export class TimeChart {
           `<span${r.s.other ? '' : ' class="data"'}>${escapeHtml(r.s.label)}</span><span class="v">${numberFormat.format(r.v)}</span></div>`,
       );
     const sum = d.series.reduce((acc, s) => acc + (Number.isNaN(s.counts[i]) ? 0 : s.counts[i]), 0);
+    const bucketEnd = start + d.bucketSeconds;
+    const bucketMarkers = this.markers().filter((m) => m.ts >= start && m.ts < bucketEnd);
+    const markerRows = bucketMarkers
+      .slice(0, 4)
+      .map(
+        (m) =>
+          `<div class="r sum"><span class="dot" style="background:${markerColor(m.kind)}"></span>` +
+          `<span>${escapeHtml(m.title)}${m.version ? ` (${escapeHtml(m.version)})` : ''}</span>` +
+          `<span class="v">${escapeHtml(m.kind)}</span></div>`,
+      )
+      .join('');
     tip.innerHTML =
-      `<div class="t">${formatRange(start, start + d.bucketSeconds)}</div>` +
+      `<div class="t">${formatRange(start, bucketEnd)}</div>` +
       (rows.length ? rows.join('') : '<div class="r faint">Nothing here</div>') +
       (d.series.length > 1
         ? `<div class="r sum"><span>Total</span><span class="v">${numberFormat.format(sum)}</span></div>`
         : '') +
       (usualAt(this.usual(), i)
         ? `<div class="r sum faint"><span>Usually</span><span class="v">${usualText(usualAt(this.usual(), i)!)}</span></div>`
-        : '');
+        : '') +
+      markerRows;
     tip.classList.add('on');
 
     // Keep the tooltip inside the chart, on the side away from the cursor.
@@ -464,6 +535,19 @@ export function dayTicks(
       return splits.map((v) => fmt.format(new Date((v - half) * 1000)));
     },
   };
+}
+
+function markerColor(kind: string): string {
+  switch (kind) {
+    case 'deploy':
+      return token('--accent') || token('--fg');
+    case 'incident':
+      return token('--danger') || token('--warn') || token('--fg');
+    case 'config':
+      return token('--warn') || token('--fg-2');
+    default:
+      return token('--fg-2') || token('--fg');
+  }
 }
 
 function colorOf(s: ChartData['series'][number], i: number, count: number): string {

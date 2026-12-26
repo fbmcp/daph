@@ -9,19 +9,19 @@ export interface BridgeConnectionDto {
   enabled: boolean;
   hasCredentials: boolean;
   id: string;
-  issueType?: string | null;
+  issueType?: (string | null);
   name: string;
   pollingIntervalSeconds: number;
-  projectKey?: string | null;
+  projectKey?: (string | null);
   provider: BridgeProvider;
   severityMap: {
-    [key: string]: string;
-  };
+[key: string]: string;
+};
   statusMap: {
-    [key: string]: string;
-  };
+[key: string]: string;
+};
   syncDirection: SyncDirection;
-  username?: string | null;
-  webhookUrl?: string | null;
-  workspaceSlug?: string | null;
+  username?: (string | null);
+  webhookUrl?: (string | null);
+  workspaceSlug?: (string | null);
 }

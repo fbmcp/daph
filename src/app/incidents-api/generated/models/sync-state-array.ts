@@ -6,4 +6,9 @@ import { SyncState } from './sync-state';
 /**
  * Each possible value of `SyncState`
  */
-export const SYNC_STATE: SyncState[] = ['synced', 'pending', 'conflict', 'failed'];
+export const SYNC_STATE: SyncState[] = [
+  'synced',
+  'pending',
+  'conflict',
+  'failed'
+];

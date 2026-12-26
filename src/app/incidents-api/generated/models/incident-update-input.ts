@@ -4,8 +4,8 @@
 import { IncidentSeverity } from '../models/incident-severity';
 import { IncidentStatus } from '../models/incident-status';
 export interface IncidentUpdateInput {
-  assigneeName?: string | null;
-  assigneeUserId?: string | null;
+  assigneeName?: (string | null);
+  assigneeUserId?: (string | null);
   description?: string;
   severity?: IncidentSeverity;
   status?: IncidentStatus;

@@ -13,22 +13,19 @@ export interface GetIncidentConfig$Params {
   workspace?: string;
 }
 
-export function getIncidentConfig(
-  http: HttpClient,
-  rootUrl: string,
-  params?: GetIncidentConfig$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<IncidentConfigDto>> {
+export function getIncidentConfig(http: HttpClient, rootUrl: string, params?: GetIncidentConfig$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentConfigDto>> {
   const rb = new RequestBuilder(rootUrl, getIncidentConfig.PATH, 'get');
   if (params) {
     rb.query('workspace', params.workspace, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentConfigDto>;
-    }),
+    })
   );
 }
 

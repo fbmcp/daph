@@ -529,6 +529,65 @@ import { RuleFormBloc } from './rule-form.bloc';
             </fieldset>
 
             <fieldset>
+              <legend>Alerting</legend>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="d.alertEnabled"
+                  (change)="set({ alertEnabled: $any($event.target).checked })"
+                />
+                <span>Alert on this rule (evaluated continuously on the server)</span>
+              </label>
+              @if (d.alertEnabled) {
+                <div class="two">
+                  <label class="field">
+                    <span>Severity</span>
+                    <select
+                      class="input"
+                      (change)="set({ alertSeverity: $any($event.target).value })"
+                    >
+                      <option value="critical" [selected]="d.alertSeverity === 'critical'">
+                        Critical
+                      </option>
+                      <option value="warning" [selected]="d.alertSeverity === 'warning'">
+                        Warning
+                      </option>
+                      <option value="info" [selected]="d.alertSeverity === 'info'">Info</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Pending duration (minutes)</span>
+                    <input
+                      class="input"
+                      type="number"
+                      min="0"
+                      [value]="d.alertForMinutes"
+                      (input)="set({ alertForMinutes: $any($event.target).value })"
+                    />
+                  </label>
+                  <label class="field">
+                    <span>Recovery window (minutes)</span>
+                    <input
+                      class="input"
+                      type="number"
+                      min="0"
+                      [value]="d.alertRecoveryMinutes"
+                      (input)="set({ alertRecoveryMinutes: $any($event.target).value })"
+                    />
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="d.alertAutoIncident"
+                      (change)="set({ alertAutoIncident: $any($event.target).checked })"
+                    />
+                    <span>Auto-create incident when firing</span>
+                  </label>
+                </div>
+              }
+            </fieldset>
+
+            <fieldset>
               <legend>Try it</legend>
               @if (d.kind === 'event') {
                 @if (bloc.sandboxReady()) {

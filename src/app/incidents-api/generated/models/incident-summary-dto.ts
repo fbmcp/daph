@@ -7,8 +7,8 @@ export interface IncidentSummaryDto {
   activeByEntity: Array<EntityIncidentBadgeDto>;
   criticalCount: number;
   highCount: number;
-  mttaMinutes: number | null;
-  mttrMinutes: number | null;
+  mttaMinutes: (number | null);
+  mttrMinutes: (number | null);
   openCount: number;
   unassignedCount: number;
   urgent: Array<IncidentListItemDto>;

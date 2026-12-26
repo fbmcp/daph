@@ -6,4 +6,7 @@ import { SyncDirection } from './sync-direction';
 /**
  * Each possible value of `SyncDirection`
  */
-export const SYNC_DIRECTION: SyncDirection[] = ['outbound_only', 'bidirectional'];
+export const SYNC_DIRECTION: SyncDirection[] = [
+  'outbound_only',
+  'bidirectional'
+];

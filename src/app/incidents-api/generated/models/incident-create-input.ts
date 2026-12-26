@@ -4,8 +4,10 @@
 import { IncidentEvidenceInput } from '../models/incident-evidence-input';
 import { IncidentSeverity } from '../models/incident-severity';
 export interface IncidentCreateInput {
-  assigneeName?: string | null;
-  assigneeUserId?: string | null;
+  alertFingerprint?: (string | null);
+  assigneeName?: (string | null);
+  assigneeUserId?: (string | null);
+  autoCreated?: boolean;
   description?: string;
   evidence?: Array<IncidentEvidenceInput>;
   severity: IncidentSeverity;

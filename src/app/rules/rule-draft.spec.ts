@@ -183,4 +183,24 @@ describe('rule draft', () => {
     expect(rules(withoutRule(two, name))['conditions'].map((r) => r['name'])).toEqual(['another']);
     expect(withoutRule(config, name)).toEqual(HOTEL);
   });
+
+  it('round-trips server-side alerting configuration on a rule', () => {
+    const { config, name } = withRule(HOTEL, {
+      ...QUIET,
+      alertEnabled: true,
+      alertSeverity: 'critical',
+      alertForMinutes: '10',
+      alertRecoveryMinutes: '3',
+      alertAutoIncident: true,
+    });
+    const back = draftOf(config, 'daily', name)!;
+    expect(back.alertEnabled).toBe(true);
+    expect(back.alertSeverity).toBe('critical');
+    expect(back.alertForMinutes).toBe('10');
+    expect(back.alertRecoveryMinutes).toBe('3');
+    expect(back.alertAutoIncident).toBe(true);
+
+    const disabled = withRule(config, { ...back, alertEnabled: false }).config;
+    expect(draftOf(disabled, 'daily', name)?.alertEnabled).toBe(false);
+  });
 });

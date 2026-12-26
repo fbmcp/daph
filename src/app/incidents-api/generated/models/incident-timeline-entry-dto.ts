@@ -4,7 +4,7 @@
 import { TimelineEntryKind } from '../models/timeline-entry-kind';
 export interface IncidentTimelineEntryDto {
   authorName: string;
-  authorUserId?: string | null;
+  authorUserId?: (string | null);
   body: string;
   createdAt: string;
   id: string;

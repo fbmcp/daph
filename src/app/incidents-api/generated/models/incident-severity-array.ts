@@ -6,4 +6,9 @@ import { IncidentSeverity } from './incident-severity';
 /**
  * Each possible value of `IncidentSeverity`
  */
-export const INCIDENT_SEVERITY: IncidentSeverity[] = ['critical', 'high', 'medium', 'low'];
+export const INCIDENT_SEVERITY: IncidentSeverity[] = [
+  'critical',
+  'high',
+  'medium',
+  'low'
+];

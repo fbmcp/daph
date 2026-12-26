@@ -36,10 +36,12 @@ export function settingsGroups(a: SettingsAccess, words: Words): SettingsGroup[]
     { path: 'workflows', label: cap(words.workflows) },
     { path: 'groups', label: 'Groups' },
     { path: 'runs', label: cap(words.runs) },
+    ...(a.operator ? [{ path: 'hygiene', label: 'Data hygiene' }] : []),
     ...(a.sandbox ? [{ path: 'sandbox', label: cap(words.sandbox) }] : []),
   ];
   const detection = [
     { path: 'detection', label: 'Attention and limits' },
+    ...(a.operator ? [{ path: 'alerting', label: 'Alerting & notifications' }] : []),
     ...(a.incidents && a.admin ? [{ path: 'incidents', label: 'Incident management' }] : []),
   ];
   const reports = [{ path: 'reports', label: 'Automatic reports' }];

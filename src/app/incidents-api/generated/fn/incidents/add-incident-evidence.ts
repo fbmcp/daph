@@ -12,26 +12,23 @@ import { IncidentEvidenceInput } from '../../models/incident-evidence-input';
 
 export interface AddIncidentEvidence$Params {
   id: string;
-  body: IncidentEvidenceInput;
+      body: IncidentEvidenceInput
 }
 
-export function addIncidentEvidence(
-  http: HttpClient,
-  rootUrl: string,
-  params: AddIncidentEvidence$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<IncidentEvidenceDto>> {
+export function addIncidentEvidence(http: HttpClient, rootUrl: string, params: AddIncidentEvidence$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentEvidenceDto>> {
   const rb = new RequestBuilder(rootUrl, addIncidentEvidence.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentEvidenceDto>;
-    }),
+    })
   );
 }
 

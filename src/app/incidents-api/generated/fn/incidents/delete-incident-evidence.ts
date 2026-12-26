@@ -7,28 +7,26 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+
 export interface DeleteIncidentEvidence$Params {
   id: string;
   evidenceId: string;
 }
 
-export function deleteIncidentEvidence(
-  http: HttpClient,
-  rootUrl: string,
-  params: DeleteIncidentEvidence$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<void>> {
+export function deleteIncidentEvidence(http: HttpClient, rootUrl: string, params: DeleteIncidentEvidence$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, deleteIncidentEvidence.PATH, 'delete');
   if (params) {
     rb.path('id', params.id, {});
     rb.path('evidenceId', params.evidenceId, {});
   }
 
-  return http.request(rb.build({ responseType: 'text', accept: '*/*', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'text', accept: '*/*', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return (r as HttpResponse<any>).clone({ body: undefined }) as StrictHttpResponse<void>;
-    }),
+    })
   );
 }
 

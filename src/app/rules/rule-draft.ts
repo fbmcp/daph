@@ -71,6 +71,13 @@ export interface RuleDraft {
   lateTone: Tone;
   /** A number compared between the two events; '' for none. */
   change: string;
+
+  // Server-side alerting (optional).
+  alertEnabled: boolean;
+  alertSeverity: 'critical' | 'warning' | 'info';
+  alertForMinutes: string;
+  alertRecoveryMinutes: string;
+  alertAutoIncident: boolean;
 }
 
 const NO_STEP: StepDraft = { field: '', op: 'contains', text: '' };
@@ -113,6 +120,11 @@ export function newDraft(kind: RuleKind, workflow: string): RuleDraft {
     lateLabel: '',
     lateTone: 'neutral',
     change: '',
+    alertEnabled: false,
+    alertSeverity: 'warning',
+    alertForMinutes: '5',
+    alertRecoveryMinutes: '2',
+    alertAutoIncident: false,
   };
 }
 
@@ -276,6 +288,8 @@ export function draftOf(config: JsonObject, workflow: string, name: string): Rul
   const completed = obj(outcomes['completed']);
   const timeout = obj(outcomes['timeout']);
   const impact = obj(display['impact']);
+  const alertCfg = obj(r['alert']);
+  const alertSev = alertCfg['severity'];
   const d: RuleDraft = {
     ...newDraft(kind, workflow),
     name,
@@ -287,6 +301,20 @@ export function draftOf(config: JsonObject, workflow: string, name: string): Rul
     completedTone: tone(completed['tone'], 'neutral'),
     layout: str(display['layout']),
     show: str(display['show']) || 'always',
+    alertEnabled: alertCfg['enabled'] === true,
+    alertSeverity:
+      alertSev === 'critical' || alertSev === 'warning' || alertSev === 'info'
+        ? alertSev
+        : 'warning',
+    alertForMinutes:
+      typeof alertCfg['forDurationSec'] === 'number'
+        ? String(Math.max(0, Math.round(alertCfg['forDurationSec'] / 60)))
+        : '5',
+    alertRecoveryMinutes:
+      typeof alertCfg['recoverySec'] === 'number'
+        ? String(Math.max(0, Math.round(alertCfg['recoverySec'] / 60)))
+        : '2',
+    alertAutoIncident: alertCfg['autoIncident'] === true,
   };
   if (kind === 'condition') {
     const start = obj(r['start']);
@@ -501,6 +529,20 @@ export function ruleJson(d: RuleDraft, name: string, fields: RuleFields, stored?
   }
   display['outcomes'] = outcomes;
   r['display'] = display;
+  if (d.alertEnabled) {
+    const forMin = Math.max(0, parsed(d.alertForMinutes) ?? 5);
+    const recMin = Math.max(0, parsed(d.alertRecoveryMinutes) ?? 2);
+    r['alert'] = {
+      ...obj(r['alert']),
+      enabled: true,
+      severity: d.alertSeverity,
+      forDurationSec: Math.round(forMin * 60),
+      recoverySec: Math.round(recMin * 60),
+      autoIncident: d.alertAutoIncident,
+    };
+  } else {
+    delete r['alert'];
+  }
   return r;
 }
 

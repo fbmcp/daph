@@ -16,6 +16,7 @@ import { DataClock } from '../core/data-clock';
 import { Me } from '../core/me';
 import { RequestCache } from '../data/request-cache';
 import { AgentsRepository } from '../data/agents.repository';
+import { AlertsRepository } from '../data/alerts.repository';
 import { IncidentsRepository } from '../data/incidents.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { IncidentCreator } from '../incidents/incident-creator';
@@ -69,6 +70,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly ruleEditor = inject(RuleEditor);
   private readonly incidentCreator = inject(IncidentCreator);
   private readonly incidentsRepo = inject(IncidentsRepository);
+  private readonly alertsRepo = inject(AlertsRepository, { optional: true });
   private readonly runsRepo = inject(RunsRepository);
   private readonly agentsRepo = inject(AgentsRepository);
 
@@ -137,6 +139,19 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     loader: ({ params }) => this.incidentsRepo.summary(params).catch(() => null),
   });
   readonly openIncidentsCount = computed(() => this.incidentSummary.value()?.openCount ?? 0);
+  readonly hasAlerts = computed(() => this.active()?.preset === 'monitoring');
+  private readonly alertSummary = resource({
+    params: () => (this.hasAlerts() && this.alertsRepo ? this.active()?.slug : undefined),
+    loader: ({ params }) =>
+      this.alertsRepo!
+        .summary(params)
+        .then((rows) => rows[0] ?? null)
+        .catch(() => null),
+  });
+  readonly firingAlertsCount = computed(() => {
+    const s = this.alertSummary.value();
+    return s ? s.firingCritical + s.firingWarning + s.firingInfo : 0;
+  });
   readonly uploadStatus = resource({ loader: () => this.repo.portalUploadStatus() });
   private readonly slug = computed(() => this.state().slug);
 

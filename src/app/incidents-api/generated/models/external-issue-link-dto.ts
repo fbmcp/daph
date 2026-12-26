@@ -7,10 +7,10 @@ export interface ExternalIssueLinkDto {
   bridgeId: string;
   externalId: string;
   externalKey: string;
-  externalStatusRaw?: string | null;
-  externalUrl: string | null;
-  lastSyncError?: string | null;
-  lastSyncedAt: string | null;
+  externalStatusRaw?: (string | null);
+  externalUrl: (string | null);
+  lastSyncError?: (string | null);
+  lastSyncedAt: (string | null);
   provider: BridgeProvider;
   syncState: SyncState;
 }

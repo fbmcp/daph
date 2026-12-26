@@ -12,5 +12,5 @@ export const INCIDENT_STATUS: IncidentStatus[] = [
   'investigating',
   'mitigated',
   'resolved',
-  'closed',
+  'closed'
 ];

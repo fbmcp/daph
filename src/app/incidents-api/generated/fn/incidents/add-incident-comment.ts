@@ -12,26 +12,23 @@ import { IncidentTimelineEntryDto } from '../../models/incident-timeline-entry-d
 
 export interface AddIncidentComment$Params {
   id: string;
-  body: IncidentCommentInput;
+      body: IncidentCommentInput
 }
 
-export function addIncidentComment(
-  http: HttpClient,
-  rootUrl: string,
-  params: AddIncidentComment$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<IncidentTimelineEntryDto>> {
+export function addIncidentComment(http: HttpClient, rootUrl: string, params: AddIncidentComment$Params, context?: HttpContext): Observable<StrictHttpResponse<IncidentTimelineEntryDto>> {
   const rb = new RequestBuilder(rootUrl, addIncidentComment.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<IncidentTimelineEntryDto>;
-    }),
+    })
   );
 }
 

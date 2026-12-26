@@ -11,25 +11,22 @@ import { BridgeConnectionDto } from '../../models/bridge-connection-dto';
 import { BridgeConnectionInput } from '../../models/bridge-connection-input';
 
 export interface CreateBridge$Params {
-  body: BridgeConnectionInput;
+      body: BridgeConnectionInput
 }
 
-export function createBridge(
-  http: HttpClient,
-  rootUrl: string,
-  params: CreateBridge$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<BridgeConnectionDto>> {
+export function createBridge(http: HttpClient, rootUrl: string, params: CreateBridge$Params, context?: HttpContext): Observable<StrictHttpResponse<BridgeConnectionDto>> {
   const rb = new RequestBuilder(rootUrl, createBridge.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<BridgeConnectionDto>;
-    }),
+    })
   );
 }
 

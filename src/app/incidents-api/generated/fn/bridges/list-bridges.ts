@@ -9,23 +9,21 @@ import { RequestBuilder } from '../../request-builder';
 
 import { BridgeConnectionDto } from '../../models/bridge-connection-dto';
 
-export interface ListBridges$Params {}
+export interface ListBridges$Params {
+}
 
-export function listBridges(
-  http: HttpClient,
-  rootUrl: string,
-  params?: ListBridges$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<BridgeConnectionDto>>> {
+export function listBridges(http: HttpClient, rootUrl: string, params?: ListBridges$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<BridgeConnectionDto>>> {
   const rb = new RequestBuilder(rootUrl, listBridges.PATH, 'get');
   if (params) {
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<BridgeConnectionDto>>;
-    }),
+    })
   );
 }
 

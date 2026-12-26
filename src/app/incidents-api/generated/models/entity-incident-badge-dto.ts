@@ -5,7 +5,7 @@ import { IncidentSeverity } from '../models/incident-severity';
 import { IncidentStatus } from '../models/incident-status';
 export interface EntityIncidentBadgeDto {
   entity: string;
-  externalKey?: string | null;
+  externalKey?: (string | null);
   incidentId: string;
   key: string;
   severity: IncidentSeverity;

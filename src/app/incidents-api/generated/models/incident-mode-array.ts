@@ -6,4 +6,8 @@ import { IncidentMode } from './incident-mode';
 /**
  * Each possible value of `IncidentMode`
  */
-export const INCIDENT_MODE: IncidentMode[] = ['disabled', 'native', 'bridged'];
+export const INCIDENT_MODE: IncidentMode[] = [
+  'disabled',
+  'native',
+  'bridged'
+];

@@ -27,6 +27,11 @@ import { RuleForm } from '../rules/rule-form';
 import { AiChat } from '../ai/ai-chat';
 import { AreaMap } from '../homes/area-map';
 import { MarketHomes } from '../homes/market-homes';
+import { AlertDetail } from '../alerts/alert-detail';
+import { AlertsList } from '../alerts/alerts-list';
+import { TopologyPage } from '../topology/topology-page';
+import { TraceDetail } from '../traces/trace-detail';
+import { TracesPage } from '../traces/traces-page';
 import { IncidentCreateDialog } from '../incidents/incident-create-dialog';
 import { IncidentDetail } from '../incidents/incident-detail';
 import { IncidentsList } from '../incidents/incidents-list';
@@ -52,6 +57,11 @@ import { IncidentsList } from '../incidents/incidents-list';
     AiChat,
     MarketHomes,
     AreaMap,
+    AlertsList,
+    AlertDetail,
+    TracesPage,
+    TraceDetail,
+    TopologyPage,
     IncidentsList,
     IncidentDetail,
     IncidentCreateDialog,
@@ -113,15 +123,33 @@ import { IncidentsList } from '../incidents/incidents-list';
                 }
               </nav>
             }
-            @if (hasIncidents()) {
+            @if (hasAlerts() || hasIncidents()) {
               <nav class="sub-nav sectors" aria-label="Workspace sectors">
-                <a [routerLink]="['/w', ws.slug]" [class.on]="!inIncidents()">Analytics</a>
-                <a [routerLink]="['/w', ws.slug, 'incidents']" [class.on]="inIncidents()">
-                  Incidents
-                  @if (openIncidentsCount() > 0) {
-                    <span class="inc-badge">{{ openIncidentsCount() }}</span>
-                  }
-                </a>
+                <a
+                  [routerLink]="['/w', ws.slug]"
+                  [class.on]="!inAlerts() && !inTraces() && !inTopology() && !inIncidents()"
+                  >Analytics</a
+                >
+                @if (hasAlerts()) {
+                  <a [routerLink]="['/w', ws.slug, 'alerts']" [class.on]="inAlerts()">
+                    Alerts
+                    @if (firingAlertsCount() > 0) {
+                      <span class="inc-badge">{{ firingAlertsCount() }}</span>
+                    }
+                  </a>
+                  <a [routerLink]="['/w', ws.slug, 'traces']" [class.on]="inTraces()">Traces</a>
+                  <a [routerLink]="['/w', ws.slug, 'topology']" [class.on]="inTopology()"
+                    >Topology</a
+                  >
+                }
+                @if (hasIncidents()) {
+                  <a [routerLink]="['/w', ws.slug, 'incidents']" [class.on]="inIncidents()">
+                    Incidents
+                    @if (openIncidentsCount() > 0) {
+                      <span class="inc-badge">{{ openIncidentsCount() }}</span>
+                    }
+                  </a>
+                }
               </nav>
             }
             @if (ownHouses) {
@@ -198,6 +226,16 @@ import { IncidentsList } from '../incidents/incidents-list';
             </section>
           } @else if (inMap()) {
             <app-area-map [place]="mapCity(ws)" />
+          } @else if (mode() === 'alerts') {
+            <app-alerts-list [workspace]="ws.slug" />
+          } @else if (mode() === 'alert') {
+            <app-alert-detail [workspace]="ws.slug" [alertId]="alertId() ?? ''" />
+          } @else if (mode() === 'traces') {
+            <app-traces-page [workspace]="ws.slug" />
+          } @else if (mode() === 'trace') {
+            <app-trace-detail [workspace]="ws.slug" [traceId]="traceId() ?? ''" />
+          } @else if (mode() === 'topology') {
+            <app-topology-page [workspace]="ws.slug" />
           } @else if (inIncidents() && !hasIncidents()) {
             <section class="panel missing">
               <h2>Incident management is not enabled here</h2>
@@ -437,8 +475,23 @@ export class WorkspaceShell implements OnChanges {
 
   /** Route param `:workspace` slug. */
   readonly workspace = input.required<string>();
-  /** Route data `mode`: `'dashboard'` (default), `'homes'`, `'map'`, or incidents (`'incidents'`, `'incident'`). */
-  readonly mode = input<'dashboard' | 'homes' | 'map' | 'incidents' | 'incident'>('dashboard');
+  /** Route data `mode`: `'dashboard'` (default), `'homes'`, `'map'`, alerts (`'alerts'`, `'alert'`), or incidents (`'incidents'`, `'incident'`). */
+  readonly mode = input<
+    | 'dashboard'
+    | 'homes'
+    | 'map'
+    | 'alerts'
+    | 'alert'
+    | 'traces'
+    | 'trace'
+    | 'topology'
+    | 'incidents'
+    | 'incident'
+  >('dashboard');
+  /** Route param `:alertId`, on an alert's page. */
+  readonly alertId = input<string | undefined>(undefined);
+  /** Route param `:traceId`, on a trace's waterfall page. */
+  readonly traceId = input<string | undefined>(undefined);
   /** Route param `:incidentId`, on an incident's page. */
   readonly incidentId = input<string | undefined>(undefined);
   /** Query params for the incidents list filter. */
@@ -480,13 +533,28 @@ export class WorkspaceShell implements OnChanges {
   });
   protected readonly inHomes = computed(() => this.tab() === 'homes');
   protected readonly inMap = computed(() => this.tab() === 'map');
+  protected readonly hasAlerts = this.bloc.hasAlerts;
+  protected readonly firingAlertsCount = this.bloc.firingAlertsCount;
+  protected readonly inAlerts = computed(
+    () => this.mode() === 'alerts' || this.mode() === 'alert',
+  );
+  protected readonly inTraces = computed(
+    () => this.mode() === 'traces' || this.mode() === 'trace',
+  );
+  protected readonly inTopology = computed(() => this.mode() === 'topology');
   protected readonly hasIncidents = this.bloc.hasIncidents;
   protected readonly openIncidentsCount = this.bloc.openIncidentsCount;
   protected readonly inIncidents = computed(
     () => this.mode() === 'incidents' || this.mode() === 'incident',
   );
   protected readonly inSecondarySector = computed(
-    () => this.inHomes() || this.inMap() || this.inIncidents(),
+    () =>
+      this.inHomes() ||
+      this.inMap() ||
+      this.inAlerts() ||
+      this.inTraces() ||
+      this.inTopology() ||
+      this.inIncidents(),
   );
 
   protected readonly ruleTask = this.bloc.ruleTask;

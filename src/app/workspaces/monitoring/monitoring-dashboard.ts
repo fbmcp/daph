@@ -12,9 +12,11 @@ import { WorkflowPicker } from '../../workflow-picker/workflow-picker';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { FleetGrid } from '../../ui/widgets/fleet-grid';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
+import { LogPatternsPanel } from '../../ui/widgets/log-patterns-panel';
 import { MlAttributionCard } from '../../ui/widgets/ml-attribution-card';
 import { MlRiskTable } from '../../ui/widgets/ml-risk-table';
 import { MlTimelineInsights } from '../../ui/widgets/ml-timeline-insights';
+import { PowerQueryBar } from '../../ui/widgets/power-query-bar';
 import { VerdictBanner } from '../../ui/widgets/verdict-banner';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { GroupFilter } from '../shared/group-filter';
@@ -43,6 +45,8 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
     TimeChart,
     FleetGrid,
     FacetPanel,
+    LogPatternsPanel,
+    PowerQueryBar,
     RuleSections,
     GroupFilter,
     RowsTable,
@@ -87,6 +91,13 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           (selectedChange)="bloc.add({ type: 'workflowsPicked', workflows: $event })"
         />
       </app-drill-breadcrumb-bar>
+      <app-power-query-bar
+        [value]="bloc.powerQueryValue()"
+        [fields]="bloc.powerQueryFields()"
+        [aiEnabled]="ai()"
+        (submitted)="bloc.add({ type: 'powerQuerySubmitted', raw: $event })"
+        (nlAsk)="bloc.add({ type: 'powerQueryNlAsked', question: $event })"
+      />
     </div>
 
     @if (bloc.failed()) {
@@ -175,14 +186,69 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             Log
           </button>
         </div>
+        <button
+          type="button"
+          class="btn ghost small"
+          [class.on]="bloc.showMarkers()"
+          title="Show deployment and change markers on the timeline"
+          (click)="bloc.add({ type: 'markersToggled' })"
+        >
+          Markers
+          @if (bloc.changeMarkers().length) {
+            ({{ bloc.changeMarkers().length }})
+          }
+        </button>
+        @if (bloc.canMarkChange()) {
+          <button
+            type="button"
+            class="btn ghost small"
+            (click)="bloc.add({ type: 'markFormToggled', open: !bloc.markFormOpen() })"
+          >
+            + Mark change
+          </button>
+        }
         <app-look [look]="bloc.looks().timeline" />
       </header>
+      @if (bloc.markFormOpen()) {
+        <form
+          class="change-bar"
+          (submit)="
+            $event.preventDefault();
+            submitChange(chgKind.value, chgTitle.value, chgVer.value);
+            chgTitle.value = '';
+            chgVer.value = ''
+          "
+        >
+          <select #chgKind aria-label="Change kind">
+            <option value="deploy">Deploy</option>
+            <option value="config">Config</option>
+            <option value="incident">Incident</option>
+            <option value="annotation">Annotation</option>
+          </select>
+          <input #chgTitle type="text" placeholder="What changed? (e.g. v2.14.0 rollout)" required />
+          <input #chgVer type="text" placeholder="Version (optional)" />
+          <button type="submit" class="btn primary small" [disabled]="bloc.markSaving()">
+            Save marker
+          </button>
+          <button
+            type="button"
+            class="btn ghost small"
+            (click)="bloc.add({ type: 'markFormToggled', open: false })"
+          >
+            Cancel
+          </button>
+          @if (bloc.markError(); as err) {
+            <span class="err">{{ err }}</span>
+          }
+        </form>
+      }
       <div class="surface chart-surface">
         @if (bloc.timeline(); as td) {
           <app-time-chart
             [data]="td"
             [scale]="bloc.ui().scale"
             [legend]="true"
+            [markers]="bloc.changeMarkers()"
             (bucketClick)="bloc.add({ type: 'rangePicked', from: $event.from, to: $event.to })"
             (rangeSelect)="bloc.add({ type: 'rangePicked', from: $event.from, to: $event.to })"
           />
@@ -226,6 +292,15 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
           >
             Categories
           </button>
+          <button
+            type="button"
+            role="tab"
+            [class.on]="bloc.ui().breakdown === 'patterns'"
+            [attr.aria-selected]="bloc.ui().breakdown === 'patterns'"
+            (click)="bloc.add({ type: 'breakdownTabPicked', tab: 'patterns' })"
+          >
+            Patterns
+          </button>
         </div>
         @if (bloc.ui().breakdown === 'fleet') {
           <app-look [look]="bloc.looks().fleet" />
@@ -255,6 +330,14 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             (pick)="bloc.add({ type: 'sourceToggled', source: $event })"
             (openIncident)="bloc.add({ type: 'fleetIncidentOpened', card: $event })"
             (viewIncident)="bloc.add({ type: 'incidentViewed', incidentId: $event })"
+          />
+        }
+        @case ('patterns') {
+          <app-log-patterns-panel
+            [totalLines]="bloc.logPatterns().totalLines"
+            [clusters]="bloc.logPatterns().clusters"
+            [loading]="bloc.logPatternsLoading()"
+            (picked)="bloc.add({ type: 'patternPicked', cluster: $event })"
           />
         }
         @case ('categories') {
@@ -370,6 +453,25 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
       gap: var(--sp-2);
       flex-wrap: wrap;
     }
+    .change-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+      padding: var(--sp-3);
+      margin-bottom: var(--sp-3);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--bg-2);
+    }
+    .change-bar input[type='text'] {
+      min-width: 180px;
+      flex: 1 1 200px;
+    }
+    .change-bar .err {
+      color: var(--danger);
+      font-size: var(--fs-xs);
+    }
     .breakdown {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -438,6 +540,7 @@ export class MonitoringDashboard implements OnChanges {
   protected readonly breakdownHint: Record<BreakdownTab, string> = {
     fleet: 'Each card is one source with its recent days. Click one to isolate it.',
     categories: 'Which values carry the events. Click a value to filter everything.',
+    patterns: 'Repeated log lines clustered into templates, highlighting new or spiking patterns.',
   };
 
   readonly workspace = input.required<WorkspaceDef>();
@@ -447,5 +550,16 @@ export class MonitoringDashboard implements OnChanges {
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', workspace: this.workspace(), config: this.config() });
+  }
+
+  protected submitChange(kind: string, title: string, version: string): void {
+    const clean = title.trim();
+    if (!clean) return;
+    this.bloc.add({
+      type: 'changeMarked',
+      kind: (kind as 'deploy' | 'config' | 'incident' | 'annotation') || 'deploy',
+      title: clean,
+      version: version.trim() || undefined,
+    });
   }
 }

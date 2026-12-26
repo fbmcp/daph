@@ -3,13 +3,13 @@
 
 import { EvidenceKind } from '../models/evidence-kind';
 export interface IncidentEvidenceInput {
-  deepLinkQuery?: string | null;
-  entity?: string | null;
+  deepLinkQuery?: (string | null);
+  entity?: (string | null);
   kind: EvidenceKind;
-  recordId?: string | null;
-  ruleId?: string | null;
+  recordId?: (string | null);
+  ruleId?: (string | null);
   summary: string;
-  timeFrom?: string | null;
-  timeTo?: string | null;
-  workflowId?: string | null;
+  timeFrom?: (string | null);
+  timeTo?: (string | null);
+  workflowId?: (string | null);
 }

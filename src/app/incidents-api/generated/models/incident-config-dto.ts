@@ -4,10 +4,10 @@
 import { BridgeProvider } from '../models/bridge-provider';
 import { IncidentMode } from '../models/incident-mode';
 export interface IncidentConfigDto {
-  defaultBridgeId: string | null;
-  defaultBridgeName: string | null;
-  defaultBridgeProvider: BridgeProvider | null;
+  defaultBridgeId: (string | null);
+  defaultBridgeName: (string | null);
+  defaultBridgeProvider: (BridgeProvider | null);
   enabled: boolean;
   mode: IncidentMode;
-  workspaceSlug: string | null;
+  workspaceSlug: (string | null);
 }
