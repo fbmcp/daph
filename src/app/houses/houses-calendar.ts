@@ -144,7 +144,7 @@ const DELETE_WHAT = {
                   <a
                     class="name"
                     [routerLink]="['/houses', h.house.id]"
-                    [queryParams]="{ tab: 'bookings' }"
+                    [queryParams]="{ tab: 'calendar' }"
                     [title]="h.house.name"
                     ><span>{{ h.house.name }}</span></a
                   >

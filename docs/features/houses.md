@@ -63,18 +63,21 @@ Archived houses are listed under the cards and left out of every figure.
 
 ## A house's page
 
-`/houses/{id}` has a header with Edit, Archive (or Restore) and Delete, the house's headline figures, and four
-tabs. The tab is in the address (`?tab=bookings`), so a link opens the same view.
+`/houses/{id}` has a header with Edit, Archive (or Restore) and Delete, the house's headline figures, and its
+tabs. It opens on the overview. Another tab is in the address (`?tab=calendar`), so a link opens the same view.
 
 - **Overview**: the 12 months of money, what is coming up, the **ROI** with the amounts behind it, the notes, and the
   **market** (below).
-- **Bookings**: short stays and tenants, on one calendar. A night has one holder: a booking that is not cancelled and
-  a tenancy may not overlap, so a house can be a short let in summer and a long let in winter. **List** shows the
-  tenants and then the bookings, newest first; **Calendar** shows a month, Monday first, with each stay drawn over its
-  nights (the day it ends stays free) and the price of each night. Click a free day to add a booking from it (in a long
-  let, a tenant), or a stay to see its [details](#a-stays-details). Tentative bookings are dashed, cancelled ones struck through and
-  tenancies grey. The calendar opens on the month of the data's today; the choice of view
-  and month stays on the page and is not in the address.
+- **Calendar**: a month of this house only, Monday first, with each booking and tenancy drawn over its nights (the day it
+  ends stays free) and the price of each night. Click a free day to add a booking from it (in a long let, a tenant), or a
+  stay to see its [details](#a-stays-details). Tentative bookings are dashed, cancelled ones struck through and tenancies
+  grey. It opens on the month of the data's today; the month stays while the tabs change and is not in the address. When
+  the bookings or the tenants cannot be read, it says so and offers **Try again**, because an empty month would look free.
+  - **Set prices** gives the nights of a range a price, a shortest stay or both: every night, only Friday and Saturday
+    nights, or only the others. An empty field stays as it is; a
+    checkbox takes the nights back to the usual price and stay. Own prices are bold in the calendar.
+- **Bookings**: the list of the tenants, then of the bookings, newest first. A list that cannot be read says so and offers **Try again**. A night has one holder: a booking that is not
+  cancelled and a tenancy may not overlap, so a house can be a short let in summer and a long let in winter.
   - **A booking from a platform** (Airbnb or Booking.com) belongs to that platform. Its form shows everything,
     with the guest's contact, but only the notes can change; a link opens the platform for the rest. When a platform sold a night
     that was already taken, both stays say **double booked** and turn red in the calendar.
@@ -82,9 +85,6 @@ tabs. The tab is in the address (`?tab=bookings`), so a link opens the same view
     **Mark paid** takes the oldest unpaid rent and adds it to the money tab with today's date; edit it there if another
     amount or day is right. Deleting that entry makes the rent unpaid again. Rent is asked for from the month the
     tenancy was added here, never for earlier months.
-  - **Set prices** gives the nights of a range a price, a shortest stay or both: every night, only Friday and Saturday
-    nights, or only the others. An empty field stays as it is; a
-    checkbox takes the nights back to the usual price and stay. Own prices are bold in the calendar.
 - **Platforms**: the house on Airbnb and Booking.com. The tab is there when the installation can sell on platforms and
   the house is a short let (or is on them already).
   - Guests who wait for an answer come first, with **Accept** and **Decline**. A yes is not possible while the nights are
@@ -181,7 +181,7 @@ or a **Month** (31 days). The arrows move by one or four weeks, so some days sta
 
 - A stay is drawn from the middle of the day it starts to the middle of the day it ends, so a departure and an arrival on
   one day both show. It says the guest and the platform. Cancelled bookings are left out.
-- A click on a stay opens its details over the calendar.
+- A click on a stay opens its details over the calendar; a click on a house's name opens that house's own calendar.
 - A click on a free day adds a booking from it (in a long let, a tenant). **+ Add a booking** and **+ Add a tenant** ask for
   the house. A new tenant starts with the house's usual rent.
 - While other days are read, the old ones stay, dimmed.

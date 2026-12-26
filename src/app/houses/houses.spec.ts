@@ -419,7 +419,10 @@ describe('the return', () => {
 
   it('has another name without costs, and leaves out what was not entered', async () => {
     const bare = { ...roi, costs: 0, net: 13_000, rate: 0.0813, mortgage: 0 };
-    const { el } = await open(HouseDetail, pages(withRoi(bare)), { houseId: 'h1' });
+    const { el } = await open(HouseDetail, pages(withRoi(bare)), {
+      houseId: 'h1',
+      tab: 'overview',
+    });
     expect(el.textContent).toContain('8.1% ROI before costs');
     const rows = [...el.querySelectorAll('.roi dt')].map((x) => x.textContent!.trim());
     expect(rows).toEqual(['Income', 'Purchase price']);
@@ -628,14 +631,13 @@ describe('the bookings calendar', () => {
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
         [crud.listBookings, () => [booking]],
+        [crud.listTenancies, () => []],
         [crud.listMaintenance, () => []],
         [crud.listLedger, () => []],
         [crud.deleteBooking, () => undefined],
       ],
-      { houseId: 'h1', tab: 'bookings' },
+      { houseId: 'h1', tab: 'calendar' },
     );
-    button('Calendar').click();
-    await settle(fixture);
     // The month of the data clock (15 March), not of the real today.
     expect(el.querySelector('app-booking-calendar h3')!.textContent).toContain('2026');
     expect(el.querySelectorAll('.stay').length).toBe(2);
@@ -815,12 +817,13 @@ describe('tenants and prices', () => {
   });
 
   it('shows tenants and prices in the calendar, and reads the prices of its days only then', async () => {
-    const { el, calls, button, fixture } = await open(HouseDetail, page(), {
+    const { el, calls, fixture } = await open(HouseDetail, page(), {
       houseId: 'h1',
       tab: 'bookings',
     });
     expect(calls.some((c) => c.fn === crud.listPrices)).toBe(false);
-    button('Calendar').click();
+    expect(el.querySelector('app-booking-calendar')).toBeNull();
+    fixture.componentRef.setInput('tab', 'calendar');
     await settle(fixture);
     expect(calls.find((c) => c.fn === crud.listPrices)!.params).toEqual({
       houseId: 'h1',
@@ -851,10 +854,8 @@ describe('tenants and prices', () => {
           },
         ],
       ]),
-      { houseId: 'h1', tab: 'bookings' },
+      { houseId: 'h1', tab: 'calendar' },
     );
-    button('Calendar').click();
-    await settle(fixture);
     button('Set prices').click();
     await settle(fixture);
     set(el, 'First night', '2026-04-01');
@@ -883,14 +884,22 @@ describe('tenants and prices', () => {
     expect(el.querySelector('.problem')!.textContent).toContain('These nights overlap Ada.');
   });
 
+  it('opens on the overview, and so does a link to a tab the house does not have', async () => {
+    for (const tab of [undefined, 'nothing']) {
+      const { el, calls } = await open(HouseDetail, page(), { houseId: 'h1', tab });
+      expect(el.querySelector('.tabs a.on')!.textContent).toContain('Overview');
+      expect(el.querySelector('app-money-chart')).not.toBeNull();
+      expect(calls.some((c) => c.fn === crud.listPrices)).toBe(false);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('adds a tenant from a free day of a long let', async () => {
     const { el, button, fixture } = await open(
       HouseDetail,
       page([[crud.getHouse, () => ({ ...house, rentalMode: 'long-let', monthlyRent: 950 })]]),
-      { houseId: 'h1', tab: 'bookings' },
+      { houseId: 'h1', tab: 'calendar' },
     );
-    button('Calendar').click();
-    await settle(fixture);
     (el.querySelector('.day[data-day="2026-03-10"]') as HTMLButtonElement).click();
     await settle(fixture);
     expect(el.querySelector('form h2')!.textContent).toContain('Add a tenant');
@@ -934,7 +943,70 @@ describe('when fbmcp-crud fails', () => {
       { houseId: 'h1', tab: 'bookings' },
     );
     expect(el.querySelector('h1')!.textContent).toContain('Seaside flat');
+    expect(el.querySelector('.error-box')!.textContent).toContain('bookings and tenants could not');
+    expect(el.textContent).not.toContain('No bookings yet.');
+  });
+
+  it('the bookings tab keeps the tenants when only the bookings fail, and tries again', async () => {
+    let down = true;
+    const { el, button, fixture } = await open(
+      HouseDetail,
+      [
+        [crud.getHouse, () => house],
+        [crud.getHouseSummary, () => summary()],
+        [
+          crud.listBookings,
+          () => {
+            if (down) throw new HttpErrorResponse({ status: 503 });
+            return [];
+          },
+        ],
+        [crud.listTenancies, () => [tenancy]],
+        [crud.listMaintenance, () => []],
+        [crud.listLedger, () => []],
+      ],
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    expect(el.querySelector('.error-box')!.textContent).toContain('The bookings could not be');
+    expect(el.querySelector('.tenants')!.textContent).toContain('Grace Hopper');
+    expect(el.textContent).not.toContain('No bookings yet.');
+
+    down = false;
+    button('Try again').click();
+    await settle(fixture);
+    expect(el.querySelector('.error-box')).toBeNull();
     expect(el.textContent).toContain('No bookings yet.');
+  });
+
+  it('a calendar that cannot read its stays says so instead of showing free nights', async () => {
+    let down = true;
+    const { el, button, fixture } = await open(
+      HouseDetail,
+      [
+        [crud.getHouse, () => house],
+        [crud.getHouseSummary, () => summary()],
+        [crud.listBookings, () => [booking]],
+        [
+          crud.listTenancies,
+          () => {
+            if (down) throw new HttpErrorResponse({ status: 503 });
+            return [tenancy];
+          },
+        ],
+        [crud.listMaintenance, () => []],
+        [crud.listLedger, () => []],
+        [crud.listPrices, () => []],
+      ],
+      { houseId: 'h1', tab: 'calendar' },
+    );
+    expect(el.querySelector('.error-box')!.textContent).toContain('could not be loaded');
+    expect(el.querySelector('app-booking-calendar')).toBeNull();
+
+    down = false;
+    button('Try again').click();
+    await settle(fixture);
+    expect(el.querySelector('.error-box')).toBeNull();
+    expect(el.querySelector('.stay.tenancy')).not.toBeNull();
   });
 
   it('My houses offers to try again', async () => {

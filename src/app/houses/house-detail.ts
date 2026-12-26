@@ -11,6 +11,7 @@ import {
   OnChanges,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type { House, MaintenanceTask } from '../data/models/houses';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
@@ -45,19 +46,16 @@ import { clashesWith, platformForm, stayHead, StayRecord } from './stay';
 import { StayDetails } from './stay-details';
 import { UpcomingList } from './upcoming-list';
 
-export type HouseTab = 'overview' | 'bookings' | 'platforms' | 'maintenance' | 'money';
+export type HouseTab = 'overview' | 'calendar' | 'bookings' | 'platforms' | 'maintenance' | 'money';
 const TABS: { id: HouseTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'calendar', label: 'Calendar' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'platforms', label: 'Platforms' },
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'money', label: 'Money' },
 ];
 
-const BOOKING_VIEWS = [
-  { id: 'list', label: 'List' },
-  { id: 'calendar', label: 'Calendar' },
-] as const;
 const DELETE_WHAT: Record<EditorKind, string> = {
   house: 'this house',
   booking: 'this booking',
@@ -73,6 +71,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HouseDetailBloc, HousePlatformsBloc],
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     KpiRibbon,
     MoneyChart,
@@ -332,45 +331,22 @@ const DELETE_WHAT: Record<EditorKind, string> = {
             }
           }
 
-          @case ('bookings') {
+          @case ('calendar') {
             <section class="block">
               <div class="block-head">
-                <h2>Bookings and tenants</h2>
+                <h2>Calendar</h2>
                 <div class="actions">
-                  <div class="seg" role="group" aria-label="Show bookings as">
-                    @for (v of bookingViews; track v.id) {
-                      <button
-                        type="button"
-                        [class.on]="bloc.state().bookingsView === v.id"
-                        [attr.aria-pressed]="bloc.state().bookingsView === v.id"
-                        (click)="bloc.add({ type: 'bookingsViewPicked', view: v.id })"
-                      >
-                        {{ v.label }}
-                      </button>
-                    }
-                  </div>
                   <button type="button" class="btn small" (click)="edit('prices', null)">
                     Set prices
                   </button>
-                  <button
-                    type="button"
-                    class="btn small"
-                    [class.primary]="adds() === 'tenant'"
-                    (click)="edit('tenancy', null)"
-                  >
-                    + Add a tenant
-                  </button>
-                  <button
-                    type="button"
-                    class="btn small"
-                    [class.primary]="adds() === 'booking'"
-                    (click)="edit('booking', null)"
-                  >
-                    + Add a booking
-                  </button>
+                  <ng-container [ngTemplateOutlet]="addStay" />
                 </div>
               </div>
-              @if (bloc.state().bookingsView === 'calendar') {
+              @if (staysFailed()) {
+                <ng-container [ngTemplateOutlet]="failed" />
+              } @else if (!staysRead() || !bloc.monthKnown()) {
+                <div class="skeleton" style="height: 480px"></div>
+              } @else {
                 <div class="surface">
                   <app-booking-calendar
                     [stays]="stays()"
@@ -384,66 +360,79 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                     (monthPicked)="bloc.add({ type: 'monthPicked', month: $event })"
                   />
                 </div>
-              } @else {
-                @if (tenancies().length) {
-                  <div class="panel">
-                    <table class="table tenants">
-                      <thead>
-                        <tr>
-                          <th>Tenant</th>
-                          <th>Lives there</th>
-                          <th class="num">Rent a month</th>
-                          <th class="num">Deposit</th>
-                          <th>Next rent</th>
-                          <th></th>
+              }
+            </section>
+          }
+
+          @case ('bookings') {
+            <section class="block">
+              <div class="block-head">
+                <h2>Bookings and tenants</h2>
+                <div class="actions">
+                  <ng-container [ngTemplateOutlet]="addStay" />
+                </div>
+              </div>
+              @if (staysFailed()) {
+                <ng-container [ngTemplateOutlet]="failed" />
+              }
+              @if (tenancies().length) {
+                <div class="panel">
+                  <table class="table tenants">
+                    <thead>
+                      <tr>
+                        <th>Tenant</th>
+                        <th>Lives there</th>
+                        <th class="num">Rent a month</th>
+                        <th class="num">Deposit</th>
+                        <th>Next rent</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (t of tenancies(); track t.id) {
+                        <tr [class.dim]="t.endsOn && t.endsOn <= asOf()">
+                          <td>{{ t.tenantName }}</td>
+                          <td class="mono">
+                            {{ day(t.startsOn, asOf()) }} →
+                            {{ t.endsOn ? day(t.endsOn, asOf()) : 'no end' }}
+                          </td>
+                          <td class="num mono">{{ exactMoney(t.monthlyRent, currency()) }}</td>
+                          <td class="num mono">{{ exactMoney(t.deposit, currency()) }}</td>
+                          <td class="mono" [class.bad]="nextRent(t)?.overdue">
+                            {{ rentText(t, asOf()) || '—' }}
+                          </td>
+                          <td class="row-actions">
+                            @if (nextRent(t); as r) {
+                              <button
+                                type="button"
+                                class="btn small"
+                                (click)="bloc.add({ type: 'rentPaidPressed', tenancy: t, rent: r })"
+                              >
+                                Mark paid
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              class="btn ghost small"
+                              (click)="edit('tenancy', t)"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              class="btn ghost small danger"
+                              (click)="remove('tenancy', t.id, deleteWhat.tenancy)"
+                            >
+                              Delete
+                            </button>
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        @for (t of tenancies(); track t.id) {
-                          <tr [class.dim]="t.endsOn && t.endsOn <= asOf()">
-                            <td>{{ t.tenantName }}</td>
-                            <td class="mono">
-                              {{ day(t.startsOn, asOf()) }} →
-                              {{ t.endsOn ? day(t.endsOn, asOf()) : 'no end' }}
-                            </td>
-                            <td class="num mono">{{ exactMoney(t.monthlyRent, currency()) }}</td>
-                            <td class="num mono">{{ exactMoney(t.deposit, currency()) }}</td>
-                            <td class="mono" [class.bad]="nextRent(t)?.overdue">
-                              {{ rentText(t, asOf()) || '—' }}
-                            </td>
-                            <td class="row-actions">
-                              @if (nextRent(t); as r) {
-                                <button
-                                  type="button"
-                                  class="btn small"
-                                  (click)="
-                                    bloc.add({ type: 'rentPaidPressed', tenancy: t, rent: r })
-                                  "
-                                >
-                                  Mark paid
-                                </button>
-                              }
-                              <button
-                                type="button"
-                                class="btn ghost small"
-                                (click)="edit('tenancy', t)"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                class="btn ghost small danger"
-                                (click)="remove('tenancy', t.id, deleteWhat.tenancy)"
-                              >
-                                Delete
-                              </button>
-                            </td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                }
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+              @if (bloc.bookings.hasValue()) {
                 <div class="panel">
                   <table class="table">
                     <thead>
@@ -499,6 +488,8 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                     </tbody>
                   </table>
                 </div>
+              } @else if (!bloc.bookings.error()) {
+                <div class="skeleton" style="height: 280px"></div>
               }
             </section>
           }
@@ -646,6 +637,36 @@ const DELETE_WHAT: Record<EditorKind, string> = {
         <div class="skeleton" style="height: 280px"></div>
       }
     </div>
+
+    <ng-template #failed>
+      <div class="error-box" role="alert">
+        The {{ staysFailed() }} could not be loaded{{
+          activeTab() === 'calendar' ? ', so the calendar cannot say which nights are free' : ''
+        }}.
+        <button type="button" class="btn small" (click)="bloc.add({ type: 'staysRetried' })">
+          Try again
+        </button>
+      </div>
+    </ng-template>
+
+    <ng-template #addStay>
+      <button
+        type="button"
+        class="btn small"
+        [class.primary]="adds() === 'tenant'"
+        (click)="edit('tenancy', null)"
+      >
+        + Add a tenant
+      </button>
+      <button
+        type="button"
+        class="btn small"
+        [class.primary]="adds() === 'booking'"
+        (click)="edit('booking', null)"
+      >
+        + Add a booking
+      </button>
+    </ng-template>
 
     @if (bloc.state().editor; as ed) {
       <app-record-form
@@ -838,7 +859,6 @@ export class HouseDetail implements OnChanges {
     return TABS.filter((t) => t.id !== 'platforms' || shown);
   });
   protected readonly waitingGuests = computed(() => this.platforms.status()?.requests.length ?? 0);
-  protected readonly bookingViews = BOOKING_VIEWS;
   protected readonly deleteWhat = DELETE_WHAT;
   protected readonly activeTab = computed<HouseTab>(() => {
     const t = this.tab();
@@ -867,6 +887,16 @@ export class HouseDetail implements OnChanges {
     this.bloc.tenancies.hasValue() ? this.bloc.tenancies.value() : [],
   );
   protected readonly stays = computed(() => staysOf(this.bookingsNewestFirst(), this.tenancies()));
+  /** Without both lists, a taken night would look free. */
+  protected readonly staysRead = computed(
+    () => this.bloc.bookings.hasValue() && this.bloc.tenancies.hasValue(),
+  );
+  /** Which of the two lists could not be read; empty when none failed. */
+  protected readonly staysFailed = computed(() =>
+    [this.bloc.bookings.error() && 'bookings', this.bloc.tenancies.error() && 'tenants']
+      .filter(Boolean)
+      .join(' and '),
+  );
   protected readonly prices = computed(() =>
     this.bloc.prices.hasValue() ? this.bloc.prices.value() : [],
   );
@@ -934,6 +964,12 @@ export class HouseDetail implements OnChanges {
     return perMetre && v !== null ? `${shortMoney(v, currency)} per m²` : money(v, currency);
   }
 
+  private readonly open = effect(() => {
+    const houseId = this.houseId();
+    const calendar = this.activeTab() === 'calendar';
+    untracked(() => this.bloc.add({ type: 'opened', houseId, calendar }));
+  });
+
   /** A saved house may have the details the platforms were missing. */
   private readonly lookAgain = effect(() => {
     if (this.bloc.house.hasValue() && this.bloc.house.value())
@@ -949,7 +985,6 @@ export class HouseDetail implements OnChanges {
   }
 
   ngOnChanges(): void {
-    this.bloc.add({ type: 'opened', houseId: this.houseId() });
     this.platforms.add({ type: 'opened', houseId: this.houseId() });
   }
 

@@ -153,6 +153,14 @@ async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
   }
 }
 
+/** The first text box of a config's form, which is drawn once the workflow schema is loaded. */
+const formText = (el: HTMLElement): Promise<HTMLTextAreaElement> =>
+  vi.waitFor(() => {
+    const box = el.querySelector('textarea');
+    if (!box) throw new Error('The form is not drawn yet.');
+    return box;
+  });
+
 function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   input.value = value;
   input.dispatchEvent(new Event('input'));
@@ -282,7 +290,7 @@ describe('settings, runs and license pages', () => {
       ],
       { workflowId: 'atm' },
     );
-    type(el.querySelector('textarea')!, '{"id":"atm","schemaVersion":10}');
+    type(await formText(el), '{"id":"atm","schemaVersion":10}');
     await settle(fixture);
     button('Save').click();
     await settle(fixture);
@@ -629,7 +637,7 @@ describe('settings, runs and license pages', () => {
     const bloc = fixture.debugElement.injector.get(EditorBloc);
     bloc.add({ type: 'compareToggled', revision: 1 });
     await settle(fixture);
-    type(el.querySelector('textarea')!, '{"id":"atm"}');
+    type(await formText(el), '{"id":"atm"}');
     await settle(fixture);
     expect(sent(api.diffWorkflowRevisions)).toHaveLength(1);
   });

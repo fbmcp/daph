@@ -43,8 +43,8 @@ export interface HouseDetailState {
   editor: Editor | null;
   /** The stay whose details are open. It stays picked while its form is open, so Cancel goes back to it. */
   stayId: string | null;
-  /** How the bookings tab shows the bookings and tenancies. */
-  bookingsView: 'list' | 'calendar';
+  /** The calendar tab is open. The tab itself is in the address; the page passes it on. */
+  calendarShown: boolean;
   /** The calendar's month ("2026-12"); null: the month of the data clock's today. */
   month: string | null;
   /** The last thing done, or why it failed. */
@@ -55,7 +55,7 @@ export interface HouseDetailState {
 export type HouseRecord = House | Booking | Tenancy | MaintenanceTask | LedgerEntry;
 
 export type HouseDetailEvent =
-  | { type: 'opened'; houseId: string }
+  | { type: 'opened'; houseId: string; calendar: boolean }
   | {
       type: 'editPressed';
       kind: EditorKind;
@@ -67,7 +67,7 @@ export type HouseDetailEvent =
       /** For a new tenancy: the house's monthly rent. */
       usualRent?: number | null;
     }
-  | { type: 'bookingsViewPicked'; view: 'list' | 'calendar' }
+  | { type: 'staysRetried' }
   | { type: 'monthPicked'; month: string | null }
   | { type: 'stayPicked'; id: string }
   | { type: 'stayClosed' }
@@ -126,15 +126,19 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   readonly asOf = computed(() =>
     this.summary.hasValue() && this.summary.value() ? this.summary.value()!.asOf : today(),
   );
+  /** The calendar knows its month: the data's today is read (or cannot be), or a month was picked. */
+  readonly monthKnown = computed(
+    () => this.state().month !== null || this.summary.hasValue() || !!this.summary.error(),
+  );
   readonly calendarMonth = computed(() => this.state().month ?? this.asOf().slice(0, 7));
-  private readonly calendarShown = computed(() => this.state().bookingsView === 'calendar');
+  private readonly calendarShown = computed(() => this.state().calendarShown);
   /** What the calendar's nights cost; read only while the calendar is shown. */
   readonly prices = resource({
     // Each value is its own signal, so typing in a form does not read the prices again.
     params: () => {
       const id = this.id();
       const month = this.calendarMonth();
-      return id && this.calendarShown() ? { id, month } : undefined;
+      return id && this.calendarShown() && this.monthKnown() ? { id, month } : undefined;
     },
     loader: ({ params: { id, month } }) => {
       const { from, to } = gridRange(month);
@@ -169,7 +173,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       houseId: '',
       editor: null,
       stayId: null,
-      bookingsView: 'list',
+      calendarShown: false,
       month: null,
       message: null,
     });
@@ -182,15 +186,18 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     }
     switch (event.type) {
       case 'opened':
-        return event.houseId === state.houseId
+        if (event.houseId !== state.houseId)
+          return {
+            ...state,
+            houseId: event.houseId,
+            calendarShown: event.calendar,
+            stayId: null,
+            message: null,
+            month: null,
+          };
+        return event.calendar === state.calendarShown
           ? state
-          : {
-              ...state,
-              houseId: event.houseId,
-              stayId: null,
-              message: event.houseId === state.houseId ? state.message : null,
-              month: event.houseId === state.houseId ? state.month : null,
-            };
+          : { ...state, calendarShown: event.calendar };
       case 'editPressed':
         return {
           ...state,
@@ -207,8 +214,6 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
         return { ...state, stayId: event.id, message: null };
       case 'stayClosed':
         return state.stayId === null ? state : { ...state, stayId: null };
-      case 'bookingsViewPicked':
-        return event.view === state.bookingsView ? state : { ...state, bookingsView: event.view };
       case 'monthPicked':
         return event.month === state.month ? state : { ...state, month: event.month };
       case 'deletePressed':
@@ -266,6 +271,10 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
           );
         break;
       }
+      case 'staysRetried':
+        this.bookings.reload();
+        this.tenancies.reload();
+        break;
       case 'written':
         this.reload(event.reload);
         break;

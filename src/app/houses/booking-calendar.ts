@@ -63,7 +63,9 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         <div
           class="week"
           role="row"
-          [style.grid-template-rows]="'26px repeat(' + week.lanes + ', 24px) minmax(14px, 1fr)'"
+          [style.grid-template-rows]="
+            'var(--day-head, 26px) repeat(' + week.lanes + ', 24px) minmax(14px, 1fr)'
+          "
         >
           @for (d of week.days; track d.iso; let i = $index) {
             <button
@@ -81,7 +83,10 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
               <span class="num">{{ dayOfMonth(d.iso) }}</span>
               @if (d.inMonth && nights().get(d.iso); as n) {
                 @if (n.price !== null) {
-                  <span class="price" [class.own]="n.own">{{ money(n.price, currency()) }}</span>
+                  <span class="price" [class.own]="n.own"
+                    ><span class="code">{{ codeOf(n.price) }}</span
+                    >{{ amountOf(n.price) }}</span
+                  >
                 }
               }
             </button>
@@ -194,6 +199,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       line-height: 18px;
       color: var(--fg-3);
       font-variant-numeric: tabular-nums;
+      white-space: pre;
     }
     .price.own {
       color: var(--fg);
@@ -254,6 +260,26 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       border-top-right-radius: 0;
       border-bottom-right-radius: 0;
     }
+    /* A phone's day is too narrow for both on one line. */
+    @media (max-width: 640px) {
+      .week {
+        --day-head: 42px;
+      }
+      .day {
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 4px 0;
+        overflow: hidden;
+      }
+      .code {
+        display: none;
+      }
+      .weekdays span {
+        padding: 6px 0;
+        text-align: center;
+      }
+    }
     .stay:focus-visible,
     .day:focus-visible {
       outline: 2px solid var(--accent);
@@ -287,10 +313,18 @@ export class BookingCalendar {
   protected readonly weeks = computed(() => monthGrid(this.month(), this.stays()));
   protected readonly title = computed(() => monthTitle(this.month()));
   protected readonly nights = computed(() => new Map(this.prices().map((n) => [n.night, n])));
-  protected readonly money = money;
 
   protected shift(n: number): string {
     return shiftMonth(this.month(), n);
+  }
+
+  /** The letters before an amount ("AED " of "AED 750"), which a phone leaves out; empty for a sign such as "£". */
+  protected codeOf(price: number): string {
+    return /^[A-Z]+\s*/.exec(money(price, this.currency()))?.[0] ?? '';
+  }
+
+  protected amountOf(price: number): string {
+    return money(price, this.currency()).slice(this.codeOf(price).length);
   }
 
   protected dayOfMonth(iso: string): number {
