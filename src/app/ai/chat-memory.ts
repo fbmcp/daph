@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { DashboardTile } from '../data/dashboard-types';
+import type { ActionProposal } from '../data/models/assistant';
 
 /** One question and its answer. */
 export interface Turn {
@@ -9,6 +10,8 @@ export interface Turn {
   steps: string[];
   text: string;
   tiles: DashboardTile[];
+  /** Proposed CRUD actions awaiting or completed via human confirmation. */
+  proposals?: ActionProposal[];
   error: string | null;
   done: boolean;
   /** How the user rated the answer, once they did. */
@@ -37,6 +40,11 @@ export function remembered(t: Turn): string {
     });
     parts.push(`[Tiles shown: ${tiles.join('; ')}]`);
   }
+  const applied = (t.proposals ?? []).filter((p) => p.status === 'applied');
+  if (applied.length) {
+    const summary = applied.map((p) => `${p.tool}: ${p.result?.summary || p.summary}`);
+    parts.push(`[Actions applied: ${summary.join('; ')}]`);
+  }
   return parts.filter(Boolean).join('\n').slice(0, 8000);
 }
 
@@ -48,7 +56,7 @@ const FOLLOW_UP = /^\s*(?:[-*>]\s*)?\**follow[- ]up\**:\**\s*(.+?)\s*$/gim;
  */
 export function withoutNotes(text: string): string {
   return text
-    .replace(/^\s*\[(Data read|Tiles shown):[^\n]*$/gm, '')
+    .replace(/^\s*\[(Data read|Tiles shown|Actions applied):[^\n]*$/gm, '')
     .replace(FOLLOW_UP, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

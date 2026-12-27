@@ -16,7 +16,7 @@ import type { Workflow } from '../data/models/workflows';
 import { GridChart } from '../charts/grid-chart';
 import { TimeChart, TimeRange } from '../charts/time-chart';
 import { Pin } from '../dashboards/pin';
-import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
+import { QueryWorkbenchBloc } from './query-workbench.bloc';
 
 /**
  * One question on the data as a sentence to change ("Show average price by district and type"), its filters and its
@@ -315,7 +315,7 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
               in {{ Number(res.totalGroups).toLocaleString() }} groups
             }
           </span>
-          @if (Number(res.totalGroups) > pageSize) {
+          @if (Number(res.totalGroups) > pageSize()) {
             <div class="pager">
               <button
                 type="button"
@@ -329,7 +329,7 @@ import { PAGE_SIZE, QueryWorkbenchBloc } from './query-workbench.bloc';
               <button
                 type="button"
                 class="btn small"
-                [disabled]="page() * pageSize >= Number(res.totalGroups)"
+                [disabled]="page() * pageSize() >= Number(res.totalGroups)"
                 (click)="setPage(page() + 1)"
               >
                 Next
@@ -705,7 +705,7 @@ export class QueryWorkbench implements OnChanges {
   readonly stateChange = output<Record<string, string | null>>();
 
   protected readonly Number = Number;
-  protected readonly pageSize = PAGE_SIZE;
+  protected readonly pageSize = this.bloc.pageSize;
 
   protected readonly draftOp = computed(() => this.bloc.state().draftOp);
   protected readonly draftValue = computed(() => this.bloc.state().draftValue);

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { ALL_ROWS } from '../../data/pages';
 import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
 import type { GridData } from '../../charts/grid-chart';
 import { personalFields } from '../../core/dataset';
@@ -48,12 +49,13 @@ export interface SchoolsConfig {
   riskFlag: number;
   incidentFlag: number;
   watchLimit: number;
-  directoryShown: number;
-  directoryRead: number;
+  directoryLimit: number;
   hierarchyLimit: number;
-  cohortLimit: number;
   surveyLimit: number;
 }
+
+/** How many values a breakdown reads at first. */
+const PANEL_ROWS = 50;
 
 export const DEFAULT_SCHOOLS_CONFIG: SchoolsConfig = {
   riskWarn: 10,
@@ -61,10 +63,8 @@ export const DEFAULT_SCHOOLS_CONFIG: SchoolsConfig = {
   riskFlag: 15,
   incidentFlag: 3,
   watchLimit: 12,
-  directoryShown: 60,
-  directoryRead: 120,
+  directoryLimit: 60,
   hierarchyLimit: 60,
-  cohortLimit: 100,
   surveyLimit: 8,
 };
 
@@ -291,8 +291,10 @@ export function buildCohortGrid(
     });
   };
 
-  const rows = orderBy([...rowSet], rowOrder).slice(0, 14);
-  const cols = orderBy([...colSet], colOrder).slice(0, 10);
+  const allRows = orderBy([...rowSet], rowOrder);
+  const allCols = orderBy([...colSet], colOrder);
+  const rows = allRows.slice(0, 14);
+  const cols = allCols.slice(0, 10);
   const values: (number | null)[][] = rows.map((r) =>
     cols.map((c) => cellMap.get(`${r}\0${c}`)?.v ?? null),
   );
@@ -305,7 +307,16 @@ export function buildCohortGrid(
       ? Number(overallRaw)
       : null;
 
-  return { rowLabel, colLabel, rows, cols, values, n, overall };
+  return {
+    rowLabel,
+    colLabel,
+    rows,
+    cols,
+    values,
+    n,
+    overall,
+    leftOut: allRows.length - rows.length + allCols.length - cols.length,
+  };
 }
 
 /** The range and the conditions every read shares. */
@@ -337,16 +348,13 @@ export function activeFilters(
   return base;
 }
 
-export function hierarchyValuesQuery(
-  dim: ResolvedField | undefined,
-  config: SchoolsConfig,
-): AnalyticsQuery | null {
+export function hierarchyValuesQuery(dim: ResolvedField | undefined): AnalyticsQuery | null {
   if (!dim) return null;
   return {
     workflow: dim.workflow.dto.id,
     groupBy: [{ field: dim.field }],
     metrics: [{ agg: 'count', alias: 'n' }],
-    pageSize: config.hierarchyLimit,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -412,14 +420,11 @@ export function assessmentDimQuery(
     groupBy: [group(dim, workflow)],
     metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'v' } : { agg: 'count', alias: 'v' }],
     ...(order === 'byValue' ? { sortBy: 'v', desc: true } : { sortBy: 'group0', desc: false }),
+    pageSize: PANEL_ROWS,
   };
 }
 
-export function cohortQuery(
-  roles: SchoolsRoles,
-  scope: SchoolsScope,
-  config: SchoolsConfig,
-): AnalyticsQuery | null {
+export function cohortQuery(roles: SchoolsRoles, scope: SchoolsScope): AnalyticsQuery | null {
   const [a1, a2] = roles.cohortAxes;
   if (!a1 || !a2) return null;
   const pm = roles.primaryMeasure;
@@ -429,7 +434,7 @@ export function cohortQuery(
     ...scope,
     groupBy: [group(a1, workflow), group(a2, workflow)],
     metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'v' } : { agg: 'count', alias: 'v' }],
-    pageSize: config.cohortLimit,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -438,7 +443,7 @@ export function dimCountQuery(
   scope: SchoolsScope,
   dim: ResolvedField | undefined,
   order: 'byValue' | 'byName',
-  limit?: number,
+  limit = PANEL_ROWS,
 ): AnalyticsQuery | null {
   if (!dim) return null;
   return {
@@ -447,7 +452,7 @@ export function dimCountQuery(
     groupBy: [{ field: dim.field }],
     metrics: [{ agg: 'count', alias: 'n' }],
     ...(order === 'byValue' ? { sortBy: 'n', desc: true } : { sortBy: 'group0', desc: false }),
-    ...(limit ? { pageSize: limit } : {}),
+    pageSize: limit,
   };
 }
 
@@ -493,7 +498,7 @@ export function directoryQuery(
     metrics: [pm ? { agg: 'avg', field: pm.field, alias: 'avg' } : { agg: 'count', alias: 'n' }],
     sortBy: 'group0',
     desc: false,
-    pageSize: config.directoryRead,
+    pageSize: config.directoryLimit,
   };
 }
 
@@ -545,15 +550,10 @@ export function watchlistRows(
     });
 }
 
-export function directoryRows(
-  res: AnalyticsResult | null | undefined,
-  search: string,
-  config: SchoolsConfig,
-) {
+export function directoryRows(res: AnalyticsResult | null | undefined, search: string) {
   const q = search.trim().toLowerCase();
   return (res?.rows ?? [])
     .filter((r) => !!r.keys[0] && (!q || r.keys[0].toLowerCase().includes(q)))
-    .slice(0, config.directoryShown)
     .map((r) => ({
       id: r.keys[0]!,
       avgPrimary: r.values['avg'] ?? null,

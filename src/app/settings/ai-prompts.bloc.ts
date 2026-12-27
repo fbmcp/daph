@@ -12,6 +12,7 @@ import {
   type AssistantFeedbackPage,
   type AssistantPreset,
   type AssistantPrompt,
+  type VerticalAssistantInfo,
 } from '../data/models/assistant';
 import { problemMessage } from '../data/problem';
 
@@ -22,6 +23,7 @@ export interface AiPromptsState {
   loading: boolean;
   loadError: string | null;
   verticals: Vertical[];
+  assistants: VerticalAssistantInfo[];
   prompts: AssistantPrompt[];
   picked: AssistantPreset;
   /** The edits of the picked vertical. */
@@ -40,7 +42,12 @@ export interface AiPromptsState {
 
 export type AiPromptsEvent =
   | { type: 'opened' }
-  | { type: 'loaded'; verticals: Vertical[]; prompts: AssistantPrompt[] }
+  | {
+      type: 'loaded';
+      verticals: Vertical[];
+      assistants: VerticalAssistantInfo[];
+      prompts: AssistantPrompt[];
+    }
   | { type: 'loadFailed'; error: string }
   | { type: 'picked'; preset: AssistantPreset }
   | { type: 'edited'; instructions?: string; starters?: string; ownStarters?: boolean }
@@ -81,6 +88,15 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
   readonly vertical = computed(
     () => this.state().verticals.find((v) => v.preset === this.state().picked) ?? null,
   );
+  readonly assistant = computed(
+    () => this.state().assistants.find((a) => a.preset === this.state().picked) ?? null,
+  );
+  readonly analyticsTools = computed(
+    () => this.assistant()?.tools.filter((t) => t.source === 'analytics') ?? [],
+  );
+  readonly crudTools = computed(
+    () => this.assistant()?.tools.filter((t) => t.source === 'crud') ?? [],
+  );
   readonly current = computed(
     () => this.state().prompts.find((p) => p.preset === this.state().picked) ?? null,
   );
@@ -103,6 +119,7 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
       loading: true,
       loadError: null,
       verticals: [],
+      assistants: [],
       prompts: [],
       picked: 'monitoring',
       instructions: '',
@@ -127,6 +144,7 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
           ...state,
           loading: false,
           verticals: event.verticals,
+          assistants: event.assistants,
           prompts: event.prompts,
         };
         return { ...next, ...form(next, state.picked) };
@@ -193,11 +211,17 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
 
   private async load(): Promise<void> {
     try {
-      const [verticals, prompts] = await Promise.all([
+      const [verticals, prompts, info] = await Promise.all([
         this.assist.verticals(),
         this.prompts.prompts(),
+        this.assist.info().catch(() => null),
       ]);
-      this.add({ type: 'loaded', verticals, prompts });
+      this.add({
+        type: 'loaded',
+        verticals,
+        assistants: info?.assistants ?? [],
+        prompts,
+      });
     } catch (e) {
       this.add({ type: 'loadFailed', error: problemMessage(e, 'The prompts could not be read.') });
     }

@@ -12,15 +12,10 @@ import { ChannelAnswerInput } from '../../models/channel-answer-input';
 export interface AnswerChannelRequest$Params {
   houseId: string;
   requestId: string;
-  body: ChannelAnswerInput;
+      body: ChannelAnswerInput
 }
 
-export function answerChannelRequest(
-  http: HttpClient,
-  rootUrl: string,
-  params: AnswerChannelRequest$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<void>> {
+export function answerChannelRequest(http: HttpClient, rootUrl: string, params: AnswerChannelRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, answerChannelRequest.PATH, 'post');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -28,11 +23,13 @@ export function answerChannelRequest(
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'text', accept: '*/*', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'text', accept: '*/*', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return (r as HttpResponse<any>).clone({ body: undefined }) as StrictHttpResponse<void>;
-    }),
+    })
   );
 }
 

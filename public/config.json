@@ -4,6 +4,8 @@
   "authApiUrl": "",
   "crudUrl": "",
   "incidentsUrl": "",
+  "separateUsers": false,
+  "mcpUrl": "",
   "auth": {
     "authority": "https://keycloak.example/realms/fbmcp",
     "clientId": "fbmcp-portal"

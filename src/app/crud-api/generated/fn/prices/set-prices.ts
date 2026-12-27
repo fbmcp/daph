@@ -12,26 +12,23 @@ import { PricesInput } from '../../models/prices-input';
 
 export interface SetPrices$Params {
   houseId: string;
-  body: PricesInput;
+      body: PricesInput
 }
 
-export function setPrices(
-  http: HttpClient,
-  rootUrl: string,
-  params: SetPrices$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<NightDto>>> {
+export function setPrices(http: HttpClient, rootUrl: string, params: SetPrices$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<NightDto>>> {
   const rb = new RequestBuilder(rootUrl, setPrices.PATH, 'put');
   if (params) {
     rb.path('houseId', params.houseId, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<NightDto>>;
-    }),
+    })
   );
 }
 

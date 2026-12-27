@@ -12,26 +12,23 @@ import { TenancyInput } from '../../models/tenancy-input';
 
 export interface CreateTenancy$Params {
   houseId: string;
-  body: TenancyInput;
+      body: TenancyInput
 }
 
-export function createTenancy(
-  http: HttpClient,
-  rootUrl: string,
-  params: CreateTenancy$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<TenancyDto>> {
+export function createTenancy(http: HttpClient, rootUrl: string, params: CreateTenancy$Params, context?: HttpContext): Observable<StrictHttpResponse<TenancyDto>> {
   const rb = new RequestBuilder(rootUrl, createTenancy.PATH, 'post');
   if (params) {
     rb.path('houseId', params.houseId, {});
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<TenancyDto>;
-    }),
+    })
   );
 }
 

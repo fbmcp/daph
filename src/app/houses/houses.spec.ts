@@ -22,6 +22,7 @@ import type {
 } from '../data/models/houses';
 import { reduceEditor } from './editor';
 import { HouseDetail } from './house-detail';
+import { HouseDetailBloc } from './house-detail.bloc';
 import {
   addDays,
   bookingInput,
@@ -45,6 +46,9 @@ import {
 } from './houses-model';
 import { LookCloser } from '../look/look-closer';
 import { MyHouses } from './my-houses';
+
+/** A list that fits in one page. */
+const listed = <T>(...items: T[]) => ({ items, total: items.length });
 
 const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
   asOf: '2026-03-15',
@@ -100,6 +104,9 @@ const summary = (over: Partial<PortfolioSummary> = {}): PortfolioSummary => ({
       requests: 0,
       doubleBookings: 0,
       channelProblem: false,
+      urgentReviews: 0,
+      reviewProblems: [],
+      repliesReady: 0,
       next: null,
     },
   ],
@@ -386,9 +393,9 @@ describe('the return', () => {
     [crud.getHouse, () => house],
     [crud.getHouseSummary, () => s],
     [crud.listHouses, () => []],
-    [crud.listBookings, () => []],
-    [crud.listMaintenance, () => []],
-    [crud.listLedger, () => []],
+    [crud.listBookings, () => listed()],
+    [crud.listMaintenance, () => listed()],
+    [crud.listLedger, () => listed()],
   ];
   const withRoi = (r: RoiFigures) =>
     summary({ roi: r, houses: [{ ...summary().houses[0]!, roi: r }] });
@@ -566,9 +573,9 @@ describe('a house page', () => {
       [
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
-        [crud.listBookings, () => []],
-        [crud.listMaintenance, () => [task]],
-        [crud.listLedger, () => []],
+        [crud.listBookings, () => listed()],
+        [crud.listMaintenance, () => listed(task)],
+        [crud.listLedger, () => listed()],
         [
           crud.updateMaintenance,
           () => ({
@@ -630,10 +637,10 @@ describe('the bookings calendar', () => {
       [
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
-        [crud.listBookings, () => [booking]],
+        [crud.listBookings, () => listed(booking)],
         [crud.listTenancies, () => []],
-        [crud.listMaintenance, () => []],
-        [crud.listLedger, () => []],
+        [crud.listMaintenance, () => listed()],
+        [crud.listLedger, () => listed()],
         [crud.deleteBooking, () => undefined],
       ],
       { houseId: 'h1', tab: 'calendar' },
@@ -670,7 +677,65 @@ describe('the bookings calendar', () => {
       id: 'b1',
     });
     expect(el.querySelector('[role="dialog"]')).toBeNull();
-    expect(calls.filter((c) => c.fn === crud.listBookings).length).toBe(2);
+    // Read again after the change: the calendar's bookings and the list's.
+    const read = calls.filter((c) => c.fn === crud.listBookings);
+    expect(read.filter((c) => 'from' in c.params).length).toBe(2);
+    expect(read.length).toBe(4);
+  });
+});
+
+describe('a house with a long history', () => {
+  // 1,300 nights, one guest each; the latest is tonight's.
+  const nights: Booking[] = Array.from({ length: 1300 }, (_, i) => ({
+    ...booking,
+    id: `n${i}`,
+    guestName: `Guest ${i}`,
+    checkIn: addDays('2026-03-15', -i),
+    checkOut: addDays('2026-03-15', 1 - i),
+  }));
+  /** Answers as the service does: only the days and the page that were asked for. */
+  const service: Answer = (p) => {
+    const [from, to] = [p['from'], p['to']] as (string | undefined)[];
+    const rows = nights.filter((b) => (!from || b.checkOut > from) && (!to || b.checkIn < to));
+    const [n, size] = [Number(p['page'] ?? 1), Number(p['pageSize'] ?? 100)];
+    if (size > 500) throw new HttpErrorResponse({ status: 400 });
+    return { items: rows.slice((n - 1) * size, n * size), total: rows.length };
+  };
+  const pages: [unknown, Answer][] = [
+    [crud.getHouse, () => house],
+    [crud.getHouseSummary, () => summary()],
+    [crud.listBookings, service],
+    [crud.listTenancies, () => []],
+    [crud.listMaintenance, () => listed()],
+    [crud.listLedger, () => listed()],
+    [crud.listPrices, () => []],
+  ];
+
+  it('lists the latest bookings, says how many there are, and shows more on request', async () => {
+    const { el, button, fixture } = await open(HouseDetail, pages, {
+      houseId: 'h1',
+      tab: 'bookings',
+    });
+    const rows = () => [...el.querySelectorAll('tbody tr')];
+    expect(rows().length).toBe(100);
+    expect(rows()[0]!.textContent).toContain('Guest 0');
+    expect(el.querySelector('app-more-rows')!.textContent).toMatch(/100 of 1.?300 bookings/);
+    for (let i = 0; i < 4; i++) {
+      button('Show more').click();
+      await settle(fixture);
+    }
+    expect(rows().length).toBe(1300);
+    expect(new Set(rows().map((r) => r.textContent)).size).toBe(1300);
+    expect(el.querySelector('app-more-rows')!.textContent!.trim()).toBe('');
+  });
+
+  it('draws tonight’s guest in the calendar, and one of years ago', async () => {
+    const { el, fixture } = await open(HouseDetail, pages, { houseId: 'h1', tab: 'calendar' });
+    expect(el.textContent).toContain('Guest 0');
+    const bloc = fixture.debugElement.injector.get(HouseDetailBloc);
+    bloc.add({ type: 'monthPicked', month: '2023-02' });
+    await settle(fixture);
+    expect(el.querySelectorAll('.stay').length).toBeGreaterThan(28);
   });
 });
 
@@ -690,10 +755,10 @@ describe('a booking from a platform', () => {
       [
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
-        [crud.listBookings, () => [sold]],
+        [crud.listBookings, () => listed(sold)],
         [crud.listTenancies, () => []],
-        [crud.listMaintenance, () => []],
-        [crud.listLedger, () => []],
+        [crud.listMaintenance, () => listed()],
+        [crud.listLedger, () => listed()],
         [
           crud.getBookingContact,
           () => ({ email: 'g@guest.test', phone: '+30 21 0', message: 'Late arrival' }),
@@ -742,10 +807,10 @@ describe('tenants and prices', () => {
   const page = (over: [unknown, Answer][] = []): [unknown, Answer][] => [
     [crud.getHouse, () => house],
     [crud.getHouseSummary, () => summary()],
-    [crud.listBookings, () => [booking]],
+    [crud.listBookings, () => listed(booking)],
     [crud.listTenancies, () => [tenancy]],
-    [crud.listMaintenance, () => []],
-    [crud.listLedger, () => []],
+    [crud.listMaintenance, () => listed()],
+    [crud.listLedger, () => listed()],
     [
       crud.listPrices,
       () => [
@@ -937,8 +1002,8 @@ describe('when fbmcp-crud fails', () => {
       [
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
-        [crud.listMaintenance, () => [task]],
-        [crud.listLedger, () => []],
+        [crud.listMaintenance, () => listed(task)],
+        [crud.listLedger, () => listed()],
       ],
       { houseId: 'h1', tab: 'bookings' },
     );
@@ -958,12 +1023,12 @@ describe('when fbmcp-crud fails', () => {
           crud.listBookings,
           () => {
             if (down) throw new HttpErrorResponse({ status: 503 });
-            return [];
+            return listed();
           },
         ],
         [crud.listTenancies, () => [tenancy]],
-        [crud.listMaintenance, () => []],
-        [crud.listLedger, () => []],
+        [crud.listMaintenance, () => listed()],
+        [crud.listLedger, () => listed()],
       ],
       { houseId: 'h1', tab: 'bookings' },
     );
@@ -985,7 +1050,7 @@ describe('when fbmcp-crud fails', () => {
       [
         [crud.getHouse, () => house],
         [crud.getHouseSummary, () => summary()],
-        [crud.listBookings, () => [booking]],
+        [crud.listBookings, () => listed(booking)],
         [
           crud.listTenancies,
           () => {
@@ -993,8 +1058,8 @@ describe('when fbmcp-crud fails', () => {
             return [tenancy];
           },
         ],
-        [crud.listMaintenance, () => []],
-        [crud.listLedger, () => []],
+        [crud.listMaintenance, () => listed()],
+        [crud.listLedger, () => listed()],
         [crud.listPrices, () => []],
       ],
       { houseId: 'h1', tab: 'calendar' },

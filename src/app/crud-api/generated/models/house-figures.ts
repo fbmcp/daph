@@ -15,13 +15,16 @@ export interface HouseFigures {
   name: string;
   net12m: number;
   netYtd: number;
-  next: null | UpcomingItem;
-  occupancyMonth: number | null;
+  next: (null | UpcomingItem);
+  occupancyMonth: (number | null);
   openTasks: number;
   overdueTasks: number;
-  placeId: string | null;
+  placeId: (string | null);
   postcode: string;
   rentalMode: RentalMode;
+  repliesReady: number;
   requests: number;
-  roi: null | RoiFigures;
+  reviewProblems: Array<string>;
+  roi: (null | RoiFigures);
+  urgentReviews: number;
 }

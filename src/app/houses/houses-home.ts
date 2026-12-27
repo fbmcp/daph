@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { Me } from '../core/me';
 import { firstName, greeting } from '../workspaces/home-model';
-import { homeFigures, needs, nextWeek } from './home';
+import { homeFigures, needLink, needQuery, needs, nextWeek } from './home';
 import { firstTab, houseState, label, lateRents, verdict, wholeMoney } from './houses-model';
 import { HousesHomeBloc } from './houses-home.bloc';
 import { UpcomingList } from './upcoming-list';
@@ -58,6 +58,14 @@ const FIRST_NEEDS = 5;
             <a class="btn primary" routerLink="/houses" [queryParams]="{ add: 1 }">+ Add a house</a>
           </section>
         } @else {
+          @if (bloc.state().message; as m) {
+            <p class="said" [class.bad]="!m.ok" role="status">
+              {{ m.text }}
+              @if (m.ok) {
+                <a routerLink="/tasks">See your tasks</a>
+              }
+            </p>
+          }
           @if (needs().length) {
             <section class="block" aria-labelledby="needs-title">
               <div class="block-head">
@@ -78,11 +86,22 @@ const FIRST_NEEDS = 5;
                     </span>
                     <a
                       class="btn small"
-                      [routerLink]="['/houses', n.houseId]"
-                      [queryParams]="{ tab: n.tab }"
+                      [routerLink]="needLink(n)"
+                      [queryParams]="needQuery(n)"
                       [attr.aria-label]="n.action + ': ' + n.text + ', ' + n.houseName"
                       >{{ n.action }}</a
                     >
+                    @if (n.topic) {
+                      <button
+                        type="button"
+                        class="btn ghost small make"
+                        [disabled]="!!bloc.state().making"
+                        [attr.aria-label]="'Create a task: ' + n.text + ', ' + n.houseName"
+                        (click)="bloc.add({ type: 'taskPressed', need: n })"
+                      >
+                        {{ bloc.state().making === n.id ? 'Saving…' : 'Create a task' }}
+                      </button>
+                    }
                   </li>
                 }
                 @if (needs().length > shownNeeds().length) {
@@ -210,6 +229,12 @@ const FIRST_NEEDS = 5;
       gap: var(--sp-3);
       padding: var(--sp-2) 0;
       border-bottom: 1px solid var(--line);
+    }
+    .needs .make {
+      grid-column: 3;
+    }
+    .said {
+      margin: 0;
     }
     .needs li:last-child {
       border-bottom: 0;
@@ -390,6 +415,8 @@ export class HousesHome {
     return s ? lateRents(s) : new Map<string, number>();
   });
 
+  protected readonly needLink = needLink;
+  protected readonly needQuery = needQuery;
   protected readonly verdict = verdict;
   protected readonly houseState = houseState;
   protected readonly firstTab = firstTab;

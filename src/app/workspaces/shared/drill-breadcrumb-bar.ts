@@ -198,9 +198,9 @@ const RANGE_LABELS: Record<DrillRange, string> = {
                 "
               >
                 <option value="">
-                  All {{ plural(label()).toLowerCase() }} ({{ entities().length }})
+                  All {{ plural(label()).toLowerCase() }} ({{ entityCount() }})
                 </option>
-                @for (e of entities(); track e) {
+                @for (e of options(); track e) {
                   <option [value]="e">{{ e }}</option>
                 }
               </select>
@@ -499,6 +499,19 @@ export class DrillBreadcrumbBar {
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly entities = input<readonly string[]>([]);
+  /** How many there are when `entities` has only the first ones. */
+  readonly entitiesTotal = input(0);
+  protected readonly entityCount = computed(() => {
+    const shown = this.entities().length;
+    return this.entitiesTotal() > shown ? `${shown} of ${this.entitiesTotal()}` : `${shown}`;
+  });
+  /** The picked one is always there, also when it is not among the first. */
+  protected readonly options = computed(() => {
+    const picked = this.bloc.url().entity;
+    return picked && !this.entities().includes(picked)
+      ? [picked, ...this.entities()]
+      : this.entities();
+  });
   /** What `entities` lists, when it is not the workspace's own entity (a county, a school). */
   readonly entityLabel = input<string | undefined>(undefined);
   protected readonly label = computed(() => this.entityLabel() || this.workspace().entityLabel);

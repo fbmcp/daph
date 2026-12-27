@@ -8,6 +8,7 @@ import type {
   MeasureDistribution,
   MeasuresAsOf,
 } from '../../data/models/analytics';
+import { ALL_ROWS } from '../../data/pages';
 import type { AnalyticsQuery, AnalyticsResult, QueryFilter, QueryMetric } from '../../data/query';
 import { FacetRow } from '../../ui/widgets/facet-panel';
 import { WaterfallItem } from '../../charts/waterfall-chart';
@@ -43,7 +44,6 @@ export interface HotelsConfig {
   /** The most segments a breakdown lists. */
   segmentLimit: number;
   /** The most periods the revenue trend reads. */
-  trendPeriods: number;
 }
 
 export const DEFAULT_HOTELS_CONFIG: HotelsConfig = {
@@ -55,7 +55,6 @@ export const DEFAULT_HOTELS_CONFIG: HotelsConfig = {
   compressionHigh: 85,
   compressionLow: 50,
   segmentLimit: 20,
-  trendPeriods: 120,
 };
 
 export interface HotelsRoles {
@@ -964,6 +963,7 @@ export function comparisonQuery(roles: HotelsRoles, scope: HotelsScope): Analyti
     metrics,
     sortBy: metrics[metrics.length - 1]!.alias,
     desc: true,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -1002,7 +1002,6 @@ export function profitabilitySeries(roles: HotelsRoles): RevenueSeries[] {
 export function trendQuery(
   roles: HotelsRoles,
   scope: HotelsScope,
-  config: HotelsConfig,
   mode: TrendMode = 'streams',
 ): AnalyticsQuery | null {
   const series = mode === 'profit' ? profitabilitySeries(roles) : revenueSeries(roles);
@@ -1017,7 +1016,7 @@ export function trendQuery(
     metrics: series.map((s) => ({ agg: 'sum', field: s.field, alias: s.alias })),
     sortBy: 'group0',
     desc: false,
-    pageSize: config.trendPeriods,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -1438,7 +1437,7 @@ export function operationsTrendQuery(
     metrics: flows.map((f) => ({ agg: 'sum' as const, field: f.field, alias: f.field })),
     sortBy: 'group0',
     desc: false,
-    pageSize: 120,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -1484,6 +1483,8 @@ export interface CompressionDay {
 
 export interface CompressionSummary {
   days: CompressionDay[];
+  /** The days are of more than one year. */
+  years: boolean;
   compressedCount: number;
   softCount: number;
   avgOcc: number;
@@ -1531,7 +1532,7 @@ export function compressionQuery(roles: HotelsRoles, scope: HotelsScope): Analyt
     metrics,
     sortBy: 'group0',
     desc: false,
-    pageSize: 90,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -1565,6 +1566,7 @@ export function buildCompressionSummary(
   days.sort((a, b) => a.day.localeCompare(b.day));
   return {
     days,
+    years: days[0]!.day.slice(0, 4) !== days.at(-1)!.day.slice(0, 4),
     compressedCount: days.filter((d) => d.status === 'compressed').length,
     softCount: days.filter((d) => d.status === 'soft').length,
     avgOcc: totalAvail > 0 ? (totalSold / totalAvail) * 100 : 0,
@@ -1655,7 +1657,7 @@ export function matrixQuery(
     metrics: [preset.metric],
     sortBy: alias,
     desc: true,
-    pageSize: 80,
+    pageSize: ALL_ROWS,
   };
 }
 

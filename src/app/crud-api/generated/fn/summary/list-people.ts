@@ -9,23 +9,21 @@ import { RequestBuilder } from '../../request-builder';
 
 import { PersonDto } from '../../models/person-dto';
 
-export interface ListPeople$Params {}
+export interface ListPeople$Params {
+}
 
-export function listPeople(
-  http: HttpClient,
-  rootUrl: string,
-  params?: ListPeople$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<PersonDto>>> {
+export function listPeople(http: HttpClient, rootUrl: string, params?: ListPeople$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PersonDto>>> {
   const rb = new RequestBuilder(rootUrl, listPeople.PATH, 'get');
   if (params) {
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<PersonDto>>;
-    }),
+    })
   );
 }
 

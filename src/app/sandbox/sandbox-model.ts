@@ -209,13 +209,16 @@ export function needsMachineName(config: unknown): boolean {
   return t?.source === 'machineName';
 }
 
+/** `4.0.0` for `4.0.0.0`: an agent reports its version with a fourth number, the sandbox without. */
+const shortVersion = (version: string) => version.replace(/^(\d+\.\d+\.\d+)\.0$/, '$1');
+
 /** A warning when the agents run another fbmcp-w than the sandbox, so results may differ. */
 export function versionWarning(
   engine: string | null | undefined,
   agents: readonly string[],
 ): string | null {
   if (!engine) return null;
-  const others = agents.filter((a) => a !== engine);
+  const others = agents.filter((a) => shortVersion(a) !== shortVersion(engine));
   if (others.length === 0) return null;
   return `The sandbox runs fbmcp-w ${engine}; agents run ${others.join(', ')}. Results may differ.`;
 }

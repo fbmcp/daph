@@ -26,6 +26,7 @@ const answer: AnalyticsResult = {
   rows: [{ keys: ['North'], count: 3, values: { rev: 1500, total_revenue: 1500 } }],
   overall: { total_revenue: 1500 },
   totalRows: 3,
+  totalGroups: 0,
 };
 
 function setup(query = vi.fn(async (_q: AnalyticsQuery) => answer)) {

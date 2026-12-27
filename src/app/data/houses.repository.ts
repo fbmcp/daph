@@ -17,12 +17,14 @@ import {
   deleteLedgerEntry,
   deleteMaintenance,
   deleteTenancy,
+  discardReviewReply,
   getCalendar,
   getChannel,
   getHouse,
   getHouseSummary,
   getMoney,
   getPortfolioSummary,
+  getReviewSummary,
   getBookingContact,
   linkChannelAccount,
   listAllLedger,
@@ -34,16 +36,22 @@ import {
   listMaintenance,
   listPeople,
   listPrices,
+  listReviews,
   listTenancies,
+  markReviewSeen,
   openChannel,
   payRent,
+  postReviewReply,
+  saveReviewReply,
   setPrices,
+  setReviewTopics,
   updateBooking,
   updateHouse,
   updateLedgerEntry,
   updateMaintenance,
   updateTenancy,
 } from '../crud-api/generated/functions';
+import { ALL_ROWS, firstRows, Page } from './pages';
 import { httpStatus, problemText } from './problem';
 import { RequestCache } from './request-cache';
 import type {
@@ -67,6 +75,9 @@ import type {
   PricesInput,
   Tenancy,
   TenancyInput,
+  Review,
+  ReviewFilter,
+  ReviewSummary,
 } from './models/houses';
 
 const SUMMARY = 'houses:summary';
@@ -115,8 +126,19 @@ export class HousesRepository {
     return this.write(() => this.api.invoke(deleteHouse, { id }));
   }
 
-  bookings(houseId: string): Promise<Booking[]> {
-    return this.api.invoke(listBookings, { houseId });
+  /** The latest `count` bookings of a house. */
+  bookings(houseId: string, count: number): Promise<Page<Booking>> {
+    return firstRows(count, (page, pageSize) =>
+      this.api.invoke(listBookings, { houseId, page, pageSize }),
+    );
+  }
+
+  /** Every booking that holds a night between two days; `to` is not included. */
+  async bookingsBetween(houseId: string, from: string, to: string): Promise<Booking[]> {
+    const { items } = await firstRows<Booking>(ALL_ROWS, (page, pageSize) =>
+      this.api.invoke(listBookings, { houseId, from, to, page, pageSize }),
+    );
+    return items;
   }
 
   /** Read only when a booking is opened, so lists never carry a guest's contact details. */
@@ -167,8 +189,11 @@ export class HousesRepository {
     return this.write(() => this.api.invoke(setPrices, { houseId, body }));
   }
 
-  maintenance(houseId: string): Promise<MaintenanceTask[]> {
-    return this.api.invoke(listMaintenance, { houseId });
+  /** The first `count` tasks of a house: the open ones by the day they are due, then the others, the latest first. */
+  maintenance(houseId: string, count: number): Promise<Page<MaintenanceTask>> {
+    return firstRows(count, (page, pageSize) =>
+      this.api.invoke(listMaintenance, { houseId, page, pageSize }),
+    );
   }
 
   saveMaintenance(
@@ -187,8 +212,11 @@ export class HousesRepository {
     return this.write(() => this.api.invoke(deleteMaintenance, { houseId, id }));
   }
 
-  ledger(houseId: string): Promise<LedgerEntry[]> {
-    return this.api.invoke(listLedger, { houseId });
+  /** The latest `count` entries of a house. */
+  ledger(houseId: string, count: number): Promise<Page<LedgerEntry>> {
+    return firstRows(count, (page, pageSize) =>
+      this.api.invoke(listLedger, { houseId, page, pageSize }),
+    );
   }
 
   saveLedgerEntry(houseId: string, id: string | null, body: LedgerInput): Promise<LedgerEntry> {
@@ -257,6 +285,42 @@ export class HousesRepository {
 
   answerRequest(houseId: string, requestId: string, body: PlatformAnswer): Promise<void> {
     return this.write(() => this.api.invoke(answerChannelRequest, { houseId, requestId, body }));
+  }
+
+  /** The first `count` reviews, the newest first. */
+  reviews(filter: ReviewFilter, count: number): Promise<Page<Review>> {
+    return firstRows(count, (page, pageSize) =>
+      this.api.invoke(listReviews, { ...filter, page, pageSize }),
+    );
+  }
+
+  /** Of one house, or of all active ones. */
+  reviewSummary(houseId?: string): Promise<ReviewSummary> {
+    return this.api.invoke(getReviewSummary, { houseId });
+  }
+
+  /** What a review is about, as the owner says. It then stays so. */
+  setReviewTopics(id: string, topics: { topic: string; good: boolean }[]): Promise<Review> {
+    return this.write(() => this.api.invoke(setReviewTopics, { id, body: { topics } }));
+  }
+
+  /** The owner has dealt with the danger it tells of. */
+  dealtWith(id: string): Promise<void> {
+    return this.write(() => this.api.invoke(markReviewSeen, { id }));
+  }
+
+  /** Keeps the text. Nothing is posted. */
+  saveReply(id: string, text: string): Promise<Review> {
+    return this.write(() => this.api.invoke(saveReviewReply, { id, body: { text } }));
+  }
+
+  discardReply(id: string): Promise<void> {
+    return this.write(() => this.api.invoke(discardReviewReply, { id }));
+  }
+
+  /** Posts exactly this text at the platform, for everyone to read. Only for a text that its owner approved. */
+  postReply(id: string, text: string): Promise<Review> {
+    return this.write(() => this.api.invoke(postReviewReply, { id, body: { text } }));
   }
 
   private async write<T>(call: () => Promise<T>): Promise<T> {

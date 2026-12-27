@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Checks the layers of docs/architecture.md: view <-> BLoC <-> repository <-> service.
+// Checks the layers: view <-> BLoC <-> repository <-> service.
 // The breaks that are left from before are listed in architecture-exceptions.json: a new break fails, and so does
 // an entry that no longer breaks its rule. `--write` rewrites the list from what the code does now, so it can also
 // add entries; check its diff only removes them.

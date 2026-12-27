@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { More, MoreRows } from '../more-rows';
 
 export interface FacetRow {
   /** What a click filters by; empty: there is nothing to filter by, so the row only shows. */
@@ -22,6 +23,7 @@ export interface FacetRow {
 @Component({
   selector: 'app-facet-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MoreRows],
   template: `
     <section class="facet" [class.panel]="!embedded()">
       <header class="f-head">
@@ -38,7 +40,7 @@ export interface FacetRow {
             placeholder="Filter…"
             [attr.aria-label]="'Filter ' + title()"
             [value]="query()"
-            (input)="query.set($any($event.target).value)"
+            (input)="search($any($event.target).value)"
           />
         }
         <ng-content select="app-look" />
@@ -81,11 +83,19 @@ export interface FacetRow {
         </ul>
         @if (filtered().length > limit()) {
           <button type="button" class="more-btn muted" (click)="expanded.set(!expanded())">
-            {{ expanded() ? 'Show less' : 'Show all ' + filtered().length }}
+            {{ expanded() ? 'Show less' : expandText() }}
           </button>
         }
       } @else {
         <p class="muted empty">{{ emptyText() }}</p>
+      }
+      @if (!loading() && (expanded() || filtered().length <= limit())) {
+        <app-more-rows
+          [shown]="rows().length"
+          [total]="total()"
+          [loading]="loadingMore()"
+          (more)="showMore()"
+        />
       }
       @if (!loading() && footnote()) {
         <p class="faint footnote">{{ footnote() }}</p>
@@ -235,13 +245,19 @@ export class FacetPanel {
   readonly title = input.required<string>();
   readonly subtitle = input<string | undefined>(undefined);
   readonly rows = input<readonly FacetRow[]>([]);
+  /** How many more there are than `rows` has. */
+  readonly left = input(0);
+  protected readonly total = computed(() => this.rows().length + this.left());
   readonly loading = input(false);
+  readonly loadingMore = input(false);
   readonly limit = input(8);
   readonly emptyText = input('No values in current slice.');
   readonly footnote = input<string | undefined>(undefined);
   /** Omit the outer card border when already hosted inside a `.panel` wrapper. */
   readonly embedded = input(false);
   readonly pick = output<string>();
+  /** More rows are wanted. A search asks for all: it must not miss a row that was not read. */
+  readonly more = output<More>();
 
   protected readonly query = signal('');
   protected readonly expanded = signal(false);
@@ -257,6 +273,22 @@ export class FacetPanel {
     const list = this.filtered();
     return this.expanded() ? list : list.slice(0, this.limit());
   });
+
+  protected readonly expandText = computed(() =>
+    this.left() && !this.query()
+      ? `Show ${this.filtered().length} of ${this.total()}`
+      : `Show all ${this.filtered().length}`,
+  );
+
+  protected search(text: string): void {
+    this.query.set(text);
+    if (text.trim() && this.left()) this.more.emit('all');
+  }
+
+  protected showMore(): void {
+    this.expanded.set(true);
+    this.more.emit('some');
+  }
 
   private readonly maxVal = computed(() => {
     let max = 0;

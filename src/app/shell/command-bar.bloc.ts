@@ -124,6 +124,7 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         page('calendar', 'Calendar', 'All houses'),
         page('money', 'Money', 'Rents, income and costs'),
         page('tasks', 'Tasks', 'Repairs, checks and cleaning'),
+        page('reviews', 'Reviews', 'What guests say'),
       );
     }
     for (const ws of this.workspaces()) {
@@ -177,6 +178,7 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         ai: this.assist.configured,
         incidents: this.config.incidentsUrl !== '',
         ownHouses: this.ownHouses,
+        separateUsers: this.config.separateUsers,
       },
       this.words,
     ).flatMap((g) => g.links);

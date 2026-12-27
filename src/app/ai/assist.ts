@@ -5,6 +5,13 @@ import { inject, Injectable, Injector, signal } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { filter, firstValueFrom } from 'rxjs';
 import type { DashboardTile } from '../data/dashboard-types';
+import type {
+  ActionProposal,
+  ActionResult,
+  AssistantPreset,
+  RealEstateDomain,
+  VerticalAssistantInfo,
+} from '../data/models/assistant';
 import { PORTAL_CONFIG } from '../core/config';
 import { SseParser } from '../core/sse';
 
@@ -26,8 +33,12 @@ export interface AssistInfo {
   profile?: ModelProfile;
   /** Each user's daily token limit; 0 for none. */
   dailyTokens?: number;
-  /** The assistant can read the user's own houses. */
+  /** Deprecated: use `assistants` for per-vertical MCP capabilities. Kept for older fbmcp-assist versions. */
   houses?: boolean;
+  /** Per-vertical dedicated MCP assistants and their analytics/CRUD capabilities. */
+  assistants?: VerticalAssistantInfo[];
+  /** Optional public base URL for `/mcp/<vertical>` endpoints. */
+  mcpBaseUrl?: string;
 }
 
 /** How much the model is given at once: small local models get short rules, few tools and one call at a time. */
@@ -74,6 +85,8 @@ export interface AiUsageRow {
  */
 export interface ScopeContext {
   preset?: string;
+  /** Explicit sub-domain within a unified vertical MCP (e.g. `own-houses` vs `market` for `real-estate`). */
+  domain?: RealEstateDomain;
   workspace?: string;
   workflows?: string[];
   range?: string;
@@ -82,6 +95,8 @@ export interface ScopeContext {
   /** The page's filters in words, for example "school = A; grade 5–10". */
   filters?: string;
   entity?: string;
+  /** Active incident ID when chatting from a monitoring incident detail page. */
+  incidentId?: string;
 }
 
 /** What /v1/chat is asked for: an answer (chat), a report outline, one report section, or a rewritten paragraph. */
@@ -168,6 +183,7 @@ export type AssistEvent =
   | { type: 'step'; text: string }
   | { type: 'text'; delta: string }
   | { type: 'tile'; tile: DashboardTile }
+  | { type: 'proposal'; proposal: ActionProposal }
   | { type: 'outline'; outline: ReportOutline }
   | { type: 'section'; text: string; tiles: string[]; sources: string[] }
   | { type: 'error'; message: string }
@@ -187,9 +203,27 @@ export class AssistService {
 
   private readonly on = signal(false);
   private readonly housesOn = signal(false);
+  private readonly verticalList = signal<VerticalAssistantInfo[]>([]);
 
-  /** Whether AI mode is on and can read the user's own houses. */
+  /** Whether AI mode is on and can read the user's own houses (via real-estate MCP or legacy houses flag). */
   readonly houses = this.housesOn.asReadonly();
+
+  /** Per-vertical dedicated MCP assistant capabilities reported by fbmcp-assist. */
+  readonly assistants = this.verticalList.asReadonly();
+
+  /** Capability metadata for one vertical, or null when not reported by the server. */
+  assistantFor(preset: AssistantPreset | string | undefined): VerticalAssistantInfo | null {
+    if (!preset) return null;
+    return this.verticalList().find((a) => a.preset === preset) ?? null;
+  }
+
+  /** Whether a vertical's CRUD toolset is enabled on its dedicated MCP server. */
+  hasCrud(preset: AssistantPreset): boolean {
+    const found = this.assistantFor(preset);
+    if (found) return this.on() && found.mcpConnected && found.crudEnabled;
+    if (preset === 'real-estate') return this.housesOn();
+    return false;
+  }
 
   private checking: Promise<boolean> | null = null;
 
@@ -206,12 +240,18 @@ export class AssistService {
     try {
       const info = await this.info();
       const on = info.enabled !== false;
+      const assistants = info.assistants ?? [];
+      const realEstateCrud = assistants.some(
+        (a) => a.preset === 'real-estate' && a.mcpConnected && a.crudEnabled,
+      );
       this.on.set(on);
-      this.housesOn.set(on && info.houses === true);
+      this.verticalList.set(on ? assistants : []);
+      this.housesOn.set(on && (realEstateCrud || info.houses === true));
       return on;
     } catch {
       // Not reachable: no AI mode now, ask again next time.
       this.on.set(false);
+      this.verticalList.set([]);
       this.housesOn.set(false);
       this.checking = null;
       return false;
@@ -325,6 +365,24 @@ export class AssistService {
     return (await res.json()) as ModelCheck;
   }
 
+  /** Confirms and executes a pending CRUD action proposed by a vertical assistant. */
+  async confirmAction(actionId: string): Promise<ActionResult> {
+    const res = await this.send('POST', `/v1/actions/${encodeURIComponent(actionId)}/confirm`);
+    if (!res.ok) {
+      return { ok: false, summary: '', error: await problem(res) };
+    }
+    return (await res.json()) as ActionResult;
+  }
+
+  /** Cancels a pending CRUD action proposed by a vertical assistant. */
+  async cancelAction(actionId: string): Promise<ActionResult> {
+    const res = await this.send('POST', `/v1/actions/${encodeURIComponent(actionId)}/cancel`);
+    if (!res.ok) {
+      return { ok: false, summary: '', error: await problem(res) };
+    }
+    return (await res.json()) as ActionResult;
+  }
+
   /** The shipped prompt module and starter questions of each vertical. */
   async verticals(): Promise<Vertical[]> {
     const res = await this.send('GET', '/v1/verticals');
@@ -381,6 +439,30 @@ export function toEvent(event: string, data: string): AssistEvent | null {
       return { type: 'text', delta: String(d['delta'] ?? '') };
     case 'tile':
       return { type: 'tile', tile: d as unknown as DashboardTile };
+    case 'proposal': {
+      const actionId = String(d['actionId'] ?? '');
+      if (!actionId) return null;
+      const rawChanges =
+        d['changes'] && typeof d['changes'] === 'object' && !Array.isArray(d['changes'])
+          ? (d['changes'] as Record<string, unknown>)
+          : {};
+      const changes = Object.fromEntries(
+        Object.entries(rawChanges).map(([k, v]) => [k, String(v ?? '')]),
+      );
+      return {
+        type: 'proposal',
+        proposal: {
+          actionId,
+          vertical: String(d['vertical'] ?? ''),
+          tool: String(d['tool'] ?? ''),
+          summary: String(d['summary'] ?? ''),
+          ...(d['target'] ? { target: String(d['target']) } : {}),
+          changes,
+          destructive: Boolean(d['destructive']),
+          status: 'pending',
+        },
+      };
+    }
     case 'outline': {
       const sections = Array.isArray(d['sections'])
         ? (d['sections'] as Record<string, unknown>[])

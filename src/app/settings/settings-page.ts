@@ -118,6 +118,7 @@ export class SettingsPage {
         ai: this.aiMode,
         incidents: !!this.config?.incidentsUrl,
         ownHouses: !!this.config && ownHousesPortal(this.config),
+        separateUsers: !!this.config?.separateUsers,
       },
       this.words,
     ),

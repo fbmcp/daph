@@ -77,6 +77,7 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
             <a routerLink="/calendar" routerLinkActive="active">Calendar</a>
             <a routerLink="/money" routerLinkActive="active">Money</a>
             <a routerLink="/tasks" routerLinkActive="active">Tasks</a>
+            <a routerLink="/reviews" routerLinkActive="active">Reviews</a>
           </nav>
         }
 

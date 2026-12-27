@@ -32,3 +32,5 @@ Exports run in the browser without a server-side rendering service:
 
 - `ReportDocumentsRepository` (`src/app/data/report-documents.repository.ts`) manages report CRUD, sharing, and finalization against `fbmcp-c`.
 - `ReportSchedulesRepository` (`src/app/data/report-schedules.repository.ts`) manages recurring schedule definitions.
+
+With `separateUsers` in `config.json`, the report editor has no "Everyone can read it" box. Automatic reports are listed for every user.

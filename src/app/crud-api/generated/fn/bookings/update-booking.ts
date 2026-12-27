@@ -13,15 +13,10 @@ import { BookingInput } from '../../models/booking-input';
 export interface UpdateBooking$Params {
   houseId: string;
   id: string;
-  body: BookingInput;
+      body: BookingInput
 }
 
-export function updateBooking(
-  http: HttpClient,
-  rootUrl: string,
-  params: UpdateBooking$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<BookingDto>> {
+export function updateBooking(http: HttpClient, rootUrl: string, params: UpdateBooking$Params, context?: HttpContext): Observable<StrictHttpResponse<BookingDto>> {
   const rb = new RequestBuilder(rootUrl, updateBooking.PATH, 'put');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -29,11 +24,13 @@ export function updateBooking(
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<BookingDto>;
-    }),
+    })
   );
 }
 

@@ -4,5 +4,5 @@
 import { LedgerCategory } from '../models/ledger-category';
 export interface MoneyPart {
   amount: number;
-  category: null | LedgerCategory;
+  category: (null | LedgerCategory);
 }

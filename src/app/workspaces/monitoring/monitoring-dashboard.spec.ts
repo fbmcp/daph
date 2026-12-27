@@ -17,6 +17,7 @@ import { RulesRepository } from '../../data/rules.repository';
 import { RunsRepository } from '../../data/runs.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { Me } from '../../core/me';
+import type { AnalyticsQuery } from '../../data/query';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 
 /** Stands in for the time chart: jsdom has no canvas for it to draw on. */
@@ -79,7 +80,17 @@ describe('MonitoringDashboard', () => {
           useValue: {
             workflowOverviews: async () => [overview],
             dayTotals: async () => [],
-            query: async () => ({ rows: [], overall: {}, totalRows: 0 }),
+            // 60 values, and the events without one; the most frequent first, as many as were asked for.
+            query: async (q: AnalyticsQuery) => ({
+              rows: Array.from({ length: 61 }, (_, i) => ({
+                keys: [i ? `value-${i}` : ''],
+                count: 100 - i,
+                values: { n: 100 - i },
+              })).slice(0, q.pageSize),
+              overall: {},
+              totalRows: 4270,
+              totalGroups: 61,
+            }),
           },
         },
         {
@@ -123,5 +134,21 @@ describe('MonitoringDashboard', () => {
     await fixture.whenStable();
     expect(log.classList).toContain('on');
     expect(el.querySelector<HTMLButtonElement>('[aria-label^="Back to"]')?.disabled).toBe(false);
+
+    const press = async (label: string, within = el) => {
+      [...within.querySelectorAll('button')].find((b) => b.textContent!.includes(label))!.click();
+      await fixture.whenStable();
+    };
+    await press('Categories');
+    const values = el.querySelector<HTMLElement>('.tech-panel app-facet-panel')!;
+    // 30 are read, and one of them has no name.
+    await press('Show 29 of 60', values);
+    expect(values.textContent).toContain('29 of 60');
+    await press('Show more', values);
+    expect(values.textContent).toContain('59 of 60');
+    await press('Show more', values);
+    expect(values.querySelectorAll('.rows li').length).toBe(60);
+    expect(values.textContent).not.toContain('Show more');
+    expect(values.textContent).toContain('100 events without');
   });
 });

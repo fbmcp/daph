@@ -4,13 +4,13 @@
 import { BookingChannel } from '../models/booking-channel';
 import { StayKind } from '../models/stay-kind';
 export interface CalendarStayDto {
-  channel: null | BookingChannel;
+  channel: (null | BookingChannel);
   doubleBooked: boolean;
   from: string;
   id: string;
   kind: StayKind;
   name: string;
-  source: string | null;
+  source: (string | null);
   tentative: boolean;
-  to: string | null;
+  to: (string | null);
 }

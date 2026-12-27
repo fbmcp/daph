@@ -7,6 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistService } from '../ai/assist';
+import { parseConfig, PORTAL_CONFIG, PortalConfig } from '../core/config';
 import { DataClock } from '../core/data-clock';
 import { Kiosk } from '../core/kiosk';
 import { Me } from '../core/me';
@@ -47,7 +48,7 @@ const dashboard = {
   tiles: [{ id: 't1', width: 6, spec: { kind: 'note', title: 'Read me', note: 'Hello' } }],
 } as unknown as DashboardDto;
 
-async function open() {
+async function open(config: Partial<PortalConfig> = {}) {
   const update = vi.fn(async (_id: string, _etag: string, body: object) => ({
     ...dashboard,
     ...body,
@@ -60,6 +61,7 @@ async function open() {
         provide: DashboardsRepository,
         useValue: { list: async () => [dashboard], update, checkTile },
       },
+      { provide: PORTAL_CONFIG, useValue: parseConfig(config) },
       { provide: AssistService, useValue: { available: signal(false) } },
       { provide: Kiosk, useValue: { active: signal(false), rotate: signal(0) } },
       { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
@@ -106,6 +108,18 @@ describe('DashboardPage', () => {
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(el.querySelector('app-tile-form textarea')).not.toBeNull();
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('with separate users %s, sharing is there: %s', async (separateUsers, there) => {
+    const { fixture, el } = await open({ separateUsers });
+    el.querySelector<HTMLButtonElement>('[aria-label="Dashboard actions"]')!.click();
+    await fixture.whenStable();
+    const items = [...document.querySelectorAll('.menu-item')].map((i) => i.textContent!.trim());
+    expect(items).toContain('Delete dashboard');
+    expect(items.includes('Share…')).toBe(there);
   });
 
   it('saves a filter picked in the bar with the dashboard', async () => {

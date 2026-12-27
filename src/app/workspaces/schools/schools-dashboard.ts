@@ -6,6 +6,7 @@ import { GridChart } from '../../charts/grid-chart';
 import { ComparePanel } from '../../graphs/compare-panel';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { LookButton } from '../../look/look-button';
+import { MoreRows } from '../../ui/more-rows';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
@@ -31,6 +32,7 @@ import { SchoolsBloc } from './schools.bloc';
     DrillBreadcrumbBar,
     KpiRibbon,
     FacetPanel,
+    MoreRows,
     GridChart,
     ComparePanel,
     SchoolsDossier,
@@ -105,6 +107,9 @@ import { SchoolsBloc } from './schools.bloc';
                   [title]="'By ' + d1.label"
                   [rows]="bloc.dim1Rows()"
                   [loading]="bloc.dim1Loading()"
+                  [left]="bloc.parts.dim1.left()"
+                  [loadingMore]="bloc.parts.dim1.loadingMore()"
+                  (more)="bloc.add({ type: 'morePressed', list: 'dim1', how: $event })"
                   (pick)="
                     bloc.add({
                       type: 'dimPicked',
@@ -121,6 +126,9 @@ import { SchoolsBloc } from './schools.bloc';
                   [title]="'By ' + d2.label"
                   [rows]="bloc.dim2Rows()"
                   [loading]="bloc.dim2Loading()"
+                  [left]="bloc.parts.dim2.left()"
+                  [loadingMore]="bloc.parts.dim2.loadingMore()"
+                  (more)="bloc.add({ type: 'morePressed', list: 'dim2', how: $event })"
                   (pick)="
                     bloc.add({
                       type: 'dimPicked',
@@ -183,6 +191,9 @@ import { SchoolsBloc } from './schools.bloc';
                     [title]="id1.label"
                     [rows]="bloc.incident1Rows()"
                     [loading]="bloc.incident1Loading()"
+                    [left]="bloc.parts.incident1.left()"
+                    [loadingMore]="bloc.parts.incident1.loadingMore()"
+                    (more)="bloc.add({ type: 'morePressed', list: 'incident1', how: $event })"
                     (pick)="
                       bloc.add({
                         type: 'dimPicked',
@@ -199,6 +210,9 @@ import { SchoolsBloc } from './schools.bloc';
                     [title]="id2.label"
                     [rows]="bloc.incident2Rows()"
                     [loading]="bloc.incident2Loading()"
+                    [left]="bloc.parts.incident2.left()"
+                    [loadingMore]="bloc.parts.incident2.loadingMore()"
+                    (more)="bloc.add({ type: 'morePressed', list: 'incident2', how: $event })"
                     (pick)="
                       bloc.add({
                         type: 'dimPicked',
@@ -317,6 +331,12 @@ import { SchoolsBloc } from './schools.bloc';
                 }
               </tbody>
             </table>
+            <app-more-rows
+              [shown]="bloc.parts.watch.read()"
+              [total]="bloc.parts.watch.total()"
+              [loading]="bloc.parts.watch.loadingMore()"
+              (more)="bloc.add({ type: 'morePressed', list: 'watch', how: 'some' })"
+            />
           } @else {
             <p class="muted empty">
               No flagged {{ bloc.roles().subjectLabel.toLowerCase() }}s in current slice.
@@ -358,6 +378,9 @@ import { SchoolsBloc } from './schools.bloc';
               [title]="sh.label + 's'"
               [rows]="bloc.subRows()"
               [loading]="bloc.subLoading()"
+              [left]="bloc.parts.sub.left()"
+              [loadingMore]="bloc.parts.sub.loadingMore()"
+              (more)="bloc.add({ type: 'morePressed', list: 'sub', how: $event })"
               (pick)="
                 bloc.add({
                   type: 'dimPicked',
@@ -405,6 +428,12 @@ import { SchoolsBloc } from './schools.bloc';
                 }
               </tbody>
             </table>
+            <app-more-rows
+              [shown]="bloc.parts.directory.read()"
+              [total]="bloc.parts.directory.total()"
+              [loading]="bloc.parts.directory.loadingMore()"
+              (more)="bloc.add({ type: 'morePressed', list: 'directory', how: 'some' })"
+            />
           </div>
         </div>
       </section>

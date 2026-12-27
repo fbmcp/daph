@@ -13,6 +13,7 @@ import type {
   UpcomingItem,
 } from '../data/models/houses';
 import { addDays, change, percent, upcomingText, when, wholeMoney } from './houses-model';
+import { SAFETY, topicName } from './reviews-model';
 
 /** One thing that needs the user, with the page that solves it. */
 export interface Need {
@@ -20,13 +21,24 @@ export interface Need {
   houseId: string;
   houseName: string;
   /** The tab of the house's page that solves it. */
-  tab: 'platforms' | 'bookings' | 'maintenance';
+  tab: 'platforms' | 'bookings' | 'maintenance' | 'reviews';
   text: string;
   /** Since when; empty when it is not about a day. */
   since: string;
   /** What the button says. */
   action: string;
+  /** Which reviews the link opens. */
+  query?: { show?: 'urgent' | 'replies'; topic?: string; good?: boolean };
+  /** What guests complain about: a task for it can be made right here. */
+  topic?: string;
 }
+
+/** Where a need is solved: the house's page, or the page of all reviews when it is about several houses. */
+export const needLink = (n: Need): string[] => (n.houseId ? ['/houses', n.houseId] : ['/reviews']);
+export const needQuery = (n: Need): Record<string, string | boolean> => ({
+  ...(n.houseId ? { tab: n.tab } : {}),
+  ...n.query,
+});
 
 /** What needs the user, the most pressing first: guests who wait, clashes, the platforms, rents, then tasks. */
 export function needs(s: PortfolioSummary): Need[] {
@@ -57,6 +69,8 @@ export function needs(s: PortfolioSummary): Need[] {
         since: when(u.date, s.asOf),
         action,
       }));
+  const answered = s.houses.filter((h) => h.repliesReady);
+  const replies = answered.reduce((sum, h) => sum + h.repliesReady, 0);
   return [
     ...s.houses
       .filter((h) => h.requests)
@@ -74,6 +88,21 @@ export function needs(s: PortfolioSummary): Need[] {
     ...s.houses
       .filter((h) => h.doubleBookings)
       .map((h) => of(h, 'double', 'bookings', 'Two stays share the same nights', 'See the stays')),
+    ...s.houses
+      .filter((h) => h.urgentReviews)
+      .map((h) => ({
+        ...of(
+          h,
+          'danger',
+          'reviews',
+          h.urgentReviews === 1
+            ? 'A guest wrote about a danger'
+            : `${h.urgentReviews} guests wrote about a danger`,
+          'Read it',
+        ),
+        query: { show: 'urgent' as const },
+        topic: SAFETY,
+      })),
     // A guest who waits is on the same tab, so the house is listed once.
     ...s.houses
       .filter((h) => h.channelProblem && !h.requests)
@@ -82,6 +111,37 @@ export function needs(s: PortfolioSummary): Need[] {
       ),
     ...late('rent', 'bookings', 'See the rent'),
     ...late('maintenance', 'maintenance', 'See the task'),
+    ...s.houses.flatMap((h) =>
+      h.reviewProblems.map((topic) => ({
+        ...of(
+          h,
+          `review:${topic}`,
+          'reviews',
+          `Guests keep complaining about: ${topicName(topic)}`,
+          'Read them',
+        ),
+        query: { topic, good: false },
+        topic,
+      })),
+    ),
+    // One line for all houses: they are read one after the other.
+    ...(replies
+      ? [
+          {
+            id: 'replies',
+            houseId: answered.length === 1 ? answered[0]!.id : '',
+            houseName: answered.length === 1 ? answered[0]!.name : `${answered.length} houses`,
+            tab: 'reviews' as const,
+            text:
+              replies === 1
+                ? 'A reply to a review is ready to read'
+                : `${replies} replies to reviews are ready to read`,
+            since: '',
+            action: replies === 1 ? 'Read it' : 'Read them',
+            query: { show: 'replies' as const },
+          },
+        ]
+      : []),
   ];
 }
 

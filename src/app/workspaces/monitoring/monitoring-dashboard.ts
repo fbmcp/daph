@@ -226,7 +226,12 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
             <option value="incident">Incident</option>
             <option value="annotation">Annotation</option>
           </select>
-          <input #chgTitle type="text" placeholder="What changed? (e.g. v2.14.0 rollout)" required />
+          <input
+            #chgTitle
+            type="text"
+            placeholder="What changed? (e.g. v2.14.0 rollout)"
+            required
+          />
           <input #chgVer type="text" placeholder="Version (optional)" />
           <input
             #chgWhen
@@ -381,6 +386,9 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
                 subtitle="Click a value to filter everything"
                 [rows]="bloc.subsystemRows()"
                 [loading]="bloc.subsystemLoading()"
+                [left]="bloc.parts.subsystem.left()"
+                [loadingMore]="bloc.parts.subsystem.loadingMore()"
+                (more)="bloc.add({ type: 'morePressed', list: 'subsystem', how: $event })"
                 (pick)="bloc.add({ type: 'subsystemPicked', value: $event })"
                 ><app-look [look]="bloc.looks().subsystem"
               /></app-facet-panel>
@@ -404,6 +412,9 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
                 subtitle="Click a value to filter everything"
                 [rows]="bloc.facetRows()"
                 [loading]="bloc.facetLoading()"
+                [left]="bloc.parts.facet.left()"
+                [loadingMore]="bloc.parts.facet.loadingMore()"
+                (more)="bloc.add({ type: 'morePressed', list: 'facet', how: $event })"
                 [emptyText]="'No populated ' + bloc.facetLabel() + ' values in this window.'"
                 [footnote]="bloc.facetFootnote()"
                 (pick)="bloc.add({ type: 'facetValuePicked', value: $event })"

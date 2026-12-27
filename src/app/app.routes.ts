@@ -4,7 +4,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
-import { adminOnly, signedIn } from './core/auth';
+import { adminOnly, settingsPage, signedIn, staffOnly } from './core/auth';
 import { ownHousesPortal, PORTAL_CONFIG } from './core/config';
 import { cap, WORDS, Words } from './core/words';
 import { dataClockReady } from './core/data-clock';
@@ -73,6 +73,13 @@ export const routes: Routes = [
     loadComponent: () => import('./houses/houses-tasks').then((m) => m.HousesTasks),
   },
   {
+    path: 'reviews',
+    canMatch: [ownHouses],
+    canActivate: [signedIn, licensed],
+    title: 'Reviews · daph',
+    loadComponent: () => import('./houses/houses-reviews').then((m) => m.HousesReviews),
+  },
+  {
     path: 'market',
     canMatch: [ownHouses],
     canActivate: [signedIn, licensed],
@@ -112,7 +119,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/alerts',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, staffOnly],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'alerts' },
     title: 'Alerts · daph',
@@ -120,7 +127,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/alerts/:alertId',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, staffOnly],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'alert' },
     title: 'Alert · daph',
@@ -128,7 +135,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/incidents',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, staffOnly],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'incidents' },
     title: 'Incidents · daph',
@@ -136,7 +143,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/incidents/:incidentId',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, staffOnly],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'incident' },
     title: 'Incident · daph',
@@ -172,12 +179,16 @@ export const routes: Routes = [
   {
     path: 'settings',
     canActivate: [signedIn, licensed],
+    canActivateChild: [settingsPage],
     loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
     children: [
       {
         path: '',
         pathMatch: 'full',
-        redirectTo: () => (ownHousesPortal(inject(PORTAL_CONFIG)) ? 'appearance' : 'workflows'),
+        redirectTo: () => {
+          const config = inject(PORTAL_CONFIG);
+          return ownHousesPortal(config) || config.separateUsers ? 'appearance' : 'workflows';
+        },
       },
       {
         path: 'workflows',
@@ -218,8 +229,7 @@ export const routes: Routes = [
       {
         path: 'alerting',
         title: 'Alerting & notifications · daph',
-        loadComponent: () =>
-          import('./settings/alerting-settings').then((m) => m.AlertingSettings),
+        loadComponent: () => import('./settings/alerting-settings').then((m) => m.AlertingSettings),
       },
       {
         path: 'hygiene',
@@ -259,8 +269,7 @@ export const routes: Routes = [
         path: 'headless',
         canActivate: [adminOnly],
         title: 'Headless access · daph',
-        loadComponent: () =>
-          import('./settings/headless-settings').then((m) => m.HeadlessSettings),
+        loadComponent: () => import('./settings/headless-settings').then((m) => m.HeadlessSettings),
       },
       {
         path: 'ai-model',

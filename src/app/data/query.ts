@@ -41,6 +41,7 @@ export interface AnalyticsQuery {
   metrics: QueryMetric[];
   sortBy?: string;
   desc?: boolean;
+  /** How many groups to read at most, however many pages that takes. */
   pageSize?: number;
 }
 
@@ -55,6 +56,8 @@ export interface AnalyticsResult {
   rows: AnalyticsRow[];
   overall: Record<string, number>;
   totalRows: number;
+  /** How many groups there are, also those that `rows` leaves out. */
+  totalGroups: number;
 }
 
 /** Converts filters into `POST /api/v1/query` filters, with the entity as the first one. */
@@ -115,5 +118,6 @@ export function toAnalyticsResult(r: QueryResponseDto): AnalyticsResult {
     })),
     overall: numbers(r.overall),
     totalRows: Number(r.totalRows),
+    totalGroups: Number(r.totalGroups),
   };
 }

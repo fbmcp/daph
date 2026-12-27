@@ -36,6 +36,7 @@ const PROTECTED_ROUTES = [
   'calendar',
   'money',
   'tasks',
+  'reviews',
   'w/:workspace',
   'dashboards',
   'dashboards/:dashboardId',

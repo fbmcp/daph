@@ -3,7 +3,7 @@
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Me } from '../core/me';
+import { Me, seesInstallation } from '../core/me';
 import type { ReportSummary } from '../data/models/reports';
 import { relativeTime } from '../settings/format';
 import { PRESET_META } from '../workspaces/shared/workspace-resolver';
@@ -43,7 +43,9 @@ import { ReportsPageBloc } from './reports-page.bloc';
       <section class="section">
         <div class="section-head">
           <h3>Automatic</h3>
-          <a class="faint" routerLink="/settings/reports">Schedules</a>
+          @if (schedules()) {
+            <a class="faint" routerLink="/settings/reports">Schedules</a>
+          }
         </div>
         <div class="groups">
           @for (g of bloc.automatic(); track g.key) {
@@ -280,6 +282,7 @@ import { ReportsPageBloc } from './reports-page.bloc';
 export class ReportsPage {
   protected readonly bloc = inject(ReportsPageBloc);
   protected readonly canManage = inject(Me).canChangeWorkflows;
+  protected readonly schedules = seesInstallation();
   /** How many automatic reports of a workspace are listed at first. */
   protected readonly few = 4;
 

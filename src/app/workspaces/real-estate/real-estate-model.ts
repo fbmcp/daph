@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { ALL_ROWS } from '../../data/pages';
 import type { AnalyticsQuery, AnalyticsResult, QueryFilter } from '../../data/query';
 import type { GridData } from '../../charts/grid-chart';
 import type { ChartData } from '../../charts/time-chart';
@@ -29,9 +30,8 @@ export interface RealEstateRoles {
   piiCount: number;
 }
 
-/** How many values each read asks for. */
+/** How many values each read asks for at first. The page says when there are more, and reads them on request. */
 export interface RealEstateConfig {
-  countyLimit: number;
   geoLimit: number;
   bandLimit: number;
   compLimit: number;
@@ -40,12 +40,11 @@ export interface RealEstateConfig {
 }
 
 export const DEFAULT_REAL_ESTATE_CONFIG: RealEstateConfig = {
-  countyLimit: 120,
   geoLimit: 30,
   bandLimit: 20,
   compLimit: 20,
   trendLimit: 120,
-  gridLimit: 50,
+  gridLimit: 500,
 };
 
 export function resolveRealEstateRoles(ws: WorkspaceDef): RealEstateRoles {
@@ -292,10 +291,8 @@ function without(scope: RealEstateScope, field: string): RealEstateScope {
   return { ...scope, filters: scope.filters.filter((f) => f.field !== field) };
 }
 
-export function countiesQuery(
-  roles: RealEstateRoles,
-  config: RealEstateConfig,
-): AnalyticsQuery | null {
+/** Every value of the first level: a place that is not in the picker cannot be picked. */
+export function countiesQuery(roles: RealEstateRoles): AnalyticsQuery | null {
   const workflow = roles.sales?.dto.id;
   if (!workflow) return null;
   return {
@@ -304,7 +301,7 @@ export function countiesQuery(
     metrics: [{ agg: 'count', alias: 'n' }],
     sortBy: 'n',
     desc: true,
-    pageSize: config.countyLimit,
+    pageSize: ALL_ROWS,
   };
 }
 
@@ -344,8 +341,9 @@ export function trendQuery(
       { agg: 'count', alias: 'n' },
       { agg: 'p50', field: roles.priceField, alias: 'p50' },
     ],
+    // The latest months are the first to be read.
     sortBy: 'group0',
-    desc: false,
+    desc: true,
     pageSize: config.trendLimit,
   };
 }

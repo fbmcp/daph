@@ -4,26 +4,35 @@
 /** The conversation is kept for this tab only: sessionStorage ends with it. */
 const CHAT_KEY = 'daph.chat';
 
-export function readChat(): string | null {
+function keyFor(vertical?: string | null): string {
+  return vertical ? `${CHAT_KEY}.${vertical}` : CHAT_KEY;
+}
+
+export function readChat(vertical?: string | null): string | null {
   try {
-    return sessionStorage.getItem(CHAT_KEY);
+    return sessionStorage.getItem(keyFor(vertical));
   } catch {
     return null;
   }
 }
 
-export function writeChat(text: string): void {
+export function writeChat(text: string, vertical?: string | null): void {
   try {
-    sessionStorage.setItem(CHAT_KEY, text);
+    sessionStorage.setItem(keyFor(vertical), text);
   } catch {
     // Storage full or blocked: the chat works, it just does not survive a reload.
   }
 }
 
-/** Forgets the saved conversation, for sign-out. */
+/** Forgets every saved vertical conversation, for sign-out. */
 export function forgetChat(): void {
   try {
-    sessionStorage.removeItem(CHAT_KEY);
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k === CHAT_KEY || k?.startsWith(`${CHAT_KEY}.`)) keys.push(k);
+    }
+    for (const k of keys) sessionStorage.removeItem(k);
   } catch {
     // Nothing to forget.
   }

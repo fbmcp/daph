@@ -8,14 +8,14 @@ import { ChannelRequestDto } from '../models/channel-request-dto';
 export interface ChannelStatusDto {
   accounts: Array<ChannelAccountDto>;
   available: boolean;
-  error: string | null;
-  lastCheckedAt: string | null;
-  lastReceivedAt: string | null;
-  lastSentAt: string | null;
+  error: (string | null);
+  lastCheckedAt: (string | null);
+  lastReceivedAt: (string | null);
+  lastSentAt: (string | null);
   live: boolean;
   missing: Array<ChannelMissingDto>;
   ready: boolean;
   requests: Array<ChannelRequestDto>;
-  state: null | ChannelLinkState;
+  state: (null | ChannelLinkState);
   waiting: boolean;
 }

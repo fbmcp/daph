@@ -7,6 +7,7 @@ import { GridChart } from '../../charts/grid-chart';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
+import { MoreRows } from '../../ui/more-rows';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
 import { RuleSections } from '../shared/rule-sections';
@@ -34,6 +35,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
     RuleSections,
     DrillBreadcrumbBar,
     KpiRibbon,
+    MoreRows,
     CandlestickChart,
     GridChart,
     RowsTable,
@@ -70,6 +72,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
       <app-drill-breadcrumb-bar
         [workspace]="bloc.workspace()"
         [entities]="bloc.symbols()"
+        [entitiesTotal]="bloc.screener.total()"
         [showTime]="true"
       />
     </div>
@@ -80,6 +83,14 @@ const COMPACT = new Intl.NumberFormat(undefined, {
 
     <!-- Active Asset Quote KPIs -->
     <app-kpi-ribbon [items]="bloc.kpis()" [looks]="bloc.kpiLooks()" />
+    <app-more-rows
+      [shown]="bloc.candleRead.read()"
+      [total]="bloc.candleRead.total()"
+      [loading]="bloc.candleRead.loadingMore()"
+      [words]="candleWords"
+      button="Add older candles"
+      (more)="bloc.add({ type: 'olderCandlesPressed' })"
+    />
 
     <!-- Row 1: Primary Candlestick Terminal (~70%) + Market Screener (~30%) -->
     <section class="block">
@@ -155,7 +166,7 @@ const COMPACT = new Intl.NumberFormat(undefined, {
         <section class="panel screener-panel">
           <header class="p-head">
             <div>
-              <h2>Market screener ({{ bloc.screenerRows().length }})</h2>
+              <h2>Market screener</h2>
               <p class="faint sub">Click a symbol to switch chart &amp; diagnostics.</p>
             </div>
             <input
@@ -201,6 +212,13 @@ const COMPACT = new Intl.NumberFormat(undefined, {
               </tbody>
             </table>
           </div>
+          <app-more-rows
+            [shown]="bloc.screener.read()"
+            [total]="bloc.screener.total()"
+            [loading]="bloc.screener.loadingMore()"
+            [words]="symbolWords"
+            (more)="bloc.add({ type: 'moreSymbolsPressed' })"
+          />
         </section>
       </div>
     </section>
@@ -440,6 +458,11 @@ const COMPACT = new Intl.NumberFormat(undefined, {
 })
 export class FinancialDashboard implements OnChanges {
   protected readonly bloc = inject(FinancialBloc);
+  protected readonly candleWords = {
+    first: 'The figures and charts are of the latest',
+    what: 'candles',
+  };
+  protected readonly symbolWords = { first: 'The most traded', what: 'symbols' };
 
   readonly workspace = input.required<WorkspaceDef>();
   readonly config = input<Partial<FinancialConfig>>({});

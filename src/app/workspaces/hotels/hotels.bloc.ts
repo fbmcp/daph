@@ -11,6 +11,7 @@ import { ReportDocumentsRepository } from '../../data/report-documents.repositor
 import { RequestCache } from '../../data/request-cache';
 import { fromTemplateWithContext, ReportTemplate, TEMPLATES } from '../../reports/report-blocks';
 import { figureLook, lookOf } from '../../look/look';
+import type { More } from '../../ui/more-rows';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -60,6 +61,9 @@ import {
 export type DemandTab = 'pace' | 'compression' | 'operations';
 export type CommercialTab = 'mix' | 'matrix' | 'dispersion';
 
+/** The reads that can have more than the page asked for at first. */
+export type HotelsList = 'mix' | 'risk' | 'dispersion';
+
 export type HotelsEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<HotelsConfig> }
   | { type: 'entityPicked'; entity?: string }
@@ -83,6 +87,7 @@ export type HotelsEvent =
   | { type: 'ledgerPicked'; workflow: string }
   | { type: 'searchTyped'; text: string }
   | { type: 'rowOpened'; row: string }
+  | { type: 'morePressed'; list: HotelsList; how: More }
   | { type: 'rowClosed' };
 
 /** What the dashboard holds itself. The scope (range, entity, filters, search, open row) is the URL's. */
@@ -226,7 +231,7 @@ export class HotelsBloc extends Bloc<HotelsEvent, HotelsState> {
   );
   private readonly comparison = queryRead(() => comparisonQuery(this.roles(), this.scope()));
   private readonly trend = queryRead(() =>
-    trendQuery(this.roles(), this.scope(), this.config(), this.trendMode()),
+    trendQuery(this.roles(), this.scope(), this.trendMode()),
   );
   private readonly mix = queryRead(() =>
     mixQuery(this.roles(), this.scope(), this.mixDim(), this.config()),
@@ -244,6 +249,9 @@ export class HotelsBloc extends Bloc<HotelsEvent, HotelsState> {
       ? dispersionGroupQuery(this.roles(), this.scope(), this.dispersionMeasure(), this.mixDim())
       : null,
   );
+
+  /** How much of each list is read, of how many. */
+  readonly parts = { mix: this.mix, risk: this.risk, dispersion: this.dispersionGroupRead };
 
   /* ── Automated change detection (GET /api/v1/measures/changes) ─────────────── */
 
@@ -579,6 +587,9 @@ export class HotelsBloc extends Bloc<HotelsEvent, HotelsState> {
         break;
       case 'reportTemplatePicked':
         void this.createScopedReport(event.template);
+        break;
+      case 'morePressed':
+        this.parts[event.list].more(event.how);
         break;
       case 'searchTyped':
         this.drill.setSearch(event.text);

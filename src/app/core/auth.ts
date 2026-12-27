@@ -3,10 +3,11 @@
 
 import { inject, Injectable, Injector } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, Router } from '@angular/router';
 import { autoLoginPartialRoutesGuard, OidcSecurityService } from 'angular-auth-oidc-client';
 import { map } from 'rxjs';
 import { SessionRepository } from '../data/session.repository';
+import { PORTAL_CONFIG } from './config';
 
 /**
  * Whether someone is signed in. The app's startup check settles it before the first page, so reads that start on
@@ -36,6 +37,29 @@ export const adminOnly: CanActivateFn = async () => {
     return router.createUrlTree(['/home']);
   }
 };
+
+/**
+ * Where users are strangers to each other (`separateUsers`), only operators and admins open the page; everyone else
+ * goes home. Elsewhere the page is open to every signed-in user.
+ */
+export const staffOnly: CanActivateFn = async () => {
+  if (!inject(PORTAL_CONFIG).separateUsers) return true;
+  const session = inject(SessionRepository);
+  const router = inject(Router);
+  try {
+    const roles = await session.roles();
+    return roles.includes('operator') || roles.includes('admin') || router.createUrlTree(['/home']);
+  } catch {
+    return router.createUrlTree(['/home']);
+  }
+};
+
+/** The settings pages: with separate users, a customer has only their own (`OWN_SETTINGS`). */
+export const settingsPage: CanActivateChildFn = (route, state) =>
+  OWN_SETTINGS.has(route.routeConfig?.path ?? '') || staffOnly(route, state);
+
+/** The settings that are the user's own, and the menu's own address, which leads to one of them. */
+const OWN_SETTINGS = new Set(['', 'appearance']);
 
 export function signOut(injector: Injector): void {
   injector.get(OidcSecurityService).logoff().subscribe();

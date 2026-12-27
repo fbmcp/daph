@@ -20,9 +20,13 @@ In standard mode, `/settings` redirects to `/settings/workflows`; in own-houses 
 | **Reports** | `/settings/reports` | Signed-in | `ReportSchedulesSettings`: Manages automatic periodic report schedules (`ReportSchedulesRepository`). |
 | **Fleet** | `/settings/agents`, `/settings/agents/:agentId` | Signed-in | `AgentsSettings` & `AgentDetail`: Monitors connected `fbmcp-w` agents, capabilities, heartbeats, and fleet sparklines (`src/app/fleet/`, `AgentsRepository`). |
 | **Fleet** | `/settings/licenses` | Signed-in | `LicensesSettings`: Displays `daph` and `fbmcp-c` license status and allows admins to upload new `FBM1` tokens (see [licensing-and-integrity.md](./licensing-and-integrity.md)). |
-| **Fleet** | `/settings/headless` | Admin | `HeadlessSettings`: Displays headless/OEM API integration details and generated curl/webhook snippets (`core/headless-snippets.ts`). |
-| **Assistant** | `/settings/ai-model`, `/settings/ai-prompts` | Signed-in (`assistUrl` set) | `AiModelSettings` & `AiPromptsSettings`: Model provider config, diagnostics, and vertical prompt notes (see [ai-assistant.md](./ai-assistant.md)). |
+| **Fleet** | `/settings/headless` | Admin | `HeadlessSettings`: Displays Keycloak service accounts, headless/OEM REST/SSE/Prometheus snippets, and per-vertical Streamable HTTP MCP endpoints (`/mcp/<vertical>`) with copyable client configs (`core/headless-snippets.ts`). |
+| **Assistant** | `/settings/ai-model`, `/settings/ai-prompts` | Signed-in (`assistUrl` set) | `AiModelSettings` & `AiPromptsSettings`: Model provider config, diagnostics, per-vertical MCP status/tool inventory, and installation prompt notes (see [ai-assistant.md](./ai-assistant.md)). |
 | **Oversight** | `/settings/activity` | Signed-in | `ActivitySettings`: Recent platform activity feed (`ActivityRepository`). |
 | **Oversight** | `/settings/audit` | Admin | `AuditSettings`: Signed audit log viewer (`AuditRepository`). |
 | **Oversight** | `/settings/usage` | Admin | `UsagePage` (`src/app/usage/`): Tracks active user time, sessions, daily UTC activity bars, page/action labels (page names and IDs only; no typed text is recorded by `core/usage.ts`), and `AiUsage` token consumption (`UsageRepository`). |
 | **Personal** | `/settings/appearance` | Signed-in | `AppearanceSettings`: Theme selector (`system`, `light`, `dark`) persisted in `localStorage`. |
+
+## Separate users
+
+With `separateUsers` in `config.json`, a user without the `operator` or `admin` role has one settings group, "My settings", with Appearance. The other settings pages lead to `/home` for them (`settingsPage` in `src/app/core/auth.ts`). The license warning, the report schedules link and the links of status tiles to settings pages are hidden with `seesInstallation()` (`src/app/core/me.ts`).

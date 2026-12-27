@@ -3,7 +3,7 @@
 
 import { ChannelAccountState } from '../models/channel-account-state';
 export interface ChannelAccountDto {
-  error: string | null;
+  error: (string | null);
   id: string;
   platform: string;
   state: ChannelAccountState;

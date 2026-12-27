@@ -109,7 +109,8 @@ export class HousesCalendarBloc extends Bloc<HousesCalendarEvent, HousesCalendar
         const tenancy = (await this.repo.tenancies(houseId)).find((t) => t.id === stay.id);
         return tenancy ? { kind: 'tenancy', tenancy } : null;
       }
-      const booking = (await this.repo.bookings(houseId)).find((b) => b.id === stay.id);
+      const near = await this.repo.bookingsBetween(houseId, stay.from, stay.to ?? stay.from);
+      const booking = near.find((b) => b.id === stay.id);
       return booking ? { kind: 'booking', booking } : null;
     },
   });

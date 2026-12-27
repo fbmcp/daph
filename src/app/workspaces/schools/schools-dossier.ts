@@ -9,6 +9,7 @@ import {
   OnChanges,
   output,
 } from '@angular/core';
+import { MoreRows } from '../../ui/more-rows';
 import { WorkspaceDef } from '../shared/workspace-resolver';
 import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
 
@@ -19,6 +20,7 @@ import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
 @Component({
   selector: 'app-schools-dossier',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MoreRows],
   providers: [SchoolsDossierBloc],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
@@ -48,7 +50,7 @@ import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
               <div class="sec-head">
                 <h3>{{ sec.title }}</h3>
                 <span class="faint mono"
-                  >{{ sec.rows.length }} {{ sec.rows.length === 1 ? 'record' : 'records' }}</span
+                  >{{ sec.total }} {{ sec.total === 1 ? 'record' : 'records' }}</span
                 >
               </div>
               @if (sec.rows.length) {
@@ -68,7 +70,7 @@ import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
                   }
                 } @else {
                   <ul class="mini-list">
-                    @for (row of sec.rows.slice(0, 20); track row.id) {
+                    @for (row of sec.rows; track row.id) {
                       <li>
                         <button type="button" class="mini-row" (click)="openRow.emit('' + row.id)">
                           <span class="mono main-txt">{{ summarize(row) }}</span>
@@ -77,6 +79,13 @@ import { DossierRow, SchoolsDossierBloc } from './schools-dossier.bloc';
                       </li>
                     }
                   </ul>
+                  <app-more-rows
+                    [shown]="sec.rows.length"
+                    [total]="sec.total"
+                    [loading]="bloc.loadingMore()"
+                    [words]="{ what: 'records' }"
+                    (more)="bloc.add({ type: 'morePressed' })"
+                  />
                 }
               } @else {
                 <p class="muted empty">

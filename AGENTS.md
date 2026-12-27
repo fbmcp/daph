@@ -8,6 +8,7 @@ Mandatory rules for agents modifying or documenting `/Users/ioannis/Documents/Gi
 2. **Document only implemented behavior.** Never add unimplemented features, roadmaps, or placeholders. Do not write words or phrases such as `TODO`, `TBD`, `FIXME`, `planned`, `future`, `coming soon`, or `left for later`.
 3. **Write direct, technical prose.** Keep sentences clear, grounded, and concrete. Do not use rhetorical padding or marketing phrasing (never use `"not only ... but also ..."`, `"seamlessly"`, `"leverages"`, `"empowers"`, or similar).
 4. **Maintain the documentation map.** Whenever you add, rename, or delete a documentation file under `docs/` or at the repository root, update [index.md](./index.md) in the same change. Keep `README.md` flat and starter-friendly; place detailed explanations in `docs/architecture.md`, `docs/system-architecture.md`, and `docs/features/<feature>.md`.
+5. **No documents in code comments.** Never name, link to, or cite a documentation file (`*.md`) in a code comment, docstring, or configuration-file comment. Write the reason in the comment itself. When you edit a comment that names one, remove the reference. Files the program reads or packages at run time are not documentation files.
 
 ## Repository Layout
 

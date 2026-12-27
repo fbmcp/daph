@@ -14,6 +14,51 @@ export const ASSISTANT_PRESETS = [
 ] as const;
 export type AssistantPreset = (typeof ASSISTANT_PRESETS)[number];
 
+/** Sub-domain within the unified real-estate vertical MCP (`fbmcp-mcp-real-estate`). */
+export type RealEstateDomain = 'own-houses' | 'market';
+
+/** One tool exposed by a vertical's dedicated MCP server. */
+export interface VerticalToolInfo {
+  name: string;
+  description: string;
+  readOnly: boolean;
+  source: 'analytics' | 'crud';
+}
+
+/** Capability snapshot for one vertical's dedicated MCP assistant (from fbmcp-assist GET /v1/info). */
+export interface VerticalAssistantInfo {
+  preset: AssistantPreset;
+  title: string;
+  mcpConnected: boolean;
+  crudEnabled: boolean;
+  canWrite: boolean;
+  mcpEndpoint?: string;
+  tools: VerticalToolInfo[];
+}
+
+export type ActionProposalStatus = 'pending' | 'confirming' | 'applied' | 'cancelled' | 'failed';
+
+/** A mutating CRUD tool call proposed by a vertical assistant, awaiting explicit user confirmation. */
+export interface ActionProposal {
+  actionId: string;
+  vertical: string;
+  tool: string;
+  summary: string;
+  target?: string;
+  changes: Record<string, string>;
+  destructive: boolean;
+  status: ActionProposalStatus;
+  result?: ActionResult;
+}
+
+/** Outcome returned by fbmcp-assist when confirming or cancelling a proposed CRUD action. */
+export interface ActionResult {
+  ok: boolean;
+  summary: string;
+  resourceUrl?: string;
+  error?: string;
+}
+
 /** One vertical's added instructions. `starters` is null while the shipped starter questions apply. */
 export interface AssistantPrompt {
   preset: AssistantPreset;

@@ -10,6 +10,7 @@ import {
   input,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { seesInstallation } from '../core/me';
 import type { TileSpec } from '../data/dashboard-types';
 import type { Thresholds } from '../overview/attention';
 import { StatusTileBloc } from './status-tile.bloc';
@@ -40,7 +41,7 @@ import { StatusTileBloc } from './status-tile.bloc';
           <ul class="list">
             @for (i of v; track $index) {
               <li>
-                @if (i.path) {
+                @if (i.path && leads(i.path)) {
                   <a class="row" [routerLink]="i.path" [queryParams]="i.query">
                     <i class="dot" [attr.data-tone]="i.tone"></i>
                     <span class="text">{{ i.text }}</span>
@@ -136,6 +137,12 @@ export class StatusTile implements OnChanges {
 
   private readonly bloc = inject(StatusTileBloc);
   protected readonly view = this.bloc.view;
+  private readonly staffPages = seesInstallation();
+
+  /** Whether the user may open where the line leads: the settings pages may be for staff only. */
+  protected leads(path: string[]): boolean {
+    return this.staffPages() || !path[0]!.startsWith('/settings/');
+  }
 
   protected readonly emptyText = computed(() => {
     switch (this.spec().kind) {

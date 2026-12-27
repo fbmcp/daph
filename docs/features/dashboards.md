@@ -36,3 +36,5 @@ When `AssistService` is enabled, `DashboardPage` shows `AiChat` alongside the ti
 - `DashboardsRepository` (`src/app/data/dashboards.repository.ts`) persists boards and tiles via `fbmcp-c`.
 - `AnalyticsRepository` (`src/app/data/analytics.repository.ts`) executes tile queries with `RequestCache` deduplication.
 - `UsersRepository` (`src/app/data/users.repository.ts`) lists realm users from `fbmcp-a` for sharing.
+
+With `separateUsers` in `config.json`, the dashboard menu has no "Share…" entry.

@@ -5,5 +5,5 @@ export interface NightDto {
   minNights: number;
   night: string;
   own: boolean;
-  price: number | null;
+  price: (number | null);
 }

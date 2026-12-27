@@ -4,9 +4,9 @@
 import { NightsOfWeek } from '../models/nights-of-week';
 export interface PricesInput {
   from: string;
-  minNights: number | null;
+  minNights: (number | null);
   nights: NightsOfWeek;
-  price: number | null;
+  price: (number | null);
   reset?: boolean;
   to: string;
 }

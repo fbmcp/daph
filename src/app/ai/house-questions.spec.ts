@@ -35,7 +35,8 @@ describe('questions about the houses', () => {
     await vi.waitFor(() => expect(questions.houseName()).toBe('Sea view'));
     expect(questions.here()).toBe(true);
     expect(questions.scope()).toEqual({
-      preset: 'houses',
+      preset: 'real-estate',
+      domain: 'own-houses',
       workspace: 'Your houses',
       entity: `Sea view (house id ${ID})`,
     });

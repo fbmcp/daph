@@ -10,7 +10,7 @@ Entry point: `src/main.ts`. Before rendering any Angular component, `daph` runs 
 2. **Runtime configuration load (`loadConfig`)**: Fetches `config.json` with `cache: 'no-cache'` and normalizes URLs (stripping trailing slashes) via `parseConfig` in `src/app/core/config.ts`.
 3. **Pre-render branding (`applyBrand`)**: Applies custom portal name, favicon, accent colors (with WCAG relative luminance contrast computation via `textOn`), and custom UI/monospace fonts from `config.brand` before Angular mounts. Font loading is bounded by a 1500 ms race timeout so slow external fonts never block startup.
 4. **Angular bootstrap (`bootstrapApplication(App, appConfig(config))`)**: Registers providers, router, HTTP interceptors, OIDC auth, and `PORTAL_CONFIG`.
-5. **Post-bootstrap runtime integrity check (`verifyRuntimeIntegrity`)**: Confirms key digests, crypto self-tests, and verifies that every protected route in `Router.config` (`home`, `houses`, `houses/:houseId`, `calendar`, `money`, `tasks`, `w/:workspace`, `dashboards`, `dashboards/:dashboardId`, `settings`) still includes the `licensed` route guard. On failure, `appRef.destroy()` tears down the application and renders `E_INT_05`.
+5. **Post-bootstrap runtime integrity check (`verifyRuntimeIntegrity`)**: Confirms key digests, crypto self-tests, and verifies that every protected route in `Router.config` (`home`, `houses`, `houses/:houseId`, `calendar`, `money`, `tasks`, `reviews`, `w/:workspace`, `dashboards`, `dashboards/:dashboardId`, `settings`) still includes the `licensed` route guard. On failure, `appRef.destroy()` tears down the application and renders `E_INT_05`.
 
 Before `main.ts` even runs, an inline script in `src/index.html` reads `localStorage.getItem('daph.theme')` and sets `document.documentElement.dataset.theme` (`light` or `dark`) to prevent theme flashes on initial paint.
 
@@ -25,6 +25,7 @@ A single compiled build serves all deployments. `PortalConfig` (`src/app/core/co
 | `authApiUrl` | Base URL for `fbmcp-a` (`/v1/`) | Role-gated screens fail their auth API call |
 | `crudUrl` | Base URL for `fbmcp-crud-real-estate` | Standard analytics portal; when non-empty, activates own-houses portal mode (`ownHousesPortal`) |
 | `incidentsUrl` | Base URL for `fbmcp-crud-monitoring` | Incident management UI and `/settings/incidents` disabled |
+| `separateUsers` | `true` when the users are strangers to each other (`Access:SeparateUsers` in `fbmcp-c`) | Users share dashboards and reports, and every user opens the settings pages |
 | `auth.authority` | Keycloak realm URL (e.g., `.../realms/fbmcp`) | Required for OIDC login |
 | `auth.clientId` | OIDC client ID (defaults to `fbmcp-portal`) | Defaults to `fbmcp-portal` |
 | `brand` | Optional `BrandConfig` (`name`, `logo`, `logoDark`, `favicon`, `accent`, `accentDark`, `font`, `monoFont`) | Default `daph` look |
@@ -37,9 +38,11 @@ Defined in `src/app/app.routes.ts` with `withComponentInputBinding()` and all ro
 - `signedIn` (`src/app/core/auth.ts`): Delegates to `autoLoginPartialRoutesGuard` from `angular-auth-oidc-client`, redirecting unauthenticated users to Keycloak and returning them to their requested URL after login.
 - `licensed` (`src/app/license/license-guard.ts`): Runs `verifyRuntimeIntegrity(router, licensed)` and awaits `LicenseService.ensureDaph()`. Redirects to `/license` if the license is unusable.
 - `adminOnly` (`src/app/core/auth.ts`): Checks `SessionRepository.roles()` for the Keycloak client role `admin`; redirects non-admins to `/home`.
-- `ownHouses` (`CanMatchFn`): Matches own-houses routes (`/home`, `/houses`, `/houses/:houseId`, `/calendar`, `/money`, `/tasks`, `/market`) only when `config.crudUrl !== ''`. When `crudUrl` is empty, `/home` falls through to `WorkspaceHub`.
+- `ownHouses` (`CanMatchFn`): Matches own-houses routes (`/home`, `/houses`, `/houses/:houseId`, `/calendar`, `/money`, `/tasks`, `/reviews`, `/market`) only when `config.crudUrl !== ''`. When `crudUrl` is empty, `/home` falls through to `WorkspaceHub`.
 - `assistant`: Protects `/settings/ai-model` and `/settings/ai-prompts`; requires `AssistService.configured`.
 - `incidentsConfigured`: Protects `/settings/incidents`; requires `config.incidentsUrl !== ''`.
+- `staffOnly`: Protects the alert and incident pages; with `separateUsers`, only operators and admins open them.
+- `settingsPage`: Runs for every child of `/settings`; with `separateUsers`, a customer opens only `/settings/appearance`.
 - `sandboxLeaveGuard` (`CanDeactivateFn`): Guards `/settings/sandbox` against accidental navigation with unsaved edits.
 - `dataClockReady` (`ResolveFn<true>`): Awaits `DataClock.ready()` and `DetectionSettings.ready()` so analytics pages anchor time windows to the newest ingested data before rendering.
 
@@ -71,6 +74,7 @@ View (@Component) <-> BLoC (*.bloc.ts) <-> Repository (src/app/data/*.repository
 - **Views (`@Component`)**: Read signals from their component-scoped BLoC (`providers: [SomeBloc]`) and emit typed events via `bloc.add(event)`. Views never import repositories directly (`view-through-bloc` rule).
 - **BLoCs (`src/app/core/bloc/bloc.ts`)**: Subclass `Bloc<E, S>`, holding a `WritableSignal<Readonly<S>>` exposed as a readonly `state` signal. `add(event)` runs pure `reduce(before, event)` inside `untracked()`, updates the signal if state changed, and calls `handle(event, after)` for side effects. Async data loads use Angular `resource()`.
 - **Repositories (`src/app/data/`)**: Encapsulate all calls to generated OpenAPI functions and map generated DTOs to domain types in `src/app/data/models/`.
+- **Long lists (`src/app/data/pages.ts`, `src/app/ui/more-rows.ts`)**: `firstRows` reads the first rows of a list in pages of up to 500, six pages at a time, and returns how many there are. `app-more-rows` stands under a list that is shown in part, says how much of it is there ("30 of 412"), and has a button for more. Analytical queries accept a `pageSize` over 500 and then read several pages. Charts over time read their newest part first or all their points.
 - **Request Cache (`src/app/data/request-cache.ts`)**: Single LRU promise cache (`MAX_CACHED = 64`) shared across repositories, with a reactive `version` signal bumped on `invalidate()` so active `resource()` loaders refresh when new data arrives.
 - **Presentational UI (`src/app/ui/`, `src/app/charts/`)**: Input-driven components and `uplot`/Canvas/SVG visualizations with no repository or BLoC imports (`presentational-ui` rule).
 

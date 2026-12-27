@@ -4,12 +4,12 @@
 import { RentDto } from '../models/rent-dto';
 export interface TenancyDto {
   createdAt: string;
-  deposit: number | null;
-  endsOn: string | null;
+  deposit: (number | null);
+  endsOn: (string | null);
   houseId: string;
   id: string;
   monthlyRent: number;
-  notes: string | null;
+  notes: (string | null);
   rentDay: number;
   rents: Array<RentDto>;
   startsOn: string;

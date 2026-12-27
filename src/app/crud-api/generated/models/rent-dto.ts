@@ -5,5 +5,5 @@ export interface RentDto {
   amount: number;
   dueOn: string;
   overdue: boolean;
-  paidOn: string | null;
+  paidOn: (string | null);
 }

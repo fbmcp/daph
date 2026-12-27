@@ -7,30 +7,31 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { MaintenanceDto } from '../../models/maintenance-dto';
+import { PageOfOfMaintenanceDto } from '../../models/page-of-of-maintenance-dto';
 
 export interface ListMaintenance$Params {
   houseId: string;
   open?: boolean;
+  page?: number;
+  pageSize?: number;
 }
 
-export function listMaintenance(
-  http: HttpClient,
-  rootUrl: string,
-  params: ListMaintenance$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<MaintenanceDto>>> {
+export function listMaintenance(http: HttpClient, rootUrl: string, params: ListMaintenance$Params, context?: HttpContext): Observable<StrictHttpResponse<PageOfOfMaintenanceDto>> {
   const rb = new RequestBuilder(rootUrl, listMaintenance.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
     rb.query('open', params.open, {});
+    rb.query('page', params.page, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<MaintenanceDto>>;
-    }),
+      return r as StrictHttpResponse<PageOfOfMaintenanceDto>;
+    })
   );
 }
 

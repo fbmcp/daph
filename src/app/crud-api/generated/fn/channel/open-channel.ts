@@ -13,22 +13,19 @@ export interface OpenChannel$Params {
   houseId: string;
 }
 
-export function openChannel(
-  http: HttpClient,
-  rootUrl: string,
-  params: OpenChannel$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<ChannelStatusDto>> {
+export function openChannel(http: HttpClient, rootUrl: string, params: OpenChannel$Params, context?: HttpContext): Observable<StrictHttpResponse<ChannelStatusDto>> {
   const rb = new RequestBuilder(rootUrl, openChannel.PATH, 'post');
   if (params) {
     rb.path('houseId', params.houseId, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<ChannelStatusDto>;
-    }),
+    })
   );
 }
 

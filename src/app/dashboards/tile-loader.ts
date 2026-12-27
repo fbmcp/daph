@@ -15,6 +15,7 @@ import type { GridData } from '../charts/grid-chart';
 import { ChartData } from '../charts/time-chart';
 import { toQueryGrid, toQueryTimeChart } from '../graphs/query-model';
 import { AnalyticsRepository } from '../data/analytics.repository';
+import { ALL_ROWS } from '../data/pages';
 import { RulesRepository } from '../data/rules.repository';
 import { WorkflowsRepository } from '../data/workflows.repository';
 import { datasetOf, withRows } from '../core/dataset';
@@ -557,7 +558,13 @@ export class TileLoader {
       sortBy: groupBy[0]?.field === '@time' && groupBy.length === 1 ? 'group0' : alias,
       desc: groupBy[0]?.field === '@time' && groupBy.length === 1 ? false : true,
       page: 1,
-      pageSize: groupBy.length >= 2 ? Math.max(limit * 10, 100) : limit,
+      // A line over time has all its points: the oldest ones alone would hide what is new.
+      pageSize:
+        groupBy[0]?.field === '@time' && groupBy.length === 1
+          ? ALL_ROWS
+          : groupBy.length >= 2
+            ? Math.max(limit * 10, 100)
+            : limit,
       ...(spec.top ? { top: { limit: Number(spec.top), metric: alias, desc: true } } : {}),
     });
 

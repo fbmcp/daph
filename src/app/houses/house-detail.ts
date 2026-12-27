@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import type { House, MaintenanceTask } from '../data/models/houses';
+import type { House } from '../data/models/houses';
+import { MoreRows } from '../ui/more-rows';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
 import { HouseDetailBloc, HouseRecord } from './house-detail.bloc';
 import { HousePlatforms } from './house-platforms';
@@ -43,15 +44,18 @@ import { MoneyChart } from './money-chart';
 import { showsPlatforms } from './platforms-model';
 import { RecordForm } from './record-form';
 import { clashesWith, platformForm, stayHead, StayRecord } from './stay';
+import { Reviews } from './reviews';
 import { StayDetails } from './stay-details';
 import { UpcomingList } from './upcoming-list';
 
-export type HouseTab = 'overview' | 'calendar' | 'bookings' | 'platforms' | 'maintenance' | 'money';
+export type HouseTab =
+  'overview' | 'calendar' | 'bookings' | 'platforms' | 'reviews' | 'maintenance' | 'money';
 const TABS: { id: HouseTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'platforms', label: 'Platforms' },
+  { id: 'reviews', label: 'Reviews' },
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'money', label: 'Money' },
 ];
@@ -74,6 +78,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
     NgTemplateOutlet,
     RouterLink,
     KpiRibbon,
+    MoreRows,
     MoneyChart,
     UpcomingList,
     RecordForm,
@@ -81,6 +86,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
     StayDetails,
     RangeBar,
     HousePlatforms,
+    Reviews,
   ],
   template: `
     <div class="dash">
@@ -432,7 +438,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                   </table>
                 </div>
               }
-              @if (bloc.bookings.hasValue()) {
+              @if (bloc.bookings.page()) {
                 <div class="panel">
                   <table class="table">
                     <thead>
@@ -487,6 +493,13 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                       }
                     </tbody>
                   </table>
+                  <app-more-rows
+                    [shown]="bookingsNewestFirst().length"
+                    [total]="bloc.bookings.page()?.total ?? 0"
+                    [loading]="bloc.bookings.loading()"
+                    [words]="{ what: 'bookings' }"
+                    (more)="bloc.add({ type: 'morePressed', list: 'booking' })"
+                  />
                 </div>
               } @else if (!bloc.bookings.error()) {
                 <div class="skeleton" style="height: 280px"></div>
@@ -496,6 +509,10 @@ const DELETE_WHAT: Record<EditorKind, string> = {
 
           @case ('platforms') {
             <app-house-platforms [today]="asOf()" (editHouse)="edit('house', h)" />
+          }
+
+          @case ('reviews') {
+            <app-reviews [houseId]="h.id" [topic]="topic()" [good]="good()" [show]="show()" />
           }
 
           @case ('maintenance') {
@@ -564,6 +581,13 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                     }
                   </tbody>
                 </table>
+                <app-more-rows
+                  [shown]="tasksOpenFirst().length"
+                  [total]="bloc.maintenance.page()?.total ?? 0"
+                  [loading]="bloc.maintenance.loading()"
+                  [words]="{ what: 'tasks' }"
+                  (more)="bloc.add({ type: 'morePressed', list: 'task' })"
+                />
               </div>
             </section>
           }
@@ -628,6 +652,13 @@ const DELETE_WHAT: Record<EditorKind, string> = {
                     }
                   </tbody>
                 </table>
+                <app-more-rows
+                  [shown]="ledger().length"
+                  [total]="bloc.ledger.page()?.total ?? 0"
+                  [loading]="bloc.ledger.loading()"
+                  [words]="{ what: 'entries' }"
+                  (more)="bloc.add({ type: 'morePressed', list: 'entry' })"
+                />
               </div>
             </section>
           }
@@ -850,13 +881,20 @@ export class HouseDetail implements OnChanges {
 
   readonly houseId = input.required<string>();
   readonly tab = input<string | undefined>(undefined);
+  /** Which reviews the Reviews tab lists. */
+  readonly topic = input<string | undefined>(undefined);
+  readonly good = input<string | undefined>(undefined);
+  readonly show = input<string | undefined>(undefined);
 
   private readonly platforms = inject(HousePlatformsBloc);
-  /** Without a way to sell on platforms, or for a long let, there is no such tab. */
+  /** Without a way to sell on platforms, or for a long let, there are no tabs for them and their reviews. */
   protected readonly tabs = computed(() => {
     const mode = this.bloc.house.hasValue() ? this.bloc.house.value()?.rentalMode : undefined;
     const shown = showsPlatforms(this.platforms.status(), mode);
-    return TABS.filter((t) => t.id !== 'platforms' || shown);
+    // A house that left the platforms keeps its reviews: a link to them still opens.
+    return TABS.filter(
+      (t) => shown || (t.id !== 'platforms' && (t.id !== 'reviews' || this.tab() === 'reviews')),
+    );
   });
   protected readonly waitingGuests = computed(() => this.platforms.status()?.requests.length ?? 0);
   protected readonly deleteWhat = DELETE_WHAT;
@@ -878,22 +916,27 @@ export class HouseDetail implements OnChanges {
     const s = this.summary();
     return s ? summaryKpis(s, this.currency(), true) : [];
   });
-  protected readonly bookingsNewestFirst = computed(() =>
-    [...(this.bloc.bookings.hasValue() ? this.bloc.bookings.value() : [])].sort((a, b) =>
-      b.checkIn.localeCompare(a.checkIn),
-    ),
-  );
+  protected readonly bookingsNewestFirst = computed(() => this.bloc.bookings.page()?.items ?? []);
   protected readonly tenancies = computed(() =>
     this.bloc.tenancies.hasValue() ? this.bloc.tenancies.value() : [],
   );
-  protected readonly stays = computed(() => staysOf(this.bookingsNewestFirst(), this.tenancies()));
+  protected readonly stays = computed(() =>
+    staysOf(
+      this.bloc.calendarBookings.hasValue() ? this.bloc.calendarBookings.value() : [],
+      this.tenancies(),
+    ),
+  );
   /** Without both lists, a taken night would look free. */
   protected readonly staysRead = computed(
-    () => this.bloc.bookings.hasValue() && this.bloc.tenancies.hasValue(),
+    () => this.bloc.calendarBookings.hasValue() && this.bloc.tenancies.hasValue(),
   );
   /** Which of the two lists could not be read; empty when none failed. */
   protected readonly staysFailed = computed(() =>
-    [this.bloc.bookings.error() && 'bookings', this.bloc.tenancies.error() && 'tenants']
+    [
+      (this.activeTab() === 'calendar' ? this.bloc.calendarBookings : this.bloc.bookings).error() &&
+        'bookings',
+      this.bloc.tenancies.error() && 'tenants',
+    ]
       .filter(Boolean)
       .join(' and '),
   );
@@ -906,16 +949,8 @@ export class HouseDetail implements OnChanges {
       ? 'tenant'
       : 'booking',
   );
-  protected readonly tasksOpenFirst = computed(() => {
-    const open = (t: MaintenanceTask) =>
-      t.status === 'planned' || t.status === 'in-progress' ? 0 : 1;
-    return [...(this.bloc.maintenance.hasValue() ? this.bloc.maintenance.value() : [])].sort(
-      (a, b) => open(a) - open(b) || a.dueDate.localeCompare(b.dueDate),
-    );
-  });
-  protected readonly ledger = computed(() =>
-    this.bloc.ledger.hasValue() ? this.bloc.ledger.value() : [],
-  );
+  protected readonly tasksOpenFirst = computed(() => this.bloc.maintenance.page()?.items ?? []);
+  protected readonly ledger = computed(() => this.bloc.ledger.page()?.items ?? []);
 
   protected readonly contact = computed(() =>
     this.bloc.contact.hasValue() ? this.bloc.contact.value() : null,

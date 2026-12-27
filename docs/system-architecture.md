@@ -35,9 +35,11 @@ In `fbmcp-docker/docker-compose.yml`:
 | --- | --- | --- | --- |
 | `apiUrl` | `API_URL` | `fbmcp-c` (port `5080`) | Primary operator API (`/api/v1/*`): workflows, groups, runs, SSE work/run streams, analytics queries, records, rules, alerts, ML endpoints, dashboards, reports, schedules, detection/hygiene/alerting settings, agents, audit trail, usage, licenses, multipart file uploads, and workflow sandbox execution. |
 | `authApiUrl` | `AUTH_URL` | `fbmcp-a` (port `5120`) | Authenticated user profile/roles (`/v1/me`) and user directory for dashboard sharing. |
-| `assistUrl` | `ASSIST_URL` | `fbmcp-assist` (port `5100`) | Optional AI chat (`/v1/chat`), assistant metadata (`/v1/info`), model configuration and diagnostics (`/v1/settings`), vertical prompt modules, and AI usage metrics. `fbmcp-assist` itself calls `fbmcp-query` and optionally `fbmcp-houses-mcp` on the internal `app` network. |
-| `crudUrl` | `CRUD_URL` | `fbmcp-crud-real-estate` (port `5130`) | Optional own-houses CRUD API (`/api/*`): properties, stays, bookings, calendar, money/expenses, tasks, and Channex booking platform synchronization. Setting `CRUD_URL` switches `daph` into own-houses portal mode and allows `CHANNEX_URL` in `frame-src`. |
+| `assistUrl` | `ASSIST_URL` | `fbmcp-assist` (port `5100`) | Optional AI chat (`/v1/chat`), assistant metadata and per-vertical MCP capabilities (`/v1/info`), confirmed CRUD action execution (`/v1/actions/:id/{confirm,cancel}`), model configuration and diagnostics (`/v1/settings`), vertical prompt modules, and AI usage metrics. `fbmcp-assist` routes each vertical to its dedicated unified MCP server (`fbmcp-mcp-<vertical>`, composing analytics and `fbmcp-crud-<vertical>`). |
+| `crudUrl` | `CRUD_URL` | `fbmcp-crud-real-estate` (port `5130`) | Optional own-houses CRUD API (`/api/*`): properties, stays, bookings, calendar, money/expenses, tasks, guests' reviews, and Channex booking platform synchronization. Setting `CRUD_URL` switches `daph` into own-houses portal mode and allows `CHANNEX_URL` in `frame-src`. |
 | `incidentsUrl` | `INCIDENTS_URL` | `fbmcp-crud-monitoring` (port `5130` / host `5131`) | Optional incident management API (`/api/*`): unified native and bridged incidents (Jira, webhooks), timelines, and bridge configuration. |
+| `separateUsers` | `SEPARATE_USERS` | — | `true` hides sharing and the pages about the installation from customers. `fbmcp-c` and `fbmcp-a` refuse the same calls themselves. |
+| `mcpUrl` | `MCP_URL` | Caddy `/mcp/<vertical>` | Optional public base URL for per-vertical Streamable HTTP MCP endpoints surfaced in `Settings > Headless access` (falls back to `assistUrl` or portal origin when empty). |
 
 ## 4. Licensing and Integrity (`fbmcp-l`)
 

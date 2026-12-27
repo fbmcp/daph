@@ -154,6 +154,34 @@ describe('query workbench', () => {
     expect(changes).toEqual([{ flt: expect.stringContaining('North') }]);
   });
 
+  it('reads every point of a line over time, however many pages that takes', async () => {
+    const days = Array.from({ length: 1300 }, (_, i) => ({
+      keys: [new Date(Date.UTC(2020, 0, 1 + i)).toISOString()],
+      values: { amount_avg: i },
+      count: 1,
+    }));
+    const { sent } = setup(
+      [
+        [
+          api.queryAnalytics,
+          ({ body }: { body: { page: number; pageSize: number } }) => ({
+            ...queryAnswer(),
+            groupColumns: ['@time'],
+            totalGroups: days.length,
+            rows: days.slice((body.page - 1) * body.pageSize, body.page * body.pageSize),
+          }),
+        ],
+      ],
+      [QueryWorkbenchBloc],
+    );
+    const bloc = TestBed.inject(QueryWorkbenchBloc);
+    bloc.add({ type: 'inputsChanged', ...INPUTS, initialDim: '@time' });
+    await settle();
+    expect(bloc.result.value()?.rows.length).toBe(1300);
+    expect(bloc.result.value()?.rows.at(-1)?.keys[0]).toBe(days.at(-1)!.keys[0]);
+    expect(sent(api.queryAnalytics)).toHaveLength(3);
+  });
+
   it('sends a pick made in the view out to the page', async () => {
     setup([[api.queryAnalytics, queryAnswer]]);
     const fixture = TestBed.createComponent(QueryWorkbench);

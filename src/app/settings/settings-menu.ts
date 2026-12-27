@@ -27,11 +27,14 @@ export interface SettingsAccess {
   operator: boolean;
   /** A portal for own houses: how data gets in is only for those who look after it. */
   ownHouses: boolean;
+  /** The users are strangers to each other: everything about the installation is for its operators. */
+  separateUsers?: boolean;
 }
 
 /** The menu: related pages under one title. A group with no link left for this user is not listed. */
 export function settingsGroups(a: SettingsAccess, words: Words): SettingsGroup[] {
   const appearance = { path: 'appearance', label: 'Appearance' };
+  if (a.separateUsers && !a.operator) return [{ title: 'My settings', links: [appearance] }];
   const data = [
     { path: 'workflows', label: cap(words.workflows) },
     { path: 'groups', label: 'Groups' },

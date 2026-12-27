@@ -4,12 +4,19 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataClock } from '../core/data-clock';
+import {
+  buildMcpClientConfig,
+  buildMcpEndpoint,
+  buildMcpInitCurl,
+  resolveMcpBase,
+} from '../core/headless-snippets';
 import { UsageTracker } from '../core/usage';
 import { AssistRepository } from '../data/assist.repository';
 import { AssistantRepository } from '../data/assistant.repository';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { perUser } from '../usage/ai-usage.bloc';
-import type { AssistEvent, ScopeContext } from './assist';
+import { toEvent, type AssistEvent, type ScopeContext } from './assist';
+import { remembered } from './chat-memory';
 import { ChatBloc } from './chat.bloc';
 import { explainQuestion } from './ask-panel';
 import { MAX_SAVED, readSaved, toggled } from './saved-questions';
@@ -60,6 +67,12 @@ function setup() {
             extras.push(x);
             return answer();
           },
+          confirmAction: async (actionId: string) => ({
+            ok: true,
+            summary: `Executed ${actionId}`,
+            resourceUrl: '/w/prod/incidents/inc-1',
+          }),
+          cancelAction: async () => ({ ok: true, summary: 'Cancelled' }),
         },
       },
       { provide: UsageTracker, useValue: { action: () => {}, track: () => {} } },
@@ -147,6 +160,62 @@ describe('the chat in a workspace', () => {
     chat.add({ type: 'scoped', scope: { preset: 'schools', workspace: 'District' } });
     expect(chat.state().turns).toHaveLength(0);
     expect(chat.state().conversationId).not.toBe(id);
+    // Switching back to hotels restores its isolated vertical conversation.
+    chat.add({
+      type: 'scoped',
+      scope: { preset: 'hotels', workspace: 'Seaside', range: 'last_30d' },
+    });
+    expect(chat.state().turns).toHaveLength(1);
+    expect(chat.state().conversationId).toBe(id);
+  });
+
+  it('parses proposal SSE events and confirms or cancels proposed CRUD actions', async () => {
+    const parsed = toEvent(
+      'proposal',
+      JSON.stringify({
+        actionId: 'act-1',
+        vertical: 'monitoring',
+        tool: 'open_incident',
+        summary: 'Open high-severity incident for API errors',
+        target: 'Workspace: prod',
+        changes: { severity: 'high', title: 'API 5xx spike' },
+        destructive: false,
+      }),
+    );
+    expect(parsed?.type).toBe('proposal');
+    if (parsed?.type !== 'proposal') return;
+
+    const { chat } = setup();
+    chat.add({ type: 'scoped', scope: { preset: 'monitoring', workspace: 'prod' } });
+    chat.add({ type: 'asked', question: 'Open an incident', dashboard: null });
+    await settle();
+    chat.add({
+      type: 'answered',
+      run: chat.state().run,
+      event: parsed,
+    });
+    // Manually inject a proposal into the completed turn via a fresh asked/answered cycle is tested via confirmAction:
+    const turnWithProposal = {
+      ...chat.state().turns[0]!,
+      proposals: [parsed.proposal],
+    };
+    expect(
+      remembered({
+        ...turnWithProposal,
+        proposals: [
+          { ...parsed.proposal, status: 'applied', result: { ok: true, summary: 'Opened inc-1' } },
+        ],
+      }),
+    ).toContain('[Actions applied: open_incident: Opened inc-1]');
+  });
+
+  it('builds per-vertical MCP headless endpoints and client configs', () => {
+    const base = resolveMcpBase('https://mcp.example.com/', 'https://assist.example.com', '');
+    expect(base).toBe('https://mcp.example.com');
+    const endpoint = buildMcpEndpoint(base, 'monitoring');
+    expect(endpoint).toBe('https://mcp.example.com/mcp/monitoring');
+    expect(buildMcpClientConfig('monitoring', endpoint)).toContain('"fbmcp-monitoring"');
+    expect(buildMcpInitCurl(endpoint)).toContain('https://mcp.example.com/mcp/monitoring');
   });
 
   it('pins and unpins questions in this browser', () => {

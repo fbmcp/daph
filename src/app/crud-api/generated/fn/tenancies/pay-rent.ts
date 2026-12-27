@@ -13,15 +13,10 @@ import { TenancyDto } from '../../models/tenancy-dto';
 export interface PayRent$Params {
   houseId: string;
   id: string;
-  body: RentPaidInput;
+      body: RentPaidInput
 }
 
-export function payRent(
-  http: HttpClient,
-  rootUrl: string,
-  params: PayRent$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<TenancyDto>> {
+export function payRent(http: HttpClient, rootUrl: string, params: PayRent$Params, context?: HttpContext): Observable<StrictHttpResponse<TenancyDto>> {
   const rb = new RequestBuilder(rootUrl, payRent.PATH, 'post');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -29,11 +24,13 @@ export function payRent(
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<TenancyDto>;
-    }),
+    })
   );
 }
 

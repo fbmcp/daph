@@ -15,12 +15,7 @@ export interface ListPrices$Params {
   to: string;
 }
 
-export function listPrices(
-  http: HttpClient,
-  rootUrl: string,
-  params: ListPrices$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<NightDto>>> {
+export function listPrices(http: HttpClient, rootUrl: string, params: ListPrices$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<NightDto>>> {
   const rb = new RequestBuilder(rootUrl, listPrices.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -28,11 +23,13 @@ export function listPrices(
     rb.query('to', params.to, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<NightDto>>;
-    }),
+    })
   );
 }
 

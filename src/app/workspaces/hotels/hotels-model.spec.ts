@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
+import { ALL_ROWS } from '../../data/pages';
 import {
   availableDispersionMeasures,
   availableMatrixPresets,
@@ -16,10 +17,14 @@ import {
   buildPnlWaterfall,
   buildUsaliRatios,
   buildWhatChanged,
+  comparisonQuery,
+  compressionQuery,
   DEFAULT_HOTELS_CONFIG,
   entityRows,
   extractPnlTotals,
+  matrixQuery,
   operationsQuery,
+  operationsTrendQuery,
   paceQueryParams,
   profitabilitySeries,
   resolveHotelsRoles,
@@ -202,6 +207,7 @@ describe('hotels-model', () => {
         rows: [],
         overall: { arrivals: 42, cancellations: 5, guests_in_house: 120.5 },
         totalRows: 10,
+        totalGroups: 0,
       },
       roles,
     );
@@ -297,7 +303,7 @@ describe('hotels-model', () => {
       'ebitda',
       'net_operating_income',
     ]);
-    const ptq = trendQuery(roles, { filters: [] }, DEFAULT_HOTELS_CONFIG, 'profit');
+    const ptq = trendQuery(roles, { filters: [] }, 'profit');
     expect(ptq?.metrics.map((m) => m.field)).toContain('gop');
 
     const rows = entityRows({
@@ -317,6 +323,7 @@ describe('hotels-model', () => {
       ],
       overall: {},
       totalRows: 12,
+      totalGroups: 0,
     });
     expect(rows[0]?.trevpar).toBe(160);
     expect(rows[0]?.goppar).toBe(64);
@@ -383,6 +390,7 @@ describe('hotels-model', () => {
       ],
       overall: {},
       totalRows: 2,
+      totalGroups: 0,
     });
     expect(comp?.compressedCount).toBe(1);
     expect(comp?.softCount).toBe(1);
@@ -400,6 +408,7 @@ describe('hotels-model', () => {
         ],
         overall: { rev: 35_000 },
         totalRows: 65,
+        totalGroups: 0,
       },
       presets[0]!,
     );
@@ -434,9 +443,21 @@ describe('hotels-model', () => {
         ],
         overall: {},
         totalRows: 80,
+        totalGroups: 0,
       },
     );
     expect(disp?.overall?.p50).toBe(155);
     expect(disp?.groups[0]?.key).toBe('Direct');
+
+    // A line over time, and a grid that says what it leaves out, need every group there is.
+    const all = { filters: [] };
+    for (const q of [
+      trendQuery(roles, all),
+      compressionQuery(roles, all),
+      operationsTrendQuery(roles, all),
+      comparisonQuery(roles, all),
+      matrixQuery(roles, all, availableMatrixPresets(roles)[0]!),
+    ].filter((x) => !!x))
+      expect(q.pageSize).toBe(ALL_ROWS);
   });
 });

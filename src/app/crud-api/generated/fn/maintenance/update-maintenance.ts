@@ -13,15 +13,10 @@ import { MaintenanceSaved } from '../../models/maintenance-saved';
 export interface UpdateMaintenance$Params {
   houseId: string;
   id: string;
-  body: MaintenanceInput;
+      body: MaintenanceInput
 }
 
-export function updateMaintenance(
-  http: HttpClient,
-  rootUrl: string,
-  params: UpdateMaintenance$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<MaintenanceSaved>> {
+export function updateMaintenance(http: HttpClient, rootUrl: string, params: UpdateMaintenance$Params, context?: HttpContext): Observable<StrictHttpResponse<MaintenanceSaved>> {
   const rb = new RequestBuilder(rootUrl, updateMaintenance.PATH, 'put');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -29,11 +24,13 @@ export function updateMaintenance(
     rb.body(params.body, 'application/json');
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<MaintenanceSaved>;
-    }),
+    })
   );
 }
 

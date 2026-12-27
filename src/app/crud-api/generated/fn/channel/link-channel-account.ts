@@ -13,22 +13,19 @@ export interface LinkChannelAccount$Params {
   houseId: string;
 }
 
-export function linkChannelAccount(
-  http: HttpClient,
-  rootUrl: string,
-  params: LinkChannelAccount$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<ChannelPageDto>> {
+export function linkChannelAccount(http: HttpClient, rootUrl: string, params: LinkChannelAccount$Params, context?: HttpContext): Observable<StrictHttpResponse<ChannelPageDto>> {
   const rb = new RequestBuilder(rootUrl, linkChannelAccount.PATH, 'post');
   if (params) {
     rb.path('houseId', params.houseId, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<ChannelPageDto>;
-    }),
+    })
   );
 }
 

@@ -13,6 +13,7 @@ import { Dataset, datasetOf, FieldMeta, linkedBy, personalFields } from '../core
 import type { PinOption } from '../dashboards/spec';
 import { rankBarPct } from '../dashboards/tile-measures';
 import { AnalyticsRepository } from '../data/analytics.repository';
+import { ALL_ROWS, MAX_PAGE } from '../data/pages';
 import { RequestCache } from '../data/request-cache';
 import {
   aggWords,
@@ -301,6 +302,11 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
     this.dimensionOptions().filter((d) => d.id !== this.dim1()),
   );
 
+  /** A line over time has all its points; split by a second field it comes in larger pages. */
+  readonly pageSize = computed(() => {
+    if (this.dim1() !== '@time') return PAGE_SIZE;
+    return this.dim2() ? MAX_PAGE : ALL_ROWS;
+  });
   private readonly request = computed<QueryRequest>(() =>
     buildQueryRequest({
       workflow: this.workflow(),
@@ -315,8 +321,7 @@ export class QueryWorkbenchBloc extends Bloc<WorkbenchEvent, WorkbenchState> {
       metricField: this.activeMetric() || undefined,
       agg: this.activeAgg(),
       page: this.page(),
-      // A chart over time needs all its points, not a page of them.
-      pageSize: this.dim1() === '@time' ? 500 : PAGE_SIZE,
+      pageSize: this.pageSize(),
     }),
   );
 

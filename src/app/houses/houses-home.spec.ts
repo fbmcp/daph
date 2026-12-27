@@ -20,7 +20,7 @@ import type {
   Tenancy,
   UpcomingItem,
 } from '../data/models/houses';
-import { homeFigures, homeRents, houseNow, needs, nextWeek } from './home';
+import { homeFigures, homeRents, houseNow, needLink, needQuery, needs, nextWeek } from './home';
 import { HousesHome } from './houses-home';
 
 const figures = (over: Partial<HouseFigures> = {}): HouseFigures => ({
@@ -42,6 +42,9 @@ const figures = (over: Partial<HouseFigures> = {}): HouseFigures => ({
   requests: 0,
   doubleBookings: 0,
   channelProblem: false,
+  urgentReviews: 0,
+  reviewProblems: [],
+  repliesReady: 0,
   next: null,
   ...over,
 });
@@ -135,6 +138,39 @@ describe('what Home says', () => {
       ['Airbnb or Booking.com needs you', 'C', 'platforms'],
       ['Rent from Grace is overdue', 'Seaside flat', 'bookings'],
       ['Smoke alarms is overdue', 'Seaside flat', 'maintenance'],
+    ]);
+  });
+
+  it('puts a danger near the top, and what repeats and the replies last', () => {
+    const s = summary({
+      houses: [
+        figures({ id: 'a', name: 'A', repliesReady: 2, reviewProblems: ['wifi'] }),
+        figures({ id: 'b', name: 'B', repliesReady: 1, urgentReviews: 1, channelProblem: true }),
+      ],
+      upcoming: [item()],
+    });
+    const found = needs(s);
+    expect(found.map((n) => [n.text, n.houseName])).toEqual([
+      ['A guest wrote about a danger', 'B'],
+      ['Airbnb or Booking.com needs you', 'B'],
+      ['Smoke alarms is overdue', 'Seaside flat'],
+      ['Guests keep complaining about: Wi-Fi', 'A'],
+      ['3 replies to reviews are ready to read', '2 houses'],
+    ]);
+    expect(found.map((n) => n.topic)).toEqual(['safety', undefined, undefined, 'wifi', undefined]);
+    expect([needLink(found[0]!), needQuery(found[0]!)]).toEqual([
+      ['/houses', 'b'],
+      { tab: 'reviews', show: 'urgent' },
+    ]);
+    expect(needQuery(found[3]!)).toEqual({ tab: 'reviews', topic: 'wifi', good: false });
+    expect([needLink(found[4]!), needQuery(found[4]!)]).toEqual([
+      ['/reviews'],
+      { show: 'replies' },
+    ]);
+    const one = needs(summary({ houses: [figures({ repliesReady: 1 })] }))[0]!;
+    expect([one.text, needLink(one)]).toEqual([
+      'A reply to a review is ready to read',
+      ['/houses', 'h1'],
     ]);
   });
 
@@ -274,6 +310,42 @@ describe('Home for own houses', () => {
     expect(cards[0]).toContain('Ada is here');
     expect(cards[1]).toContain('Grace lives here');
     expect(el.textContent).not.toMatch(/workspace|workflow|pipeline|dataset|ingest|records/i);
+  });
+
+  it('makes one task for a danger, however often it is pressed, and marks it as dealt with', async () => {
+    let dangers = 1;
+    const saved: unknown[] = [];
+    const seen: unknown[] = [];
+    const { el, settle } = await open([
+      [crud.getPortfolioSummary, () => summary({ houses: [figures({ urgentReviews: dangers })] })],
+      [crud.listReviews, () => ({ items: [{ id: 'r1' }], total: 1 })],
+      [
+        crud.createMaintenance,
+        (p) => {
+          saved.push(p);
+          return { task: {}, next: null };
+        },
+      ],
+      [
+        crud.markReviewSeen,
+        (p) => {
+          seen.push(p);
+          dangers = 0;
+        },
+      ],
+    ]);
+    const make = el.querySelector<HTMLButtonElement>('.needs .make')!;
+    make.click();
+    make.click();
+    await settle();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      houseId: 'h1',
+      body: { reviewTopic: 'safety', priority: 'urgent', dueDate: '2026-03-15' },
+    });
+    expect(seen).toEqual([{ id: 'r1' }]);
+    expect(el.querySelector('.said')!.textContent).toContain('is a task of Seaside flat');
+    expect(el.querySelector('.needs')).toBeNull();
   });
 
   it('asks only for a first house when there is none', async () => {

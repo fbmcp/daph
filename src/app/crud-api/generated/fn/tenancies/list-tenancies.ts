@@ -13,22 +13,19 @@ export interface ListTenancies$Params {
   houseId: string;
 }
 
-export function listTenancies(
-  http: HttpClient,
-  rootUrl: string,
-  params: ListTenancies$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<TenancyDto>>> {
+export function listTenancies(http: HttpClient, rootUrl: string, params: ListTenancies$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<TenancyDto>>> {
   const rb = new RequestBuilder(rootUrl, listTenancies.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<TenancyDto>>;
-    }),
+    })
   );
 }
 

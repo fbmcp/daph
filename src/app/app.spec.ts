@@ -89,7 +89,7 @@ describe('the menu', () => {
   it('is about the houses, with the market apart and no word on how data gets in', async () => {
     const { fixture, el } = shell('https://houses.test');
     await fixture.whenStable();
-    expect(links(el)).toEqual(['/home', '/houses', '/calendar', '/money', '/tasks']);
+    expect(links(el)).toEqual(['/home', '/houses', '/calendar', '/money', '/tasks', '/reviews']);
     expect(el.querySelector('.ingest')).toBeNull();
     const market = el.querySelector<HTMLAnchorElement>('header a.market')!;
     expect(market.getAttribute('href')).toBe('/market');

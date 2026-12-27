@@ -14,23 +14,20 @@ export interface ListAllLedger$Params {
   to: string;
 }
 
-export function listAllLedger(
-  http: HttpClient,
-  rootUrl: string,
-  params: ListAllLedger$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<LedgerDto>>> {
+export function listAllLedger(http: HttpClient, rootUrl: string, params: ListAllLedger$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LedgerDto>>> {
   const rb = new RequestBuilder(rootUrl, listAllLedger.PATH, 'get');
   if (params) {
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<LedgerDto>>;
-    }),
+    })
   );
 }
 

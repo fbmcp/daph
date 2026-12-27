@@ -8,6 +8,7 @@ import { UsageTracker } from '../core/usage';
 import { iso } from '../dashboards/tile-data';
 import { AssistRepository } from '../data/assist.repository';
 import { AssistantRepository } from '../data/assistant.repository';
+import type { ActionProposalStatus, ActionResult } from '../data/models/assistant';
 import { ReportDocumentsRepository } from '../data/report-documents.repository';
 import { blocksFromAnswer, contentOf, emptyReport } from '../reports/report-blocks';
 import { AssistEvent, ChatMessage, DashboardContext, ScopeContext } from './assist';
@@ -18,11 +19,18 @@ import { readChat, writeChat } from './chat-storage';
 /** The error of an answer that ended without text or tiles. */
 export const EMPTY_ANSWER = 'The assistant ended without an answer.';
 
+export interface VerticalConversation {
+  conversationId: string;
+  turns: Turn[];
+}
+
 export interface ChatState {
   turns: Turn[];
   busy: boolean;
   /** Stays the same for one conversation; the model's server may route and cache by it. */
   conversationId: string;
+  /** Isolated conversation history per vertical MCP assistant. */
+  buckets: Record<string, VerticalConversation>;
   /** Counts the questions sent, so a late word of an earlier answer is dropped. */
   run: number;
   /** Where the visible chat is: a workspace's vertical and what its page shows. Sent with each question. */
@@ -49,6 +57,15 @@ export type ChatEvent =
       index: number;
       report: { id: string; title: string } | null;
       error?: string;
+    }
+  | { type: 'actionConfirmed'; turnIndex: number; actionId: string }
+  | { type: 'actionCancelled'; turnIndex: number; actionId: string }
+  | {
+      type: 'actionSettled';
+      turnIndex: number;
+      actionId: string;
+      status: ActionProposalStatus;
+      result?: ActionResult;
     };
 
 const newTurn = (question: string): Turn => ({
@@ -72,13 +89,27 @@ const editLast = (state: ChatState, edit: (t: Turn) => Turn): ChatState => ({
   turns: [...state.turns.slice(0, -1), edit(state.turns[state.turns.length - 1]!)],
 });
 
-function initial(): ChatState {
-  // A reload keeps the conversation.
-  const saved = parseChat(readChat());
+function verticalKey(scope: ScopeContext | null): string {
+  return scope?.preset ?? 'general';
+}
+
+function loadBucket(vertical: string): VerticalConversation {
+  const saved =
+    parseChat(readChat(vertical)) ?? (vertical === 'general' ? parseChat(readChat()) : null);
   return {
-    turns: saved?.turns ?? [],
-    busy: false,
     conversationId: saved?.id ?? crypto.randomUUID(),
+    turns: saved?.turns ?? [],
+  };
+}
+
+function initial(): ChatState {
+  // A reload keeps the conversation for the default vertical.
+  const bucket = loadBucket('general');
+  return {
+    turns: bucket.turns,
+    busy: false,
+    conversationId: bucket.conversationId,
+    buckets: { general: bucket },
     run: 0,
     scope: null,
     saved: readSaved(),
@@ -124,6 +155,12 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
   readonly turns = computed(() => this.state().turns);
   readonly busy = computed(() => this.state().busy);
   private readonly conversationId = computed(() => this.state().conversationId);
+  /** Dedicated vertical MCP assistant metadata for the active scope, if reported by fbmcp-assist. */
+  readonly activeAssistant = computed(() => {
+    const preset = verticalKey(this.scope());
+    const list = this.info.hasValue() ? (this.info.value().assistants ?? []) : [];
+    return list.find((a) => a.preset === preset) ?? null;
+  });
 
   private abort: AbortController | null = null;
   private sent = 0;
@@ -133,8 +170,9 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
     effect(() => {
       const turns = this.turns();
       const id = this.conversationId();
+      const vertical = verticalKey(this.scope());
       // Saved once an answer is done, not on every streamed word.
-      if (!this.busy()) writeChat(serializeChat(id, turns));
+      if (!this.busy()) writeChat(serializeChat(id, turns), vertical);
     });
   }
 
@@ -163,21 +201,50 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
           run: state.run + 1,
         };
       }
-      case 'cleared':
+      case 'cleared': {
+        const key = verticalKey(state.scope);
+        const cleared = { conversationId: event.conversationId, turns: [] };
         return {
           ...state,
           turns: [],
           busy: false,
           conversationId: event.conversationId,
+          buckets: { ...state.buckets, [key]: cleared },
         };
+      }
       case 'scoped': {
         if (sameScope(state.scope, event.scope)) return state;
-        // Another workspace (or none) is other data: its questions start a new conversation, so a follow-up never
-        // carries the last workspace's answers. A change of page or filter in the same workspace keeps it.
+        const oldVertical = verticalKey(state.scope);
+        const newVertical = verticalKey(event.scope);
+        if (oldVertical !== newVertical && !state.busy) {
+          const buckets: Record<string, VerticalConversation> = {
+            ...state.buckets,
+            [oldVertical]: { conversationId: state.conversationId, turns: state.turns },
+          };
+          const target = buckets[newVertical] ?? loadBucket(newVertical);
+          buckets[newVertical] = target;
+          return {
+            ...state,
+            scope: event.scope,
+            turns: target.turns,
+            conversationId: target.conversationId,
+            buckets,
+          };
+        }
+        // Another workspace within the same vertical starts a fresh conversation, so a follow-up never carries
+        // the last workspace's answers. A change of page or filter in the same workspace keeps it.
         const moved = (state.scope?.workspace ?? null) !== (event.scope?.workspace ?? null);
-        return moved && state.turns.length && !state.busy
-          ? { ...state, scope: event.scope, turns: [], conversationId: crypto.randomUUID() }
-          : { ...state, scope: event.scope };
+        if (moved && state.turns.length && !state.busy) {
+          const fresh = { conversationId: crypto.randomUUID(), turns: [] };
+          return {
+            ...state,
+            scope: event.scope,
+            turns: [],
+            conversationId: fresh.conversationId,
+            buckets: { ...state.buckets, [newVertical]: fresh },
+          };
+        }
+        return { ...state, scope: event.scope };
       }
       case 'rated':
         return editAt(state, event.index, (t) => ({ ...t, rating: event.rating }));
@@ -192,6 +259,29 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
           report: event.report,
           error: event.error ?? t.error,
         }));
+      case 'actionConfirmed':
+        return editAt(state, event.turnIndex, (t) => ({
+          ...t,
+          proposals: (t.proposals ?? []).map((p) =>
+            p.actionId === event.actionId ? { ...p, status: 'confirming' as const } : p,
+          ),
+        }));
+      case 'actionCancelled':
+        return editAt(state, event.turnIndex, (t) => ({
+          ...t,
+          proposals: (t.proposals ?? []).map((p) =>
+            p.actionId === event.actionId ? { ...p, status: 'cancelled' as const } : p,
+          ),
+        }));
+      case 'actionSettled':
+        return editAt(state, event.turnIndex, (t) => ({
+          ...t,
+          proposals: (t.proposals ?? []).map((p) =>
+            p.actionId === event.actionId
+              ? { ...p, status: event.status, result: event.result }
+              : p,
+          ),
+        }));
       case 'answered': {
         if (event.run !== state.run || !state.busy) return state;
         const e = event.event;
@@ -200,6 +290,11 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (e.type === 'text') return editLast(state, (t) => ({ ...t, text: t.text + e.delta }));
         if (e.type === 'tile')
           return editLast(state, (t) => ({ ...t, tiles: [...t.tiles, e.tile] }));
+        if (e.type === 'proposal')
+          return editLast(state, (t) => ({
+            ...t,
+            proposals: [...(t.proposals ?? []), e.proposal],
+          }));
         if (e.type === 'error') return editLast(state, (t) => ({ ...t, error: e.message }));
         return state;
       }
@@ -209,7 +304,8 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
           const error = event.failure ?? t.error;
           // A small model sometimes ends with nothing but copies of the portal's notes, which the chat hides: say
           // so, instead of an answer that silently shows nothing.
-          const empty = !error && !t.tiles.length && !withoutNotes(t.text);
+          const empty =
+            !error && !t.tiles.length && !(t.proposals?.length ?? 0) && !withoutNotes(t.text);
           return { ...t, error: empty ? EMPTY_ANSWER : error, done: true };
         });
         return { ...done, busy: false };
@@ -242,6 +338,41 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
       case 'addedToReport':
         void this.addToReport(state, event.index, event.reportId);
         break;
+      case 'actionConfirmed':
+        void this.confirmAction(event.turnIndex, event.actionId);
+        break;
+      case 'actionCancelled':
+        void this.cancelAction(event.turnIndex, event.actionId);
+        break;
+    }
+  }
+
+  private async confirmAction(turnIndex: number, actionId: string): Promise<void> {
+    try {
+      const result = await this.assist.confirmAction(actionId);
+      this.add({
+        type: 'actionSettled',
+        turnIndex,
+        actionId,
+        status: result.ok ? 'applied' : 'failed',
+        result,
+      });
+    } catch {
+      this.add({
+        type: 'actionSettled',
+        turnIndex,
+        actionId,
+        status: 'failed',
+        result: { ok: false, summary: '', error: 'The action could not be completed.' },
+      });
+    }
+  }
+
+  private async cancelAction(turnIndex: number, actionId: string): Promise<void> {
+    try {
+      await this.assist.cancelAction(actionId);
+    } catch {
+      // Already marked cancelled locally.
     }
   }
 

@@ -35,6 +35,7 @@ import { RequestCache } from '../../data/request-cache';
 import { Look, lookOf } from '../../look/look';
 import { DrillContext, drillStateEquals, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { parsePowerQuery, serializePowerQuery } from '../shared/power-query';
+import type { More } from '../../ui/more-rows';
 import { loaded, queryRead, sameRequest } from '../shared/query-read';
 import { resolveSemanticField } from '../shared/schema-introspect';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -122,6 +123,8 @@ export type MonitoringEvent =
   | { type: 'sourcePicked'; source?: string }
   | { type: 'sourceToggled'; source: string }
   | { type: 'subsystemPicked'; value: string }
+  /** More values of a breakdown are wanted. */
+  | { type: 'morePressed'; list: 'subsystem' | 'facet'; how: More }
   | { type: 'facetValuePicked'; value: string }
   | { type: 'searchTyped'; text: string }
   | { type: 'rowOpened'; row: string }
@@ -270,17 +273,17 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       };
     },
     loader: ({ params }) =>
-      this.hygieneRepo!
-        .patterns({
-          workflow: params.workflow,
-          from: params.from,
-          to: params.to,
-          terminal: params.terminal,
-          q: params.q,
-        })
-        .catch(() => ({ totalLines: 0, clusters: [] })),
+      this.hygieneRepo!.patterns({
+        workflow: params.workflow,
+        from: params.from,
+        to: params.to,
+        terminal: params.terminal,
+        q: params.q,
+      }).catch(() => ({ totalLines: 0, clusters: [] })),
   });
-  readonly logPatterns = computed(() => this.patternsRes.value() ?? { totalLines: 0, clusters: [] });
+  readonly logPatterns = computed(
+    () => this.patternsRes.value() ?? { totalLines: 0, clusters: [] },
+  );
   readonly logPatternsLoading = computed(() => this.patternsRes.isLoading());
 
   private readonly incidentConfig = resource({
@@ -662,6 +665,8 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
     );
   });
   readonly facetLoading = this.facetValues.loading;
+  /** How much of each breakdown is read, of how many. */
+  readonly parts = { subsystem: this.subsystemValues, facet: this.facetValues };
   readonly facetRows = computed(() =>
     facetRows(this.facetValues.value(), this.facetField(), this.url().filters),
   );
@@ -741,6 +746,10 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
 
   /** Events that change the scope navigate; the new URL then flows back into the selectors. */
   protected override handle(event: MonitoringEvent): void {
+    if (event.type === 'morePressed') {
+      this.parts[event.list].more(event.how);
+      return;
+    }
     if (event.type === 'explainPressed') {
       const v = this.verdict();
       void this.askPanel.ask(explainQuestion(v.headline, v.sub));

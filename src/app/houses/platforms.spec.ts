@@ -25,6 +25,9 @@ import {
   showsPlatforms,
 } from './platforms-model';
 
+/** A list that fits in one page. */
+const listed = <T>(...items: T[]) => ({ items, total: items.length });
+
 const status = (over: Partial<PlatformStatus> = {}): PlatformStatus => ({
   available: true,
   state: 'open',
@@ -376,7 +379,7 @@ describe('the calendar of all houses', () => {
         () => ({ asOf: '2026-03-15', houses: [{ id: 'h1', currency: 'EUR' }] }),
       ],
       [crud.getCalendar, () => houses],
-      [crud.listBookings, () => [booking]],
+      [crud.listBookings, () => listed(booking)],
       [crud.listTenancies, () => [tenancy]],
       [crud.getHouse, () => ({ id: 'h2', monthlyRent: 950 })],
       ...over,
@@ -479,7 +482,7 @@ describe('the calendar of all houses', () => {
     const { el, click, press, of } = await open([
       [
         crud.listBookings,
-        () => [{ ...booking, channel: 'airbnb', source: 'Airbnb', reservationCode: 'HM5' }],
+        () => listed({ ...booking, channel: 'airbnb', source: 'Airbnb', reservationCode: 'HM5' }),
       ],
       [crud.getBookingContact, () => ({ email: null, phone: '+30 21 0', message: null })],
     ]);
@@ -536,7 +539,7 @@ describe('the calendar of all houses', () => {
     await click('button.stay');
     expect(el.querySelector('app-stay-details')!.textContent).toContain('Ada');
     expect(el.querySelector('app-stay-details')!.textContent).toContain('could not be read');
-    answer = () => [];
+    answer = () => listed();
     await press('Try again');
     expect(el.querySelector('app-stay-details')!.textContent).toContain('no longer here');
   });

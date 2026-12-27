@@ -11,7 +11,7 @@ export interface PortfolioSummary {
   costsMonth: number;
   costsYtd: number;
   currencies: Array<string>;
-  currency: string | null;
+  currency: (string | null);
   dueSoonTasks: number;
   houseCount: number;
   houses: Array<HouseFigures>;
@@ -20,9 +20,9 @@ export interface PortfolioSummary {
   incomeYtd: number;
   months: Array<MonthFigures>;
   netYtd: number;
-  occupancy12m: number | null;
-  occupancyMonth: number | null;
+  occupancy12m: (number | null);
+  occupancyMonth: (number | null);
   overdueTasks: number;
-  roi: null | RoiFigures;
+  roi: (null | RoiFigures);
   upcoming: Array<UpcomingItem>;
 }

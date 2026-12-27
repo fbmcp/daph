@@ -4,6 +4,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
 import { figureLook, lookOf } from '../../look/look';
+import type { More } from '../../ui/more-rows';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -44,6 +45,9 @@ export interface RealEstateState {
   compField: string | null;
 }
 
+/** The reads that can have more than the page asked for at first. */
+export type RealEstateList = 'trend' | 'geo' | 'band' | 'valuation' | 'comp';
+
 export type RealEstateEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<RealEstateConfig> }
   | { type: 'trendModeSet'; mode: RealEstateState['trendMode'] }
@@ -56,6 +60,7 @@ export type RealEstateEvent =
   | { type: 'rangePicked'; from: number; to: number }
   | { type: 'searchTyped'; text: string }
   | { type: 'rowOpened'; row: string }
+  | { type: 'morePressed'; list: RealEstateList; how: More }
   | { type: 'rowClosed' };
 
 const NO_WORKSPACE: WorkspaceDef = {
@@ -120,7 +125,7 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
   );
   readonly saleFields = computed(() => saleFields(this.roles()));
 
-  private readonly countyRead = queryRead(() => countiesQuery(this.roles(), this.config()));
+  private readonly countyRead = queryRead(() => countiesQuery(this.roles()));
   private readonly summaryRead = queryRead(() => summaryQuery(this.roles(), this.scope()));
   private readonly trendRead = queryRead(() =>
     trendQuery(this.roles(), this.scope(), this.config()),
@@ -137,6 +142,15 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
   private readonly compRead = queryRead(() =>
     compQuery(this.roles(), this.scope(), this.compField(), this.config()),
   );
+
+  /** How much of each list is read, of how many. */
+  readonly parts = {
+    trend: this.trendRead,
+    geo: this.geoRead,
+    band: this.bandRead,
+    valuation: this.valuationRead,
+    comp: this.compRead,
+  };
 
   readonly counties = computed(() =>
     (this.countyRead.value()?.rows ?? []).map((r) => r.keys[0] ?? '').filter(Boolean),
@@ -259,6 +273,9 @@ export class RealEstateBloc extends Bloc<RealEstateEvent, RealEstateState> {
         break;
       case 'rangePicked':
         this.drill.zoom(iso(event.from), iso(event.to));
+        break;
+      case 'morePressed':
+        this.parts[event.list].more(event.how);
         break;
       case 'searchTyped':
         this.drill.setSearch(event.text);

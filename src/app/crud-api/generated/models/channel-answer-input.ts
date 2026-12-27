@@ -4,6 +4,6 @@
 import { DeclineReason } from '../models/decline-reason';
 export interface ChannelAnswerInput {
   accept: boolean;
-  message?: string | null;
-  reason?: null | DeclineReason;
+  message?: (string | null);
+  reason?: (null | DeclineReason);
 }

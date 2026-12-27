@@ -164,6 +164,9 @@ import { visibleOutcomes } from './rule-view';
                 </p>
               }
             }
+            @if (bloc.part(); as part) {
+              <p class="muted sub part">{{ part }}</p>
+            }
             @if (bloc.moreGroups(); as n) {
               <button
                 type="button"

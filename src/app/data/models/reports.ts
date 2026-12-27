@@ -51,7 +51,7 @@ export type ReportStatus = 'draft' | 'final';
 
 export type ReportCadence = 'daily' | 'weekly' | 'monthly';
 
-/** On a report that fbmcp-c made by itself (fbmcp-c's docs/features/automatic-reports.md). */
+/** On a report that fbmcp-c made by itself. */
 export interface AutomaticReport {
   /** The title of the workspace it is about. */
   workspace: string;

@@ -325,8 +325,9 @@ export function candlesQuery(
       { agg: 'sum', field: roles.quoteVolumeField, alias: 'qv' },
       { agg: 'sum', field: roles.tradesField, alias: 'tr' },
     ],
+    // The latest candles are the first to be read.
     sortBy: 'group0',
-    desc: false,
+    desc: true,
     pageSize: config.candleLimit,
   };
 }

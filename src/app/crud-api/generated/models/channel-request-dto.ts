@@ -3,14 +3,14 @@
 
 import { ChannelRequestKind } from '../models/channel-request-kind';
 export interface ChannelRequestDto {
-  amount: number | null;
-  answerBy: string | null;
-  checkIn: string | null;
-  checkOut: string | null;
-  clash: string | null;
-  currency: string | null;
+  amount: (number | null);
+  answerBy: (string | null);
+  checkIn: (string | null);
+  checkOut: (string | null);
+  clash: (string | null);
+  currency: (string | null);
   guestName: string;
-  guests: number | null;
+  guests: (number | null);
   id: string;
   kind: ChannelRequestKind;
 }

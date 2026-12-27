@@ -44,18 +44,26 @@ function setup() {
         return true;
       }),
     ),
-    create: vi.fn(async (body: { workspace: string; ts?: string | null; kind: string; title: string; version?: string | null }) => {
-      const created = {
-        id: `chg-${storedChanges.length + 1}`,
-        workspace: body.workspace,
-        ts: body.ts ?? new Date().toISOString(),
-        kind: body.kind,
-        title: body.title,
-        version: body.version ?? null,
-      };
-      storedChanges.push(created);
-      return created;
-    }),
+    create: vi.fn(
+      async (body: {
+        workspace: string;
+        ts?: string | null;
+        kind: string;
+        title: string;
+        version?: string | null;
+      }) => {
+        const created = {
+          id: `chg-${storedChanges.length + 1}`,
+          workspace: body.workspace,
+          ts: body.ts ?? new Date().toISOString(),
+          kind: body.kind,
+          title: body.title,
+          version: body.version ?? null,
+        };
+        storedChanges.push(created);
+        return created;
+      },
+    ),
     remove: vi.fn(async (id: string) => {
       const idx = storedChanges.findIndex((c) => c.id === id);
       if (idx >= 0) storedChanges.splice(idx, 1);
@@ -96,6 +104,7 @@ function setup() {
       rows: [{ keys: ['Cash'], count: 4, values: { n: 4 } }],
       overall: {},
       totalRows: 4,
+      totalGroups: 0,
     }),
   };
   TestBed.configureTestingModule({

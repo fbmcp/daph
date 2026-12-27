@@ -20,6 +20,7 @@ import { plural } from '../../core/dataset';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
+import { MoreRows } from '../../ui/more-rows';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { VerdictBanner } from '../../ui/widgets/verdict-banner';
@@ -51,6 +52,7 @@ import { HotelsBloc } from './hotels.bloc';
     WaterfallChart,
     GridChart,
     FacetPanel,
+    MoreRows,
     RowsTable,
     RowDrawer,
     LookButton,
@@ -332,7 +334,7 @@ import { HotelsBloc } from './hotels.bloc';
                       (d.adr !== null ? ' · ADR ' + money(d.adr) : '')
                     "
                   >
-                    <span class="comp-day mono">{{ d.day.slice(5) }}</span>
+                    <span class="comp-day mono">{{ comp.years ? d.day : d.day.slice(5) }}</span>
                     <strong class="mono">{{ d.occ.toFixed(0) }}%</strong>
                     @if (d.adr !== null) {
                       <span class="comp-adr faint mono">{{ money(d.adr) }}</span>
@@ -442,6 +444,9 @@ import { HotelsBloc } from './hotels.bloc';
                   subtitle="Click any segment to cross-filter"
                   [rows]="bloc.mixRows()"
                   [loading]="bloc.mixLoading()"
+                  [left]="bloc.parts.mix.left()"
+                  [loadingMore]="bloc.parts.mix.loadingMore()"
+                  (more)="bloc.add({ type: 'morePressed', list: 'mix', how: $event })"
                   (pick)="bloc.add({ type: 'mixSegmentPicked', value: $event })"
                   ><app-look [look]="bloc.looks().mix"
                 /></app-facet-panel>
@@ -467,6 +472,9 @@ import { HotelsBloc } from './hotels.bloc';
                   subtitle="Share of bookings canceled (%) · click to slice"
                   [rows]="bloc.riskRows()"
                   [loading]="bloc.riskLoading()"
+                  [left]="bloc.parts.risk.left()"
+                  [loadingMore]="bloc.parts.risk.loadingMore()"
+                  (more)="bloc.add({ type: 'morePressed', list: 'risk', how: $event })"
                   (pick)="bloc.add({ type: 'riskSegmentPicked', value: $event })"
                   ><app-look [look]="bloc.looks().risk"
                 /></app-facet-panel>
@@ -594,6 +602,12 @@ import { HotelsBloc } from './hotels.bloc';
                     }
                   </tbody>
                 </table>
+                <app-more-rows
+                  [shown]="bloc.parts.dispersion.read()"
+                  [total]="bloc.parts.dispersion.total()"
+                  [loading]="bloc.parts.dispersion.loadingMore()"
+                  (more)="bloc.add({ type: 'morePressed', list: 'dispersion', how: 'some' })"
+                />
               }
             } @else {
               <p class="muted empty">No dispersion data available for this selection.</p>

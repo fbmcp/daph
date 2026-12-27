@@ -7,32 +7,33 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { LedgerDto } from '../../models/ledger-dto';
+import { PageOfOfLedgerDto } from '../../models/page-of-of-ledger-dto';
 
 export interface ListLedger$Params {
   houseId: string;
   from?: string;
   to?: string;
+  page?: number;
+  pageSize?: number;
 }
 
-export function listLedger(
-  http: HttpClient,
-  rootUrl: string,
-  params: ListLedger$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<LedgerDto>>> {
+export function listLedger(http: HttpClient, rootUrl: string, params: ListLedger$Params, context?: HttpContext): Observable<StrictHttpResponse<PageOfOfLedgerDto>> {
   const rb = new RequestBuilder(rootUrl, listLedger.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('page', params.page, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<LedgerDto>>;
-    }),
+      return r as StrictHttpResponse<PageOfOfLedgerDto>;
+    })
   );
 }
 

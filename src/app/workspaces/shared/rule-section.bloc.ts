@@ -146,6 +146,25 @@ export class RuleSectionBloc extends Bloc<RuleSectionEvent, RuleSectionState> {
     const n = this.layout() === 'change' ? this.allChangeRows().length : this.allGroupRows().length;
     return this.layout() !== 'periods' && this.layout() !== 'trend' && n > FEW_ROWS ? n : 0;
   });
+  /** What the picture leaves out: '' when it has every group and every case. */
+  readonly part = computed(() => {
+    const b = this.both();
+    const layout = this.layout();
+    if (!b || layout === 'trend') return '';
+    const groups = Number(b.result.groupCount);
+    const cases = Number(b.result.total.cases);
+    const listed = b.result.items.length;
+    const said: string[] = [];
+    if (layout === 'periods') {
+      if (b.rule.display.splitBy && groups > this.lanes().length)
+        said.push(`${this.lanes().length} of ${groups.toLocaleString()} groups`);
+      if (cases > listed)
+        said.push(`the longest ${listed} of ${cases.toLocaleString()} ${b.rule.display.caseMany}`);
+    } else if (groups > b.result.groups.length) {
+      said.push(`the first ${b.result.groups.length} of ${groups.toLocaleString()} groups`);
+    }
+    return said.length ? `Shown: ${said.join(', ')}.` : '';
+  });
   readonly trend = computed(() => {
     const b = this.both();
     return b ? trendChart(b.rule.display, b.result) : null;

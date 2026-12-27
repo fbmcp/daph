@@ -13,22 +13,19 @@ export interface ListAllMaintenance$Params {
   doneSince?: string;
 }
 
-export function listAllMaintenance(
-  http: HttpClient,
-  rootUrl: string,
-  params?: ListAllMaintenance$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<MaintenanceDto>>> {
+export function listAllMaintenance(http: HttpClient, rootUrl: string, params?: ListAllMaintenance$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<MaintenanceDto>>> {
   const rb = new RequestBuilder(rootUrl, listAllMaintenance.PATH, 'get');
   if (params) {
     rb.query('doneSince', params.doneSince, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<MaintenanceDto>>;
-    }),
+    })
   );
 }
 

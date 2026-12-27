@@ -13,22 +13,19 @@ export interface GetPortfolioSummary$Params {
   currency?: string;
 }
 
-export function getPortfolioSummary(
-  http: HttpClient,
-  rootUrl: string,
-  params?: GetPortfolioSummary$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<PortfolioSummary>> {
+export function getPortfolioSummary(http: HttpClient, rootUrl: string, params?: GetPortfolioSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<PortfolioSummary>> {
   const rb = new RequestBuilder(rootUrl, getPortfolioSummary.PATH, 'get');
   if (params) {
     rb.query('currency', params.currency, {});
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<PortfolioSummary>;
-    }),
+    })
   );
 }
 

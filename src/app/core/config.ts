@@ -35,6 +35,18 @@ export interface PortalConfig {
    */
   incidentsUrl: string;
 
+  /**
+   * Public base URL for per-vertical MCP endpoints (`/mcp/<vertical>`), used in Settings > Headless access snippets.
+   * Empty: falls back to `assistUrl` or the portal origin.
+   */
+  mcpUrl: string;
+
+  /**
+   * The users are strangers to each other (fbmcp-c's `Access:SeparateUsers`): nothing is shared between them, and the
+   * settings pages about the installation are for its staff only. fbmcp-c refuses the calls; this hides what it refuses.
+   */
+  separateUsers: boolean;
+
   /** Keycloak (OIDC). The portal is a public client using the authorization code flow with PKCE. */
   auth: {
     authority: string;
@@ -54,6 +66,8 @@ export function parseConfig(c: Partial<PortalConfig>): PortalConfig {
     authApiUrl: (c.authApiUrl ?? '').replace(/\/+$/, ''),
     crudUrl: (c.crudUrl ?? '').replace(/\/+$/, ''),
     incidentsUrl: (c.incidentsUrl ?? '').replace(/\/+$/, ''),
+    mcpUrl: (c.mcpUrl ?? '').replace(/\/+$/, ''),
+    separateUsers: c.separateUsers === true,
     auth: {
       authority: c.auth?.authority ?? '',
       clientId: c.auth?.clientId ?? 'fbmcp-portal',

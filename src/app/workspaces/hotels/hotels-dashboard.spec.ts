@@ -11,7 +11,7 @@ import { AnalyticsRepository } from '../../data/analytics.repository';
 import { RecordsRepository } from '../../data/records.repository';
 import { RulesRepository } from '../../data/rules.repository';
 import { WorkflowsRepository } from '../../data/workflows.repository';
-import type { AnalyticsResult } from '../../data/query';
+import type { AnalyticsQuery, AnalyticsResult } from '../../data/query';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
 import { Me } from '../../core/me';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
@@ -31,6 +31,7 @@ const answer: AnalyticsResult = {
   ],
   overall: { total_revenue: 1500 },
   totalRows: 5,
+  totalGroups: 0,
 };
 
 /** Stands in for the time chart: jsdom has no canvas for it to draw on. */
@@ -40,6 +41,21 @@ class NoTimeChart {
   readonly bucketClick = output<unknown>();
   readonly rangeSelect = output<unknown>();
 }
+
+/** 45 channels, the largest first, as many as were asked for. All other questions get the two hotels. */
+const ask = (q: AnalyticsQuery): AnalyticsResult =>
+  q.groupBy?.[0]?.field !== 'channel'
+    ? answer
+    : {
+        rows: Array.from({ length: 45 }, (_, i) => ({
+          keys: [`Channel ${i}`],
+          count: 1,
+          values: { rev: 100 - i, min: 1, avg: 2, p50: 3, p90: 4, max: 5 },
+        })).slice(0, q.pageSize),
+        overall: {},
+        totalRows: 45,
+        totalGroups: 45,
+      };
 
 describe('HotelsDashboard', () => {
   it('draws the BLoC state and sends picks back as events', async () => {
@@ -69,7 +85,7 @@ describe('HotelsDashboard', () => {
         { provide: AssistService, useValue: { available: signal(true) } },
         { provide: DrillContext, useValue: drill },
         { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
-        { provide: AnalyticsRepository, useValue: { query: async () => answer } },
+        { provide: AnalyticsRepository, useValue: { query: async (q: AnalyticsQuery) => ask(q) } },
         { provide: RecordsRepository, useValue: { rows: async () => page } },
         { provide: RulesRepository, useValue: { rules: async () => [] } },
         { provide: WorkflowsRepository, useValue: { workflows: async () => [dto] } },
@@ -104,6 +120,18 @@ describe('HotelsDashboard', () => {
     )!;
     uploadBtn.click();
     expect(uploadSpy).toHaveBeenCalledTimes(1);
+
+    const mix = el.querySelector<HTMLElement>('app-facet-panel')!;
+    const press = async (label: string) => {
+      [...mix.querySelectorAll('button')].find((b) => b.textContent!.includes(label))!.click();
+      await fixture.whenStable();
+    };
+    await press('Show 20 of 45');
+    expect(mix.textContent).toContain('20 of 45');
+    await press('Show more');
+    await press('Show more');
+    expect(mix.querySelectorAll('.rows li').length).toBe(45);
+    expect(mix.textContent).not.toContain('Show more');
 
     pill('North').click();
     await fixture.whenStable();

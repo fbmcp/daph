@@ -20,6 +20,7 @@ import {
 import { Router } from '@angular/router';
 import { AiChat, KeepEvent } from '../ai/ai-chat';
 import { AssistService } from '../ai/assist';
+import { PORTAL_CONFIG } from '../core/config';
 import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
 import { Me } from '../core/me';
 import { asView } from '../core/workflow-views';
@@ -240,13 +241,15 @@ const SLOT_SPAN = Math.ceil((220 + GRID_GAP) / ROW_PX);
               <button class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="moveToFolder()">
                 {{ d.folder ? 'Move to folder… (' + d.folder + ')' : 'Move to folder…' }}
               </button>
-              <button
-                class="menu-item"
-                cdkMenuItem
-                (cdkMenuItemTriggered)="bloc.add({ type: 'shareShown', shown: true })"
-              >
-                Share…
-              </button>
+              @if (canShare) {
+                <button
+                  class="menu-item"
+                  cdkMenuItem
+                  (cdkMenuItemTriggered)="bloc.add({ type: 'shareShown', shown: true })"
+                >
+                  Share…
+                </button>
+              }
               <div class="menu-sep"></div>
               <button class="menu-item danger" cdkMenuItem (cdkMenuItemTriggered)="remove()">
                 Delete dashboard
@@ -789,6 +792,8 @@ export class DashboardPage implements OnChanges {
   private readonly assist = inject(AssistService);
   protected readonly ai = computed(() => this.assist.available() && !this.kiosk.active());
   protected readonly me = inject(Me);
+  /** Users who are strangers to each other have no one to share with. */
+  protected readonly canShare = !inject(PORTAL_CONFIG, { optional: true })?.separateUsers;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   protected readonly CHAT_WIDTH = CHAT_WIDTH;

@@ -68,6 +68,21 @@ describe('scopeOf', () => {
     });
     expect(filtersInWords([])).toBe('');
   });
+
+  it('sets market domain for real-estate workspaces and forwards incidentId for monitoring', () => {
+    const re = scopeOf(
+      { title: 'Athens', preset: 'real-estate', workflowIds: ['listings'] },
+      { range: '30d', workflows: [], filters: [] },
+    );
+    expect(re.domain).toBe('market');
+
+    const mon = scopeOf(
+      { title: 'Prod', preset: 'monitoring', workflowIds: ['api'] },
+      { range: '24h', workflows: [], incidentId: 'inc-42', filters: [] },
+    );
+    expect(mon.incidentId).toBe('inc-42');
+    expect(mon.domain).toBeUndefined();
+  });
 });
 
 describe('dashboardScope', () => {

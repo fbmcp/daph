@@ -20,6 +20,7 @@ export interface ScopePage {
   to?: string;
   workflows: string[];
   entity?: string;
+  incidentId?: string;
   filters: QueryFilter[];
 }
 
@@ -58,6 +59,7 @@ export function scopeOf(ws: ScopeWorkspace, page: ScopePage, at?: number): Scope
   const workflows = page.workflows.length ? page.workflows : ws.workflowIds;
   const scope: ScopeContext = {
     preset: ws.preset,
+    ...(ws.preset === 'real-estate' ? { domain: 'market' as const } : {}),
     workspace: ws.title,
     workflows: workflows.slice(0, 20),
   };
@@ -74,6 +76,7 @@ export function scopeOf(ws: ScopeWorkspace, page: ScopePage, at?: number): Scope
     }
   }
   if (page.entity) scope.entity = page.entity;
+  if (page.incidentId) scope.incidentId = page.incidentId;
   const filters = filtersInWords(page.filters);
   if (filters) scope.filters = filters;
   return scope;

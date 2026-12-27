@@ -117,7 +117,8 @@ describe('command bar', () => {
     expect(groups).toEqual(['Pages', 'Houses', 'Market', 'Settings']);
     const items = [...el.querySelectorAll('.item')].map((i) => i.textContent!);
     expect(items.filter((i) => i.includes('Home'))).toHaveLength(1);
-    expect(items[5]).toContain('Kypseli flat');
+    expect(items[5]).toContain('Reviews');
+    expect(items[6]).toContain('Kypseli flat');
     expect(items[1]).toContain('Houses');
     expect(items[2]).toContain('Calendar');
     expect(items[3]).toContain('Money');
@@ -166,7 +167,7 @@ describe('command bar', () => {
     expect(TestBed.inject(Router).url).toBe('/home');
     expect(asked.mock.calls[0]![0]).toEqual({
       type: 'scoped',
-      scope: { preset: 'houses', workspace: 'Your houses' },
+      scope: { preset: 'real-estate', domain: 'own-houses', workspace: 'Your houses' },
     });
   });
 

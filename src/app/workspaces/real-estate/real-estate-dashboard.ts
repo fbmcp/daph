@@ -8,6 +8,7 @@ import { RowDrawer } from '../../graphs/row-drawer';
 import { LookButton } from '../../look/look-button';
 import { RowsTable } from '../../graphs/rows-table';
 import { plural } from '../../core/dataset';
+import { MoreRows } from '../../ui/more-rows';
 import { FacetPanel } from '../../ui/widgets/facet-panel';
 import { KpiRibbon } from '../../ui/widgets/kpi-ribbon';
 import { DrillBreadcrumbBar } from '../shared/drill-breadcrumb-bar';
@@ -34,6 +35,7 @@ import { RealEstateBloc } from './real-estate.bloc';
     TimeChart,
     GridChart,
     FacetPanel,
+    MoreRows,
     RowsTable,
     RowDrawer,
     LookButton,
@@ -95,6 +97,14 @@ import { RealEstateBloc } from './real-estate.bloc';
               (bucketClick)="bloc.add({ type: 'rangePicked', from: $event.from, to: $event.to })"
               (rangeSelect)="bloc.add({ type: 'rangePicked', from: $event.from, to: $event.to })"
             />
+            <app-more-rows
+              [shown]="bloc.parts.trend.read()"
+              [total]="bloc.parts.trend.total()"
+              [loading]="bloc.parts.trend.loadingMore()"
+              [words]="{ first: 'The latest', what: 'months' }"
+              button="Show older months"
+              (more)="bloc.add({ type: 'morePressed', list: 'trend', how: 'some' })"
+            />
           } @else if (bloc.trendLoading()) {
             <div class="skeleton" style="height: 240px"></div>
           } @else {
@@ -138,6 +148,9 @@ import { RealEstateBloc } from './real-estate.bloc';
             subtitle="Click a place to see only its sales"
             [rows]="bloc.geoRows()"
             [loading]="bloc.geoLoading()"
+            [left]="bloc.parts.geo.left()"
+            [loadingMore]="bloc.parts.geo.loadingMore()"
+            (more)="bloc.add({ type: 'morePressed', list: 'geo', how: $event })"
             (pick)="bloc.add({ type: 'geoPicked', value: $event })"
             ><app-look [look]="bloc.looks().geo"
           /></app-facet-panel>
@@ -154,6 +167,9 @@ import { RealEstateBloc } from './real-estate.bloc';
           subtitle="Click one to see only those sales"
           [rows]="bloc.bandRows()"
           [loading]="bloc.bandLoading()"
+          [left]="bloc.parts.band.left()"
+          [loadingMore]="bloc.parts.band.loadingMore()"
+          (more)="bloc.add({ type: 'morePressed', list: 'band', how: $event })"
           (pick)="bloc.add({ type: 'priceBandPicked', value: $event })"
           ><app-look [look]="bloc.looks().band"
         /></app-facet-panel>
@@ -167,6 +183,13 @@ import { RealEstateBloc } from './real-estate.bloc';
           </header>
           @if (bloc.valuationGrid(); as vg) {
             <app-grid-chart [data]="vg" />
+            <app-more-rows
+              [shown]="bloc.parts.valuation.read()"
+              [total]="bloc.parts.valuation.total()"
+              [loading]="bloc.parts.valuation.loadingMore()"
+              [words]="{ what: 'prices' }"
+              (more)="bloc.add({ type: 'morePressed', list: 'valuation', how: 'some' })"
+            />
           } @else if (bloc.valuationLoading()) {
             <div class="skeleton" style="height: 190px"></div>
           } @else {
@@ -192,6 +215,9 @@ import { RealEstateBloc } from './real-estate.bloc';
             subtitle="Click one to see only those sales"
             [rows]="bloc.compRows()"
             [loading]="bloc.compLoading()"
+            [left]="bloc.parts.comp.left()"
+            [loadingMore]="bloc.parts.comp.loadingMore()"
+            (more)="bloc.add({ type: 'morePressed', list: 'comp', how: $event })"
             (pick)="bloc.add({ type: 'compPicked', value: $event })"
             ><app-look [look]="bloc.looks().comp"
           /></app-facet-panel>

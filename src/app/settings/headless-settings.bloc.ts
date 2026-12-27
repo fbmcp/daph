@@ -2,12 +2,41 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, resource, signal } from '@angular/core';
+import {
+  buildMcpClientConfig,
+  buildMcpEndpoint,
+  buildMcpInitCurl,
+  resolveMcpBase,
+} from '../core/headless-snippets';
 import { PORTAL_CONFIG } from '../core/config';
+import { AssistRepository } from '../data/assist.repository';
+import { ASSISTANT_PRESETS, type AssistantPreset } from '../data/models/assistant';
 import { ServiceAccount, UsersRepository } from '../data/users.repository';
+
+export interface VerticalMcpSnippet {
+  preset: AssistantPreset;
+  title: string;
+  endpoint: string;
+  mcpConnected: boolean;
+  crudEnabled: boolean;
+  canWrite: boolean;
+  configJson: string;
+  initCurl: string;
+}
+
+const VERTICAL_TITLES: Record<AssistantPreset, string> = {
+  monitoring: 'Monitoring',
+  schools: 'Schools',
+  hotels: 'Hotels',
+  financial: 'Financial',
+  'real-estate': 'Real estate',
+  general: 'General',
+};
 
 @Injectable()
 export class HeadlessSettingsBloc {
   private readonly users = inject(UsersRepository);
+  private readonly assist = inject(AssistRepository);
   private readonly config = inject(PORTAL_CONFIG);
   private readonly rev = signal(0);
 
@@ -18,12 +47,19 @@ export class HeadlessSettingsBloc {
     loader: () => this.users.serviceAccounts(),
   });
 
+  private readonly infoRes = resource({
+    params: () => (this.assist.configured ? this.rev() : undefined),
+    loader: () => this.assist.info().catch(() => null),
+  });
+
   readonly accounts = computed<ServiceAccount[]>(() => this.accountsRes.value() ?? []);
   readonly loading = computed(() => this.accountsRes.isLoading());
   readonly error = computed(() => this.accountsRes.error() != null);
 
   readonly apiBase = computed(() =>
-    this.config.apiUrl ? this.config.apiUrl : (globalThis.location?.origin ?? 'https://api.example.com'),
+    this.config.apiUrl
+      ? this.config.apiUrl
+      : (globalThis.location?.origin ?? 'https://api.example.com'),
   );
   readonly tokenEndpoint = computed(() =>
     this.config.auth.authority
@@ -57,6 +93,53 @@ export class HeadlessSettingsBloc {
   );
 
   readonly alertsStreamUrl = computed(() => `${this.apiBase()}/api/v1/stream/alerts`);
+
+  readonly mcpBase = computed(() =>
+    resolveMcpBase(
+      this.config.mcpUrl || this.infoRes.value()?.mcpBaseUrl || '',
+      this.config.assistUrl,
+      this.config.apiUrl,
+    ),
+  );
+
+  readonly mcpVerticals = computed<VerticalMcpSnippet[]>(() => {
+    const base = this.mcpBase();
+    const reported = this.infoRes.value()?.assistants ?? [];
+    if (reported.length > 0) {
+      return reported.map((a) => {
+        const endpoint = a.mcpEndpoint || buildMcpEndpoint(base, a.preset);
+        return {
+          preset: a.preset,
+          title: a.title || VERTICAL_TITLES[a.preset],
+          endpoint,
+          mcpConnected: a.mcpConnected,
+          crudEnabled: a.crudEnabled,
+          canWrite: a.canWrite,
+          configJson: buildMcpClientConfig(a.preset, endpoint),
+          initCurl: buildMcpInitCurl(endpoint),
+        };
+      });
+    }
+    const defaults: AssistantPreset[] = ASSISTANT_PRESETS.filter(
+      (p) => p === 'monitoring' || p === 'real-estate' || p === 'general',
+    );
+    return defaults.map((preset) => {
+      const endpoint = buildMcpEndpoint(base, preset);
+      const crudEnabled =
+        (preset === 'monitoring' && this.config.incidentsUrl !== '') ||
+        (preset === 'real-estate' && this.config.crudUrl !== '');
+      return {
+        preset,
+        title: VERTICAL_TITLES[preset],
+        endpoint,
+        mcpConnected: true,
+        crudEnabled,
+        canWrite: crudEnabled,
+        configJson: buildMcpClientConfig(preset, endpoint),
+        initCurl: buildMcpInitCurl(endpoint),
+      };
+    });
+  });
 
   refresh(): void {
     this.rev.update((v) => v + 1);

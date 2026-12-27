@@ -10,6 +10,9 @@ import {
   resource,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { Bloc } from '../core/bloc/bloc';
 import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
 import { DataClock } from '../core/data-clock';
@@ -143,8 +146,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
   private readonly alertSummary = resource({
     params: () => (this.hasAlerts() && this.alertsRepo ? this.active()?.slug : undefined),
     loader: ({ params }) =>
-      this.alertsRepo!
-        .summary(params)
+      this.alertsRepo!.summary(params)
         .then((rows) => rows[0] ?? null)
         .catch(() => null),
   });
@@ -167,11 +169,20 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
     return ws ? latestAutomatic(this.reports.value() ?? [], ws.preset, ws.title) : null;
   });
   readonly wsDtos = computed(() => this.active()?.workflows.map((w) => w.dto) ?? []);
+  private readonly router = inject(Router);
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
   /** Where the user is, sent with each question: the workspace's vertical and what the page shows. */
   readonly scope = computed(() => {
     const ws = this.active();
     if (!ws) return null;
     const d = this.drill.state();
+    const incidentMatch = /\/incidents\/([^/?#]+)/.exec(this.currentUrl());
     return scopeOf(
       { title: ws.title, preset: ws.preset, workflowIds: ruleWorkflowIds(ws) },
       {
@@ -180,6 +191,7 @@ export class WorkspaceShellBloc extends Bloc<ShellEvent, ShellState> {
         to: d.to,
         workflows: d.workflows,
         entity: d.entity,
+        incidentId: incidentMatch ? decodeURIComponent(incidentMatch[1]!) : undefined,
         filters: d.filters,
       },
       this.clock.at(),

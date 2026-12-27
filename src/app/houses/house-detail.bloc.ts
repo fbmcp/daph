@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, inject, Injectable, resource } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
 import { HomesRepository } from '../data/homes.repository';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
+import type { Page } from '../data/pages';
 import type {
   Booking,
   House,
@@ -38,6 +39,18 @@ import {
 } from './houses-model';
 import { houseMarket, toCompare } from './house-market';
 
+/** The lists that are read in part. */
+export type HouseList = 'booking' | 'task' | 'entry';
+
+/** How many rows of a list are read at first. */
+export const FIRST_ROWS = 100;
+
+const FIRST: Record<HouseList, number> = {
+  booking: FIRST_ROWS,
+  task: FIRST_ROWS,
+  entry: FIRST_ROWS,
+};
+
 export interface HouseDetailState {
   houseId: string;
   editor: Editor | null;
@@ -47,6 +60,8 @@ export interface HouseDetailState {
   calendarShown: boolean;
   /** The calendar's month ("2026-12"); null: the month of the data clock's today. */
   month: string | null;
+  /** How many rows of each list are read. */
+  rows: Record<HouseList, number>;
   /** The last thing done, or why it failed. */
   message: { kind: 'ok' | 'error'; text: string } | null;
 }
@@ -68,6 +83,7 @@ export type HouseDetailEvent =
       usualRent?: number | null;
     }
   | { type: 'staysRetried' }
+  | { type: 'morePressed'; list: HouseList }
   | { type: 'monthPicked'; month: string | null }
   | { type: 'stayPicked'; id: string }
   | { type: 'stayClosed' }
@@ -98,16 +114,18 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     params: () => this.id(),
     loader: ({ params }) => this.repo.houseSummary(params),
   });
-  readonly bookings = resource({
-    params: () => this.id(),
-    loader: ({ params }) => this.repo.bookings(params),
-  });
+  /** The bookings, the latest first. */
+  readonly bookings = this.list('booking', (id, count) => this.repo.bookings(id, count));
   /** The platform's booking that is open, in its form or its details: only its notes change here. */
   readonly platformBooking = computed(() => {
     const { editor: ed, stayId } = this.state();
     const id = ed ? (ed.kind === 'booking' ? ed.id : null) : stayId;
-    if (!id || !this.bookings.hasValue()) return null;
-    return this.bookings.value().find((b) => b.id === id && b.source !== null) ?? null;
+    if (!id) return null;
+    const known = [
+      ...(this.calendarBookings.hasValue() ? this.calendarBookings.value() : []),
+      ...(this.bookings.page()?.items ?? []),
+    ];
+    return known.find((b) => b.id === id && b.source !== null) ?? null;
   });
   private readonly platformBookingId = computed(() => this.platformBooking()?.id);
   readonly contact = resource({
@@ -132,6 +150,20 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
   );
   readonly calendarMonth = computed(() => this.state().month ?? this.asOf().slice(0, 7));
   private readonly calendarShown = computed(() => this.state().calendarShown);
+  private readonly calendarYear = computed(() => Number(this.calendarMonth().slice(0, 4)));
+  /**
+   * The bookings around the calendar's month; read only while the calendar is shown. The years before and after are
+   * in it: a stay lasts up to a year, so all that shares a night with a stay on screen is there too.
+   */
+  readonly calendarBookings = resource({
+    params: () => {
+      const id = this.id();
+      const year = this.calendarYear();
+      return id && this.calendarShown() && this.monthKnown() ? { id, year } : undefined;
+    },
+    loader: ({ params: { id, year } }) =>
+      this.repo.bookingsBetween(id, `${year - 1}-01-01`, `${year + 2}-01-01`),
+  });
   /** What the calendar's nights cost; read only while the calendar is shown. */
   readonly prices = resource({
     // Each value is its own signal, so typing in a form does not read the prices again.
@@ -145,14 +177,8 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       return this.repo.prices(id, from, to);
     },
   });
-  readonly maintenance = resource({
-    params: () => this.id(),
-    loader: ({ params }) => this.repo.maintenance(params),
-  });
-  readonly ledger = resource({
-    params: () => this.id(),
-    loader: ({ params }) => this.repo.ledger(params),
-  });
+  readonly maintenance = this.list('task', (id, count) => this.repo.maintenance(id, count));
+  readonly ledger = this.list('entry', (id, count) => this.repo.ledger(id, count));
 
   private readonly cities = resource({ loader: () => this.homes.cities() });
   /** The areas a house can be in; empty when no city's sales or rents are read. */
@@ -175,8 +201,32 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       stayId: null,
       calendarShown: false,
       month: null,
+      rows: FIRST,
       message: null,
     });
+  }
+
+  /** The first rows of one of the house's lists. While more are read, the ones before stay. */
+  private list<T>(kind: HouseList, read: (houseId: string, count: number) => Promise<Page<T>>) {
+    const count = computed(() => this.state().rows[kind]);
+    const ref = resource({
+      params: () => {
+        const id = this.id();
+        return id ? { id, count: count() } : undefined;
+      },
+      loader: ({ params }) => read(params.id, params.count),
+    });
+    const page = linkedSignal<{ id?: string; page: Page<T> | null }, Page<T> | null>({
+      source: () => ({ id: this.id(), page: ref.hasValue() ? (ref.value() ?? null) : null }),
+      computation: (now, before) =>
+        now.page ?? (before && before.source.id === now.id ? before.value : null),
+    });
+    return {
+      page: page.asReadonly(),
+      loading: ref.isLoading,
+      error: ref.error,
+      reload: () => ref.reload(),
+    };
   }
 
   protected reduce(state: HouseDetailState, event: HouseDetailEvent): HouseDetailState {
@@ -194,6 +244,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
             stayId: null,
             message: null,
             month: null,
+            rows: FIRST,
           };
         return event.calendar === state.calendarShown
           ? state
@@ -214,6 +265,11 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
         return { ...state, stayId: event.id, message: null };
       case 'stayClosed':
         return state.stayId === null ? state : { ...state, stayId: null };
+      case 'morePressed':
+        return {
+          ...state,
+          rows: { ...state.rows, [event.list]: state.rows[event.list] * 2 },
+        };
       case 'monthPicked':
         return event.month === state.month ? state : { ...state, month: event.month };
       case 'deletePressed':
@@ -273,6 +329,7 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
       }
       case 'staysRetried':
         this.bookings.reload();
+        this.calendarBookings.reload();
         this.tenancies.reload();
         break;
       case 'written':
@@ -384,7 +441,10 @@ export class HouseDetailBloc extends Bloc<HouseDetailEvent, HouseDetailState> {
     if (!kinds.length) return;
     this.summary.reload();
     if (kinds.includes('house')) this.house.reload();
-    if (kinds.includes('booking')) this.bookings.reload();
+    if (kinds.includes('booking')) {
+      this.bookings.reload();
+      this.calendarBookings.reload();
+    }
     if (kinds.includes('tenancy')) this.tenancies.reload();
     // The house says the usual price.
     if (kinds.includes('prices') || kinds.includes('house')) this.prices.reload();

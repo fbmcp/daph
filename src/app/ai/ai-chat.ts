@@ -20,7 +20,7 @@ import { RouterLink } from '@angular/router';
 import { DashboardContext, ScopeContext } from './assist';
 import { followUps, Turn, withoutNotes } from './chat-memory';
 import { ChatBloc } from './chat.bloc';
-import { HOUSES_PRESET } from './house-questions';
+import { isOwnHousesScope } from './house-questions';
 
 /** A tile the user keeps, and where it was in the answer, so it can fly to the dashboard from there. */
 export interface KeepEvent {
@@ -41,15 +41,14 @@ export interface KeepEvent {
         </svg>
       </span>
       <div class="who">
-        <span class="title">Assistant</span>
+        <span class="title">{{ assistantTitle() }}</span>
         @if (info.value(); as i) {
           <span
             class="where"
             [class.cloud]="i.cloud"
             [title]="(i.host ?? i.provider) + ' · ' + i.model"
           >
-            {{ aboutHouses() ? 'Only reads, changes nothing' : 'Read-only' }} ·
-            {{ i.cloud ? 'Cloud model' : 'Local model' }} ·
+            {{ capabilityLabel() }} · {{ i.cloud ? 'Cloud model' : 'Local model' }} ·
             <span class="mono">{{ i.model }}</span>
           </span>
         } @else if (info.error()) {
@@ -163,7 +162,7 @@ export interface KeepEvent {
             <p class="thinking"><span class="spinner" aria-hidden="true"></span>Thinking…</p>
           }
 
-          @if (t.text || t.tiles.length) {
+          @if (t.text || t.tiles.length || t.proposals?.length) {
             <div class="card" #card>
               @if (t.text) {
                 <p class="text">
@@ -175,6 +174,74 @@ export interface KeepEvent {
                     }
                   }
                 </p>
+              }
+              @for (p of t.proposals ?? []; track p.actionId) {
+                <div class="action-card" [class.destructive]="p.destructive">
+                  <div class="action-head">
+                    <strong>{{ p.summary || p.tool }}</strong>
+                    @if (p.destructive) {
+                      <span class="action-pill danger">Destructive</span>
+                    } @else {
+                      <span class="action-pill">{{ p.tool }}</span>
+                    }
+                  </div>
+                  @if (p.target) {
+                    <p class="action-target">{{ p.target }}</p>
+                  }
+                  @if (changeEntries(p.changes).length) {
+                    <dl class="action-changes">
+                      @for (entry of changeEntries(p.changes); track entry[0]) {
+                        <dt>{{ entry[0] }}</dt>
+                        <dd>{{ entry[1] }}</dd>
+                      }
+                    </dl>
+                  }
+                  @if (p.status === 'pending') {
+                    <div class="action-buttons">
+                      <button
+                        type="button"
+                        class="btn small"
+                        [class.primary]="!p.destructive"
+                        [class.danger]="p.destructive"
+                        (click)="confirmAction($index, p.actionId)"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        class="btn ghost small"
+                        (click)="cancelAction($index, p.actionId)"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  } @else if (p.status === 'confirming') {
+                    <p class="action-status">
+                      <span class="spinner" aria-hidden="true"></span>Applying…
+                    </p>
+                  } @else if (p.status === 'applied') {
+                    <p class="action-status ok">
+                      <span class="mark ok" aria-hidden="true">✓</span>
+                      {{ p.result?.summary || 'Done.' }}
+                      @if (p.result?.resourceUrl; as url) {
+                        <a [routerLink]="url">Open ↗</a>
+                      }
+                    </p>
+                  } @else if (p.status === 'cancelled') {
+                    <p class="action-status faint">Cancelled.</p>
+                  } @else if (p.status === 'failed') {
+                    <p class="action-status bad">
+                      {{ p.result?.error || 'Action failed.' }}
+                      <button
+                        type="button"
+                        class="btn ghost small"
+                        (click)="confirmAction($index, p.actionId)"
+                      >
+                        Retry
+                      </button>
+                    </p>
+                  }
+                </div>
               }
               @if (keepable() && unkept(t) > 1) {
                 <button class="btn small keep" (click)="keepAll(t, card)">
@@ -683,6 +750,74 @@ export interface KeepEvent {
       display: inline-flex;
       align-items: center;
     }
+    .action-card {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .action-card.destructive {
+      border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    }
+    .action-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: var(--fs-sm);
+    }
+    .action-pill {
+      font-family: var(--font-mono);
+      font-size: var(--fs-xs);
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--fg-2);
+    }
+    .action-pill.danger {
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+      color: var(--danger);
+    }
+    .action-target {
+      margin: 0;
+      font-size: var(--fs-xs);
+      color: var(--fg-2);
+    }
+    .action-changes {
+      margin: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 10px;
+      font-size: var(--fs-xs);
+    }
+    .action-changes dt {
+      color: var(--fg-2);
+      font-weight: var(--fw-medium);
+    }
+    .action-changes dd {
+      margin: 0;
+      font-family: var(--font-mono);
+      word-break: break-word;
+    }
+    .action-buttons {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .action-status {
+      margin: 0;
+      font-size: var(--fs-xs);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .action-status.bad {
+      color: var(--danger);
+    }
   `,
 })
 export class AiChat {
@@ -705,7 +840,21 @@ export class AiChat {
   private readonly boxEl = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
 
   /** The user's own houses: no dashboard, no charts, and plain words. */
-  protected readonly aboutHouses = computed(() => this.scope()?.preset === HOUSES_PRESET);
+  protected readonly aboutHouses = computed(() => isOwnHousesScope(this.scope()));
+  protected readonly activeAssistant = this.chat.activeAssistant;
+  protected readonly assistantTitle = computed(() => {
+    const a = this.activeAssistant?.();
+    if (a?.title) return `${a.title} assistant`;
+    return 'Assistant';
+  });
+  protected readonly capabilityLabel = computed(() => {
+    const a = this.activeAssistant?.();
+    if (a) {
+      const mode = a.canWrite ? 'Actions require confirmation' : 'Read-only';
+      return a.crudEnabled ? `${mode} · Analytics + CRUD` : mode;
+    }
+    return this.aboutHouses() ? 'Only reads, changes nothing' : 'Read-only';
+  });
   protected readonly info = this.chat.info;
   protected readonly turns = this.chat.turns;
   protected readonly busy = this.chat.busy;
@@ -789,6 +938,18 @@ export class AiChat {
 
   protected clear(): void {
     this.chat.add({ type: 'cleared', conversationId: crypto.randomUUID() });
+  }
+
+  protected confirmAction(turnIndex: number, actionId: string): void {
+    this.chat.add({ type: 'actionConfirmed', turnIndex, actionId });
+  }
+
+  protected cancelAction(turnIndex: number, actionId: string): void {
+    this.chat.add({ type: 'actionCancelled', turnIndex, actionId });
+  }
+
+  protected changeEntries(changes: Record<string, string>): [string, string][] {
+    return Object.entries(changes);
   }
 
   protected submit(): void {

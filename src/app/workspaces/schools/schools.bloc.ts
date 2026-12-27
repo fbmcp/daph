@@ -4,6 +4,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
 import { figureLook, lookOf } from '../../look/look';
+import type { More } from '../../ui/more-rows';
 import { DrillContext } from '../shared/drill-context';
 import { queryRead, sameRequest } from '../shared/query-read';
 import { WorkspaceDef } from '../shared/workspace-resolver';
@@ -42,12 +43,17 @@ export interface SchoolsState {
   dossier: string | null;
 }
 
+/** The reads that can have more than the page asked for at first. */
+export type SchoolsList =
+  'dim1' | 'dim2' | 'incident1' | 'incident2' | 'sub' | 'watch' | 'directory';
+
 export type SchoolsEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<SchoolsConfig> }
   | { type: 'perfTabPicked'; tab: SchoolsState['perfTab'] }
   | { type: 'safetyTabPicked'; tab: SchoolsState['safetyTab'] }
   | { type: 'watchModeSet'; mode: WatchMode }
   | { type: 'directorySearchTyped'; text: string }
+  | { type: 'morePressed'; list: SchoolsList; how: More }
   | { type: 'dossierOpened'; subject: string }
   | { type: 'dossierClosed' }
   | { type: 'dimPicked'; field: string; value: string; workflow: string }
@@ -112,7 +118,7 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
   });
 
   private readonly topValuesRead = queryRead(() =>
-    hierarchyValuesQuery(this.topDim() ?? undefined, this.config()),
+    hierarchyValuesQuery(this.topDim() ?? undefined),
   );
   private readonly rosterRead = queryRead(() =>
     countQuery(this.roles().directory?.dto.id, this.scope()),
@@ -130,9 +136,7 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
   private readonly dim2Read = queryRead(() =>
     assessmentDimQuery(this.roles(), this.scope(), this.dim2() ?? undefined, 'byName'),
   );
-  private readonly cohortRead = queryRead(() =>
-    cohortQuery(this.roles(), this.scope(), this.config()),
-  );
+  private readonly cohortRead = queryRead(() => cohortQuery(this.roles(), this.scope()));
   private readonly incident1Read = queryRead(() =>
     dimCountQuery(this.scope(), this.incidentDim1() ?? undefined, 'byValue'),
   );
@@ -148,6 +152,17 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
   private readonly directoryRead = queryRead(() =>
     directoryQuery(this.roles(), this.scope(), this.config()),
   );
+
+  /** How much of each list is read, of how many. */
+  readonly parts = {
+    dim1: this.dim1Read,
+    dim2: this.dim2Read,
+    incident1: this.incident1Read,
+    incident2: this.incident2Read,
+    sub: this.subRead,
+    watch: this.watchRead,
+    directory: this.directoryRead,
+  };
 
   readonly topValues = computed(() =>
     (this.topValuesRead.value()?.rows ?? []).map((r) => r.keys[0] ?? '').filter(Boolean),
@@ -221,7 +236,7 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
     return primaryMeasure ? `Avg ${primaryMeasure.label}` : 'Count';
   });
   readonly directory = computed(() =>
-    directoryRows(this.directoryRead.value(), this.state().directorySearch, this.config()),
+    directoryRows(this.directoryRead.value(), this.state().directorySearch),
   );
 
   /** What "Look closer" opens for each chart: the query it was drawn with. */
@@ -303,6 +318,13 @@ export class SchoolsBloc extends Bloc<SchoolsEvent, SchoolsState> {
     switch (event.type) {
       case 'dimPicked':
         this.drill.toggleDim(event.field, event.value, event.workflow);
+        break;
+      case 'morePressed':
+        this.parts[event.list].more(event.how);
+        break;
+      case 'directorySearchTyped':
+        // The search must not miss a subject that was not read.
+        if (event.text.trim() && this.directoryRead.left()) this.directoryRead.more('all');
         break;
       case 'rowOpened':
         this.drill.openRow(event.row);

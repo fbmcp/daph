@@ -219,6 +219,10 @@ describe('header text', () => {
     expect(versionWarning('2.1.0', ['2.1.0'])).toBeNull();
     expect(versionWarning('2.1.0', ['2.0.3', '2.1.0'])).toContain('2.0.3');
     expect(versionWarning(null, ['2.0.3'])).toBeNull();
+    // The same version, written with a fourth number.
+    expect(versionWarning('4.0.0', ['4.0.0.0'])).toBeNull();
+    expect(versionWarning('4.0.0', ['4.0.0.1'])).toContain('4.0.0.1');
+    expect(versionWarning('4.0.0', ['4.0.1.0'])).toContain('4.0.1.0');
   });
 
   it('says when only some rows came back', () => {

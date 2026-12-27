@@ -9,23 +9,21 @@ import { RequestBuilder } from '../../request-builder';
 
 import { TenancyDto } from '../../models/tenancy-dto';
 
-export interface ListAllTenancies$Params {}
+export interface ListAllTenancies$Params {
+}
 
-export function listAllTenancies(
-  http: HttpClient,
-  rootUrl: string,
-  params?: ListAllTenancies$Params,
-  context?: HttpContext,
-): Observable<StrictHttpResponse<Array<TenancyDto>>> {
+export function listAllTenancies(http: HttpClient, rootUrl: string, params?: ListAllTenancies$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<TenancyDto>>> {
   const rb = new RequestBuilder(rootUrl, listAllTenancies.PATH, 'get');
   if (params) {
   }
 
-  return http.request(rb.build({ responseType: 'json', accept: 'application/json', context })).pipe(
+  return http.request(
+    rb.build({ responseType: 'json', accept: 'application/json', context })
+  ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
       return r as StrictHttpResponse<Array<TenancyDto>>;
-    }),
+    })
   );
 }
 

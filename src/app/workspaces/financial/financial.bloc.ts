@@ -43,6 +43,8 @@ export type FinancialEvent =
   | { type: 'rangePicked'; from: number; to: number }
   | { type: 'candlePicked'; ts: number }
   | { type: 'rowOpened'; row: string }
+  | { type: 'olderCandlesPressed' }
+  | { type: 'moreSymbolsPressed' }
   | { type: 'rowClosed' };
 
 const NO_WORKSPACE: WorkspaceDef = {
@@ -78,9 +80,7 @@ export class FinancialBloc extends Bloc<FinancialEvent, FinancialState> {
     { equal: sameRequest },
   );
 
-  private readonly screener = queryRead(() =>
-    screenerQuery(this.roles(), this.range(), this.config()),
-  );
+  readonly screener = queryRead(() => screenerQuery(this.roles(), this.range(), this.config()));
   readonly screenerRows = computed(() => screenerRows(this.screener.value()));
   readonly symbols = computed(() => this.screenerRows().map((s) => s.symbol));
   readonly tape = computed(() => this.screenerRows().slice(0, this.config().tapeSize));
@@ -91,7 +91,7 @@ export class FinancialBloc extends Bloc<FinancialEvent, FinancialState> {
   /** The URL's symbol, else the most traded one. */
   readonly activeSymbol = computed(() => this.url().entity || (this.symbols()[0] ?? ''));
 
-  private readonly candleRead = queryRead(() =>
+  readonly candleRead = queryRead(() =>
     candlesQuery(
       this.roles(),
       this.activeSymbol(),
@@ -179,6 +179,16 @@ export class FinancialBloc extends Bloc<FinancialEvent, FinancialState> {
   /** Events that change the scope navigate; the new URL then flows back into the selectors. */
   protected override handle(event: FinancialEvent): void {
     switch (event.type) {
+      case 'screenerSearchTyped':
+        // A search must not miss a symbol that was not read.
+        if (event.text.trim() && this.screener.left()) this.screener.more('all');
+        break;
+      case 'moreSymbolsPressed':
+        this.screener.more();
+        break;
+      case 'olderCandlesPressed':
+        this.candleRead.more();
+        break;
       case 'symbolPicked':
         this.drill.setEntity(event.symbol);
         break;

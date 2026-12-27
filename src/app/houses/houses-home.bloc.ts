@@ -3,9 +3,11 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
-import { HousesRepository } from '../data/houses.repository';
-import { homeRents, HouseNow, houseNow } from './home';
+import { houseProblem, HousesRepository } from '../data/houses.repository';
+import { ALL_ROWS } from '../data/pages';
+import { homeRents, HouseNow, houseNow, Need } from './home';
 import { addDays } from './houses-model';
+import { reviewTask, SAFETY } from './reviews-model';
 
 /** How far ahead a card looks for who comes next. */
 const AHEAD_DAYS = 60;
@@ -13,9 +15,16 @@ const AHEAD_DAYS = 60;
 export interface HousesHomeState {
   /** All that needs the user is listed, not only the first few. */
   allNeeds: boolean;
+  /** The need that a task is being made for. */
+  making: string | null;
+  message: { ok: boolean; text: string } | null;
 }
 
-export type HousesHomeEvent = { type: 'allNeedsPressed' } | { type: 'refreshPressed' };
+export type HousesHomeEvent =
+  | { type: 'allNeedsPressed' }
+  | { type: 'refreshPressed' }
+  | { type: 'taskPressed'; need: Need }
+  | { type: 'taskDone'; ok: boolean; text: string };
 
 /** Home of a portal for the user's own houses. It reads only fbmcp-crud. */
 @Injectable()
@@ -75,14 +84,46 @@ export class HousesHomeBloc extends Bloc<HousesHomeEvent, HousesHomeState> {
   });
 
   constructor() {
-    super({ allNeeds: false });
+    super({ allNeeds: false, making: null, message: null });
   }
 
   protected reduce(state: HousesHomeState, event: HousesHomeEvent): HousesHomeState {
-    return event.type === 'allNeedsPressed' ? { ...state, allNeeds: true } : state;
+    switch (event.type) {
+      case 'allNeedsPressed':
+        return { ...state, allNeeds: true };
+      case 'taskPressed':
+        return state.making ? state : { ...state, making: event.need.id, message: null };
+      case 'taskDone':
+        return { ...state, making: null, message: { ok: event.ok, text: event.text } };
+      default:
+        return state;
+    }
+  }
+
+  override add(event: HousesHomeEvent): void {
+    // One at a time, so pressing twice makes one task.
+    if (event.type === 'taskPressed' && this.state().making) return;
+    super.add(event);
   }
 
   protected override handle(event: HousesHomeEvent): void {
     if (event.type === 'refreshPressed') this.summaries.reload();
+    if (event.type === 'taskPressed') void this.makeTask(event.need);
+    if (event.type === 'taskDone') this.summaries.reload();
+  }
+
+  private async makeTask({ houseId, houseName, topic }: Need): Promise<void> {
+    if (!topic) return;
+    try {
+      const task = reviewTask(topic, this.summary()?.asOf ?? new Date().toISOString().slice(0, 10));
+      // Read first: a danger that is written about after this stays on the list.
+      const dangers =
+        topic === SAFETY ? await this.repo.reviews({ houseId, urgent: true }, ALL_ROWS) : null;
+      await this.repo.saveMaintenance(houseId, null, task);
+      for (const r of dangers?.items ?? []) await this.repo.dealtWith(r.id);
+      this.add({ type: 'taskDone', ok: true, text: `“${task.title}” is a task of ${houseName}.` });
+    } catch (e) {
+      this.add({ type: 'taskDone', ok: false, text: houseProblem(e, 'It could not be saved') });
+    }
   }
 }

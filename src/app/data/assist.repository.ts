@@ -62,4 +62,12 @@ export class AssistRepository {
   usage(days = 30) {
     return this.assist.usage(days);
   }
+
+  confirmAction(actionId: string) {
+    return this.assist.confirmAction(actionId);
+  }
+
+  cancelAction(actionId: string) {
+    return this.assist.cancelAction(actionId);
+  }
 }

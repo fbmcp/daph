@@ -5,6 +5,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
+import { seesInstallation } from '../core/me';
 import { LicenseService } from './license.service';
 import { licenseWarnings } from './status';
 
@@ -23,7 +24,10 @@ export class LicenseBannerBloc extends Bloc<BannerEvent, BannerState> {
   private readonly licenses = inject(LicenseService);
 
   readonly dismissed = computed(() => this.state().dismissed);
+  /** A customer of the installation has no licence of their own to look after. */
+  private readonly shown = seesInstallation();
   readonly lines = computed(() => {
+    if (!this.shown()) return [];
     const d = this.licenses.daph()?.check;
     return licenseWarnings(
       d

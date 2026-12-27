@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AssistService } from '../ai/assist';
+import { PORTAL_CONFIG } from '../core/config';
 import { Me } from '../core/me';
 import { TileCard } from '../dashboards/tile';
 import { TileFormDialog } from '../dashboards/tile-form';
@@ -225,19 +226,21 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
               />
             </span>
           }
-          <label class="faint vis">
-            <input
-              type="checkbox"
-              [checked]="r.visibility === 'everyone'"
-              (change)="
-                bloc.add({
-                  type: 'visibilityPicked',
-                  visibility: $any($event.target).checked ? 'everyone' : 'private',
-                })
-              "
-            />
-            Everyone can read it
-          </label>
+          @if (canShare) {
+            <label class="faint vis">
+              <input
+                type="checkbox"
+                [checked]="r.visibility === 'everyone'"
+                (change)="
+                  bloc.add({
+                    type: 'visibilityPicked',
+                    visibility: $any($event.target).checked ? 'everyone' : 'private',
+                  })
+                "
+              />
+              Everyone can read it
+            </label>
+          }
         </div>
 
         @if (ai()) {
@@ -995,6 +998,8 @@ export class ReportEditor implements OnChanges {
   protected readonly emptySections = this.bloc.emptySections;
   protected readonly canEdit = computed(() => this.editable() && !this.final());
   protected readonly ai = inject(AssistService).available;
+  /** Users who are strangers to each other have no one to share with. */
+  protected readonly canShare = !inject(PORTAL_CONFIG, { optional: true })?.separateUsers;
   protected readonly canManage = inject(Me).canChangeWorkflows;
   /** What to say about an automatic report's AI summary. */
   protected readonly aiText = computed(() => {

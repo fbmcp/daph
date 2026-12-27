@@ -79,3 +79,17 @@ export type { CheckChannel$Params as CheckChannel$Params } from './fn/channel/ch
 export { checkChannel as checkChannel } from './fn/channel/check-channel';
 export type { AnswerChannelRequest$Params as AnswerChannelRequest$Params } from './fn/channel/answer-channel-request';
 export { answerChannelRequest as answerChannelRequest } from './fn/channel/answer-channel-request';
+export type { ListReviews$Params as ListReviews$Params } from './fn/reviews/list-reviews';
+export { listReviews as listReviews } from './fn/reviews/list-reviews';
+export type { GetReviewSummary$Params as GetReviewSummary$Params } from './fn/reviews/get-review-summary';
+export { getReviewSummary as getReviewSummary } from './fn/reviews/get-review-summary';
+export type { SetReviewTopics$Params as SetReviewTopics$Params } from './fn/reviews/set-review-topics';
+export { setReviewTopics as setReviewTopics } from './fn/reviews/set-review-topics';
+export type { MarkReviewSeen$Params as MarkReviewSeen$Params } from './fn/reviews/mark-review-seen';
+export { markReviewSeen as markReviewSeen } from './fn/reviews/mark-review-seen';
+export type { SaveReviewReply$Params as SaveReviewReply$Params } from './fn/reviews/save-review-reply';
+export { saveReviewReply as saveReviewReply } from './fn/reviews/save-review-reply';
+export type { PostReviewReply$Params as PostReviewReply$Params } from './fn/reviews/post-review-reply';
+export { postReviewReply as postReviewReply } from './fn/reviews/post-review-reply';
+export type { DiscardReviewReply$Params as DiscardReviewReply$Params } from './fn/reviews/discard-review-reply';
+export { discardReviewReply as discardReviewReply } from './fn/reviews/discard-review-reply';

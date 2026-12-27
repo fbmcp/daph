@@ -58,6 +58,52 @@ const LABELS: Record<AssistantPreset, string> = {
     } @else if (state().loadError; as e) {
       <div class="error-box">{{ e }}</div>
     } @else {
+      @if (bloc.assistant(); as a) {
+        <section class="panel pad">
+          <div class="mcp-head">
+            <h3>Dedicated MCP server ({{ label(state().picked) }})</h3>
+            <span class="pill" [class.ok]="a.mcpConnected" [class.off]="!a.mcpConnected">
+              {{ a.mcpConnected ? 'Connected' : 'Not connected' }}
+            </span>
+            @if (a.crudEnabled) {
+              <span class="pill ok">CRUD enabled</span>
+            }
+            <span class="pill">
+              {{ a.canWrite ? 'Confirmed writes' : 'Read-only' }}
+            </span>
+          </div>
+          @if (a.mcpEndpoint) {
+            <p class="faint">
+              Endpoint: <code>{{ a.mcpEndpoint }}</code>
+            </p>
+          }
+          @if (a.tools.length) {
+            <details class="tools-disclosure">
+              <summary>
+                {{ a.tools.length }} exposed MCP tools ({{
+                  bloc.analyticsTools().length
+                }}
+                analytics, {{ bloc.crudTools().length }} CRUD)
+              </summary>
+              <ul class="tool-list">
+                @for (t of a.tools; track t.name) {
+                  <li>
+                    <code>{{ t.name }}</code>
+                    <span class="pill">{{ t.source }}</span>
+                    @if (!t.readOnly) {
+                      <span class="pill">write</span>
+                    }
+                    <span class="faint">{{ t.description }}</span>
+                  </li>
+                }
+              </ul>
+            </details>
+          } @else {
+            <p class="faint">No tools reported for this vertical MCP server.</p>
+          }
+        </section>
+      }
+
       <section class="panel pad">
         <h3>Shipped rules for {{ label(state().picked) }}</h3>
         <p class="faint">From fbmcp-assist. They change with new versions, not here.</p>
@@ -306,6 +352,50 @@ const LABELS: Record<AssistantPreset, string> = {
     }
     .comment {
       color: var(--fg-2);
+    }
+    .mcp-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: var(--fs-xs);
+      border: 1px solid var(--line);
+      color: var(--fg-2);
+    }
+    .pill.ok {
+      border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+      color: var(--ok);
+    }
+    .pill.off {
+      color: var(--fg-2);
+    }
+    .tools-disclosure {
+      margin-top: 8px;
+      font-size: var(--fs-sm);
+    }
+    .tools-disclosure summary {
+      cursor: pointer;
+      color: var(--fg-2);
+    }
+    .tool-list {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tool-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
     }
   `,
 })

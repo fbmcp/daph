@@ -27,6 +27,7 @@ import {
 } from '../api/generated/functions';
 import { Histogram, toHistogram } from './histogram';
 import { DayTotal, WorkflowOverview } from './overview';
+import { ALL_ROWS, firstRows, MAX_PAGE } from './pages';
 import { AnalyticsQuery, AnalyticsResult, toAnalyticsResult, toQueryRequest } from './query';
 import { RequestCache } from './request-cache';
 import { mergeTotals } from './totals';
@@ -141,23 +142,18 @@ export class AnalyticsRepository {
     );
   }
 
-  /**
-   * Linked workflows side by side by subject: one row per subject, one value
-   * per column. Reads every page, up to `maxPages` of 500 subjects.
-   */
-  async join(body: JoinRequest, maxPages = 20): Promise<Join> {
-    const first = await this.cache.read('join:' + JSON.stringify(body), () =>
-      this.api.invoke(joinMeasures, { body: { ...body, page: 1, pageSize: 500 } }),
-    );
-    const pages = Math.min(maxPages, Math.ceil(Number(first.total) / 500));
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
-        this.cache.read('join:' + JSON.stringify(body) + ':' + (i + 2), () =>
-          this.api.invoke(joinMeasures, { body: { ...body, page: i + 2, pageSize: 500 } }),
-        ),
-      ),
-    );
-    return { ...first, items: [first, ...rest].flatMap((p) => p.items) };
+  /** Linked workflows side by side by subject: one row per subject, one value per column. Reads every subject. */
+  async join(body: JoinRequest): Promise<Join> {
+    let first: Join | undefined;
+    const { items } = await firstRows(ALL_ROWS, async (page, pageSize) => {
+      const asked = { ...body, page, pageSize };
+      const r = await this.cache.read('join:' + JSON.stringify(asked), () =>
+        this.api.invoke(joinMeasures, { body: asked }),
+      );
+      first ??= r;
+      return { items: r.items, total: Number(r.total) };
+    });
+    return { ...first!, items };
   }
 
   /**
@@ -184,11 +180,21 @@ export class AnalyticsRepository {
     );
   }
 
-  /** Unified multi-dimensional analytical query (rollup fast path or FC2 column-pruned scan). */
-  queryAnalytics(body: QueryRequest): Promise<QueryResponse> {
-    return this.cache.read('query:' + JSON.stringify(body), () =>
-      this.api.invoke(queryAnalytics, { body }),
-    );
+  /** Unified multi-dimensional analytical query. A `pageSize` over the most a page holds reads several pages. */
+  async queryAnalytics(body: QueryRequest): Promise<QueryResponse> {
+    const read = (b: QueryRequest) =>
+      this.cache.read('query:' + JSON.stringify(b), () =>
+        this.api.invoke(queryAnalytics, { body: b }),
+      );
+    const wanted = Number(body.pageSize ?? 0);
+    if (wanted <= MAX_PAGE) return read(body);
+    let first: QueryResponse | undefined;
+    const { items } = await firstRows(wanted, async (page, pageSize) => {
+      const r = await read({ ...body, page, pageSize });
+      first ??= r;
+      return { items: r.rows, total: Number(r.totalGroups) };
+    });
+    return { ...first!, rows: items };
   }
 
   /** An analytical query in the portal's own types. */

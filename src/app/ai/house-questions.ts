@@ -10,10 +10,15 @@ import { HousesRepository } from '../data/houses.repository';
 import { AskPanel } from './ask-panel';
 import { AssistService, ScopeContext } from './assist';
 
-/** The assistant's subject for the user's own houses; it reads them only, never the market. */
-export const HOUSES_PRESET = 'houses';
+/** The unified real-estate vertical preset and own-houses sub-domain. */
+export const HOUSES_PRESET = 'real-estate';
+export const HOUSES_DOMAIN = 'own-houses' as const;
 
-const PAGES = /^\/(home|houses|calendar|money|tasks)([/?#]|$)/;
+export function isOwnHousesScope(scope: ScopeContext | null | undefined): boolean {
+  return scope?.domain === HOUSES_DOMAIN || scope?.preset === 'houses';
+}
+
+const PAGES = /^\/(home|houses|calendar|money|tasks|reviews)([/?#]|$)/;
 
 /** The house a page is about, from its address; null on the pages of all houses. */
 export function houseOf(url: string): string | null {
@@ -36,8 +41,10 @@ export class HouseQuestions {
     { initialValue: this.router.url },
   );
 
-  /** The assistant is on and can read the houses. */
-  readonly possible = computed(() => this.ownHouses && this.assist.houses());
+  /** The assistant is on and can read the houses (via real-estate MCP CRUD or legacy houses flag). */
+  readonly possible = computed(
+    () => this.ownHouses && (Boolean(this.assist.hasCrud?.('real-estate')) || this.assist.houses()),
+  );
 
   /** A page of the houses is showing, and its chat can answer. */
   readonly here = computed(() => this.possible() && PAGES.test(this.url()));
@@ -53,6 +60,7 @@ export class HouseQuestions {
     const name = id && this.house.hasValue() ? this.house.value().name + ' ' : '';
     return {
       preset: HOUSES_PRESET,
+      domain: HOUSES_DOMAIN,
       workspace: 'Your houses',
       ...(id ? { entity: `${name}(house id ${id})` } : {}),
     };

@@ -9,5 +9,5 @@ export interface PersonDto {
   id: string;
   kind: StayKind;
   name: string;
-  to: string | null;
+  to: (string | null);
 }
