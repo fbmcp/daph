@@ -1,6 +1,6 @@
 {
   "name": "daph",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "scripts": {
     "prestart": "node scripts/sync-api.mjs",
     "start": "ng serve",
