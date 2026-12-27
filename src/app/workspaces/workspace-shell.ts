@@ -119,9 +119,7 @@ import { IncidentsList } from '../incidents/incidents-list';
             }
             @if (hasAlerts() || hasIncidents()) {
               <nav class="sub-nav sectors" aria-label="Workspace sectors">
-                <a
-                  [routerLink]="['/w', ws.slug]"
-                  [class.on]="!inAlerts() && !inIncidents()"
+                <a [routerLink]="['/w', ws.slug]" [class.on]="!inAlerts() && !inIncidents()"
                   >Analytics</a
                 >
                 @if (hasAlerts()) {
@@ -461,13 +459,7 @@ export class WorkspaceShell implements OnChanges {
   readonly workspace = input.required<string>();
   /** Route data `mode`: `'dashboard'` (default), `'homes'`, `'map'`, alerts (`'alerts'`, `'alert'`), or incidents (`'incidents'`, `'incident'`). */
   readonly mode = input<
-    | 'dashboard'
-    | 'homes'
-    | 'map'
-    | 'alerts'
-    | 'alert'
-    | 'incidents'
-    | 'incident'
+    'dashboard' | 'homes' | 'map' | 'alerts' | 'alert' | 'incidents' | 'incident'
   >('dashboard');
   /** Route param `:alertId`, on an alert's page. */
   readonly alertId = input<string | undefined>(undefined);
@@ -514,20 +506,14 @@ export class WorkspaceShell implements OnChanges {
   protected readonly inMap = computed(() => this.tab() === 'map');
   protected readonly hasAlerts = this.bloc.hasAlerts;
   protected readonly firingAlertsCount = this.bloc.firingAlertsCount;
-  protected readonly inAlerts = computed(
-    () => this.mode() === 'alerts' || this.mode() === 'alert',
-  );
+  protected readonly inAlerts = computed(() => this.mode() === 'alerts' || this.mode() === 'alert');
   protected readonly hasIncidents = this.bloc.hasIncidents;
   protected readonly openIncidentsCount = this.bloc.openIncidentsCount;
   protected readonly inIncidents = computed(
     () => this.mode() === 'incidents' || this.mode() === 'incident',
   );
   protected readonly inSecondarySector = computed(
-    () =>
-      this.inHomes() ||
-      this.inMap() ||
-      this.inAlerts() ||
-      this.inIncidents(),
+    () => this.inHomes() || this.inMap() || this.inAlerts() || this.inIncidents(),
   );
 
   protected readonly ruleTask = this.bloc.ruleTask;

@@ -98,11 +98,7 @@ import type { HygieneSettings as HygieneConfig } from '../data/models/hygiene';
                         }
                       </div>
                       @if (bloc.isAdmin()) {
-                        <button
-                          type="button"
-                          class="btn ghost small"
-                          (click)="removeRule(h, r.id)"
-                        >
+                        <button type="button" class="btn ghost small" (click)="removeRule(h, r.id)">
                           Remove
                         </button>
                       }
@@ -145,10 +141,7 @@ import type { HygieneSettings as HygieneConfig } from '../data/models/hygiene';
               }
 
               <h3>Test redaction</h3>
-              <form
-                class="test-box"
-                (submit)="$event.preventDefault(); runTest(h, sampleEl.value)"
-              >
+              <form class="test-box" (submit)="$event.preventDefault(); runTest(h, sampleEl.value)">
                 <textarea
                   #sampleEl
                   class="input mono"
@@ -378,7 +371,12 @@ export class HygieneSettings {
   protected setMode(h: HygieneConfig, mode: string): void {
     this.bloc.add({
       type: 'hygieneSaved',
-      input: { enabled: h.enabled, mode, detectors: { ...h.detectors }, customRules: h.customRules },
+      input: {
+        enabled: h.enabled,
+        mode,
+        detectors: { ...h.detectors },
+        customRules: h.customRules,
+      },
     });
   }
 

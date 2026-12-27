@@ -1,7 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, inject, input, OnChanges, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  OnChanges,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PORTAL_CONFIG } from '../core/config';
@@ -26,11 +33,7 @@ import { AlertsListBloc } from './alerts-list.bloc';
             {{ copied() ? 'Copied curl' : 'Copy API curl' }}
           </button>
           <a class="btn ghost small" routerLink="/settings/alerting">Channels &amp; routing</a>
-          <button
-            type="button"
-            class="btn small"
-            (click)="bloc.add({ type: 'refreshed' })"
-          >
+          <button type="button" class="btn small" (click)="bloc.add({ type: 'refreshed' })">
             Refresh
           </button>
         </div>

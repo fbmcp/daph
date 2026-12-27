@@ -155,13 +155,16 @@ import {
                 @for (dup of bloc.overlappingIncidents(); track dup.incidentId) {
                   <div class="dup-row">
                     <span>
-                      Open incident <strong class="mono">{{ dup.key }}</strong> ({{ statusLabel(dup.status) }}) already tracks
-                      <strong class="mono">{{ dup.entity }}</strong>.
+                      Open incident <strong class="mono">{{ dup.key }}</strong> ({{
+                        statusLabel(dup.status)
+                      }}) already tracks <strong class="mono">{{ dup.entity }}</strong>.
                     </span>
                     <button
                       type="button"
                       class="btn ghost small"
-                      (click)="bloc.add({ type: 'existingIncidentOpened', incidentId: dup.incidentId })"
+                      (click)="
+                        bloc.add({ type: 'existingIncidentOpened', incidentId: dup.incidentId })
+                      "
                     >
                       View {{ dup.key }} →
                     </button>

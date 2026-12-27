@@ -21,6 +21,7 @@ Mandatory rules for agents modifying or documenting `/Users/ioannis/Documents/Gi
   - `verify-dist.mjs` — Dist verification (SRI, signature, SHA-512 hashes, ESM syntax, forbidden literals, negative tamper tests).
   - `crypto-utils.mjs` — Key parsing, XOR-masked key map encoding, SHA-512/SHA-384 hashing, and Ed25519 signing/verification.
   - `check-architecture.mjs` & `architecture-exceptions.json` — Static layer boundary checker enforced during `npm test`.
+  - `sync-api.mjs` — Updates `api/` and the generated clients; runs before `npm start` and `npm test`. With `--check` or `CI` set it changes nothing and fails when something is out of date.
 - `src/main.ts` — Startup sequence (integrity check, `/config.json` load, branding, Angular bootstrap, runtime route-guard check).
 - `src/app/` — Angular standalone application:
   - `api/`, `auth-api/`, `crud-api/`, `incidents-api/` — Generated OpenAPI clients and typed HTTP wrappers.
@@ -40,6 +41,11 @@ Mandatory rules for agents modifying or documenting `/Users/ioannis/Documents/Gi
 
 Do not add entries to `scripts/architecture-exceptions.json`.
 
+## Format and Lint
+
+- Run `scripts/lint.sh --fix` after every change; `scripts/lint.sh` must pass. The release pipeline runs it as the `lint` job, and `.githooks/pre-commit` runs it and `scripts/sync-api.mjs --check` before a commit in clones where `git config core.hooksPath .githooks` is set.
+- The same `scripts/lint.sh` is used in every repository of the suite, with fixed tool versions. It skips vendored and generated files.
+
 ## Build, Test, and Generation Commands
 
 ```bash
@@ -47,9 +53,6 @@ npm start                      # Dev server (development config, DAPH_INTEGRITY_
 npm test                       # Runs check-architecture.mjs then ng test --watch=false (Vitest + jsdom)
 INTEGRITY_SIGNING_KEY=<k> npm run build        # Production build + hardening + signed integrity.json
 INTEGRITY_SIGNING_KEY=<k> npm run verify:dist  # Full verification of dist/daph/browser/
-npm run api                    # Regenerate operator, auth, and real-estate CRUD clients
-npm run api:auth               # Regenerate auth client
-npm run api:crud               # Regenerate real-estate CRUD client
-npm run api:incidents          # Regenerate monitoring incidents CRUD client
+npm run api                    # Update api/ from ../fbmcp-c, ../fbmcp-a, ../fbmcp-crud and regenerate the four clients
 npm run schema                 # Sync workflow.schema.json from ../fbmcp-w
 ```

@@ -54,7 +54,9 @@ const NUM = new Intl.NumberFormat();
               class="input"
               aria-label="Workflow"
               [value]="state().workflowId"
-              (change)="bloc.add({ type: 'workflowChanged', workflowId: $any($event.target).value })"
+              (change)="
+                bloc.add({ type: 'workflowChanged', workflowId: $any($event.target).value })
+              "
             >
               <option value="">All workflows</option>
               @for (wf of bloc.workflowIds(); track wf) {

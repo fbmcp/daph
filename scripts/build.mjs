@@ -21,12 +21,7 @@ const maskedIntegrity = encodeMaskedKeyMap({
   [integritySigning.kid]: integritySigning.publicKeyHex,
 });
 
-const ngBin = path.join(
-  rootDir,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'ng.cmd' : 'ng',
-);
+const ngBin = path.join(rootDir, 'node_modules', '.bin', 'ng');
 
 const args = [
   'build',

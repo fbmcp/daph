@@ -33,13 +33,18 @@ npm run watch
 npm test
 
 # Regenerate OpenAPI TypeScript clients from sibling repos
-npm run api           # operator (fbmcp-c), auth (fbmcp-a), and crud-real-estate
-npm run api:auth      # auth (fbmcp-a) only
-npm run api:crud      # real-estate CRUD (fbmcp-crud) only
-npm run api:incidents # monitoring incidents CRUD (fbmcp-crud) only
+npm run api           # update the API files and clients (npm start and npm test do it too)
 
 # Copy workflow JSON schema from fbmcp-w into src/app/settings/workflow.schema.json
 npm run schema
+```
+
+## Format and Lint
+
+```bash
+scripts/lint.sh                        # check every source file (needs uv)
+scripts/lint.sh --fix                  # fix what the tools can fix
+git config core.hooksPath .githooks    # once per clone: run the check before every commit
 ```
 
 ## Documentation

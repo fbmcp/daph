@@ -15,7 +15,8 @@ const app = join(root, 'src', 'app');
 const listFile = join(root, 'scripts', 'architecture-exceptions.json');
 
 /** Where the generated clients live, and where they may be used besides there. */
-const GENERATED = /^(api\/generated|auth-api\/generated|crud-api\/generated|incidents-api\/generated)\//;
+const GENERATED =
+  /^(api\/generated|auth-api\/generated|crud-api\/generated|incidents-api\/generated)\//;
 const SERVICES = /^(data|api|auth-api|crud-api|incidents-api)\//;
 /** Wires the generated client's base URL at start-up. */
 const WIRING = new Set(['app.config.ts']);

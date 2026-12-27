@@ -1,2 +1,6 @@
-src/app/api/generated
+# Generated files stay exactly as their tools write them, so that a check can compare them.
+src/app/*/generated
+api
+package-lock.json
 dist
+.angular

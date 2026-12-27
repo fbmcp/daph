@@ -4,5 +4,6 @@
 export type { HttpValidationProblemDetails } from './models/http-validation-problem-details';
 export type { MeDto } from './models/me-dto';
 export type { ProblemDetails } from './models/problem-details';
+export type { ServiceAccountDto } from './models/service-account-dto';
 export type { SetRolesRequest } from './models/set-roles-request';
 export type { UserDto } from './models/user-dto';

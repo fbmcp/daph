@@ -29,7 +29,9 @@ describe('power-query', () => {
       ],
       q: 'timeout',
     });
-    expect(text).toBe('workflow:api-logs source:node-2 status:500..599 region:eu-west,us-east timeout');
+    expect(text).toBe(
+      'workflow:api-logs source:node-2 status:500..599 region:eu-west,us-east timeout',
+    );
     const back = parsePowerQuery(text);
     expect(back.workflows).toEqual(['api-logs']);
     expect(back.entity).toBe('node-2');

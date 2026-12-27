@@ -63,18 +63,13 @@ export class HygieneSettingsBloc extends Bloc<HygieneSettingsEvent, HygieneSetti
 
   readonly hygiene = computed<HygieneSettings | null>(() => this.hygieneRes.value() ?? null);
   readonly retention = computed<RetentionPolicies | null>(() => this.retentionRes.value() ?? null);
-  readonly workflowIds = computed(() =>
-    (this.workflowsRes.value() ?? []).map((w) => w.id).sort(),
-  );
+  readonly workflowIds = computed(() => (this.workflowsRes.value() ?? []).map((w) => w.id).sort());
 
   constructor() {
     super({ tab: 'scrubbing', saving: false, error: null, notice: null, testResult: null });
   }
 
-  protected reduce(
-    state: HygieneSettingsState,
-    event: HygieneSettingsEvent,
-  ): HygieneSettingsState {
+  protected reduce(state: HygieneSettingsState, event: HygieneSettingsEvent): HygieneSettingsState {
     if (event.type === 'tabSet') {
       return { ...state, tab: event.tab, error: null, notice: null };
     }
@@ -118,7 +113,10 @@ export class HygieneSettingsBloc extends Bloc<HygieneSettingsEvent, HygieneSetti
       const testResult = await this.repo.testRedaction(sample, input);
       this.add({ type: 'patched', patch: { saving: false, testResult } });
     } catch {
-      this.add({ type: 'patched', patch: { saving: false, error: 'Could not run redaction test.' } });
+      this.add({
+        type: 'patched',
+        patch: { saving: false, error: 'Could not run redaction test.' },
+      });
     }
   }
 

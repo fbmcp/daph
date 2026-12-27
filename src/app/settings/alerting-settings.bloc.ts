@@ -68,7 +68,10 @@ export class AlertingSettingsBloc extends Bloc<AlertingSettingsEvent, AlertingSe
     super({ tab: 'channels', saving: false, error: null, notice: null, testResult: null });
   }
 
-  protected reduce(state: AlertingSettingsState, event: AlertingSettingsEvent): AlertingSettingsState {
+  protected reduce(
+    state: AlertingSettingsState,
+    event: AlertingSettingsEvent,
+  ): AlertingSettingsState {
     if (event.type === 'tabSet') {
       return { ...state, tab: event.tab, error: null, notice: null };
     }
@@ -107,7 +110,10 @@ export class AlertingSettingsBloc extends Bloc<AlertingSettingsEvent, AlertingSe
     this.add({ type: 'patched', patch: { saving: true, error: null, testResult: null } });
     try {
       const result = await this.repo.testChannel(id);
-      this.add({ type: 'patched', patch: { saving: false, testResult: { channelId: id, result } } });
+      this.add({
+        type: 'patched',
+        patch: { saving: false, testResult: { channelId: id, result } },
+      });
     } catch {
       this.add({ type: 'patched', patch: { saving: false, error: 'Test request failed.' } });
     }

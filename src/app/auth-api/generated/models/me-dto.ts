@@ -5,4 +5,5 @@ export interface MeDto {
   roles: Array<string>;
   userId: string;
   userName: string;
+  workspaces?: (Array<string> | null);
 }

@@ -145,10 +145,7 @@ import {
                 } @else {
                   <ul class="ev-cards">
                     @for (ev of inc.evidence; track ev.id) {
-                      <li
-                        class="ev-row"
-                        [class.selected]="bloc.activeEvidence()?.id === ev.id"
-                      >
+                      <li class="ev-row" [class.selected]="bloc.activeEvidence()?.id === ev.id">
                         <button
                           type="button"
                           class="ev-select"

@@ -106,10 +106,7 @@ export class HygieneRepository {
     return mapHygiene(await this.api.invoke(getHygieneSettings, {}));
   }
 
-  async saveHygiene(
-    input: SaveHygieneSettingsInput,
-    ifMatch?: string,
-  ): Promise<HygieneSettings> {
+  async saveHygiene(input: SaveHygieneSettingsInput, ifMatch?: string): Promise<HygieneSettings> {
     return mapHygiene(
       await this.api.invoke(storeHygieneSettings, {
         'If-Match': ifMatch,

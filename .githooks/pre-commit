@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright (c) 2026 Ioannis Brant-Ioannidis
+# SPDX-License-Identifier: MIT
+# Checks the API clients and every source file before a commit. Turn it on once per clone: git config core.hooksPath .githooks
+node scripts/sync-api.mjs --check || exit 1
+exec scripts/lint.sh

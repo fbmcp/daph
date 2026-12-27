@@ -3,11 +3,7 @@
 
 import { inject, Injectable } from '@angular/core';
 import { Api } from '../api/generated/api';
-import {
-  createChangeEvent,
-  deleteChangeEvent,
-  listChangeEvents,
-} from '../api/generated/functions';
+import { createChangeEvent, deleteChangeEvent, listChangeEvents } from '../api/generated/functions';
 import type { ChangeEvent, CreateChangeEventInput } from './models/alerts';
 import { RequestCache } from './request-cache';
 

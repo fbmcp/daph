@@ -117,23 +117,29 @@ function injectSriIntoHtml(html, distDir) {
     return sriCache.get(clean);
   };
 
-  let updated = html.replace(/<script\b([^>]*?)\bsrc="([^"]+\.js)"([^>]*)>/gi, (full, a, src, b) => {
-    const sri = sriFor(src);
-    if (!sri) return full;
-    const pre = a.replace(/\s*\bintegrity="[^"]*"/gi, '').trimEnd();
-    const post = b.replace(/\s*\bintegrity="[^"]*"/gi, '');
-    return `<script${pre} src="${src}" integrity="${sri}"${post}>`;
-  });
+  let updated = html.replace(
+    /<script\b([^>]*?)\bsrc="([^"]+\.js)"([^>]*)>/gi,
+    (full, a, src, b) => {
+      const sri = sriFor(src);
+      if (!sri) return full;
+      const pre = a.replace(/\s*\bintegrity="[^"]*"/gi, '').trimEnd();
+      const post = b.replace(/\s*\bintegrity="[^"]*"/gi, '');
+      return `<script${pre} src="${src}" integrity="${sri}"${post}>`;
+    },
+  );
 
-  updated = updated.replace(/<link\b([^>]*?)\bhref="([^"]+\.css)"([^>]*)>/gi, (full, a, href, b) => {
-    const attrs = `${a} ${b}`;
-    if (!/\brel=["']?stylesheet["']?/i.test(attrs)) return full;
-    const sri = sriFor(href);
-    if (!sri) return full;
-    const pre = a.replace(/\s*\bintegrity="[^"]*"/gi, '').trimEnd();
-    const post = b.replace(/\s*\bintegrity="[^"]*"/gi, '');
-    return `<link${pre} href="${href}" integrity="${sri}"${post}>`;
-  });
+  updated = updated.replace(
+    /<link\b([^>]*?)\bhref="([^"]+\.css)"([^>]*)>/gi,
+    (full, a, href, b) => {
+      const attrs = `${a} ${b}`;
+      if (!/\brel=["']?stylesheet["']?/i.test(attrs)) return full;
+      const sri = sriFor(href);
+      if (!sri) return full;
+      const pre = a.replace(/\s*\bintegrity="[^"]*"/gi, '').trimEnd();
+      const post = b.replace(/\s*\bintegrity="[^"]*"/gi, '');
+      return `<link${pre} href="${href}" integrity="${sri}"${post}>`;
+    },
+  );
 
   return updated;
 }
@@ -147,14 +153,16 @@ export function hardenDist({
   if (!fs.existsSync(distDir)) {
     throw new Error(`Build output directory not found: ${distDir}`);
   }
-  const epoch = Number.isSafeInteger(buildEpoch) && buildEpoch > 0
-    ? buildEpoch
-    : Math.floor(Date.now() / 1000);
+  const epoch =
+    Number.isSafeInteger(buildEpoch) && buildEpoch > 0 ? buildEpoch : Math.floor(Date.now() / 1000);
   const seed = (epoch % 2147483646) + 1;
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 
   const stats = { main: 0, 'strong-small': 0, light: 0, skip: 0 };
-  const jsFiles = fs.readdirSync(distDir).filter((f) => f.endsWith('.js')).sort();
+  const jsFiles = fs
+    .readdirSync(distDir)
+    .filter((f) => f.endsWith('.js'))
+    .sort();
   let mainSizeKb = '0.0';
   for (const fileName of jsFiles) {
     const full = path.join(distDir, fileName);
@@ -193,7 +201,11 @@ export function hardenDist({
     files,
   };
   const envelope = signManifestPayload(manifestPayload, signing.privateKey, signing.kid);
-  fs.writeFileSync(path.join(distDir, 'integrity.json'), JSON.stringify(envelope, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(
+    path.join(distDir, 'integrity.json'),
+    JSON.stringify(envelope, null, 2) + '\n',
+    'utf8',
+  );
 
   console.log(
     `Hardened ${distDir}: main=${mainSizeKb}kB; obfuscated main=${stats.main} strong-small=${stats['strong-small']} light=${stats.light} skipped=${stats.skip}; manifest entries=${Object.keys(files).length} (kid=${signing.kid}${signing.ephemeral ? ', local-dev-key' : ''})`,

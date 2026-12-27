@@ -39,8 +39,14 @@ function walkFiles(dir, baseDir = dir) {
 function verifyDistDirectory(dir, expectedPublicKeyHex, checkForbiddenStrings = true) {
   assert.ok(fs.existsSync(dir), `Missing dist directory: ${dir}`);
 
-  const jsFiles = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
-  assert.ok(jsFiles.some((f) => /^main-[A-Za-z0-9_-]+\.js$/.test(f)), 'Missing main-*.js');
+  const jsFiles = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.js'))
+    .sort();
+  assert.ok(
+    jsFiles.some((f) => /^main-[A-Za-z0-9_-]+\.js$/.test(f)),
+    'Missing main-*.js',
+  );
 
   if (checkForbiddenStrings) {
     const prodKeys = Object.values(loadProductionLicenseKeys(rootDir));

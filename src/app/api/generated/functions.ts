@@ -5,6 +5,8 @@ export type { ListWorkflows$Params as ListWorkflows$Params } from './fn/workflow
 export { listWorkflows as listWorkflows } from './fn/workflows/list-workflows';
 export type { GetWorkflow$Params as GetWorkflow$Params } from './fn/workflows/get-workflow';
 export { getWorkflow as getWorkflow } from './fn/workflows/get-workflow';
+export type { DeleteWorkflow$Params as DeleteWorkflow$Params } from './fn/workflows/delete-workflow';
+export { deleteWorkflow as deleteWorkflow } from './fn/workflows/delete-workflow';
 export type { ListWorkflowRevisions$Params as ListWorkflowRevisions$Params } from './fn/workflows/list-workflow-revisions';
 export { listWorkflowRevisions as listWorkflowRevisions } from './fn/workflows/list-workflow-revisions';
 export type { GetWorkflowRevision$Params as GetWorkflowRevision$Params } from './fn/workflows/get-workflow-revision';
@@ -121,6 +123,8 @@ export type { DisableAgent$Params as DisableAgent$Params } from './fn/agents/dis
 export { disableAgent as disableAgent } from './fn/agents/disable-agent';
 export type { EnableAgent$Params as EnableAgent$Params } from './fn/agents/enable-agent';
 export { enableAgent as enableAgent } from './fn/agents/enable-agent';
+export type { SetAgentWorkflows$Params as SetAgentWorkflows$Params } from './fn/agents/set-agent-workflows';
+export { setAgentWorkflows as setAgentWorkflows } from './fn/agents/set-agent-workflows';
 export type { ListAuditChains$Params as ListAuditChains$Params } from './fn/audit/list-audit-chains';
 export { listAuditChains as listAuditChains } from './fn/audit/list-audit-chains';
 export type { ListAuditEntries$Params as ListAuditEntries$Params } from './fn/audit/list-audit-entries';
@@ -183,6 +187,10 @@ export type { UpdateReportDocument$Params as UpdateReportDocument$Params } from 
 export { updateReportDocument as updateReportDocument } from './fn/report-documents/update-report-document';
 export type { DeleteReportDocument$Params as DeleteReportDocument$Params } from './fn/report-documents/delete-report-document';
 export { deleteReportDocument as deleteReportDocument } from './fn/report-documents/delete-report-document';
+export type { ExportReportDocument$Params as ExportReportDocument$Params } from './fn/report-documents/export-report-document';
+export { exportReportDocument as exportReportDocument } from './fn/report-documents/export-report-document';
+export type { DeliverReportDocument$Params as DeliverReportDocument$Params } from './fn/report-documents/deliver-report-document';
+export { deliverReportDocument as deliverReportDocument } from './fn/report-documents/deliver-report-document';
 export type { ListReportSchedules$Params as ListReportSchedules$Params } from './fn/report-schedules/list-report-schedules';
 export { listReportSchedules as listReportSchedules } from './fn/report-schedules/list-report-schedules';
 export type { StoreReportSchedule$Params as StoreReportSchedule$Params } from './fn/report-schedules/store-report-schedule';
@@ -267,6 +275,12 @@ export type { ListNotificationRoutes$Params as ListNotificationRoutes$Params } f
 export { listNotificationRoutes as listNotificationRoutes } from './fn/notifications/list-notification-routes';
 export type { ReplaceNotificationRoutes$Params as ReplaceNotificationRoutes$Params } from './fn/notifications/replace-notification-routes';
 export { replaceNotificationRoutes as replaceNotificationRoutes } from './fn/notifications/replace-notification-routes';
+export type { ListMonitoringStatus$Params as ListMonitoringStatus$Params } from './fn/monitoring/list-monitoring-status';
+export { listMonitoringStatus as listMonitoringStatus } from './fn/monitoring/list-monitoring-status';
+export type { GetMonitoringStatus$Params as GetMonitoringStatus$Params } from './fn/monitoring/get-monitoring-status';
+export { getMonitoringStatus as getMonitoringStatus } from './fn/monitoring/get-monitoring-status';
+export type { GetMonitoringMetrics$Params as GetMonitoringMetrics$Params } from './fn/monitoring/get-monitoring-metrics';
+export { getMonitoringMetrics as getMonitoringMetrics } from './fn/monitoring/get-monitoring-metrics';
 export type { ListChangeEvents$Params as ListChangeEvents$Params } from './fn/change-events/list-change-events';
 export { listChangeEvents as listChangeEvents } from './fn/change-events/list-change-events';
 export type { CreateChangeEvent$Params as CreateChangeEvent$Params } from './fn/change-events/create-change-event';
@@ -275,6 +289,8 @@ export type { DeleteChangeEvent$Params as DeleteChangeEvent$Params } from './fn/
 export { deleteChangeEvent as deleteChangeEvent } from './fn/change-events/delete-change-event';
 export type { IngestTraceSpans$Params as IngestTraceSpans$Params } from './fn/traces/ingest-trace-spans';
 export { ingestTraceSpans as ingestTraceSpans } from './fn/traces/ingest-trace-spans';
+export type { IngestOtlpTraces$Params as IngestOtlpTraces$Params } from './fn/traces/ingest-otlp-traces';
+export { ingestOtlpTraces as ingestOtlpTraces } from './fn/traces/ingest-otlp-traces';
 export type { ListTraceServices$Params as ListTraceServices$Params } from './fn/traces/list-trace-services';
 export { listTraceServices as listTraceServices } from './fn/traces/list-trace-services';
 export type { ListTraces$Params as ListTraces$Params } from './fn/traces/list-traces';

@@ -15,12 +15,7 @@ export type AlertKind =
   | 'agent_offline';
 
 export type NotificationChannelKind =
-  | 'slack'
-  | 'teams'
-  | 'email'
-  | 'pagerduty'
-  | 'opsgenie'
-  | 'webhook';
+  'slack' | 'teams' | 'email' | 'pagerduty' | 'opsgenie' | 'webhook';
 
 export type ChangeEventKind = 'deploy' | 'config' | 'incident' | 'annotation';
 

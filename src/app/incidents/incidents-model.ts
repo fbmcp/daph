@@ -305,11 +305,18 @@ export function buildScopeEvidence(draft: ScopeEvidenceDraft): IncidentEvidenceI
   if (!parts.length) parts.push('All monitoring events');
   if (draft.range) parts.push(`last ${draft.range}`);
   if (draft.matchCount !== null && draft.matchCount !== undefined) {
-    parts.push(`${SCOPE_NUM.format(draft.matchCount)} ${draft.matchCount === 1 ? 'event' : 'events'}`);
+    parts.push(
+      `${SCOPE_NUM.format(draft.matchCount)} ${draft.matchCount === 1 ? 'event' : 'events'}`,
+    );
   }
 
   const deepLinkQuery = buildDeepLinkQuery({
-    workflows: workflowId ? workflowId.split(',').map((s) => s.trim()).filter(Boolean) : [],
+    workflows: workflowId
+      ? workflowId
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [],
     entity: entity ?? undefined,
     from: draft.fromIso ?? undefined,
     to: draft.toIso ?? undefined,
@@ -337,14 +344,24 @@ export function buildScopeEvidence(draft: ScopeEvidenceDraft): IncidentEvidenceI
 export function resolveEvidenceScope(
   ev: Pick<
     IncidentEvidence,
-    'kind' | 'workflowId' | 'entity' | 'ruleId' | 'recordId' | 'timeFrom' | 'timeTo' | 'deepLinkQuery'
+    | 'kind'
+    | 'workflowId'
+    | 'entity'
+    | 'ruleId'
+    | 'recordId'
+    | 'timeFrom'
+    | 'timeTo'
+    | 'deepLinkQuery'
   >,
   fallbackWorkflows: readonly string[],
   nowSec: number,
 ): EvidenceScope {
   const drill = decodeDrillState(parseDeepLinkQuery(ev.deepLinkQuery));
   const wfList = ev.workflowId
-    ? ev.workflowId.split(',').map((s) => s.trim()).filter(Boolean)
+    ? ev.workflowId
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
     : drill.workflows.length
       ? drill.workflows
       : [...fallbackWorkflows];

@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import {
-  buildAlertsCurl,
-  buildMonitoringStatusCurl,
-  buildQueryCurl,
-} from './headless-snippets';
+import { buildAlertsCurl, buildMonitoringStatusCurl, buildQueryCurl } from './headless-snippets';
 
 describe('headless-snippets', () => {
   it('builds alerts curl with active filters', () => {

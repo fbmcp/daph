@@ -9,3 +9,5 @@ export type { GetUserRoles$Params as GetUserRoles$Params } from './fn/auth/get-u
 export { getUserRoles as getUserRoles } from './fn/auth/get-user-roles';
 export type { SetUserRoles$Params as SetUserRoles$Params } from './fn/auth/set-user-roles';
 export { setUserRoles as setUserRoles } from './fn/auth/set-user-roles';
+export type { ListServiceAccounts$Params as ListServiceAccounts$Params } from './fn/auth/list-service-accounts';
+export { listServiceAccounts as listServiceAccounts } from './fn/auth/list-service-accounts';
