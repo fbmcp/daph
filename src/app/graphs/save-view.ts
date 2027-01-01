@@ -10,14 +10,14 @@ import {
   input,
   OnChanges,
 } from '@angular/core';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import type { PinOption } from '../dashboards/spec';
 import { SaveViewBloc } from './save-view.bloc';
 
 /**
  * "Save to workflow": keeps a chart as one of its workflow's views (`dataset.views`), so everyone sees it in Explore
- * Each save stores a new config revision; it needs the operator role, which fbmcp-c
- * checks; viewers do not see the button. Only charts of one workflow can be views; the button says why when it cannot save.
+ * Each save stores a new config revision; only admins may do it, which fbmcp-c
+ * checks; nobody else sees the button. Only charts of one workflow can be views; the button says why when it cannot save.
  */
 @Component({
   selector: 'app-save-view',
@@ -28,7 +28,7 @@ import { SaveViewBloc } from './save-view.bloc';
     '(document:keydown.escape)': 'close()',
   },
   template: `
-    @if (me.canChangeWorkflows()) {
+    @if (access.may('workflows.manage')) {
       <button
         class="btn small"
         [disabled]="!usable().length || saving()"
@@ -133,8 +133,8 @@ import { SaveViewBloc } from './save-view.bloc';
 })
 export class SaveView implements OnChanges {
   private readonly bloc = inject(SaveViewBloc);
-  /** Only operators and admins see the button: fbmcp-c refuses the save for viewers. */
-  protected readonly me = inject(Me);
+  /** Only admins see the button: fbmcp-c refuses the save for everyone else. */
+  protected readonly access = inject(Access);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** What can be saved; each must be a tile of one workflow. */

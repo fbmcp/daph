@@ -6,7 +6,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { DataClock } from '../core/data-clock';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { IncidentsApi } from '../incidents-api/incidents-api';
 import * as incFn from '../incidents-api/generated/functions';
 import type {
@@ -22,7 +22,6 @@ import { RulesRepository } from '../data/rules.repository';
 import { UsersRepository } from '../data/users.repository';
 import { LookCloser } from '../look/look-closer';
 import { wordsOf } from '../core/words';
-import { settingsGroups } from '../settings/settings-menu';
 import type { WorkspaceDef } from '../workspaces/shared/workspace-resolver';
 import { IncidentCreateDialog } from './incident-create-dialog';
 import { IncidentDetail as IncidentDetailComponent } from './incident-detail';
@@ -170,43 +169,9 @@ describe('incidents-model', () => {
 describe('opt-in configuration and settings gating', () => {
   it('treats incidentsUrl as opt-in and strips trailing slashes', () => {
     expect(parseConfig({}).incidentsUrl).toBe('');
-    expect(parseConfig({ incidentsUrl: 'https://crud.example/monitoring/' }).incidentsUrl).toBe(
-      'https://crud.example/monitoring',
+    expect(parseConfig({ incidentsUrl: '/gateway/incidents/' }).incidentsUrl).toBe(
+      '/gateway/incidents',
     );
-  });
-
-  it('shows Incident management in Settings only when incidents is configured and user is admin', () => {
-    const hidden = settingsGroups(
-      {
-        sandbox: false,
-        admin: true,
-        ai: false,
-        incidents: false,
-        operator: true,
-        ownHouses: false,
-      },
-      wordsOf(false),
-    );
-    expect(hidden.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(false);
-
-    const nonAdmin = settingsGroups(
-      {
-        sandbox: false,
-        admin: false,
-        ai: false,
-        incidents: true,
-        operator: true,
-        ownHouses: false,
-      },
-      wordsOf(false),
-    );
-    expect(nonAdmin.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(false);
-
-    const shown = settingsGroups(
-      { sandbox: false, admin: true, ai: false, incidents: true, operator: true, ownHouses: false },
-      wordsOf(false),
-    );
-    expect(shown.flatMap((g) => g.links).some((l) => l.path === 'incidents')).toBe(true);
   });
 });
 
@@ -224,21 +189,13 @@ describe('Incidents UI components', () => {
         provideRouter([]),
         {
           provide: PORTAL_CONFIG,
-          useValue: parseConfig({ incidentsUrl: 'https://crud.example/monitoring' }),
+          useValue: parseConfig({ incidentsUrl: '/gateway/incidents' }),
         },
         { provide: IncidentsApi, useValue: { configured: true, invoke } },
         { provide: DataClock, useValue: { at: () => 1_798_286_400 } },
         { provide: UsersRepository, useValue: { search: vi.fn(async () => []) } },
         { provide: LookCloser, useValue: { open: vi.fn() } },
-        {
-          provide: Me,
-          useValue: {
-            isAdmin: () => true,
-            canChangeWorkflows: () => true,
-            known: () => true,
-            userName: () => 'Ioannis',
-          },
-        },
+        accessOf('admin'),
       ],
     });
     return { invoke };
@@ -334,7 +291,7 @@ describe('Incidents UI components', () => {
         provideRouter([]),
         {
           provide: PORTAL_CONFIG,
-          useValue: parseConfig({ incidentsUrl: 'https://crud.example/monitoring' }),
+          useValue: parseConfig({ incidentsUrl: '/gateway/incidents' }),
         },
         { provide: IncidentsApi, useValue: { configured: true, invoke } },
         { provide: DataClock, useValue: { at: () => 1_798_286_400 } },

@@ -39,6 +39,8 @@ export type { CreateCredential$Params as CreateCredential$Params } from './fn/cr
 export { createCredential as createCredential } from './fn/credentials/create-credential';
 export type { ListActivity$Params as ListActivity$Params } from './fn/activity/list-activity';
 export { listActivity as listActivity } from './fn/activity/list-activity';
+export type { CheckActivity$Params as CheckActivity$Params } from './fn/activity/check-activity';
+export { checkActivity as checkActivity } from './fn/activity/check-activity';
 export type { CheckTile$Params as CheckTile$Params } from './fn/dashboards/check-tile';
 export { checkTile as checkTile } from './fn/dashboards/check-tile';
 export type { ListDashboards$Params as ListDashboards$Params } from './fn/dashboards/list-dashboards';
@@ -67,6 +69,8 @@ export type { GetRowAttrs$Params as GetRowAttrs$Params } from './fn/rows/get-row
 export { getRowAttrs as getRowAttrs } from './fn/rows/get-row-attrs';
 export type { GetRow$Params as GetRow$Params } from './fn/rows/get-row';
 export { getRow as getRow } from './fn/rows/get-row';
+export type { ListKeepingPeriods$Params as ListKeepingPeriods$Params } from './fn/own-data/list-keeping-periods';
+export { listKeepingPeriods as listKeepingPeriods } from './fn/own-data/list-keeping-periods';
 export type { ListWork$Params as ListWork$Params } from './fn/work/list-work';
 export { listWork as listWork } from './fn/work/list-work';
 export type { CreateWork$Params as CreateWork$Params } from './fn/work/create-work';
@@ -155,12 +159,6 @@ export type { GetDetectionSettings$Params as GetDetectionSettings$Params } from 
 export { getDetectionSettings as getDetectionSettings } from './fn/settings/get-detection-settings';
 export type { StoreDetectionSettings$Params as StoreDetectionSettings$Params } from './fn/settings/store-detection-settings';
 export { storeDetectionSettings as storeDetectionSettings } from './fn/settings/store-detection-settings';
-export type { GetHygieneSettings$Params as GetHygieneSettings$Params } from './fn/settings/get-hygiene-settings';
-export { getHygieneSettings as getHygieneSettings } from './fn/settings/get-hygiene-settings';
-export type { StoreHygieneSettings$Params as StoreHygieneSettings$Params } from './fn/settings/store-hygiene-settings';
-export { storeHygieneSettings as storeHygieneSettings } from './fn/settings/store-hygiene-settings';
-export type { TestHygieneRedaction$Params as TestHygieneRedaction$Params } from './fn/settings/test-hygiene-redaction';
-export { testHygieneRedaction as testHygieneRedaction } from './fn/settings/test-hygiene-redaction';
 export type { GetRetentionPolicies$Params as GetRetentionPolicies$Params } from './fn/settings/get-retention-policies';
 export { getRetentionPolicies as getRetentionPolicies } from './fn/settings/get-retention-policies';
 export type { StoreWorkflowRetention$Params as StoreWorkflowRetention$Params } from './fn/settings/store-workflow-retention';
@@ -173,6 +171,10 @@ export type { GetAssistantPrompt$Params as GetAssistantPrompt$Params } from './f
 export { getAssistantPrompt as getAssistantPrompt } from './fn/assistant/get-assistant-prompt';
 export type { StoreAssistantPrompt$Params as StoreAssistantPrompt$Params } from './fn/assistant/store-assistant-prompt';
 export { storeAssistantPrompt as storeAssistantPrompt } from './fn/assistant/store-assistant-prompt';
+export type { GetAssistantBudget$Params as GetAssistantBudget$Params } from './fn/assistant/get-assistant-budget';
+export { getAssistantBudget as getAssistantBudget } from './fn/assistant/get-assistant-budget';
+export type { StoreAssistantBudget$Params as StoreAssistantBudget$Params } from './fn/assistant/store-assistant-budget';
+export { storeAssistantBudget as storeAssistantBudget } from './fn/assistant/store-assistant-budget';
 export type { ListAssistantFeedback$Params as ListAssistantFeedback$Params } from './fn/assistant/list-assistant-feedback';
 export { listAssistantFeedback as listAssistantFeedback } from './fn/assistant/list-assistant-feedback';
 export type { AddAssistantFeedback$Params as AddAssistantFeedback$Params } from './fn/assistant/add-assistant-feedback';

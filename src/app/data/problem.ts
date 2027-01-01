@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { REFUSED_HEADER } from '../core/request-signing';
 
 /** The HTTP status of a failed call; 0 when it did not answer. */
 export const httpStatus = (e: unknown): number => (e instanceof HttpErrorResponse ? e.status : 0);
@@ -20,6 +21,12 @@ export function problemText(e: unknown): string {
   return body?.detail ?? body?.title ?? 'invalid';
 }
 
+/** The sentence of the gateway or the proxy when there is too much to do; null for any other error. */
+export function tooMuch(e: unknown): string | null {
+  const why = e instanceof HttpErrorResponse ? e.headers.get(REFUSED_HEADER) : null;
+  return why === 'busy' || why === 'too-many' ? problemText(e) : null;
+}
+
 /**
  * A message for the user about a failed call: the text for its status from `byStatus`, else the refused fields, else
  * `fallback`. Errors that are not HTTP errors (a fetch that failed) give their own message.
@@ -30,6 +37,8 @@ export function problemMessage(
   byStatus: Record<number, string> = {},
 ): string {
   const status = httpStatus(e);
+  const wait = tooMuch(e);
+  if (wait) return wait;
   if (byStatus[status]) return byStatus[status];
   if (status === 400) return problemText(e);
   if (status === 0 && e instanceof Error && e.message) return e.message;

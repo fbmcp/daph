@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { A11yModule } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { BookingContact, Rent, Tenancy } from '../data/models/houses';
-import { day, daysBetween, nextRent, platformLink, weekday } from './houses-model';
+import { guestMessages, PORTAL_CONFIG } from '../core/config';
+import type { Rent, StayContact, Tenancy } from '../data/models/houses';
+import { GuestData } from './guest-data';
+import { nextRent, platformLink } from './record-facts';
+import { day, daysBetween, weekday } from './words';
 import { stayFacts, StayHead, StayRecord } from './stay';
 
 /**
@@ -15,7 +18,7 @@ import { stayFacts, StayHead, StayRecord } from './stay';
 @Component({
   selector: 'app-stay-details',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [A11yModule, RouterLink],
+  imports: [A11yModule, RouterLink, GuestData],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="backdrop" (click)="closed.emit()"></div>
@@ -67,6 +70,58 @@ import { stayFacts, StayHead, StayRecord } from './stay';
             Change or cancel it on {{ p.name }}. The change then shows here.
           </p>
         }
+        @if (forgotten()) {
+          <p class="muted small">The details of this {{ who() }} were deleted.</p>
+        } @else if (contact(); as c) {
+          @if (c.otherStays.length) {
+            <div class="others">
+              <h3>Other stays of this {{ who() }}</h3>
+              <ul>
+                @for (o of c.otherStays; track o.id) {
+                  <li>
+                    {{ o.houseName }}, {{ range(o.from, o.to) }}
+                    @if (o.cancelled) {
+                      <span class="faint">· cancelled</span>
+                    }
+                  </li>
+                }
+              </ul>
+              <button type="button" class="btn ghost small" (click)="otherPerson.emit()">
+                Not the same person
+              </button>
+            </div>
+          }
+          @if (c.maybeSame.length) {
+            <div class="others">
+              <h3>Is this the same person?</h3>
+              <ul>
+                @for (o of c.maybeSame; track o.id) {
+                  <li class="ask">
+                    <span>{{ o.name }} · {{ o.houseName }}, {{ range(o.from, o.to) }}</span>
+                    <button
+                      type="button"
+                      class="btn small"
+                      [attr.aria-label]="'Same person: ' + o.name + ', ' + o.houseName"
+                      (click)="samePerson.emit(o.id)"
+                    >
+                      Same person
+                    </button>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        } @else if (contactFailed()) {
+          <p class="muted small">The contact details could not be read.</p>
+        }
+        @if (!forgotten()) {
+          <app-guest-data
+            [kind]="r.kind"
+            [houseId]="ref()!.houseId"
+            [stayId]="ref()!.id"
+            (deleted)="personDeleted.emit()"
+          />
+        }
       } @else {
         @switch (reading()) {
           @case ('failed') {
@@ -112,6 +167,9 @@ import { stayFacts, StayHead, StayRecord } from './stay';
               Delete
             </button>
           }
+        }
+        @if (messages(); as id) {
+          <a class="btn small" routerLink="/messages" [queryParams]="{ booking: id }">Messages</a>
         }
         @if (house(); as h) {
           <a class="to-house" [routerLink]="['/houses', h.id]" [queryParams]="{ tab: 'bookings' }"
@@ -175,6 +233,35 @@ import { stayFacts, StayHead, StayRecord } from './stay';
     .clash span {
       display: block;
     }
+    .others h3 {
+      margin: 0;
+      font-size: var(--fs-sm);
+    }
+    .others ul {
+      list-style: none;
+      margin: 4px 0;
+      padding: 0;
+      font-size: var(--fs-sm);
+      max-height: 160px;
+      overflow: auto;
+    }
+    .others li {
+      padding: 3px 0;
+      overflow-wrap: anywhere;
+    }
+    /* Its text lines up with the list above it. */
+    .others > .btn {
+      margin-left: calc(-1 * var(--sp-3));
+    }
+    .others .ask {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+    .ask .btn {
+      flex: none;
+    }
     dl {
       border-top: 1px solid var(--line);
     }
@@ -219,12 +306,15 @@ import { stayFacts, StayHead, StayRecord } from './stay';
   `,
 })
 export class StayDetails {
+  private readonly config = inject(PORTAL_CONFIG, { optional: true });
+
   readonly head = input.required<StayHead>();
   /** All of it; null while it is read. */
   readonly record = input.required<StayRecord | null>();
   /** Why there is no record. */
   readonly reading = input<'loading' | 'failed' | 'gone'>('loading');
-  readonly contact = input<BookingContact | null>(null);
+  readonly contact = input<StayContact | null>(null);
+  readonly contactFailed = input(false);
   /** The others that hold one of its nights. */
   readonly clashes = input<
     readonly { id: string; name: string; from: string; to: string | null }[]
@@ -240,11 +330,23 @@ export class StayDetails {
   readonly retry = output<void>();
   readonly edit = output<StayRecord>();
   readonly remove = output<StayRecord>();
+  /** The person of the stay with this id is the same one. */
+  readonly samePerson = output<string>();
+  /** The other stays are someone else's. */
+  readonly otherPerson = output<void>();
+  /** What was kept about the person is gone, from here and from their other stays. */
+  readonly personDeleted = output<void>();
   readonly rentPaid = output<{ tenancy: Tenancy; rent: Rent }>();
 
   protected readonly sub = computed(() =>
     [this.house()?.name, this.head().via, this.head().state].filter(Boolean).join(' · '),
   );
+  protected readonly ref = computed(() => {
+    const r = this.record();
+    return r && (r.kind === 'booking' ? r.booking : r.tenancy);
+  });
+  protected readonly forgotten = computed(() => this.ref()?.forgotten ?? false);
+  protected readonly who = computed(() => (this.head().kind === 'tenancy' ? 'tenant' : 'guest'));
   protected readonly dates = computed(() => {
     const { kind, from, to } = this.head();
     if (kind === 'tenancy' || !to) return this.range(from, to);
@@ -253,13 +355,21 @@ export class StayDetails {
   });
   protected readonly facts = computed(() => {
     const r = this.record();
-    return r ? stayFacts(r, this.contact(), this.currency(), this.today()) : [];
+    const contact = this.forgotten() ? null : this.contact();
+    return r ? stayFacts(r, contact, this.currency(), this.today()) : [];
   });
   /** The platform that owns the booking; null when it changes here. */
   protected readonly platform = computed(() => {
     const r = this.record();
     return r?.kind === 'booking' && r.booking.source
       ? { name: r.booking.source, href: platformLink(r.booking) }
+      : null;
+  });
+  /** The booking whose messages can be read; null where there are none to read. */
+  protected readonly messages = computed(() => {
+    const r = this.record();
+    return this.config && guestMessages(this.config) && r?.kind === 'booking' && r.booking.source
+      ? r.booking.id
       : null;
   });
   protected readonly rent = computed(() => {

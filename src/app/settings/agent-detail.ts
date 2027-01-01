@@ -22,7 +22,7 @@ import { cap, WORDS } from '../core/words';
   providers: [AgentDetailBloc],
   imports: [RouterLink],
   template: `
-    <a class="back faint" routerLink="/settings/agents">← {{ cap(words.agents) }}</a>
+    <a class="back faint" routerLink="/administration/agents">← {{ cap(words.agents) }}</a>
     @if (agent.error()) {
       <div class="error-box" style="margin-top: 12px">
         This {{ words.agent }} could not be loaded.
@@ -239,7 +239,7 @@ import { cap, WORDS } from '../core/words';
 export class AgentDetail implements OnChanges {
   protected readonly words = inject(WORDS);
   protected readonly cap = cap;
-  /** From the route: /settings/agents/:agentId. */
+  /** From the route: /administration/agents/:agentId. */
   readonly agentId = input.required<string>();
 
   private readonly bloc = inject(AgentDetailBloc);

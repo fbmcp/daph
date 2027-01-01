@@ -13,33 +13,18 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { PORTAL_CONFIG, sharedHouses } from '../core/config';
 import type { House } from '../data/models/houses';
-import { MoreRows } from '../ui/more-rows';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
 import { HouseDetailBloc, HouseRecord } from './house-detail.bloc';
 import { HousePlatforms } from './house-platforms';
 import { HousePlatformsBloc } from './house-platforms.bloc';
-import {
-  channelText,
-  day,
-  EDITOR_TITLES,
-  EditorKind,
-  exactMoney,
-  FIELDS,
-  houseLocation,
-  houseSize,
-  label,
-  money,
-  nextRent,
-  percent,
-  rentText,
-  roiLabel,
-  staysOf,
-  summaryKpis,
-} from './houses-model';
+import { EDITOR_TITLES, EditorKind, FIELDS } from './fields';
+import { staysOf } from './month-grid';
+import { summaryKpis } from './summary';
+import { houseLocation, houseSize, label } from './words';
 import { BookingCalendar } from './booking-calendar';
-import { RangeBar } from '../charts/range-bar';
-import { moveText, shortMoney, signedPercent } from './house-market';
+import { GoodToKnow } from './good-to-know';
 import { MoneyChart } from './money-chart';
 import { showsPlatforms } from './platforms-model';
 import { RecordForm } from './record-form';
@@ -47,9 +32,15 @@ import { clashesWith, platformForm, stayHead, StayRecord } from './stay';
 import { Reviews } from './reviews';
 import { StayDetails } from './stay-details';
 import { UpcomingList } from './upcoming-list';
+import { HouseReturn } from './house-return';
+import { HouseAgainstMarket } from './house-against-market';
+import { HouseStayLists } from './house-stay-lists';
+import { HouseMaintenance } from './house-maintenance';
+import { HouseLedger } from './house-ledger';
+import { HouseCodes } from './house-codes';
 
 export type HouseTab =
-  'overview' | 'calendar' | 'bookings' | 'platforms' | 'reviews' | 'maintenance' | 'money';
+  'overview' | 'calendar' | 'bookings' | 'platforms' | 'reviews' | 'maintenance' | 'financials';
 const TABS: { id: HouseTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'calendar', label: 'Calendar' },
@@ -57,16 +48,17 @@ const TABS: { id: HouseTab; label: string }[] = [
   { id: 'platforms', label: 'Platforms' },
   { id: 'reviews', label: 'Reviews' },
   { id: 'maintenance', label: 'Maintenance' },
-  { id: 'money', label: 'Money' },
+  { id: 'financials', label: 'Financials' },
 ];
 
 const DELETE_WHAT: Record<EditorKind, string> = {
   house: 'this house',
   booking: 'this booking',
-  tenancy: 'this tenancy (the rent already paid stays in Money)',
+  tenancy: 'this tenancy (the rent already paid stays in Financials)',
   prices: 'these prices',
   task: 'this task',
   entry: 'this entry',
+  fact: 'this entry',
 };
 
 /** One of the user's houses. The tab is in the URL (`?tab=`), so a link opens the same view. */
@@ -78,15 +70,20 @@ const DELETE_WHAT: Record<EditorKind, string> = {
     NgTemplateOutlet,
     RouterLink,
     KpiRibbon,
-    MoreRows,
     MoneyChart,
     UpcomingList,
     RecordForm,
     BookingCalendar,
     StayDetails,
-    RangeBar,
+    HouseReturn,
+    HouseAgainstMarket,
+    HouseStayLists,
+    HouseMaintenance,
+    HouseLedger,
     HousePlatforms,
     Reviews,
+    GoodToKnow,
+    HouseCodes,
   ],
   template: `
     <div class="dash">
@@ -164,7 +161,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
               <section class="block">
                 <div class="block-head">
                   <div>
-                    <span class="eyebrow">Money</span>
+                    <span class="eyebrow">Financials</span>
                     <h2>The last 12 months</h2>
                   </div>
                 </div>
@@ -189,144 +186,26 @@ const DELETE_WHAT: Record<EditorKind, string> = {
               </section>
             </div>
 
+            <app-good-to-know
+              [facts]="bloc.facts.hasValue() ? bloc.facts.value() : null"
+              [failed]="!!bloc.facts.error()"
+              [all]="bloc.state().allFacts"
+              (added)="edit('fact', null)"
+              (edited)="edit('fact', $event)"
+              (toggled)="bloc.add({ type: 'factsToggled' })"
+              (retried)="bloc.add({ type: 'factsRetried' })"
+            />
+
+            @if (shared) {
+              <app-house-codes [houseId]="h.id" />
+            }
+
             @if (summary()?.roi; as r) {
-              <section class="block">
-                <div class="block-head">
-                  <div>
-                    <span class="eyebrow">Return</span>
-                    <h2>{{ percent(r.rate, 1) }} {{ roiLabel(r) }}</h2>
-                    <p class="sub faint">The last 12 full months, against what you paid.</p>
-                  </div>
-                </div>
-                <div class="surface">
-                  <dl class="roi">
-                    <div>
-                      <dt>Income</dt>
-                      <dd>{{ money(r.income, currency()) }}</dd>
-                    </div>
-                    @if (r.costs) {
-                      <div>
-                        <dt>Running costs</dt>
-                        <dd>{{ money(-r.costs, currency()) }}</dd>
-                      </div>
-                      <div class="total">
-                        <dt>Net</dt>
-                        <dd [class.bad]="r.net < 0">{{ money(r.net, currency()) }}</dd>
-                      </div>
-                    }
-                    <div>
-                      <dt>Purchase price</dt>
-                      <dd>{{ money(r.purchasePrice, currency()) }}</dd>
-                    </div>
-                    @if (r.mortgage) {
-                      <div class="total">
-                        <dt>Mortgage paid</dt>
-                        <dd>{{ money(-r.mortgage, currency()) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Left after the mortgage</dt>
-                        <dd [class.bad]="r.net < r.mortgage">
-                          {{ money(r.net - r.mortgage, currency()) }}
-                        </dd>
-                      </div>
-                    }
-                  </dl>
-                </div>
-              </section>
+              <app-house-return [roi]="r" [currency]="currency()" />
             }
 
             @if (bloc.places().length) {
-              <section class="block">
-                <div class="block-head">
-                  <div>
-                    <span class="eyebrow">Market</span>
-                    <h2>Against similar homes</h2>
-                  </div>
-                </div>
-                <div class="surface market">
-                  @if (!hasPlace()) {
-                    <p class="muted flat">
-                      Say which market area this house is in to see what similar homes sell and rent
-                      for.
-                    </p>
-                    <button type="button" class="btn small" (click)="edit('house', h)">
-                      Pick the area
-                    </button>
-                  } @else if (h.type === 'other') {
-                    <p class="muted flat">There is no market to compare this type of house with.</p>
-                  } @else if (bloc.market.error()) {
-                    <p class="muted flat">The market figures could not be read.</p>
-                  } @else if (bloc.market.isLoading()) {
-                    <div class="skeleton" style="height: 96px"></div>
-                  } @else if (bloc.market.hasValue() ? bloc.market.value() : null; as mk) {
-                    <p class="says">{{ mk.verdict }}</p>
-                    <div class="sides">
-                      @for (side of [mk.sale, mk.rent]; track $index) {
-                        @if (side) {
-                          <div>
-                            <span class="faint">{{ side.title }}</span>
-                            @if (side.against; as a) {
-                              <span class="figure-sm">{{
-                                amount(a.mine, mk.currency, a.perMetre)
-                              }}</span>
-                              @if (a.low !== null && a.high !== null) {
-                                <app-range-bar
-                                  [low]="a.low"
-                                  [median]="a.median"
-                                  [high]="a.high"
-                                  [value]="a.mine"
-                                  [format]="formatOf(mk.currency)"
-                                />
-                              } @else {
-                                <span class="faint"
-                                  >middle {{ amount(a.median, mk.currency, a.perMetre) }}</span
-                                >
-                              }
-                            } @else {
-                              <span class="figure-sm">{{
-                                money(side.similar.median, mk.currency)
-                              }}</span>
-                              @if (side.similar.p25 !== null && side.similar.p75 !== null) {
-                                <app-range-bar
-                                  [low]="side.similar.p25"
-                                  [median]="side.similar.median!"
-                                  [high]="side.similar.p75"
-                                  [format]="formatOf(mk.currency)"
-                                />
-                              }
-                            }
-                            <span class="faint">{{ side.group }}</span>
-                          </div>
-                        }
-                      }
-                      @if (mk.since; as s) {
-                        <div>
-                          <span class="faint">Prices here since {{ s.year }}</span>
-                          <span class="figure-sm">{{ moveText(s.market) }}</span>
-                          @if (s.mine !== null) {
-                            <span class="muted">Yours: {{ signed(s.mine) }}</span>
-                          } @else if (s.atMarket !== null) {
-                            <span class="muted"
-                              >What you paid would be about
-                              {{ money(s.atMarket, mk.currency) }} today</span
-                            >
-                          }
-                        </div>
-                      }
-                    </div>
-                    @if (!mk.sale?.against && h.currentValue === null) {
-                      <button type="button" class="btn ghost small" (click)="edit('house', h)">
-                        Add what yours is worth
-                      </button>
-                    }
-                    @if (mk.credit) {
-                      <p class="credit">{{ mk.credit }}</p>
-                    }
-                  } @else {
-                    <p class="muted flat">There are too few similar homes to compare with.</p>
-                  }
-                </div>
-              </section>
+              <app-house-against-market [house]="h" (editHouse)="edit('house', h)" />
             }
 
             @if (h.notes) {
@@ -381,129 +260,13 @@ const DELETE_WHAT: Record<EditorKind, string> = {
               @if (staysFailed()) {
                 <ng-container [ngTemplateOutlet]="failed" />
               }
-              @if (tenancies().length) {
-                <div class="panel">
-                  <table class="table tenants">
-                    <thead>
-                      <tr>
-                        <th>Tenant</th>
-                        <th>Lives there</th>
-                        <th class="num">Rent a month</th>
-                        <th class="num">Deposit</th>
-                        <th>Next rent</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (t of tenancies(); track t.id) {
-                        <tr [class.dim]="t.endsOn && t.endsOn <= asOf()">
-                          <td>{{ t.tenantName }}</td>
-                          <td class="mono">
-                            {{ day(t.startsOn, asOf()) }} →
-                            {{ t.endsOn ? day(t.endsOn, asOf()) : 'no end' }}
-                          </td>
-                          <td class="num mono">{{ exactMoney(t.monthlyRent, currency()) }}</td>
-                          <td class="num mono">{{ exactMoney(t.deposit, currency()) }}</td>
-                          <td class="mono" [class.bad]="nextRent(t)?.overdue">
-                            {{ rentText(t, asOf()) || '—' }}
-                          </td>
-                          <td class="row-actions">
-                            @if (nextRent(t); as r) {
-                              <button
-                                type="button"
-                                class="btn small"
-                                (click)="bloc.add({ type: 'rentPaidPressed', tenancy: t, rent: r })"
-                              >
-                                Mark paid
-                              </button>
-                            }
-                            <button
-                              type="button"
-                              class="btn ghost small"
-                              (click)="edit('tenancy', t)"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              class="btn ghost small danger"
-                              (click)="remove('tenancy', t.id, deleteWhat.tenancy)"
-                            >
-                              Delete
-                            </button>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-              @if (bloc.bookings.page()) {
-                <div class="panel">
-                  <table class="table">
-                    <thead>
-                      <tr>
-                        <th>Guest</th>
-                        <th>Stay</th>
-                        <th>Nights</th>
-                        <th>Channel</th>
-                        <th class="num">Net</th>
-                        <th>Status</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (b of bookingsNewestFirst(); track b.id) {
-                        <tr [class.dim]="b.status === 'cancelled'">
-                          <td>{{ b.guestName }}</td>
-                          <td class="mono">
-                            {{ day(b.checkIn, asOf()) }} → {{ day(b.checkOut, asOf()) }}
-                          </td>
-                          <td>{{ b.nights }}</td>
-                          <td>{{ channelText(b) }}</td>
-                          <td class="num mono">
-                            {{ exactMoney(b.netAmount, b.currency ?? currency()) }}
-                          </td>
-                          <td [class.bad]="b.doubleBooked">
-                            {{ label(b.status) }}{{ b.doubleBooked ? ' · double booked' : '' }}
-                          </td>
-                          <td class="row-actions">
-                            <button
-                              type="button"
-                              class="btn ghost small"
-                              (click)="edit('booking', b)"
-                            >
-                              {{ b.source ? 'Open' : 'Edit' }}
-                            </button>
-                            @if (!b.source) {
-                              <button
-                                type="button"
-                                class="btn ghost small danger"
-                                (click)="remove('booking', b.id, 'this booking')"
-                              >
-                                Delete
-                              </button>
-                            }
-                          </td>
-                        </tr>
-                      } @empty {
-                        <tr>
-                          <td colspan="7" class="muted">No bookings yet.</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                  <app-more-rows
-                    [shown]="bookingsNewestFirst().length"
-                    [total]="bloc.bookings.page()?.total ?? 0"
-                    [loading]="bloc.bookings.loading()"
-                    [words]="{ what: 'bookings' }"
-                    (more)="bloc.add({ type: 'morePressed', list: 'booking' })"
-                  />
-                </div>
-              } @else if (!bloc.bookings.error()) {
-                <div class="skeleton" style="height: 280px"></div>
-              }
+              <app-house-stay-lists
+                [tenancies]="tenancies()"
+                [currency]="currency()"
+                [today]="asOf()"
+                (edited)="editStay($event)"
+                (removed)="removeStay($event)"
+              />
             </section>
           }
 
@@ -516,151 +279,21 @@ const DELETE_WHAT: Record<EditorKind, string> = {
           }
 
           @case ('maintenance') {
-            <section class="block">
-              <div class="block-head">
-                <h2>Maintenance</h2>
-                <button type="button" class="btn primary small" (click)="edit('task', null)">
-                  + Add a task
-                </button>
-              </div>
-              <div class="panel">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>Task</th>
-                      <th>Due</th>
-                      <th>Status</th>
-                      <th>Repeats</th>
-                      <th class="num">Cost</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (t of tasksOpenFirst(); track t.id) {
-                      <tr [class.dim]="t.status === 'done' || t.status === 'cancelled'">
-                        <td>
-                          {{ t.title }}
-                          <span class="faint"
-                            >· {{ label(t.category) }}{{ t.vendor ? ' · ' + t.vendor : '' }}</span
-                          >
-                        </td>
-                        <td class="mono" [class.bad]="t.overdue">
-                          {{ day(t.dueDate, asOf()) }}{{ t.overdue ? ' · overdue' : '' }}
-                        </td>
-                        <td>{{ label(t.status) }}</td>
-                        <td>{{ label(t.recurrence) }}</td>
-                        <td class="num mono">
-                          {{ exactMoney(t.actualCost ?? t.estimatedCost, currency()) }}
-                        </td>
-                        <td class="row-actions">
-                          @if (t.status === 'planned' || t.status === 'in-progress') {
-                            <button
-                              type="button"
-                              class="btn small"
-                              (click)="bloc.add({ type: 'markDonePressed', task: t })"
-                            >
-                              Mark done
-                            </button>
-                          }
-                          <button type="button" class="btn ghost small" (click)="edit('task', t)">
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            class="btn ghost small danger"
-                            (click)="remove('task', t.id, 'this task')"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr>
-                        <td colspan="6" class="muted">No maintenance yet.</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-                <app-more-rows
-                  [shown]="tasksOpenFirst().length"
-                  [total]="bloc.maintenance.page()?.total ?? 0"
-                  [loading]="bloc.maintenance.loading()"
-                  [words]="{ what: 'tasks' }"
-                  (more)="bloc.add({ type: 'morePressed', list: 'task' })"
-                />
-              </div>
-            </section>
+            <app-house-maintenance
+              [currency]="currency()"
+              [today]="asOf()"
+              (edited)="edit('task', $event)"
+              (removed)="remove('task', $event, deleteWhat.task)"
+            />
           }
 
-          @case ('money') {
-            <section class="block">
-              <div class="block-head">
-                <div>
-                  <h2>Money</h2>
-                  <p class="sub faint">
-                    Rent, bills and other costs. Confirmed bookings count by themselves; a paid rent
-                    and a finished task's cost are added here.
-                  </p>
-                </div>
-                <button type="button" class="btn primary small" (click)="edit('entry', null)">
-                  + Add income or a cost
-                </button>
-              </div>
-              <div class="panel">
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Category</th>
-                      <th>Description</th>
-                      <th class="num">Amount</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (e of ledger(); track e.id) {
-                      <tr>
-                        <td class="mono">{{ day(e.date, asOf()) }}</td>
-                        <td>{{ label(e.category) }}</td>
-                        <td>
-                          {{ e.description }}
-                          @if (e.maintenanceTaskId) {
-                            <span class="faint">· from maintenance</span>
-                          }
-                        </td>
-                        <td class="num mono" [class.in]="e.kind === 'income'">
-                          {{ e.kind === 'income' ? '+' : '−'
-                          }}{{ exactMoney(e.amount, currency()) }}
-                        </td>
-                        <td class="row-actions">
-                          <button type="button" class="btn ghost small" (click)="edit('entry', e)">
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            class="btn ghost small danger"
-                            (click)="remove('entry', e.id, 'this entry')"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr>
-                        <td colspan="5" class="muted">No income or costs recorded yet.</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-                <app-more-rows
-                  [shown]="ledger().length"
-                  [total]="bloc.ledger.page()?.total ?? 0"
-                  [loading]="bloc.ledger.loading()"
-                  [words]="{ what: 'entries' }"
-                  (more)="bloc.add({ type: 'morePressed', list: 'entry' })"
-                />
-              </div>
-            </section>
+          @case ('financials') {
+            <app-house-ledger
+              [currency]="currency()"
+              [today]="asOf()"
+              (edited)="edit('entry', $event)"
+              (removed)="remove('entry', $event, deleteWhat.entry)"
+            />
           }
         }
       } @else {
@@ -720,6 +353,10 @@ const DELETE_WHAT: Record<EditorKind, string> = {
         [head]="p.head"
         [record]="p.record"
         [contact]="contact()"
+        [contactFailed]="!!bloc.contact.error()"
+        (samePerson)="bloc.add({ type: 'samePersonPressed', stayId: $event })"
+        (otherPerson)="bloc.add({ type: 'otherPersonPressed' })"
+        (personDeleted)="bloc.add({ type: 'personDeleted' })"
         [clashes]="p.clashes"
         [currency]="currency()"
         [today]="asOf()"
@@ -753,8 +390,7 @@ const DELETE_WHAT: Record<EditorKind, string> = {
     .addr {
       margin: var(--sp-1) 0 0;
     }
-    .actions,
-    .row-actions {
+    .actions {
       display: flex;
       gap: 6px;
       justify-content: flex-end;
@@ -798,86 +434,16 @@ const DELETE_WHAT: Record<EditorKind, string> = {
         grid-template-columns: 1fr;
       }
     }
-    .market {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--sp-4);
-    }
-    .flat,
-    .says,
-    .credit {
-      margin: 0;
-    }
-    .says {
-      font-size: var(--fs-lg);
-      font-weight: var(--fw-strong);
-    }
-    .sides {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: var(--sp-6);
-      width: 100%;
-    }
-    .sides > div {
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-2);
-    }
-    .sides .faint,
-    .sides .muted {
-      font-size: var(--fs-xs);
-    }
-    .credit {
-      align-self: flex-end;
-      font-size: var(--fs-2xs);
-      color: var(--fg-3);
-    }
-    .figure-sm {
-      font-size: var(--fs-2xl);
-      font-weight: var(--fw-display);
-      font-variant-numeric: tabular-nums;
-    }
-    .roi {
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-2);
-      max-width: 420px;
-      margin: 0;
-    }
-    .roi > div {
-      display: flex;
-      justify-content: space-between;
-      gap: var(--sp-4);
-    }
-    .roi dt {
-      color: var(--fg-2);
-    }
-    .roi dd {
-      margin: 0;
-      font-variant-numeric: tabular-nums;
-    }
-    .roi .total {
-      padding-top: var(--sp-2);
-      border-top: 1px solid var(--line);
-    }
     .notes p {
       margin: var(--sp-2) 0 0;
       white-space: pre-wrap;
-    }
-    .num {
-      text-align: right;
-    }
-    td.in {
-      color: var(--ok);
-    }
-    tr.dim td {
-      color: var(--fg-3);
     }
   `,
 })
 export class HouseDetail implements OnChanges {
   protected readonly bloc = inject(HouseDetailBloc);
+  /** Others can help with the houses, and get the codes of doors and lockers here. */
+  protected readonly shared = sharedHouses(inject(PORTAL_CONFIG));
 
   readonly houseId = input.required<string>();
   readonly tab = input<string | undefined>(undefined);
@@ -916,7 +482,6 @@ export class HouseDetail implements OnChanges {
     const s = this.summary();
     return s ? summaryKpis(s, this.currency(), true) : [];
   });
-  protected readonly bookingsNewestFirst = computed(() => this.bloc.bookings.page()?.items ?? []);
   protected readonly tenancies = computed(() =>
     this.bloc.tenancies.hasValue() ? this.bloc.tenancies.value() : [],
   );
@@ -949,8 +514,6 @@ export class HouseDetail implements OnChanges {
       ? 'tenant'
       : 'booking',
   );
-  protected readonly tasksOpenFirst = computed(() => this.bloc.maintenance.page()?.items ?? []);
-  protected readonly ledger = computed(() => this.bloc.ledger.page()?.items ?? []);
 
   protected readonly contact = computed(() =>
     this.bloc.contact.hasValue() ? this.bloc.contact.value() : null,
@@ -978,26 +541,8 @@ export class HouseDetail implements OnChanges {
   protected readonly fields = FIELDS;
   protected readonly titles = EDITOR_TITLES;
   protected readonly label = label;
-  protected readonly channelText = channelText;
   protected readonly location = houseLocation;
   protected readonly size = houseSize;
-  protected readonly money = money;
-  protected readonly exactMoney = exactMoney;
-  protected readonly percent = percent;
-  protected readonly roiLabel = roiLabel;
-  protected readonly day = day;
-  protected readonly nextRent = nextRent;
-  protected readonly rentText = rentText;
-  protected readonly signed = signedPercent;
-  protected readonly moveText = moveText;
-  protected readonly hasPlace = computed(() => {
-    const id = this.bloc.house.hasValue() ? this.bloc.house.value()?.placeId : null;
-    return this.bloc.places().some((p) => p.id === id);
-  });
-
-  protected amount(v: number | null, currency: string, perMetre: boolean): string {
-    return perMetre && v !== null ? `${shortMoney(v, currency)} per m²` : money(v, currency);
-  }
 
   private readonly open = effect(() => {
     const houseId = this.houseId();
@@ -1010,14 +555,6 @@ export class HouseDetail implements OnChanges {
     if (this.bloc.house.hasValue() && this.bloc.house.value())
       untracked(() => this.platforms.add({ type: 'ticked' }));
   });
-
-  private readonly formats = new Map<string, (v: number) => string>();
-  /** One function per currency, so the chart's input does not change on every check. */
-  protected formatOf(currency: string): (v: number) => string {
-    let f = this.formats.get(currency);
-    if (!f) this.formats.set(currency, (f = (v) => shortMoney(v, currency)));
-    return f;
-  }
 
   ngOnChanges(): void {
     this.platforms.add({ type: 'opened', houseId: this.houseId() });
@@ -1054,7 +591,7 @@ export class HouseDetail implements OnChanges {
   protected deleteHouse(name: string): void {
     if (
       confirm(
-        `Delete “${name}” with all its bookings, tenancies, prices, maintenance and money? This cannot be undone. Archive it instead to keep its history.`,
+        `Delete “${name}” with all its bookings, tenancies, prices, maintenance, money and what guests should know? This cannot be undone. Archive it instead to keep its history.`,
       )
     )
       this.bloc.add({ type: 'deletePressed', kind: 'house', id: this.houseId() });

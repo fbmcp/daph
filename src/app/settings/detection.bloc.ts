@@ -104,7 +104,7 @@ export class DetectionBloc extends Bloc<DetectionEvent, DetectionState> {
       if (status === 412) this.loads.update((n) => n + 1);
       const text =
         status === 403
-          ? 'Only operators and admins can change these.'
+          ? 'Only admins can change these.'
           : status === 400
             ? 'A value is out of range. Hover a field for what it needs.'
             : status === 412

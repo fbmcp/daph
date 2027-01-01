@@ -4,7 +4,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { datasetOf } from '../core/dataset';
-import { Me } from '../core/me';
 import { UploadDialog } from '../upload/upload-dialog';
 import { inferPreset, PRESET_META } from '../workspaces/shared/workspace-resolver';
 import { relativeTime } from './format';
@@ -27,11 +26,9 @@ import { cap, WORDS } from '../core/words';
         </p>
       </div>
       <div class="head-actions">
-        @if (me.canChangeWorkflows()) {
-          <a class="btn primary small" routerLink="/settings/workflows/new"
-            >+ {{ words.addSource }}</a
-          >
-        }
+        <a class="btn primary small" routerLink="/administration/workflows/new"
+          >+ {{ words.addSource }}</a
+        >
         @if (canUpload()) {
           <button type="button" class="btn small" (click)="uploadDlg.open()">Upload data</button>
         }
@@ -83,7 +80,7 @@ import { cap, WORDS } from '../core/words';
               <tr>
                 <td colspan="5" class="muted">
                   No {{ words.workflows }} yet. Start with
-                  <a routerLink="/settings/workflows/new">{{ words.addSource }}</a>.
+                  <a routerLink="/administration/workflows/new">{{ words.addSource }}</a>.
                 </td>
               </tr>
             }
@@ -130,14 +127,10 @@ export class WorkflowsSettings {
   /** The data there is all of one kind: only the city tells them apart. */
   protected readonly ownHouses = ownHousesPortal(inject(PORTAL_CONFIG));
   private readonly bloc = inject(WorkflowsBloc);
-  protected readonly me = inject(Me);
   protected readonly uploadStatus = this.bloc.uploadStatus;
   protected readonly list = this.bloc.list;
   protected readonly canUpload = computed(
-    () =>
-      this.me.canChangeWorkflows() &&
-      !!this.uploadStatus.value()?.available &&
-      (this.list.value()?.length ?? 0) > 0,
+    () => !!this.uploadStatus.value()?.available && (this.list.value()?.length ?? 0) > 0,
   );
   protected readonly ago = relativeTime;
 

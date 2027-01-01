@@ -23,8 +23,7 @@ export type IncidentsApiFnRequired<P, R> = (
 ) => Observable<StrictHttpResponse<R>>;
 
 /**
- * Calls fbmcp-crud's monitoring incident management API (`incidentsUrl`) with the generated functions.
- * The sign-in interceptor adds the user's token, because `incidentsUrl/api/` is one of its secure routes.
+ * Calls fbmcp-crud's monitoring incident management API (`incidentsUrl`, a path of the gateway) with the generated functions.
  */
 @Injectable({ providedIn: 'root' })
 export class IncidentsApi {

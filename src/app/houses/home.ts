@@ -3,16 +3,10 @@
 
 // What Home says about the user's houses, as pure functions over fbmcp-crud's answers.
 
-import type {
-  CalendarHouse,
-  CalendarStay,
-  HouseFigures,
-  PortfolioSummary,
-  RentalMode,
-  Tenancy,
-  UpcomingItem,
-} from '../data/models/houses';
-import { addDays, change, percent, upcomingText, when, wholeMoney } from './houses-model';
+import type { CalendarHouse, CalendarStay, RentalMode, Tenancy } from '../data/models/houses';
+import type { HouseFigures, PortfolioSummary, UpcomingItem } from '../data/models/portfolio';
+import { change, upcomingText } from './summary';
+import { addDays, percent, when, wholeMoney } from './words';
 import { SAFETY, topicName } from './reviews-model';
 
 /** One thing that needs the user, with the page that solves it. */
@@ -28,13 +22,34 @@ export interface Need {
   /** What the button says. */
   action: string;
   /** Which reviews the link opens. */
-  query?: { show?: 'urgent' | 'replies'; topic?: string; good?: boolean };
+  query?: { show?: 'urgent' | 'replies' | 'waiting'; topic?: string; good?: boolean };
   /** What guests complain about: a task for it can be made right here. */
   topic?: string;
 }
 
+/** The guests who wait for an answer to a message, over all houses; null when nobody does. */
+export const messagesNeed = (waiting: number, urgent = 0): Need | null =>
+  waiting
+    ? {
+        id: MESSAGES,
+        houseId: '',
+        houseName: 'Messages',
+        tab: 'bookings',
+        text: urgent
+          ? 'A guest writes about something dangerous. Answer right away'
+          : waiting === 1
+            ? 'A guest waits for your answer to a message'
+            : `${waiting} guests wait for your answers to their messages`,
+        since: '',
+        action: waiting === 1 ? 'Read it' : 'Read them',
+        query: { show: 'waiting' },
+      }
+    : null;
+const MESSAGES = 'messages';
+
 /** Where a need is solved: the house's page, or the page of all reviews when it is about several houses. */
-export const needLink = (n: Need): string[] => (n.houseId ? ['/houses', n.houseId] : ['/reviews']);
+export const needLink = (n: Need): string[] =>
+  n.houseId ? ['/houses', n.houseId] : [n.id === MESSAGES ? '/messages' : '/reviews'];
 export const needQuery = (n: Need): Record<string, string | boolean> => ({
   ...(n.houseId ? { tab: n.tab } : {}),
   ...n.query,

@@ -16,8 +16,8 @@ const PAGES: Record<string, string> = {
   dashboards: 'Dashboards',
   runs: 'Runs',
   settings: 'Settings',
+  administration: 'Administration',
   license: 'License',
-  usage: 'Usage',
   other: 'Other',
 };
 
@@ -31,6 +31,9 @@ const SECTIONS: Record<string, string> = {
   agents: 'Agents',
   licenses: 'Licenses',
   'ai-model': 'AI model',
+  'guest-ai': 'AI for guests',
+  usage: 'Usage',
+  account: 'Profile and security',
   appearance: 'Appearance',
 };
 

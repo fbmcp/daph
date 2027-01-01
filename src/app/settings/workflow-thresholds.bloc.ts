@@ -80,7 +80,7 @@ export class ThresholdsBloc extends Bloc<ThresholdsEvent, ThresholdsState> {
       const status = httpStatus(e);
       const text =
         status === 403
-          ? 'Only operators can change thresholds.'
+          ? 'Only admins can change thresholds.'
           : status === 400
             ? 'A value is out of range: ratios start at 1, counts at 0.'
             : 'The thresholds could not be saved.';

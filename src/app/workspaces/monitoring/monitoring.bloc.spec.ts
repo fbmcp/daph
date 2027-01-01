@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import { accessOf } from '../../testing/access';
 import { detectionStub } from '../../testing/detection-stub';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -113,6 +114,7 @@ function setup() {
       { provide: DrillContext, useValue: drill },
       { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
       detectionStub,
+      accessOf('viewer'),
       { provide: AnalyticsRepository, useValue: analytics },
       {
         provide: MlRepository,

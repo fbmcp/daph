@@ -4,7 +4,6 @@
 import { computed, inject, Injectable } from '@angular/core';
 import type { Vertical } from '../ai/assist';
 import { Bloc } from '../core/bloc/bloc';
-import { Me } from '../core/me';
 import { AssistRepository } from '../data/assist.repository';
 import { AssistantRepository } from '../data/assistant.repository';
 import {
@@ -74,17 +73,15 @@ function form(state: AiPromptsState, preset: AssistantPreset): Partial<AiPrompts
 }
 
 /**
- * Settings > AI prompts: per dashboard vertical, the module fbmcp-assist ships (read-only) and the installation's own
- * notes and starter questions (fbmcp-c). Operators and admins change them; everyone else reads them. Admins also see
- * how people rated the answers.
+ * Administration > AI prompts: per dashboard vertical, the module fbmcp-assist ships (read-only) and the installation's own
+ * notes and starter questions (fbmcp-c). It also shows how people
+ * rated the answers.
  */
 @Injectable()
 export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
   private readonly assist = inject(AssistRepository);
   private readonly prompts = inject(AssistantRepository);
-  private readonly me = inject(Me);
 
-  readonly canEdit = computed(() => this.me.canChangeWorkflows());
   readonly vertical = computed(
     () => this.state().verticals.find((v) => v.preset === this.state().picked) ?? null,
   );
@@ -204,7 +201,7 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
       case 'picked':
       case 'ratingsFiltered':
       case 'loaded':
-        if (this.me.isAdmin()) void this.loadRatings();
+        void this.loadRatings();
         break;
     }
   }
@@ -244,7 +241,7 @@ export class AiPromptsBloc extends Bloc<AiPromptsEvent, AiPromptsState> {
         type: 'saveFailed',
         error: problemMessage(e, 'Not saved.', {
           412: 'Someone else saved these notes in the meantime. Reload the page and apply your change again.',
-          403: 'Only operators and admins can change the prompts.',
+          403: 'Only admins can change the prompts.',
         }),
       });
     }

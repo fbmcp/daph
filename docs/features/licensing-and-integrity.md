@@ -14,7 +14,7 @@
   - `licensed` route guard (`license-guard.ts`) blocks all data routes and redirects to `/license` (`LicensePage`) when `daph`'s license is unusable.
   - `licenseInterceptor` intercepts HTTP `402` responses from `fbmcp-c`, records the server refusal (`LicenseRefusal`), and navigates to `/license`.
   - `LicenseBanner` (`license-banner.ts`) renders top-of-page warnings during `ExpiringSoon` and `GracePeriod` states.
-  - `LicenseUpload` (`license-upload.ts`) on `/license` and `/settings/licenses` lets admins upload `fbmcp-c` or `daph` tokens directly to `fbmcp-c` (`LicensesRepository.store`).
+  - `LicenseUpload` (`license-upload.ts`) on `/license` and `/administration/licenses` lets admins upload `fbmcp-c` or `daph` tokens directly to `fbmcp-c` (`LicensesRepository.store`).
 
 ## 2. Build-Time Signing and Hardening (`scripts/`)
 

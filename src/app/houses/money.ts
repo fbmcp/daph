@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// What the Money page says, as pure functions over fbmcp-crud's answers.
+// What the Financials page says, as pure functions over fbmcp-crud's answers.
 
-import type { CurrencyMoney, HouseFigures, MoneyPart, Rent, Tenancy } from '../data/models/houses';
+import type { Rent, Tenancy } from '../data/models/houses';
+import type { CurrencyMoney, HouseFigures, MoneyPart } from '../data/models/portfolio';
 import type { KpiCardItem } from '../ui/widgets/kpi-ribbon';
-import { addDays, day, label, percent, shiftMonth, wholeMoney } from './houses-model';
+import { addDays, day, label, percent, shiftMonth, wholeMoney } from './words';
 
 export type MoneyPeriod = 'month' | 'year' | 'last-year' | '12-months';
 

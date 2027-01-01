@@ -1,23 +1,23 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AssistService } from '../ai/assist';
-import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
+import { ownHousesPortal, PORTAL_CONFIG, sharedHouses } from '../core/config';
 import { WORDS } from '../core/words';
 import { SandboxService } from '../sandbox/sandbox-service';
-import { settingsGroups } from './settings-menu';
+import { administrationGroups, mySettings, SettingsArea, SettingsGroup } from './settings-menu';
 
 @Component({
   selector: 'app-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
-    <h1>Settings</h1>
+    <h1>{{ title() }}</h1>
     <div class="layout">
-      <nav aria-label="Settings">
+      <nav [attr.aria-label]="title()">
         @for (g of groups(); track g.title) {
           <div class="group" role="group" [attr.aria-label]="g.title">
             <span class="group-title">{{ g.title }}</span>
@@ -102,25 +102,35 @@ import { settingsGroups } from './settings-menu';
   `,
 })
 export class SettingsPage {
-  /** The AI model tab exists when daph has an assistant service, also while AI mode is off: admins switch it on there. */
-  protected readonly aiMode = inject(AssistService).configured;
-  /** Shows the Sandbox link to operators (the status call answers 403 for other roles). */
-  protected readonly sandbox = inject(SandboxService);
-  private readonly me = inject(Me);
+  /** Which of the two areas this is, from the route. */
+  readonly area = input<SettingsArea>('settings');
+  private readonly access = inject(Access);
+  /** The AI pages exist when daph has an assistant service, also while AI mode is off: admins switch it on there. */
+  private readonly ai = inject(AssistService).configured;
+  private readonly sandbox = inject(SandboxService);
   private readonly words = inject(WORDS);
-  private readonly config = inject(PORTAL_CONFIG, { optional: true });
-  protected readonly groups = computed(() =>
-    settingsGroups(
-      {
-        sandbox: this.sandbox.visible(),
-        admin: this.me.isAdmin(),
-        operator: this.me.canChangeWorkflows(),
-        ai: this.aiMode,
-        incidents: !!this.config?.incidentsUrl,
-        ownHouses: !!this.config && ownHousesPortal(this.config),
-        separateUsers: !!this.config?.separateUsers,
-      },
-      this.words,
-    ),
+  private readonly config = inject(PORTAL_CONFIG);
+  protected readonly title = computed(() =>
+    this.area() === 'administration' ? 'Administration' : 'Settings',
+  );
+  protected readonly groups = computed<SettingsGroup[]>(() =>
+    this.area() === 'administration'
+      ? administrationGroups(
+          {
+            opens: (path) => this.access.opens(path),
+            sandbox: this.sandbox.visible(),
+            ai: this.ai,
+            guests: ownHousesPortal(this.config),
+            incidents: this.config.incidentsUrl !== '',
+            accounts: this.config.accountsUrl !== '',
+          },
+          this.words,
+        )
+      : [
+          {
+            title: 'My settings',
+            links: mySettings(sharedHouses(this.config) && this.access.opens('/settings/people')),
+          },
+        ],
   );
 }

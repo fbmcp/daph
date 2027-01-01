@@ -3,13 +3,16 @@
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { AiChat } from './ai/ai-chat';
 import { AppBloc } from './app.bloc';
 import { portalName } from './core/brand';
-import { ownHousesPortal, PORTAL_CONFIG } from './core/config';
+import { ConfirmDialog } from './core/confirm-dialog';
+import { RefusedText } from './core/refused-text';
+import { guestMessages, ownHousesPortal, PORTAL_CONFIG, sharedHouses } from './core/config';
 import { Kiosk } from './core/kiosk';
 import { ThemeChoice, ThemeService } from './core/theme';
+import { cap, WORDS } from './core/words';
 import { LicenseBanner } from './license/license-banner';
+import { AccountLine } from './privacy/account-line';
 import { BrandLogo } from './ui/brand-logo';
 import { CommandBar, CommandTrigger } from './shell/command-bar';
 import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
@@ -30,10 +33,12 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     RouterLinkActive,
     BrandLogo,
     LicenseBanner,
+    AccountLine,
     WorkspaceSwitcher,
     CommandBar,
     CommandTrigger,
-    AiChat,
+    ConfirmDialog,
+    RefusedText,
   ],
   template: `
     @if (!kiosk.active() && signedIn()) {
@@ -71,43 +76,42 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
           }
         </div>
         @if (ownHouses) {
-          <nav class="main-nav" aria-label="Your houses">
-            <a routerLink="/home" routerLinkActive="active">Home</a>
-            <a routerLink="/houses" routerLinkActive="active">Houses</a>
-            <a routerLink="/calendar" routerLinkActive="active">Calendar</a>
-            <a routerLink="/money" routerLinkActive="active">Money</a>
-            <a routerLink="/tasks" routerLinkActive="active">Tasks</a>
-            <a routerLink="/reviews" routerLinkActive="active">Reviews</a>
+          <nav class="main-nav" aria-label="Pages">
+            @if (owns()) {
+              <a routerLink="/home" routerLinkActive="active">Home</a>
+              <a routerLink="/houses" routerLinkActive="active">Houses</a>
+              <a routerLink="/calendar" routerLinkActive="active">Calendar</a>
+              <a routerLink="/financials" routerLinkActive="active">Financials</a>
+              <a routerLink="/tasks" routerLinkActive="active">Tasks</a>
+              @if (hasMessages) {
+                <a routerLink="/messages" routerLinkActive="active">Messages</a>
+              }
+              <a routerLink="/reviews" routerLinkActive="active">Reviews</a>
+            }
+            @if (shared && (helps() || !owns())) {
+              <a routerLink="/assigned" routerLinkActive="active">
+                My work
+                @if (news(); as n) {
+                  <span class="news" [attr.aria-label]="n + ' new'">{{ n }}</span>
+                }
+              </a>
+            }
+            @if (!owns()) {
+              <a routerLink="/houses" routerLinkActive="active">My own houses</a>
+            }
           </nav>
         }
 
         <div class="right">
-          @if (ownHouses) {
+          @if (ownHouses && owns()) {
             <a class="market" routerLink="/market" [class.active]="inMarket()">Market</a>
           }
           <div class="center">
             <app-command-trigger />
           </div>
-          @if (canAsk()) {
-            <button
-              type="button"
-              class="btn small ask"
-              [class.primary]="!chatOpen()"
-              [attr.aria-pressed]="chatOpen()"
-              aria-label="Ask about your houses"
-              (click)="toggleChat()"
-            >
-              ✦ <span class="ask-text">Ask</span>
-            </button>
-          }
           <span role="status">
             @if (ownHouses ? null : ingesting(); as what) {
-              <a
-                class="ingest fade-in"
-                routerLink="/settings/runs"
-                [title]="what"
-                [attr.aria-label]="what"
-              >
+              <a class="ingest fade-in" routerLink="/runs" [title]="what" [attr.aria-label]="what">
                 <span class="ingest-dot" aria-hidden="true"></span>
                 <span class="ingest-text">Ingesting</span>
               </a>
@@ -145,7 +149,20 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
                   </div>
                   <span class="menu-sep"></span>
                   <a class="menu-link" routerLink="/settings" (click)="closeMenu()">Settings</a>
+                  @if (runs()) {
+                    <a class="menu-link" routerLink="/runs" (click)="closeMenu()">{{ runsName }}</a>
+                  }
+                  @if (administration()) {
+                    <a class="menu-link" routerLink="/administration" (click)="closeMenu()"
+                      >Administration</a
+                    >
+                  }
                   <button type="button" class="menu-link" (click)="signOut()">Sign out</button>
+                  @if (signOutFailed()) {
+                    <span class="menu-problem" role="alert">
+                      You are still signed in. Please try again in a moment.
+                    </span>
+                  }
                 </div>
               }
             </div>
@@ -155,22 +172,15 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
         </div>
       </header>
       <app-license-banner />
+      <app-account-line />
       <app-command-bar />
+      <app-confirm-dialog />
+      <app-refused-text />
     }
-    <main [class.with-chat]="chatOpen()">
+    <main>
       <div class="page">
         <router-outlet />
       </div>
-      @defer (when chatOpen()) {
-        @if (chatOpen()) {
-          <app-ai-chat
-            [scope]="questions.scope()"
-            [house]="questions.houseName()"
-            [keepable]="false"
-            (collapse)="toggleChat()"
-          />
-        }
-      }
     </main>
   `,
   styles: `
@@ -246,6 +256,15 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       transition:
         color var(--t-fast) var(--ease),
         background var(--t-fast) var(--ease);
+    }
+    .news {
+      margin-left: 4px;
+      padding: 1px 7px;
+      border-radius: var(--r-pill);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: var(--fs-xs);
+      font-variant-numeric: tabular-nums;
     }
     /* Apart from the houses' own pages. */
     .market {
@@ -367,6 +386,10 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       color: var(--fg);
       cursor: pointer;
     }
+    .menu-problem {
+      padding: var(--sp-2);
+      color: var(--danger);
+    }
     .menu-link:hover {
       background: var(--hover);
     }
@@ -396,35 +419,6 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     .page {
       min-width: 0;
     }
-    .ask {
-      flex: none;
-      white-space: nowrap;
-    }
-    main.with-chat {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
-      gap: var(--sp-5);
-      align-items: start;
-    }
-    main app-ai-chat {
-      position: sticky;
-      top: calc(var(--topbar-h) + 16px);
-      height: calc(100vh - var(--topbar-h) - 40px);
-    }
-    @media (max-width: 1100px) {
-      main.with-chat {
-        display: block;
-      }
-      main app-ai-chat {
-        position: fixed;
-        z-index: 60;
-        top: auto;
-        right: 12px;
-        bottom: 12px;
-        width: min(420px, calc(100vw - 24px));
-        height: min(72vh, 680px);
-      }
-    }
     :host(.kiosk) main {
       max-width: none;
       padding: var(--sp-4) var(--sp-5) var(--sp-5);
@@ -450,7 +444,13 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
     .top.own .main-nav {
       display: flex;
     }
-    @media (max-width: 1000px) {
+    /* The pages come first: the search gets narrower before one of them is out of view. */
+    @media (max-width: 1360px) {
+      .top.own .center {
+        width: 180px;
+      }
+    }
+    @media (max-width: 1160px) {
       :host(.own-houses) {
         --topbar-h: 104px;
       }
@@ -465,8 +465,10 @@ import { WorkspaceSwitcher } from './workspaces/workspace-switcher';
       }
     }
     @media (max-width: 640px) {
-      .brand-name,
-      .ask-text {
+      .top.own .center {
+        width: 36px;
+      }
+      .brand-name {
         display: none;
       }
     }
@@ -479,6 +481,12 @@ export class App {
   private readonly config = inject(PORTAL_CONFIG);
   /** The menu is about the user's houses, with the market apart from them. */
   protected readonly ownHouses = ownHousesPortal(this.config);
+  /** Owners can ask others to help with their houses. */
+  protected readonly shared = sharedHouses(this.config);
+  protected readonly owns = this.bloc.owns;
+  protected readonly helps = this.bloc.helps;
+  protected readonly news = this.bloc.news;
+  protected readonly hasMessages = guestMessages(this.config);
   protected readonly brand = this.config.brand;
   protected readonly portal = portalName(this.brand);
   protected readonly themes: readonly ThemeChoice[] = ['system', 'light', 'dark'];
@@ -487,17 +495,14 @@ export class App {
   protected readonly activeWorkspaceSlug = this.bloc.activeWorkspaceSlug;
   protected readonly inMarket = this.bloc.inMarket;
   protected readonly signedIn = this.bloc.signedIn;
+  protected readonly signOutFailed = this.bloc.signOutFailed;
   protected readonly userName = this.bloc.userName;
   protected readonly initials = this.bloc.initials;
   protected readonly menuOpen = this.bloc.menuOpen;
+  protected readonly runs = this.bloc.runs;
+  protected readonly runsName = cap(inject(WORDS).runs);
+  protected readonly administration = this.bloc.administration;
   protected readonly ingesting = this.bloc.ingesting;
-  protected readonly questions = this.bloc.questions;
-  protected readonly canAsk = this.questions.here;
-  protected readonly chatOpen = this.bloc.chatOpen;
-
-  protected toggleChat(): void {
-    this.bloc.add({ type: 'chatToggled', open: !this.chatOpen() });
-  }
 
   protected toggleMenu(): void {
     this.bloc.add({ type: 'menuToggled' });

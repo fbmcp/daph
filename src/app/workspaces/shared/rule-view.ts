@@ -108,7 +108,7 @@ export function ruleAnswer(rule: Rule, r: RuleResult): string {
   const cases = zero(t.cases);
   if (!cases) {
     if (!rule.hasResults && !rule.condition) {
-      return 'No results yet. The rule runs when files are read. For earlier files, start a run of its workflow in Settings, Runs.';
+      return 'No results yet. The rule runs when files are read. For earlier files, start a run of its workflow in Runs.';
     }
     return `No ${d.caseMany} in this period.`;
   }

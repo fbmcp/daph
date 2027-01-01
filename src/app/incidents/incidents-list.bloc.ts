@@ -4,7 +4,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { IncidentsRepository } from '../data/incidents.repository';
 import type { IncidentListFilter } from '../data/models/incidents';
 import { IncidentCreator } from './incident-creator';
@@ -35,11 +35,11 @@ export type IncidentsListEvent =
 @Injectable()
 export class IncidentsListBloc extends Bloc<IncidentsListEvent, IncidentsListState> {
   private readonly repo = inject(IncidentsRepository);
-  private readonly me = inject(Me);
+  private readonly access = inject(Access);
   private readonly router = inject(Router);
   private readonly creator = inject(IncidentCreator);
 
-  readonly canEdit = this.me.canChangeWorkflows;
+  readonly canEdit = computed(() => this.access.may('operations.manage'));
 
   readonly summary = resource({
     params: () => this.state().slug || undefined,

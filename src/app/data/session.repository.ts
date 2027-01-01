@@ -21,8 +21,9 @@ export class SessionRepository {
     return this.asked;
   }
 
-  roles(): Promise<string[]> {
-    return this.me().then((me) => me.roles);
+  /** The next answer is a new one: what the user may do has changed. */
+  forget(): void {
+    this.asked = undefined;
   }
 
   private ask(): Promise<SessionUser> {

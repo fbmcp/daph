@@ -8,7 +8,6 @@ import {
   buildMcpClientConfig,
   buildMcpEndpoint,
   buildMcpInitCurl,
-  resolveMcpBase,
 } from '../core/headless-snippets';
 import { UsageTracker } from '../core/usage';
 import { AssistRepository } from '../data/assist.repository';
@@ -18,7 +17,6 @@ import { perUser } from '../usage/ai-usage.bloc';
 import { toEvent, type AssistEvent, type ScopeContext } from './assist';
 import { remembered } from './chat-memory';
 import { ChatBloc } from './chat.bloc';
-import { explainQuestion } from './ask-panel';
 import { MAX_SAVED, readSaved, toggled } from './saved-questions';
 
 async function* answer(): AsyncIterable<AssistEvent> {
@@ -32,7 +30,7 @@ async function* answer(): AsyncIterable<AssistEvent> {
       width: 6,
     },
   };
-  yield { type: 'done' };
+  yield { type: 'done', notice: 'Close to the limit.' };
 }
 
 const settle = async () => {
@@ -132,6 +130,19 @@ describe('the chat in a workspace', () => {
     });
   });
 
+  it('reads and shows what the assistant says about the daily limit', async () => {
+    expect(toEvent('done', '{"tiles":0,"usage":{},"notice":null}')).toEqual({
+      type: 'done',
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+    expect(toEvent('done', '{"notice":"Near."}')).toMatchObject({ notice: 'Near.' });
+    const { chat } = setup();
+    chat.add({ type: 'asked', question: 'How many errors?', dashboard: null });
+    await settle();
+    expect(chat.state().turns[0].notice).toBe('Close to the limit.');
+  });
+
   it('adds an answer to a new report: question, finding and charts', async () => {
     const { chat, created } = setup();
     chat.add({ type: 'asked', question: 'How many errors?', dashboard: null });
@@ -210,9 +221,7 @@ describe('the chat in a workspace', () => {
   });
 
   it('builds per-vertical MCP headless endpoints and client configs', () => {
-    const base = resolveMcpBase('https://mcp.example.com/', 'https://assist.example.com', '');
-    expect(base).toBe('https://mcp.example.com');
-    const endpoint = buildMcpEndpoint(base, 'monitoring');
+    const endpoint = buildMcpEndpoint('https://mcp.example.com/', 'monitoring');
     expect(endpoint).toBe('https://mcp.example.com/mcp/monitoring');
     expect(buildMcpClientConfig('monitoring', endpoint)).toContain('"fbmcp-monitoring"');
     expect(buildMcpInitCurl(endpoint)).toContain('https://mcp.example.com/mcp/monitoring');
@@ -233,12 +242,6 @@ describe('small helpers', () => {
     for (let i = 0; i < MAX_SAVED + 3; i++) list = toggled(list, `q${i}`);
     expect(list).toHaveLength(MAX_SAVED);
     expect(list[0]).toBe(`q${MAX_SAVED + 2}`);
-  });
-
-  it('asks an Explain question from a finding', () => {
-    expect(explainQuestion('ATM errors are 3x usual.', 'Usually 40 a day.')).toBe(
-      'Explain: ATM errors are 3x usual. Usually 40 a day. What is behind it, and what should I check first?',
-    );
   });
 
   it('sums assistant use per user, most tokens first', () => {

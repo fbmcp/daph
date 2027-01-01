@@ -17,7 +17,7 @@ import { Api } from '../api/generated/api';
 import * as api from '../api/generated/functions';
 import type { WorkflowDto } from '../api/generated/models';
 import { AuthApi } from '../auth-api/auth-api';
-import { adminOnly, AuthState } from '../core/auth';
+import { AuthState } from '../core/auth';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { UsageTracker } from '../core/usage';
 import { UsageRepository } from '../data/usage.repository';
@@ -383,14 +383,6 @@ describe('core stores', () => {
       ['e0', { config: { n: 0, mine: true } }],
       ['e1', { config: { n: 1, mine: true } }],
     ]);
-  });
-
-  it('sends a non-admin back to the workspaces', async () => {
-    setup([], [{ provide: AuthApi, useValue: { invoke: async () => ({ roles: ['viewer'] }) } }]);
-    const answer = await TestBed.runInInjectionContext(
-      () => adminOnly(null as never, null as never) as Promise<boolean | UrlTree>,
-    );
-    expect(TestBed.inject(Router).serializeUrl(answer as UrlTree)).toBe('/home');
   });
 
   it('keeps the last usage report alive while the page goes away', () => {

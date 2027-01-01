@@ -71,7 +71,7 @@ export class WorkflowThresholds implements OnChanges {
 
   private readonly bloc = inject(ThresholdsBloc);
   protected readonly fields = THRESHOLD_FIELDS;
-  /** What an empty field uses: the portal-wide value (Settings › Detection). */
+  /** What an empty field uses: the portal-wide value (Administration › Detection). */
   protected readonly defaults = inject(DetectionSettings).thresholds;
   protected readonly saving = computed(() => this.bloc.state().saving);
   protected readonly message = computed(() => this.bloc.state().message);

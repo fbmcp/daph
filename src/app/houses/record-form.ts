@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { Draft, Fact, FieldSpec, label, PlaceOption } from './houses-model';
+import { Draft, FieldSpec, PlaceOption } from './fields';
+import { Fact } from './record-facts';
+import { label } from './words';
 
 /**
  * The form of a house, booking, tenancy, price, task or ledger entry, over the page. It holds nothing itself: the page's BLoC keeps
@@ -213,6 +215,8 @@ import { Draft, Fact, FieldSpec, label, PlaceOption } from './houses-model';
       font-size: var(--fs-xs);
     }
     textarea.input {
+      height: auto;
+      padding-block: 8px;
       resize: vertical;
       font: inherit;
     }
@@ -260,9 +264,14 @@ export class RecordForm {
   readonly cancel = output<void>();
   readonly remove = output<void>();
 
-  /** Without a list of areas there is nothing to pick from; the draft keeps the area it has. */
+  /**
+   * Without a list of areas there is nothing to pick from; the draft keeps the area it has. A field that the draft
+   * does not have is still being read.
+   */
   protected readonly shown = computed(() =>
-    this.fields().filter((f) => f.type !== 'place' || this.places().length > 0),
+    this.fields().filter(
+      (f) => (f.type !== 'place' || this.places().length > 0) && f.key in this.draft(),
+    ),
   );
 
   protected readonly label = label;

@@ -6,7 +6,7 @@
 
 - `/reports` (`ReportsPage`, `src/app/reports/reports-page.ts`, guarded by `signedIn`, `licensed`): Lists automatic reports grouped by workspace and preset (with collapse/expand for older runs, AI summary badges, "No new data" / "Newer data arrived since" indicators, and admin/manager deletion), user-authored reports, shared reports, and report templates.
 - `/reports/:id` (`ReportEditor`, `src/app/reports/report-editor.ts`, guarded by `signedIn`, `licensed`, resolved with `dataClockReady`): Interactive report editor and viewer.
-- `/settings/reports` (`ReportSchedulesSettings`, `src/app/settings/report-schedules.ts`): Manages automatic report schedules and cadences (`CADENCES` in `src/app/reports/automatic.ts`).
+- `/administration/reports` (`ReportSchedulesSettings`, `src/app/settings/report-schedules.ts`): Manages automatic report schedules and cadences (`CADENCES` in `src/app/reports/automatic.ts`).
 
 ## Block Editor and Snapshots
 

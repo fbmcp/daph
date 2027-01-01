@@ -70,7 +70,7 @@ export class WorkflowSourceBloc extends Bloc<SourceEvent, SourceState> {
             : status === 404
               ? 'There is no position to forget: the next run reads the whole source.'
               : status === 403
-                ? 'Only operators can do this.'
+                ? 'Only admins can do this.'
                 : 'The position could not be forgotten.',
       };
     }

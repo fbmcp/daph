@@ -6,9 +6,8 @@ import {
   buildMcpClientConfig,
   buildMcpEndpoint,
   buildMcpInitCurl,
-  resolveMcpBase,
 } from '../core/headless-snippets';
-import { PORTAL_CONFIG } from '../core/config';
+import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
 import { AssistRepository } from '../data/assist.repository';
 import { ASSISTANT_PRESETS, type AssistantPreset } from '../data/models/assistant';
 import { ServiceAccount, UsersRepository } from '../data/users.repository';
@@ -56,14 +55,10 @@ export class HeadlessSettingsBloc {
   readonly loading = computed(() => this.accountsRes.isLoading());
   readonly error = computed(() => this.accountsRes.error() != null);
 
-  readonly apiBase = computed(() =>
-    this.config.apiUrl
-      ? this.config.apiUrl
-      : (globalThis.location?.origin ?? 'https://api.example.com'),
-  );
+  readonly apiBase = computed(() => this.config.publicApiUrl);
   readonly tokenEndpoint = computed(() =>
-    this.config.auth.authority
-      ? `${this.config.auth.authority.replace(/\/+$/, '')}/protocol/openid-connect/token`
+    this.config.signInUrl
+      ? `${this.config.signInUrl}/protocol/openid-connect/token`
       : 'https://keycloak.example.com/realms/fbmcp/protocol/openid-connect/token',
   );
 
@@ -94,20 +89,17 @@ export class HeadlessSettingsBloc {
 
   readonly alertsStreamUrl = computed(() => `${this.apiBase()}/api/v1/stream/alerts`);
 
-  readonly mcpBase = computed(() =>
-    resolveMcpBase(
-      this.config.mcpUrl || this.infoRes.value()?.mcpBaseUrl || '',
-      this.config.assistUrl,
-      this.config.apiUrl,
-    ),
-  );
+  /** A portal for owners of houses has no monitoring, and not every portal lets programs in. */
+  readonly monitoring = !ownHousesPortal(this.config) && this.config.publicApiUrl !== '';
 
+  /** Empty where the MCP servers have no address outside the installation. */
   readonly mcpVerticals = computed<VerticalMcpSnippet[]>(() => {
-    const base = this.mcpBase();
+    const base = this.config.mcpUrl;
+    if (!base) return [];
     const reported = this.infoRes.value()?.assistants ?? [];
     if (reported.length > 0) {
       return reported.map((a) => {
-        const endpoint = a.mcpEndpoint || buildMcpEndpoint(base, a.preset);
+        const endpoint = buildMcpEndpoint(base, a.preset);
         return {
           preset: a.preset,
           title: a.title || VERTICAL_TITLES[a.preset],

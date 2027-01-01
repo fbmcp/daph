@@ -3,21 +3,18 @@
 
 // One booking or tenancy as its popup shows it, and how the calendar of all houses places it.
 
-import type { Booking, BookingContact, CalendarStay } from '../data/models/houses';
+import type { Booking, CalendarStay, StayContact } from '../data/models/houses';
+import { FIELDS } from './fields';
+import { barsBetween, Stay } from './month-grid';
 import {
-  addDays,
-  barsBetween,
-  daysBetween,
-  exactMoney,
+  contactFacts,
   Fact,
-  FIELDS,
-  label,
   moneyFacts,
   platformFacts,
   platformLink,
   rentText,
-  Stay,
-} from './houses-model';
+} from './record-facts';
+import { addDays, daysBetween, exactMoney, label } from './words';
 
 export type StayRecord = Stay['record'];
 
@@ -63,7 +60,7 @@ export const stayHead = (s: Stay): StayHead => ({
 /** What the popup lists under the name and the dates. */
 export function stayFacts(
   record: StayRecord,
-  contact: BookingContact | null,
+  contact: StayContact | null,
   currency: string,
   today: string,
 ): Fact[] {
@@ -76,6 +73,7 @@ export function stayFacts(
   const facts: Fact[] = [{ label: 'Monthly rent', value: exactMoney(t.monthlyRent, currency) }];
   if (t.deposit !== null) facts.push({ label: 'Deposit', value: exactMoney(t.deposit, currency) });
   facts.push({ label: 'Next rent', value: rentText(t, today) || 'Nothing to pay' });
+  facts.push(...contactFacts(contact));
   if (t.notes) facts.push({ label: 'Notes', value: t.notes });
   return facts;
 }
@@ -83,7 +81,7 @@ export function stayFacts(
 /** The form of a platform's booking: all of it is shown, and only the notes change. */
 export const platformForm = (
   b: Booking,
-  contact: BookingContact | null,
+  contact: StayContact | null,
   currency: string,
   today: string,
 ) => ({

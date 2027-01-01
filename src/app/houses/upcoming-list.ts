@@ -3,8 +3,9 @@
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { UpcomingItem } from '../data/models/houses';
-import { day, upcomingText, when } from './houses-model';
+import type { UpcomingItem } from '../data/models/portfolio';
+import { upcomingText } from './summary';
+import { day, when } from './words';
 
 /** What is coming up: guests and tenants arriving and leaving, rent and maintenance due. Overdue first, then by day. */
 @Component({

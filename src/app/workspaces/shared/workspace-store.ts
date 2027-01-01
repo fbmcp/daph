@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { computed, inject, Injectable, linkedSignal, resource } from '@angular/core';
+import { Access } from '../../core/access';
 import { AuthState } from '../../core/auth';
 import type { Workflow } from '../../data/models/workflows';
 import { RequestCache } from '../../data/request-cache';
@@ -14,10 +15,14 @@ export class WorkspaceStore {
   private readonly repo = inject(WorkflowsRepository);
   private readonly cache = inject(RequestCache);
   private readonly auth = inject(AuthState);
+  private readonly access = inject(Access);
 
   private readonly read = resource({
-    // Not read before sign-in: it would only be refused.
-    params: () => (this.auth.signedIn() ? { v: this.cache.version() } : undefined),
+    // Not read before sign-in, or by someone who may not: it would only be refused.
+    params: () =>
+      this.auth.signedIn() && this.access.may('data.read')
+        ? { v: this.cache.version() }
+        : undefined,
     loader: () => this.repo.workflows(),
   });
   /** The last list stays while a new one is read, so a save does not blank the page and close what is open on it. */

@@ -1,32 +1,50 @@
-# Settings and Administration (`/settings/*`)
+# Settings, Runs and Administration
 
-`SettingsPage` (`src/app/settings/settings-page.ts`) hosts a grouped sidebar navigation built by `settingsGroups()` (`src/app/settings/settings-menu.ts`). Visible links adapt to the user's Keycloak roles (`admin`, `operator`), configured backend URLs (`assistUrl`, `incidentsUrl`), sandbox availability, and portal mode (`ownHouses`).
+The portal keeps three places apart: `/settings` for the user's own things, `/runs` for the daily work with ingestion, and `/administration` for everything that changes how the installation behaves. The account menu and the command bar link only to the ones the user may open.
 
-In standard mode, `/settings` redirects to `/settings/workflows`; in own-houses mode, it redirects to `/settings/appearance`.
+`SettingsPage` (`src/app/settings/settings-page.ts`) hosts the sidebar of `/settings` and `/administration`. The route's `area` picks the menu in `src/app/settings/settings-menu.ts`: `mySettings()`, or `administrationGroups()`, which leaves out what the installation does not have (`assistUrl`, `incidentsUrl`, the sandbox).
 
-## Settings Routes and Screens
+## Who opens what
 
-| Group | Route | Access | Component & Capabilities |
-| --- | --- | --- | --- |
-| **Data** | `/settings/workflows` | Signed-in | `WorkflowsSettings`: Lists workflows, latest revisions, and status; links to `/settings/workflows/new` (`IngestionWizard`) and individual editors. |
-| **Data** | `/settings/workflows/:workflowId` | Signed-in | `WorkflowEditor`: Revision history, `ConfigEditor` (dual Form + CodeMirror 6 JSON editor backed by `workflow.schema.json` from `fbmcp-w` with `Ctrl/Cmd+S` save), `WorkflowSource`, `WorkflowThresholds`, and `RuleForm`/`RuleEditor` (`src/app/rules/`). |
-| **Data** | `/settings/groups` | Signed-in | `GroupsSettings`: Manages workflow groups (`WorkflowGroupsRepository`, `core/workflow-groups.ts`, `core/workflow-group-store.ts`, `core/shared-groups.ts`). |
-| **Data** | `/settings/runs`, `/settings/runs/:workId` | Signed-in | `RunsPage` & `RunDetail`: Live run queue and per-run SSE event log (see [runs-and-sandbox.md](./runs-and-sandbox.md)). |
-| **Data** | `/settings/hygiene` | Operator / Admin | `HygieneSettings`: Data retention, cleanup, and hygiene policies (`HygieneRepository`). |
-| **Data** | `/settings/sandbox` | Operator / Admin (when available) | `SandboxPage`: Ephemeral workflow testing against sample files (see [runs-and-sandbox.md](./runs-and-sandbox.md)). |
-| **Detection** | `/settings/detection` | Signed-in | `DetectionSettingsPage`: Configures attention/spike thresholds and `liveSlackMinutes` for `DataClock` (`DetectionRepository`, `core/detection-settings.ts`). |
-| **Detection** | `/settings/alerting` | Operator / Admin | `AlertingSettings`: Configures server-side alert notification channels and routing rules (`AlertsRepository`). |
-| **Detection** | `/settings/incidents` | Admin (`incidentsUrl` set) | `IncidentsSettings`: Configures `fbmcp-crud-monitoring` external ITSM bridges (Jira, webhooks) and auto-incident rules. |
-| **Reports** | `/settings/reports` | Signed-in | `ReportSchedulesSettings`: Manages automatic periodic report schedules (`ReportSchedulesRepository`). |
-| **Fleet** | `/settings/agents`, `/settings/agents/:agentId` | Signed-in | `AgentsSettings` & `AgentDetail`: Monitors connected `fbmcp-w` agents, capabilities, heartbeats, and fleet sparklines (`src/app/fleet/`, `AgentsRepository`). |
-| **Fleet** | `/settings/licenses` | Signed-in | `LicensesSettings`: Displays `daph` and `fbmcp-c` license status and allows admins to upload new `FBM1` tokens (see [licensing-and-integrity.md](./licensing-and-integrity.md)). |
-| **Fleet** | `/settings/headless` | Admin | `HeadlessSettings`: Displays Keycloak service accounts, headless/OEM REST/SSE/Prometheus snippets, and per-vertical Streamable HTTP MCP endpoints (`/mcp/<vertical>`) with copyable client configs (`core/headless-snippets.ts`). |
-| **Assistant** | `/settings/ai-model`, `/settings/ai-prompts` | Signed-in (`assistUrl` set) | `AiModelSettings` & `AiPromptsSettings`: Model provider config, diagnostics, per-vertical MCP status/tool inventory, and installation prompt notes (see [ai-assistant.md](./ai-assistant.md)). |
-| **Oversight** | `/settings/activity` | Signed-in | `ActivitySettings`: Recent platform activity feed (`ActivityRepository`). |
-| **Oversight** | `/settings/audit` | Admin | `AuditSettings`: Signed audit log viewer (`AuditRepository`). |
-| **Oversight** | `/settings/usage` | Admin | `UsagePage` (`src/app/usage/`): Tracks active user time, sessions, daily UTC activity bars, page/action labels (page names and IDs only; no typed text is recorded by `core/usage.ts`), and `AiUsage` token consumption (`UsageRepository`). |
-| **Personal** | `/settings/appearance` | Signed-in | `AppearanceSettings`: Theme selector (`system`, `light`, `dark`) persisted in `localStorage`. |
+`Access` (`src/app/core/access.ts`) knows the user's permissions from `fbmcp-a` and is the only object that does. Its `ADMINISTRATION` list names the permission of each administration page. The route guard, the menu, the command bar and every link read this one list, so a page that is not in it opens for nobody. Admins hold all the permissions below; operators, viewers and customers hold none of them and land on `/home`. `fbmcp-c`, `fbmcp-a`, `fbmcp-assist` and `fbmcp-crud` check every call themselves. Every change here needs a sign-in of the last 15 minutes; otherwise the portal asks for password and second step again ([sign-up.md](./sign-up.md)).
 
-## Separate users
+## My Settings
 
-With `separateUsers` in `config.json`, a user without the `operator` or `admin` role has one settings group, "My settings", with Appearance. The other settings pages lead to `/home` for them (`settingsPage` in `src/app/core/auth.ts`). The license warning, the report schedules link and the links of status tiles to settings pages are hidden with `seesInstallation()` (`src/app/core/me.ts`).
+| Route | Description |
+|---|---|
+| `/settings/account` | `AccountSettings` (`account.ts`): the user's name, a link to the account page of the sign-in server (password, second factor), a list of where the user is signed in with a Sign out button for each, and Sign out. `/settings` leads here. |
+| `/settings/people` | `PeoplePage`: who helps with the user's houses and what each of them sees. Only for owners, where people can be invited ([team.md](./team.md)). |
+| `/settings/privacy` | `PrivacyPage`: a copy of the user's data, keeping periods, the texts, and deleting the account ([privacy.md](./privacy.md)). Without `accountsUrl` it shows the keeping periods only. |
+| `/settings/appearance` | `AppearanceSettings`: Theme selector (`system`, `light`, `dark`) persisted in `localStorage`. |
+
+## Runs
+
+| Route | Permission | Description |
+|---|---|---|
+| `/runs`, `/runs/:workId` | `operations.read`; starting, cancelling and retrying ask for `operations.manage` | `RunsPage` & `RunDetail`: Live run queue and per-run SSE event log (see [runs-and-sandbox.md](./runs-and-sandbox.md)). |
+
+## Administration
+
+`/administration` asks for `administration.use` and leads to `/administration/workflows`.
+
+| Section | Route | Permission | Description |
+|---|---|---|---|
+| **Data** | `/administration/workflows` | `workflows.manage` | `WorkflowsSettings`: Lists workflows, latest revisions, and status; links to `/administration/workflows/new` (`IngestionWizard`) and individual editors. |
+| **Data** | `/administration/workflows/:workflowId` | `workflows.manage` | `WorkflowEditor`: Revision history, `ConfigEditor` (dual Form + CodeMirror 6 JSON editor backed by `workflow.schema.json` from `fbmcp-w` with `Ctrl/Cmd+S` save), `WorkflowSource`, `WorkflowThresholds`, and `RuleForm`/`RuleEditor` (`src/app/rules/`). |
+| **Data** | `/administration/groups` | `workflows.manage` | `GroupsSettings`: Manages workflow groups (`WorkflowGroupsRepository`, `core/workflow-groups.ts`, `core/workflow-group-store.ts`, `core/shared-groups.ts`). |
+| **Data** | `/administration/hygiene` | `hygiene.manage` | `HygieneSettings`: How long the data of each workflow is kept (`HygieneRepository`). |
+| **Data** | `/administration/sandbox` | `workflows.manage` (when available) | `SandboxPage`: Ephemeral workflow testing against sample files (see [runs-and-sandbox.md](./runs-and-sandbox.md)). |
+| **Detection** | `/administration/detection` | `detection.manage` | `DetectionSettingsPage`: Configures attention/spike thresholds and `liveSlackMinutes` for `DataClock` (`DetectionRepository`, `core/detection-settings.ts`). |
+| **Detection** | `/administration/alerting` | `alerting.manage` | `AlertingSettings`: Configures server-side alert notification channels and routing rules (`AlertsRepository`). |
+| **Detection** | `/administration/incidents` | `alerting.manage` (`incidentsUrl` set) | `IncidentsSettings`: Configures `fbmcp-crud-monitoring` external ITSM bridges (Jira, webhooks) and auto-incident rules. |
+| **Reports** | `/administration/reports` | `reports.schedule` | `ReportSchedulesSettings`: Manages automatic periodic report schedules (`ReportSchedulesRepository`). |
+| **Fleet** | `/administration/agents`, `/administration/agents/:agentId` | `agents.manage` | `AgentsSettings` & `AgentDetail`: Monitors connected `fbmcp-w` agents, capabilities, heartbeats, and fleet sparklines (`src/app/fleet/`, `AgentsRepository`). |
+| **Fleet** | `/administration/licenses` | `licenses.manage` | `LicensesSettings`: Displays `daph` and `fbmcp-c` license status and uploads new `FBM1` tokens (see [licensing-and-integrity.md](./licensing-and-integrity.md)). |
+| **Fleet** | `/administration/headless` | `users.manage` | `HeadlessSettings`: Displays Keycloak service accounts, headless/OEM REST/SSE/Prometheus snippets, and, where `mcpUrl` is set, per-vertical Streamable HTTP MCP endpoints (`/mcp/<vertical>`) with copyable client configs (`core/headless-snippets.ts`). |
+| **AI** | `/administration/ai-model`, `/administration/ai-prompts` | `ai.manage` (`assistUrl` set) | `AiModelSettings` & `AiPromptsSettings`: Model provider config, diagnostics, per-vertical MCP status/tool inventory, and installation prompt notes (see [ai-assistant.md](./ai-assistant.md)). |
+| | `/administration/guest-ai` | `ai.manage` (`crudUrl` set) | `GuestAiSettings`: AI for guests' reviews and messages, *Off* or *Local* each. |
+| **Users** | `/administration/recoveries` | `users.manage` (`accountsUrl` set) | `RecoveriesSettings`: Users who lost their second step (see [sign-up.md](./sign-up.md)). |
+| **Users** | `/administration/departures` | `users.manage` (`accountsUrl` set) | `DeparturesSettings`: Deleted accounts (see [privacy.md](./privacy.md)). |
+| **Oversight** | `/administration/activity` | `audit.read` | `ActivitySettings`: Recent platform activity feed (`ActivityRepository`). |
+| **Oversight** | `/administration/audit` | `audit.read` | `AuditSettings`: Signed audit log viewer (`AuditRepository`). |
+| **Oversight** | `/administration/usage` | `usage.read` | `UsagePage` (`src/app/usage/`): Tracks active user time, sessions, daily UTC activity bars, page/action labels (page names and IDs only; no typed text is recorded by `core/usage.ts`), and `AiUsage` token consumption (`UsageRepository`). |

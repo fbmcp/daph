@@ -120,7 +120,7 @@ export class ReportSchedulesBloc extends Bloc<SchedulesEvent, SchedulesState> {
         type: 'failed',
         undo: before,
         text: problemMessage(e, 'The schedule could not be saved.', {
-          403: 'Only operators and admins can change the schedules.',
+          403: 'Only admins can change the schedules.',
           404: 'This workspace no longer exists. Reload the page.',
         }),
       });

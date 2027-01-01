@@ -6,7 +6,7 @@ import { buildAlertsCurl, buildMonitoringStatusCurl, buildQueryCurl } from './he
 
 describe('headless-snippets', () => {
   it('builds alerts curl with active filters', () => {
-    const cmd = buildAlertsCurl('https://api.example.com/', {
+    const cmd = buildAlertsCurl('https://api.example.com', {
       workspace: 'payments',
       state: 'firing',
       severity: 'critical',

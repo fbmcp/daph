@@ -4,23 +4,33 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router, Routes } from '@angular/router';
 import { AssistService } from './ai/assist';
-import { adminOnly, settingsPage, signedIn, staffOnly } from './core/auth';
-import { ownHousesPortal, PORTAL_CONFIG } from './core/config';
+import { administrationPage, needs, ownHome } from './core/access';
+import { signedIn } from './core/auth';
+import { guestMessages, ownHousesPortal, PORTAL_CONFIG, sharedHouses } from './core/config';
 import { cap, WORDS, Words } from './core/words';
 import { dataClockReady } from './core/data-clock';
 import { licensed } from './license/license-guard';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
-/** Settings > AI model exists when daph has an assistant service, also while AI mode is off. */
+/** Administration > AI model exists when daph has an assistant service, also while AI mode is off. */
 const assistant: CanActivateFn = () =>
   inject(AssistService).configured || inject(Router).createUrlTree(['/home']);
 
-/** Settings > Incidents exists when daph has the monitoring incidents API configured (`incidentsUrl`). */
+/** Administration > Incidents exists when daph has the monitoring incidents API configured (`incidentsUrl`). */
 const incidentsConfigured: CanActivateFn = () =>
   inject(PORTAL_CONFIG).incidentsUrl !== '' || inject(Router).createUrlTree(['/home']);
 
 /** The pages of the user's own houses exist only where daph has the houses API (`crudUrl`). */
 const ownHouses: CanMatchFn = () => ownHousesPortal(inject(PORTAL_CONFIG));
+
+/** Guests' messages exist only where daph has fbmcp-messages too (`messagesUrl`). */
+const messages: CanMatchFn = () => guestMessages(inject(PORTAL_CONFIG));
+
+/** Helping with somebody's houses exists only where owners can invite people (`crudUrl` and `accountsUrl`). */
+const shared: CanMatchFn = () => sharedHouses(inject(PORTAL_CONFIG));
+
+/** Accounts that users make themselves exist only where daph has fbmcp-accounts (`accountsUrl`). */
+const accounts: CanMatchFn = () => inject(PORTAL_CONFIG).accountsUrl !== '';
 
 /** A page's title in the platform's own words. */
 const titled = (name: (w: Words) => string) => () => cap(name(inject(WORDS))) + ' · daph';
@@ -33,7 +43,7 @@ export const routes: Routes = [
   {
     path: 'home',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, ownHome],
     title: 'Home · daph',
     loadComponent: () => import('./houses/houses-home').then((m) => m.HousesHome),
   },
@@ -54,35 +64,49 @@ export const routes: Routes = [
   {
     path: 'calendar',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     title: 'Calendar · daph',
     loadComponent: () => import('./houses/houses-calendar').then((m) => m.HousesCalendar),
   },
   {
-    path: 'money',
+    path: 'financials',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
-    title: 'Money · daph',
+    canActivate: [signedIn, licensed, needs('data.read')],
+    title: 'Financials · daph',
     loadComponent: () => import('./houses/houses-money').then((m) => m.HousesMoney),
   },
   {
     path: 'tasks',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     title: 'Tasks · daph',
     loadComponent: () => import('./houses/houses-tasks').then((m) => m.HousesTasks),
   },
   {
     path: 'reviews',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     title: 'Reviews · daph',
     loadComponent: () => import('./houses/houses-reviews').then((m) => m.HousesReviews),
   },
   {
+    path: 'messages',
+    canMatch: [messages],
+    canActivate: [signedIn, licensed, needs('data.read')],
+    title: 'Messages · daph',
+    loadComponent: () => import('./houses/messages').then((m) => m.Messages),
+  },
+  {
+    path: 'assigned',
+    canMatch: [shared],
+    canActivate: [signedIn, licensed],
+    title: 'My work · daph',
+    loadComponent: () => import('./assigned/assigned-page').then((m) => m.AssignedPage),
+  },
+  {
     path: 'market',
     canMatch: [ownHouses],
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     title: 'Market · daph',
     loadComponent: () => import('./workspaces/market-page').then((m) => m.MarketPage),
   },
@@ -95,7 +119,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'dashboard' },
     title: () => (ownHousesPortal(inject(PORTAL_CONFIG)) ? 'Market · daph' : 'Dashboard · daph'),
@@ -103,7 +127,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/homes',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'homes' },
     title: 'Asking prices · daph',
@@ -111,7 +135,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/map',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'map' },
     title: 'Map · daph',
@@ -119,7 +143,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/alerts',
-    canActivate: [signedIn, licensed, staffOnly],
+    canActivate: [signedIn, licensed, needs('operations.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'alerts' },
     title: 'Alerts · daph',
@@ -127,7 +151,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/alerts/:alertId',
-    canActivate: [signedIn, licensed, staffOnly],
+    canActivate: [signedIn, licensed, needs('operations.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'alert' },
     title: 'Alert · daph',
@@ -135,7 +159,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/incidents',
-    canActivate: [signedIn, licensed, staffOnly],
+    canActivate: [signedIn, licensed, needs('operations.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'incidents' },
     title: 'Incidents · daph',
@@ -143,7 +167,7 @@ export const routes: Routes = [
   },
   {
     path: 'w/:workspace/incidents/:incidentId',
-    canActivate: [signedIn, licensed, staffOnly],
+    canActivate: [signedIn, licensed, needs('operations.read')],
     resolve: { dataClock: dataClockReady },
     data: { mode: 'incident' },
     title: 'Incident · daph',
@@ -151,45 +175,82 @@ export const routes: Routes = [
   },
   {
     path: 'dashboards',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     title: 'Custom Boards · daph',
     loadComponent: dashboardPage,
   },
   {
     path: 'dashboards/:dashboardId',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     title: 'Custom Boards · daph',
     loadComponent: dashboardPage,
   },
   {
     path: 'reports',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     title: 'Reports · daph',
     loadComponent: () => import('./reports/reports-page').then((m) => m.ReportsPage),
   },
   {
     path: 'reports/:id',
-    canActivate: [signedIn, licensed],
+    canActivate: [signedIn, licensed, needs('data.read')],
     resolve: { dataClock: dataClockReady },
     title: 'Report · daph',
     loadComponent: () => import('./reports/report-editor').then((m) => m.ReportEditor),
   },
   {
+    path: 'runs',
+    canActivate: [signedIn, licensed, needs('operations.read')],
+    title: titled((w) => w.runs),
+    loadComponent: () => import('./runs/runs-page').then((m) => m.RunsPage),
+  },
+  {
+    path: 'runs/:workId',
+    canActivate: [signedIn, licensed, needs('operations.read')],
+    title: titled((w) => w.run),
+    loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
+  },
+  {
     path: 'settings',
     canActivate: [signedIn, licensed],
-    canActivateChild: [settingsPage],
+    data: { area: 'settings' },
     loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
     children: [
+      { path: '', pathMatch: 'full', redirectTo: 'account' },
       {
-        path: '',
-        pathMatch: 'full',
-        redirectTo: () => {
-          const config = inject(PORTAL_CONFIG);
-          return ownHousesPortal(config) || config.separateUsers ? 'appearance' : 'workflows';
-        },
+        path: 'account',
+        title: 'Profile and security · daph',
+        loadComponent: () => import('./settings/account').then((m) => m.AccountSettings),
       },
+      {
+        path: 'people',
+        canMatch: [shared],
+        canActivate: [needs('records.share')],
+        title: 'People and access · daph',
+        loadComponent: () => import('./team/people-page').then((m) => m.PeoplePage),
+      },
+      {
+        path: 'privacy',
+        title: 'Privacy and data · daph',
+        loadComponent: () => import('./privacy/privacy-page').then((m) => m.PrivacyPage),
+      },
+      {
+        path: 'appearance',
+        title: 'Appearance · daph',
+        loadComponent: () => import('./settings/appearance').then((m) => m.AppearanceSettings),
+      },
+    ],
+  },
+  {
+    path: 'administration',
+    canActivate: [signedIn, licensed, needs('administration.use')],
+    canActivateChild: [administrationPage],
+    data: { area: 'administration' },
+    loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'workflows' },
       {
         path: 'workflows',
         title: titled((w) => w.workflows),
@@ -233,12 +294,12 @@ export const routes: Routes = [
       },
       {
         path: 'hygiene',
-        title: 'Data hygiene · daph',
+        title: 'Data retention · daph',
         loadComponent: () => import('./settings/hygiene-settings').then((m) => m.HygieneSettings),
       },
       {
         path: 'incidents',
-        canActivate: [incidentsConfigured, adminOnly],
+        canActivate: [incidentsConfigured],
         title: 'Incident management · daph',
         loadComponent: () =>
           import('./settings/incidents-settings').then((m) => m.IncidentsSettings),
@@ -256,7 +317,6 @@ export const routes: Routes = [
       },
       {
         path: 'audit',
-        canActivate: [adminOnly],
         title: 'Audit trail · daph',
         loadComponent: () => import('./settings/audit').then((m) => m.AuditSettings),
       },
@@ -267,9 +327,20 @@ export const routes: Routes = [
       },
       {
         path: 'headless',
-        canActivate: [adminOnly],
         title: 'Headless access · daph',
         loadComponent: () => import('./settings/headless-settings').then((m) => m.HeadlessSettings),
+      },
+      {
+        path: 'recoveries',
+        canMatch: [accounts],
+        title: 'Lost second steps · daph',
+        loadComponent: () => import('./settings/recoveries').then((m) => m.RecoveriesSettings),
+      },
+      {
+        path: 'departures',
+        canMatch: [accounts],
+        title: 'Deleted accounts · daph',
+        loadComponent: () => import('./settings/departures').then((m) => m.DeparturesSettings),
       },
       {
         path: 'ai-model',
@@ -284,14 +355,10 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/ai-prompts').then((m) => m.AiPromptsSettings),
       },
       {
-        path: 'runs',
-        title: titled((w) => w.runs),
-        loadComponent: () => import('./runs/runs-page').then((m) => m.RunsPage),
-      },
-      {
-        path: 'runs/:workId',
-        title: titled((w) => w.run),
-        loadComponent: () => import('./runs/run-detail').then((m) => m.RunDetail),
+        path: 'guest-ai',
+        canMatch: [ownHouses],
+        title: 'AI for guests · daph',
+        loadComponent: () => import('./settings/guest-ai').then((m) => m.GuestAiSettings),
       },
       {
         path: 'sandbox',
@@ -301,14 +368,8 @@ export const routes: Routes = [
       },
       {
         path: 'usage',
-        canActivate: [adminOnly],
         title: 'Usage · daph',
         loadComponent: () => import('./usage/usage-page').then((m) => m.UsagePage),
-      },
-      {
-        path: 'appearance',
-        title: 'Appearance · daph',
-        loadComponent: () => import('./settings/appearance').then((m) => m.AppearanceSettings),
       },
     ],
   },
@@ -317,6 +378,52 @@ export const routes: Routes = [
     canActivate: [signedIn],
     title: 'License · daph',
     loadComponent: () => import('./license/license-page').then((m) => m.LicensePage),
+  },
+  {
+    path: 'signed-out',
+    title: 'Signed out · daph',
+    loadComponent: () => import('./core/signed-out-page').then((m) => m.SignedOutPage),
+  },
+  {
+    path: 'confirmed',
+    title: 'Signed in again · daph',
+    loadComponent: () => import('./core/confirmed-page').then((m) => m.ConfirmedPage),
+  },
+  {
+    path: 'sign-up',
+    canMatch: [accounts],
+    title: 'Create an account · daph',
+    loadComponent: () => import('./sign-up/sign-up-page').then((m) => m.SignUpPage),
+  },
+  {
+    path: 'invitation',
+    canMatch: [shared],
+    title: 'Invitation · daph',
+    loadComponent: () => import('./team/invitation-page').then((m) => m.InvitationPage),
+  },
+  {
+    path: 'stop-recovery',
+    canMatch: [accounts],
+    title: 'Keep your sign-in · daph',
+    loadComponent: () => import('./sign-up/stop-recovery-page').then((m) => m.StopRecoveryPage),
+  },
+  {
+    path: 'stop-deletion',
+    canMatch: [accounts],
+    title: 'Keep your account · daph',
+    loadComponent: () => import('./privacy/keep-account-page').then((m) => m.KeepAccountPage),
+  },
+  {
+    path: 'my-data',
+    canMatch: [accounts],
+    canActivate: [signedIn],
+    title: 'Your data · daph',
+    loadComponent: () => import('./privacy/my-data-page').then((m) => m.MyDataPage),
+  },
+  {
+    path: 'cookies',
+    title: 'Cookies · daph',
+    loadComponent: () => import('./privacy/cookies-page').then((m) => m.CookiesPage),
   },
   { path: '**', redirectTo: 'home' },
 ];

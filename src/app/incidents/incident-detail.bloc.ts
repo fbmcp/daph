@@ -6,7 +6,7 @@ import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { incidentProblem, IncidentsRepository } from '../data/incidents.repository';
 import type {
   IncidentEvidence,
@@ -63,13 +63,13 @@ export type IncidentDetailEvent =
 export class IncidentDetailBloc extends Bloc<IncidentDetailEvent, IncidentDetailState> {
   private readonly repo = inject(IncidentsRepository);
   private readonly users = inject(UsersRepository);
-  private readonly me = inject(Me);
+  private readonly access = inject(Access);
   private readonly router = inject(Router);
   private readonly clock = inject(DataClock);
   readonly hasTelemetry = !!inject(HttpClient, { optional: true });
 
-  readonly canEdit = this.me.canChangeWorkflows;
-  readonly isAdmin = this.me.isAdmin;
+  readonly canEdit = computed(() => this.access.may('operations.manage'));
+  readonly canDelete = computed(() => this.access.may('alerting.manage'));
 
   readonly incident = resource({
     params: () => this.state().incidentId || undefined,

@@ -20,19 +20,14 @@ export interface UsageAction {
 /** The longest target fbmcp-c accepts. */
 const MAX_TARGET = 128;
 
-/** Pages that live under Settings but are still reported as pages of their own, as before they moved there. */
-const OWN_PAGES = new Set(['runs', 'usage']);
-
 /**
  * The part of a URL before `?` and `#`, split into path segments, plus its query. Never sent anywhere as is.
- * `/settings/runs/x` reads as `/runs/x`, so usage reports keep one name per page.
  */
 function parse(url: string): { segments: string[]; query: URLSearchParams } {
   const [path, rest = ''] = url.split('#')[0]!.split('?', 2) as [string, string?];
   const segments = path.split('/').filter(Boolean);
   return {
-    segments:
-      segments[0] === 'settings' && OWN_PAGES.has(segments[1] ?? '') ? segments.slice(1) : segments,
+    segments,
     query: new URLSearchParams(rest),
   };
 }
@@ -62,10 +57,11 @@ export function placeOf(url: string): Place {
     case 'ai':
       return { page: 'dashboards', section: '' };
     case 'settings':
-      return { page: 'settings', section: slug(second || 'workflows') };
+      return { page: 'settings', section: slug(second || 'account') };
+    case 'administration':
+      return { page: 'administration', section: slug(second || 'workflows') };
     case 'overview':
     case 'license':
-    case 'usage':
       return { page: first, section: '' };
     default:
       return { page: 'other', section: '' };
@@ -118,7 +114,7 @@ export function actionsBetween(prev: string | null, next: string): UsageAction[]
     if (page === 'dashboards' && second) {
       return [{ name: 'dashboard.opened', target: clean(second) }];
     }
-    if (page === 'settings' && second === 'workflows' && third) {
+    if (page === 'administration' && second === 'workflows' && third) {
       return [{ name: 'workflow.opened', target: clean(third) }];
     }
     return [];

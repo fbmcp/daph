@@ -10,7 +10,7 @@ import {
   input,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { seesInstallation } from '../core/me';
+import { Access } from '../core/access';
 import type { TileSpec } from '../data/dashboard-types';
 import type { Thresholds } from '../overview/attention';
 import { StatusTileBloc } from './status-tile.bloc';
@@ -137,11 +137,11 @@ export class StatusTile implements OnChanges {
 
   private readonly bloc = inject(StatusTileBloc);
   protected readonly view = this.bloc.view;
-  private readonly staffPages = seesInstallation();
+  private readonly access = inject(Access);
 
-  /** Whether the user may open where the line leads: the settings pages may be for staff only. */
+  /** Whether the user may open where the line leads. */
   protected leads(path: string[]): boolean {
-    return this.staffPages() || !path[0]!.startsWith('/settings/');
+    return this.access.opens(path);
   }
 
   protected readonly emptyText = computed(() => {

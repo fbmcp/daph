@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import type { WorkflowGroup, WorkflowGroups } from '../data/models/workflows';
 import { WorkflowGroupsRepository } from '../data/workflow-groups.repository';
+import { tooMuch } from '../data/problem';
 
 /**
  * The user's named workflow groups, saved in fbmcp-c (`/workflow-groups`, one list per user). Loaded once for the
@@ -75,6 +76,8 @@ export class WorkflowGroupStore {
 }
 
 function message(e: unknown): string {
+  const wait = tooMuch(e);
+  if (wait) return wait;
   if (e instanceof HttpErrorResponse) {
     if (e.status === 412) return 'Your groups changed in another tab. Try again.';
     const errors = (e.error as { errors?: Record<string, string[]> } | null)?.errors;

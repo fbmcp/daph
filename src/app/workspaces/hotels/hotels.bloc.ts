@@ -3,7 +3,6 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
-import { AskPanel, explainQuestion } from '../../ai/ask-panel';
 import { Bloc } from '../../core/bloc/bloc';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { problemMessage } from '../../data/problem';
@@ -69,7 +68,6 @@ export type HotelsEvent =
   | { type: 'entityPicked'; entity?: string }
   | { type: 'entityToggled'; entity: string }
   | { type: 'monthPicked'; from: number; to: number }
-  | { type: 'explainPressed' }
   | { type: 'changePicked'; dimension: string; value: string }
   | { type: 'demandTabPicked'; tab: DemandTab }
   | { type: 'commercialTabPicked'; tab: CommercialTab }
@@ -142,7 +140,6 @@ export class HotelsBloc extends Bloc<HotelsEvent, HotelsState> {
   private readonly drill = inject(DrillContext);
   private readonly analytics = inject(AnalyticsRepository);
   private readonly cache = inject(RequestCache);
-  private readonly askPanel = inject(AskPanel, { optional: true });
   private readonly reportsRepo = inject(ReportDocumentsRepository, { optional: true });
   private readonly router = inject(Router, { optional: true });
 
@@ -571,11 +568,6 @@ export class HotelsBloc extends Bloc<HotelsEvent, HotelsState> {
       case 'monthPicked':
         this.drill.zoom(iso(event.from), iso(event.to));
         break;
-      case 'explainPressed': {
-        const v = this.verdict();
-        void this.askPanel?.ask(explainQuestion(v.headline, v.sub));
-        break;
-      }
       case 'changePicked':
         this.drill.toggleDim(event.dimension, event.value);
         break;

@@ -3,14 +3,9 @@
 
 // What the reviews' views say, as pure functions over fbmcp-crud's answers.
 
-import type {
-  MaintenanceCategory,
-  MaintenanceInput,
-  ReviewFilter,
-  ReviewLabel,
-  ReviewSummary,
-} from '../data/models/houses';
-import { addDays } from './houses-model';
+import type { MaintenanceCategory, MaintenanceInput } from '../data/models/houses';
+import type { ReviewFilter, ReviewLabel, ReviewSummary } from '../data/models/reviews';
+import { addDays } from './words';
 
 /** The subject of a danger. */
 export const SAFETY = 'safety';

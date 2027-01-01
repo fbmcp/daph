@@ -7,7 +7,7 @@ import { LicenseUpload } from './license-upload';
 import { expiryText, LicenseStatePill } from './status';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { LicensePageBloc } from './license-page.bloc';
 
 /** Shown instead of the data pages while daph's or fbmcp-c's license is not usable. */
@@ -73,7 +73,7 @@ import { LicensePageBloc } from './license-page.bloc';
         </button>
       </div>
 
-      @if (isAdmin()) {
+      @if (access.may('licenses.manage')) {
         <section class="panel pad">
           <h2>Upload a license</h2>
           <p class="muted">
@@ -113,7 +113,7 @@ import { LicensePageBloc } from './license-page.bloc';
 export class LicensePage {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
-  protected readonly isAdmin = inject(Me).isAdmin;
+  protected readonly access = inject(Access);
   private readonly bloc = inject(LicensePageBloc);
   protected readonly checking = computed(() => this.bloc.state().checking);
 

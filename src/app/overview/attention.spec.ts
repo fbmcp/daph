@@ -232,7 +232,7 @@ describe('runSignals', () => {
       'monitoring-errors run abandoned',
     ]);
     expect(items[0].why).toBe('finished 10 min ago on ag-07');
-    expect(items[0].link).toEqual({ path: ['/settings/runs', 'w1'] });
+    expect(items[0].link).toEqual({ path: ['/runs', 'w1'] });
   });
 
   it('folds many failed runs into one item', () => {

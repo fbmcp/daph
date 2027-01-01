@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { BookingContactDto } from '../../models/booking-contact-dto';
+import { StayContactDto } from '../../models/stay-contact-dto';
 
 export interface GetBookingContact$Params {
   houseId: string;
   id: string;
 }
 
-export function getBookingContact(http: HttpClient, rootUrl: string, params: GetBookingContact$Params, context?: HttpContext): Observable<StrictHttpResponse<BookingContactDto>> {
+export function getBookingContact(http: HttpClient, rootUrl: string, params: GetBookingContact$Params, context?: HttpContext): Observable<StrictHttpResponse<StayContactDto>> {
   const rb = new RequestBuilder(rootUrl, getBookingContact.PATH, 'get');
   if (params) {
     rb.path('houseId', params.houseId, {});
@@ -26,7 +26,7 @@ export function getBookingContact(http: HttpClient, rootUrl: string, params: Get
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<BookingContactDto>;
+      return r as StrictHttpResponse<StayContactDto>;
     })
   );
 }

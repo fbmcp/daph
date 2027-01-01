@@ -1,6 +1,6 @@
 # daph
 
-`daph` (v4.1.0) is the Angular 22 single-page portal for `fbmcp-suite`. It authenticates users through Keycloak (OIDC authorization code flow with PKCE), reads runtime service URLs and branding from `/config.json`, verifies its Ed25519 license and asset integrity in the browser, and provides workspace dashboards, custom boards, reports, alerting, incident management, AI chat, own-houses property operations, workflow editing, and sandbox execution.
+`daph` (v4.1.0) is the Angular 22 single-page portal for `fbmcp-suite`. Users sign in through `fbmcp-gateway`, which keeps their session; `daph` holds no tokens and signs every request. It reads runtime settings and branding from `/config.json`, verifies its Ed25519 license and asset integrity in the browser, and provides workspace dashboards, custom boards, reports, alerting, incident management, AI chat, own-houses property operations, workflow editing, and sandbox execution.
 
 ## Prerequisites
 

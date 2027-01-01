@@ -25,7 +25,7 @@ import { ConfigEditorBloc } from './config-editor.bloc';
 
 /**
  * A workflow config as a form or as JSON: both edit the same text, so a change in one shows in the other.
- * Used by the workflow editor (Settings) and the sandbox. The page owns the text and what saving means.
+ * Used by the workflow editor and the sandbox. The page owns the text and what saving means.
  */
 @Component({
   selector: 'app-config-editor',

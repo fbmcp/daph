@@ -3,11 +3,8 @@
 
 import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
-import { Me } from '../core/me';
 import { AlertsRepository } from '../data/alerts.repository';
 import type {
-  AlertSilence,
-  CreateSilenceInput,
   NotificationChannel,
   NotificationRoute,
   NotificationRouteInput,
@@ -15,7 +12,7 @@ import type {
   SaveNotificationChannelInput,
 } from '../data/models/alerts';
 
-export type AlertingTab = 'channels' | 'routes' | 'silences';
+export type AlertingTab = 'channels' | 'routes';
 
 export interface AlertingSettingsState {
   tab: AlertingTab;
@@ -31,18 +28,12 @@ export type AlertingSettingsEvent =
   | { type: 'channelDeleted'; id: string }
   | { type: 'channelTested'; id: string }
   | { type: 'routesSaved'; routes: NotificationRouteInput[] }
-  | { type: 'silenceCreated'; input: CreateSilenceInput }
-  | { type: 'silenceDeleted'; id: string }
   | { type: 'patched'; patch: Partial<AlertingSettingsState> };
 
 @Injectable()
 export class AlertingSettingsBloc extends Bloc<AlertingSettingsEvent, AlertingSettingsState> {
   private readonly repo = inject(AlertsRepository);
-  private readonly me = inject(Me, { optional: true });
   private readonly rev = signal(0);
-
-  readonly isAdmin = computed(() => this.me?.isAdmin() ?? false);
-  readonly canOperate = computed(() => this.me?.canChangeWorkflows() ?? false);
 
   private readonly channelsRes = resource({
     params: () => this.rev(),
@@ -54,15 +45,9 @@ export class AlertingSettingsBloc extends Bloc<AlertingSettingsEvent, AlertingSe
     loader: () => this.repo.routes().catch(() => ({ routes: [], eTag: '"r0"' })),
   });
 
-  private readonly silencesRes = resource({
-    params: () => this.rev(),
-    loader: () => this.repo.silences(false).catch(() => []),
-  });
-
   readonly channels = computed<NotificationChannel[]>(() => this.channelsRes.value() ?? []);
   readonly routes = computed<NotificationRoute[]>(() => this.routesRes.value()?.routes ?? []);
   readonly routesETag = computed(() => this.routesRes.value()?.eTag ?? '"r0"');
-  readonly silences = computed<AlertSilence[]>(() => this.silencesRes.value() ?? []);
 
   constructor() {
     super({ tab: 'channels', saving: false, error: null, notice: null, testResult: null });
@@ -96,12 +81,6 @@ export class AlertingSettingsBloc extends Bloc<AlertingSettingsEvent, AlertingSe
         void this.run('Routing rules saved.', () =>
           this.repo.replaceRoutes(event.routes, this.routesETag()),
         );
-        break;
-      case 'silenceCreated':
-        void this.run('Silence created.', () => this.repo.createSilence(event.input));
-        break;
-      case 'silenceDeleted':
-        void this.run('Silence ended.', () => this.repo.deleteSilence(event.id));
         break;
     }
   }

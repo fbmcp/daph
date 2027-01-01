@@ -69,17 +69,16 @@ export class SseParser {
 }
 
 /**
- * Reads an event stream with fetch, so it can send an Authorization header (EventSource cannot, and
- * a token never goes into a URL). Ends when the server closes the stream or the signal aborts.
+ * Reads an event stream with a signed request, which EventSource cannot send. Ends when the server closes the stream or the
+ * signal aborts.
  */
 export async function* readSse(
-  url: string,
-  init: { token?: string | null; lastEventId?: string | null; signal: AbortSignal },
+  open: (init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>,
+  init: { lastEventId?: string | null; signal: AbortSignal },
 ): AsyncGenerator<SseMessage, string | null> {
   const headers: Record<string, string> = { Accept: 'text/event-stream' };
-  if (init.token) headers['Authorization'] = `Bearer ${init.token}`;
   if (init.lastEventId) headers['Last-Event-ID'] = init.lastEventId;
-  const response = await fetch(url, { headers, signal: init.signal, cache: 'no-store' });
+  const response = await open({ headers, signal: init.signal });
   if (!response.ok || !response.body) {
     throw new SseError(response.status);
   }

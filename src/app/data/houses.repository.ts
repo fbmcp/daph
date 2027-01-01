@@ -8,17 +8,23 @@ import {
   checkChannel,
   closeChannel,
   createBooking,
+  createFact,
   createHouse,
   createLedgerEntry,
   createMaintenance,
   createTenancy,
   deleteBooking,
+  deleteFact,
+  deleteGuest,
   deleteHouse,
   deleteLedgerEntry,
   deleteMaintenance,
   deleteTenancy,
+  deleteTenant,
   discardReviewReply,
   getCalendar,
+  getGuestCopy,
+  getTenantCopy,
   getChannel,
   getHouse,
   getHouseSummary,
@@ -26,11 +32,17 @@ import {
   getPortfolioSummary,
   getReviewSummary,
   getBookingContact,
+  getTenancyContact,
+  setBookingOtherPerson,
+  setBookingSamePerson,
+  setTenancyOtherPerson,
+  setTenancySamePerson,
   linkChannelAccount,
   listAllLedger,
   listAllMaintenance,
   listAllTenancies,
   listBookings,
+  listFacts,
   listHouses,
   listLedger,
   listMaintenance,
@@ -46,21 +58,24 @@ import {
   setPrices,
   setReviewTopics,
   updateBooking,
+  updateFact,
   updateHouse,
   updateLedgerEntry,
   updateMaintenance,
   updateTenancy,
 } from '../crud-api/generated/functions';
 import { ALL_ROWS, firstRows, Page } from './pages';
-import { httpStatus, problemText } from './problem';
+import { httpStatus, problemText, tooMuch } from './problem';
 import { RequestCache } from './request-cache';
 import type {
   Booking,
-  BookingContact,
   BookingInput,
   CalendarHouse,
-  CurrencyMoney,
+  FactInput,
+  GuestCopy,
   House,
+  HouseFact,
+  HouseFacts,
   HouseInput,
   LedgerEntry,
   LedgerInput,
@@ -69,16 +84,14 @@ import type {
   MaintenanceTask,
   Night,
   Person,
-  PlatformAnswer,
-  PlatformStatus,
-  PortfolioSummary,
+  StayContact,
   PricesInput,
   Tenancy,
   TenancyInput,
-  Review,
-  ReviewFilter,
-  ReviewSummary,
 } from './models/houses';
+import type { PlatformAnswer, PlatformStatus } from './models/platforms';
+import type { CurrencyMoney, PortfolioSummary } from './models/portfolio';
+import type { Review, ReviewFilter, ReviewSummary } from './models/reviews';
 
 const SUMMARY = 'houses:summary';
 
@@ -141,9 +154,41 @@ export class HousesRepository {
     return items;
   }
 
-  /** Read only when a booking is opened, so lists never carry a guest's contact details. */
-  bookingContact(houseId: string, id: string): Promise<BookingContact> {
-    return this.api.invoke(getBookingContact, { houseId, id });
+  /** Read only when a stay is opened, so lists never carry anyone's contact details. */
+  contact({ kind, houseId, id }: StayRef): Promise<StayContact> {
+    return this.api.invoke(kind === 'booking' ? getBookingContact : getTenancyContact, {
+      houseId,
+      id,
+    });
+  }
+
+  /** Whoever stays is the person of another stay too. */
+  samePerson({ kind, houseId, id }: StayRef, stayId: string): Promise<StayContact> {
+    return this.api.invoke(kind === 'booking' ? setBookingSamePerson : setTenancySamePerson, {
+      houseId,
+      id,
+      body: { stayId },
+    });
+  }
+
+  /** Whoever stays is not the person of the other stays. */
+  otherPerson({ kind, houseId, id }: StayRef): Promise<StayContact> {
+    return this.api.invoke(kind === 'booking' ? setBookingOtherPerson : setTenancyOtherPerson, {
+      houseId,
+      id,
+    });
+  }
+
+  /** Everything kept about whoever stays, in all their stays. */
+  guestCopy({ kind, houseId, id }: StayRef): Promise<GuestCopy> {
+    return this.api.invoke(kind === 'booking' ? getGuestCopy : getTenantCopy, { houseId, id });
+  }
+
+  /** Takes the person out of all their stays. The nights and the money stay. */
+  deleteGuest({ kind, houseId, id }: StayRef): Promise<void> {
+    return this.write(() =>
+      this.api.invoke(kind === 'booking' ? deleteGuest : deleteTenant, { houseId, id }),
+    );
   }
 
   saveBooking(houseId: string, id: string | null, body: BookingInput): Promise<Booking> {
@@ -229,6 +274,21 @@ export class HousesRepository {
 
   deleteLedgerEntry(houseId: string, id: string): Promise<void> {
     return this.write(() => this.api.invoke(deleteLedgerEntry, { houseId, id }));
+  }
+
+  /** What the owner wrote for guests and tenants, the oldest first. */
+  facts(houseId: string): Promise<HouseFacts> {
+    return this.api.invoke(listFacts, { houseId });
+  }
+
+  saveFact(houseId: string, id: string | null, body: FactInput): Promise<HouseFact> {
+    return id
+      ? this.api.invoke(updateFact, { houseId, id, body })
+      : this.api.invoke(createFact, { houseId, body });
+  }
+
+  deleteFact(houseId: string, id: string): Promise<void> {
+    return this.api.invoke(deleteFact, { houseId, id });
   }
 
   /** Who holds the nights of every active house; `to` is not included. */
@@ -332,10 +392,19 @@ export class HousesRepository {
   }
 }
 
+/** One booking or tenancy. */
+export interface StayRef {
+  kind: 'booking' | 'tenancy';
+  houseId: string;
+  id: string;
+}
+
 /** What to tell the user when a houses call failed. */
 export function houseProblem(e: unknown, fallback: string): string {
   const status = httpStatus(e);
   const body = (e as { error?: unknown } | null)?.error;
+  const wait = tooMuch(e);
+  if (wait) return wait;
   if (status === 409 && typeof body === 'string' && body) return body;
   if (status === 400) return problemText(e);
   if (status === 404) return 'This house no longer exists, or it is not yours.';

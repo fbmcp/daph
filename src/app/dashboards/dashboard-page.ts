@@ -22,7 +22,7 @@ import { AiChat, KeepEvent } from '../ai/ai-chat';
 import { AssistService } from '../ai/assist';
 import { PORTAL_CONFIG } from '../core/config';
 import { kioskParams, Kiosk, nextDashboard } from '../core/kiosk';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { asView } from '../core/workflow-views';
 import type { DashboardDto, DashboardTile, TileSpec } from '../data/dashboard-types';
 import { parseWorkflows } from '../graphs/view';
@@ -313,7 +313,7 @@ const SLOT_SPAN = Math.ceil((220 + GRID_GAP) / ROW_PX);
               (expand)="bloc.add({ type: 'tileExpanded', id: t.id })"
               (edit)="bloc.add({ type: 'editFormShown', tile: t })"
               (ask)="askAbout(v.tile)"
-              [saveable]="!kiosk.active() && me.canChangeWorkflows() && savable(t.spec)"
+              [saveable]="!kiosk.active() && access.may('workflows.manage') && savable(t.spec)"
               (saveView)="bloc.add({ type: 'savedAsView', spec: t.spec })"
             >
               <div
@@ -791,7 +791,7 @@ export class DashboardPage implements OnChanges {
   /** Whether an assistant is configured: the chat and "Ask" show only then. Never in TV mode. */
   private readonly assist = inject(AssistService);
   protected readonly ai = computed(() => this.assist.available() && !this.kiosk.active());
-  protected readonly me = inject(Me);
+  protected readonly access = inject(Access);
   /** Users who are strangers to each other have no one to share with. */
   protected readonly canShare = !inject(PORTAL_CONFIG, { optional: true })?.separateUsers;
   private readonly router = inject(Router);

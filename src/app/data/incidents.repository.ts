@@ -38,7 +38,7 @@ import type {
   IncidentTimelineEntry,
   IncidentUpdateInput,
 } from './models/incidents';
-import { httpStatus, problemText } from './problem';
+import { httpStatus, problemText, tooMuch } from './problem';
 import { RequestCache } from './request-cache';
 
 const CONFIG_PREFIX = 'incidents:config:';
@@ -154,6 +154,8 @@ export class IncidentsRepository {
 /** Human-readable error message when an incident management call fails. */
 export function incidentProblem(e: unknown, fallback: string): string {
   const status = httpStatus(e);
+  const wait = tooMuch(e);
+  if (wait) return wait;
   if (status === 412 || status === 409) {
     return 'Someone else updated this incident. Reload and try again.';
   }

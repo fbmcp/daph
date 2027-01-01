@@ -3,7 +3,7 @@
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { MarketPageBloc } from './market-page.bloc';
 
 /** Market in a portal for own houses (`/market`): goes on to a city, and says so when there is none yet. */
@@ -23,8 +23,10 @@ import { MarketPageBloc } from './market-page.bloc';
     } @else if (bloc.empty()) {
       <h1>Market</h1>
       <p class="muted">There are no market prices yet.</p>
-      @if (me.canChangeWorkflows()) {
-        <a class="btn primary small" routerLink="/settings/workflows/new">Add a data source</a>
+      @if (access.opens('/administration/workflows/new')) {
+        <a class="btn primary small" routerLink="/administration/workflows/new"
+          >Add a data source</a
+        >
       }
     } @else {
       <div class="skeleton" style="height: 280px"></div>
@@ -33,5 +35,5 @@ import { MarketPageBloc } from './market-page.bloc';
 })
 export class MarketPage {
   protected readonly bloc = inject(MarketPageBloc);
-  protected readonly me = inject(Me);
+  protected readonly access = inject(Access);
 }

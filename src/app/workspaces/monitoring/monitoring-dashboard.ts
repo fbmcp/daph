@@ -3,7 +3,6 @@
 
 import { ChangeDetectionStrategy, Component, inject, input, OnChanges } from '@angular/core';
 import { TimeChart } from '../../charts/time-chart';
-import { AssistService } from '../../ai/assist';
 import { plural } from '../../core/dataset';
 import { RowDrawer } from '../../graphs/row-drawer';
 import { LookButton } from '../../look/look-button';
@@ -94,9 +93,7 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
       <app-power-query-bar
         [value]="bloc.powerQueryValue()"
         [fields]="bloc.powerQueryFields()"
-        [aiEnabled]="ai()"
         (submitted)="bloc.add({ type: 'powerQuerySubmitted', raw: $event })"
-        (nlAsk)="bloc.add({ type: 'powerQueryNlAsked', question: $event })"
       />
     </div>
 
@@ -111,18 +108,8 @@ import { BreakdownTab, MonitoringBloc } from './monitoring.bloc';
         [headline]="bloc.verdict().headline"
         [sub]="bloc.verdict().sub"
       />
-      @if (ai() || bloc.canOpenIncident() || bloc.activeScopeIncident()) {
+      @if (bloc.canOpenIncident() || bloc.activeScopeIncident()) {
         <div class="verdict-actions">
-          @if (ai()) {
-            <button
-              type="button"
-              class="btn ghost small explain-verdict"
-              title="Ask the assistant what is behind this"
-              (click)="bloc.add({ type: 'explainPressed' })"
-            >
-              ✦ Explain this
-            </button>
-          }
           @if (bloc.activeScopeIncident(); as inc) {
             <button
               type="button"
@@ -641,8 +628,6 @@ export class MonitoringDashboard implements OnChanges {
   };
 
   readonly workspace = input.required<WorkspaceDef>();
-  /** Whether the assistant can be asked: then the verdict has "Explain this". */
-  protected readonly ai = inject(AssistService).available;
   readonly config = input<Partial<MonitoringConfig>>({});
 
   ngOnChanges(): void {

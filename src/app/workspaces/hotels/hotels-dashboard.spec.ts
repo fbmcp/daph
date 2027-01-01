@@ -6,14 +6,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowDto } from '../../api/generated/models';
-import { AssistService } from '../../ai/assist';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { RecordsRepository } from '../../data/records.repository';
 import { RulesRepository } from '../../data/rules.repository';
 import { WorkflowsRepository } from '../../data/workflows.repository';
 import type { AnalyticsQuery, AnalyticsResult } from '../../data/query';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
-import { Me } from '../../core/me';
+import { accessOf } from '../../testing/access';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 
 const dto = {
@@ -82,9 +81,8 @@ describe('HotelsDashboard', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: AssistService, useValue: { available: signal(true) } },
         { provide: DrillContext, useValue: drill },
-        { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
+        accessOf('viewer'),
         { provide: AnalyticsRepository, useValue: { query: async (q: AnalyticsQuery) => ask(q) } },
         { provide: RecordsRepository, useValue: { rows: async () => page } },
         { provide: RulesRepository, useValue: { rules: async () => [] } },

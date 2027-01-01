@@ -6,16 +6,16 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { OidcSecurityService } from 'angular-auth-oidc-client';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistService } from './ai/assist';
 import { App } from './app';
+import { AssignedStore } from './assigned/assigned-store';
 import { AuthState } from './core/auth';
+import { Session } from './core/session';
 import { PORTAL_CONFIG, parseConfig } from './core/config';
 import { Kiosk } from './core/kiosk';
 import { ActiveRunsService } from './core/active-runs';
-import { LiveService } from './core/live';
-import { Me } from './core/me';
+import { accessOf, Kind } from './testing/access';
 import { ThemeService } from './core/theme';
 import { UsageTracker } from './core/usage';
 import { LicenseService } from './license/license.service';
@@ -25,22 +25,35 @@ import { WorkspaceStore } from './workspaces/shared/workspace-store';
 @Component({ template: '' })
 class Blank {}
 
-function shell(crudUrl: string, asks = false) {
+const startRuns = vi.fn();
+
+interface Who {
+  kind?: Kind;
+  helps?: boolean;
+  news?: number;
+}
+
+const store = ({ helps = false, news = 0 }: Who = {}) => ({
+  provide: AssignedStore,
+  useValue: { helps: signal(helps), unseen: signal(news) },
+});
+
+function shell(crudUrl: string, messagesUrl = '', who: Who = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
-      { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl }) },
+      {
+        provide: PORTAL_CONFIG,
+        useValue: parseConfig({
+          crudUrl,
+          messagesUrl,
+          accountsUrl: crudUrl && '/gateway/accounts',
+        }),
+      },
       { provide: Kiosk, useValue: { active: signal(false) } },
       { provide: ThemeService, useValue: { choice: signal('system'), set: vi.fn() } },
-      {
-        provide: Me,
-        useValue: {
-          known: signal(true),
-          userName: signal('ada.lovelace'),
-          isAdmin: signal(true),
-          canChangeWorkflows: signal(true),
-        },
-      },
+      accessOf(who.kind ?? 'admin'),
+      store(who),
       {
         provide: WorkspaceStore,
         useValue: {
@@ -49,19 +62,10 @@ function shell(crudUrl: string, asks = false) {
           ]),
         },
       },
-      {
-        provide: AssistService,
-        useValue: {
-          available: signal(asks),
-          houses: signal(asks),
-          configured: asks,
-          check: async () => {},
-        },
-      },
-      { provide: LiveService, useValue: { start: () => {} } },
+      { provide: AssistService, useValue: { configured: false } },
       {
         provide: ActiveRunsService,
-        useValue: { runs: signal([{ workflowId: 'sales' }]), start: () => {} },
+        useValue: { runs: signal([{ workflowId: 'sales' }]), watch: startRuns },
       },
       { provide: SandboxService, useValue: { check: async () => {}, visible: signal(false) } },
       { provide: UsageTracker, useValue: { start: () => {} } },
@@ -74,7 +78,7 @@ function shell(crudUrl: string, asks = false) {
           loadServer: async () => {},
         },
       },
-      { provide: OidcSecurityService, useValue: {} },
+      { provide: Session, useValue: { signOutFailed: signal(false), textRefused: signal(false) } },
       { provide: AuthState, useValue: { signedIn: signal(true) } },
     ],
   });
@@ -87,10 +91,18 @@ describe('the menu', () => {
     [...el.querySelectorAll('header nav a')].map((a) => a.getAttribute('href'));
 
   it('is about the houses, with the market apart and no word on how data gets in', async () => {
-    const { fixture, el } = shell('https://houses.test');
+    const { fixture, el } = shell('/gateway/houses');
     await fixture.whenStable();
-    expect(links(el)).toEqual(['/home', '/houses', '/calendar', '/money', '/tasks', '/reviews']);
+    expect(links(el)).toEqual([
+      '/home',
+      '/houses',
+      '/calendar',
+      '/financials',
+      '/tasks',
+      '/reviews',
+    ]);
     expect(el.querySelector('.ingest')).toBeNull();
+    expect(startRuns).not.toHaveBeenCalled();
     const market = el.querySelector<HTMLAnchorElement>('header a.market')!;
     expect(market.getAttribute('href')).toBe('/market');
     expect(market.classList).not.toContain('active');
@@ -98,6 +110,32 @@ describe('the menu', () => {
     await fixture.whenStable();
     expect(market.classList).toContain('active');
     expect(el.querySelector('header')!.textContent).not.toMatch(/workspace|workflow|ingestion/i);
+  });
+
+  it('has Messages only where guests write to the owner here', async () => {
+    const names = async (messagesUrl: string) => {
+      TestBed.resetTestingModule();
+      const { fixture, el } = shell('/gateway/houses', messagesUrl);
+      await fixture.whenStable();
+      return links(el);
+    };
+    expect(await names('')).not.toContain('/messages');
+    expect(await names('/gateway/messages')).toContain('/messages');
+  });
+
+  it('has My work for those who help, and nothing of an owner for those who only help', async () => {
+    const both = shell('/gateway/houses', '', { kind: 'customer', helps: true, news: 2 });
+    await both.fixture.whenStable();
+    expect(links(both.el)).toContain('/tasks');
+    expect(links(both.el).at(-1)).toBe('/assigned');
+    expect(both.el.querySelector('.news')!.textContent).toBe('2');
+
+    TestBed.resetTestingModule();
+    const { fixture, el } = shell('/gateway/houses', '/gateway/messages', { kind: 'member' });
+    await fixture.whenStable();
+    expect(links(el)).toEqual(['/assigned', '/houses']);
+    expect(el.querySelector('header a.market')).toBeNull();
+    expect(el.querySelector('.news')).toBeNull();
   });
 
   it('stays as it was without own houses', async () => {
@@ -108,69 +146,26 @@ describe('the menu', () => {
   });
 });
 
-describe('Ask', () => {
-  const button = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header .ask');
-
-  it('is on the pages of the houses, and the market keeps its own', async () => {
-    const { fixture, el } = shell('https://houses.test', true);
-    await TestBed.inject(Router).navigateByUrl('/money');
-    await fixture.whenStable();
-    expect(button(el)!.getAttribute('aria-pressed')).toBe('false');
-    for (const url of ['/w/dubai', '/dashboards', '/settings']) {
-      await TestBed.inject(Router).navigateByUrl(url);
-      await fixture.whenStable();
-      expect(button(el)).toBeNull();
-    }
-  });
-
-  it('is not there while the assistant is off, or without own houses', async () => {
-    const off = shell('https://houses.test');
-    await off.fixture.whenStable();
-    expect(button(off.el)).toBeNull();
-    TestBed.resetTestingModule();
-    const other = shell('', true);
-    await other.fixture.whenStable();
-    expect(button(other.el)).toBeNull();
-  });
-});
-
 describe('app shell', () => {
   it('starts what runs with the app once signed in, opens and closes the account menu, and signs out', async () => {
     const started: string[] = [];
-    const logoff = vi.fn(() => ({ subscribe() {} }));
+    const signOut = vi.fn(async () => true);
     const runs = signal<{ workflowId: string }[]>([]);
     const signedIn = signal(false);
     const theme = { choice: signal('system'), set: vi.fn() };
-    sessionStorage.setItem('daph.chat', 'kept');
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Blank }]),
         { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
         { provide: Kiosk, useValue: { active: signal(false) } },
         { provide: ThemeService, useValue: theme },
-        {
-          provide: Me,
-          useValue: {
-            known: signal(true),
-            userName: signal('ada.lovelace'),
-            isAdmin: signal(false),
-            canChangeWorkflows: signal(false),
-          },
-        },
+        accessOf('viewer'),
+        store(),
         { provide: WorkspaceStore, useValue: { workspaces: signal([]) } },
-        {
-          provide: AssistService,
-          useValue: {
-            available: signal(false),
-            houses: signal(false),
-            configured: false,
-            check: async () => started.push('assist'),
-          },
-        },
-        { provide: LiveService, useValue: { start: () => started.push('live') } },
+        { provide: AssistService, useValue: { configured: false } },
         {
           provide: ActiveRunsService,
-          useValue: { runs, start: () => started.push('activeRuns') },
+          useValue: { runs, watch: () => started.push('activeRuns') },
         },
         { provide: SandboxService, useValue: { check: async () => started.push('sandbox') } },
         { provide: UsageTracker, useValue: { start: () => started.push('usage') } },
@@ -183,20 +178,23 @@ describe('app shell', () => {
             loadServer: async () => {},
           },
         },
-        { provide: OidcSecurityService, useValue: { logoff } },
+        {
+          provide: Session,
+          useValue: { signOut, signOutFailed: signal(false), textRefused: signal(false) },
+        },
         { provide: AuthState, useValue: { signedIn } },
       ],
     });
     const fixture = TestBed.createComponent(App);
     const el = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
-    // Signed out: the guard is on its way to Keycloak, so no header and none of the app's own reads.
+    // Signed out: the guard is on its way to the sign-in page, so no header and none of the app's own reads.
     expect(el.querySelector('header')).toBeNull();
     expect(started.filter((s) => s !== 'usage')).toEqual([]);
 
     signedIn.set(true);
     await fixture.whenStable();
-    expect(started.sort()).toEqual(['activeRuns', 'assist', 'live', 'sandbox', 'usage']);
+    expect(started.sort()).toEqual(['activeRuns', 'sandbox', 'usage']);
 
     expect(el.querySelector('.ingest')).toBeNull();
     runs.set([{ workflowId: 'errors' }]);
@@ -224,7 +222,6 @@ describe('app shell', () => {
     menuButton('Dark').click();
     expect(theme.set).toHaveBeenCalledWith('dark');
     menuButton('Sign out').click();
-    expect(logoff).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem('daph.chat')).toBeNull();
+    expect(signOut).toHaveBeenCalledOnce();
   });
 });

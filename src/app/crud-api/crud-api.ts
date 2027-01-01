@@ -22,8 +22,7 @@ export type CrudApiFnRequired<P, R> = (
 ) => Observable<StrictHttpResponse<R>>;
 
 /**
- * Calls fbmcp-crud's real-estate API (`crudUrl`) with the generated functions. The sign-in interceptor adds the
- * user's token, because `crudUrl/api/` is one of its secure routes (app.config.ts).
+ * Calls fbmcp-crud's real-estate API (`crudUrl`, a path of the gateway) with the generated functions.
  */
 @Injectable({ providedIn: 'root' })
 export class CrudApi {

@@ -3,10 +3,12 @@
 
 import { BookingChannel } from '../models/booking-channel';
 import { BookingStatus } from '../models/booking-status';
+import { StayContactInput } from '../models/stay-contact-input';
 export interface BookingInput {
   channel: BookingChannel;
   checkIn: string;
   checkOut: string;
+  contact?: (null | StayContactInput);
   fees: number;
   grossAmount: number;
   guestName: string;

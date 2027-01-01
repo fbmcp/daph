@@ -10,7 +10,7 @@ import { workState } from '../runs/status';
 /**
  * What the Overview calls "needs attention". Every signal compares the
  * last 24 hours with the usual day: the average of the BASELINE_DAYS whole UTC days before today.
- * The values below are the defaults; operators change them for everyone in Settings › Detection (overview/detection.ts),
+ * The values below are the defaults; admins change them for everyone in Administration › Detection (overview/detection.ts),
  * and fbmcp-c answers with its own copy of these defaults.
  */
 export const BASELINE_DAYS = 14;
@@ -129,7 +129,7 @@ export function thresholdOverrides(overrides: object | null | undefined): Partia
 }
 
 /**
- * The one order thresholds come from: the defaults above, the portal-wide settings (`base`, from Settings › Detection),
+ * The one order thresholds come from: the defaults above, the portal-wide settings (`base`, from Administration › Detection),
  * then the workflow's own, then what the component showing them is configured with.
  */
 export function resolveThresholds(
@@ -380,7 +380,7 @@ export function runSignals(work: readonly WorkItem[], now: number): AttentionIte
         why: `workflows ${wfs.join(', ')}`,
         short: `${failed.length} runs failed`,
         score: RUN_SCORE,
-        link: { path: ['/settings/runs'] },
+        link: { path: ['/runs'] },
       },
     ];
   }
@@ -390,7 +390,7 @@ export function runSignals(work: readonly WorkItem[], now: number): AttentionIte
     why: `finished ${ago(w.finishedAt, now)}${w.claimedBy ? ` on ${w.claimedBy}` : ''}`,
     short: `run ${workState(w).label.toLowerCase()}`,
     score: RUN_SCORE,
-    link: { path: ['/settings/runs', w.workId] },
+    link: { path: ['/runs', w.workId] },
   }));
 }
 
@@ -416,7 +416,7 @@ export function agentSignals(
           : 'their workflows get no new data',
       short: off.length === 1 ? `${names[0]} offline` : `${off.length} agents offline`,
       score: AGENT_SCORE,
-      link: { path: ['/settings/agents'] },
+      link: { path: ['/administration/agents'] },
     },
   ];
 }

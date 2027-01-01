@@ -9,17 +9,13 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
-import { Me } from '../core/me';
+import { parseConfig, PORTAL_CONFIG } from '../core/config';
+import { accessOf } from '../testing/access';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
-import type {
-  CalendarHouse,
-  CalendarStay,
-  HouseFigures,
-  PortfolioSummary,
-  Tenancy,
-  UpcomingItem,
-} from '../data/models/houses';
+import type { CalendarHouse, CalendarStay, Tenancy } from '../data/models/houses';
+import type { HouseFigures, PortfolioSummary, UpcomingItem } from '../data/models/portfolio';
+import { MessagesApi } from '../messages-api/messages-api';
 import { homeFigures, homeRents, houseNow, needLink, needQuery, needs, nextWeek } from './home';
 import { HousesHome } from './houses-home';
 
@@ -236,7 +232,7 @@ describe('what Home says', () => {
 
 type Answer = (params: Record<string, string>) => unknown;
 
-async function open(answers: [unknown, Answer][]) {
+async function open(answers: [unknown, Answer][], messages?: () => Promise<unknown>) {
   const table = new Map(answers);
   const invoke = vi.fn(async (fn: unknown, params: Record<string, string> = {}) => {
     const answer = table.get(fn);
@@ -247,7 +243,19 @@ async function open(answers: [unknown, Answer][]) {
     providers: [
       provideRouter([]),
       { provide: CrudApi, useValue: { invoke, configured: true } },
-      { provide: Me, useValue: { userName: signal('ada.lovelace') } },
+      accessOf('viewer'),
+      ...(messages
+        ? [
+            {
+              provide: PORTAL_CONFIG,
+              useValue: parseConfig({
+                crudUrl: '/gateway/houses',
+                messagesUrl: '/gateway/messages',
+              }),
+            },
+            { provide: MessagesApi, useValue: { invoke: messages } },
+          ]
+        : []),
     ],
   });
   const fixture = TestBed.createComponent(HousesHome);
@@ -263,6 +271,20 @@ async function open(answers: [unknown, Answer][]) {
 }
 
 describe('Home for own houses', () => {
+  it('puts guests who wait for an answer first, and does without them when they cannot be read', async () => {
+    const answers: [unknown, Answer][] = [[crud.getPortfolioSummary, () => summary()]];
+    const { el } = await open(answers, async () => ({ on: true, waiting: 2, total: 5 }));
+    const first = el.querySelector('.needs li')!;
+    expect(first.textContent).toContain('2 guests wait for your answers');
+    expect(first.querySelector('a')!.getAttribute('href')).toBe('/messages?show=waiting');
+    TestBed.resetTestingModule();
+    const without = await open(answers, async () => {
+      throw new HttpErrorResponse({ status: 0 });
+    });
+    expect(without.el.querySelector('h1')).not.toBeNull();
+    expect(without.el.textContent).not.toContain('wait for your answers');
+  });
+
   it('shows what needs the user, the money of every currency and who is in each house', async () => {
     const eur = summary({
       currencies: ['EUR', 'AED'],

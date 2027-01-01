@@ -31,7 +31,7 @@ export type { FleetHealthState, FleetTerminalCard };
 
 /** The Monitoring dashboard's tunable values. */
 export interface MonitoringConfig {
-  /** The portal-wide thresholds (Settings › Detection): under each workflow's own. */
+  /** The portal-wide thresholds (Administration › Detection): under each workflow's own. */
   baseThresholds: Thresholds;
   /** Wins over each workflow's own attention thresholds. */
   thresholds: Partial<Thresholds>;

@@ -5,7 +5,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import type { Params } from '@angular/router';
 import { Bloc } from '../core/bloc/bloc';
 import { datasetOf, isDated } from '../core/dataset';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { encodeQueryFilters } from '../graphs/query-model';
 import { draftFromLook } from '../rules/rule-draft';
 import { RuleEditor } from '../rules/rule-editor';
@@ -36,7 +36,7 @@ export class LookPanelBloc extends Bloc<LookPanelEvent, LookPanelState> {
   private readonly closer = inject(LookCloser);
   private readonly drill = inject(DrillContext);
   private readonly ruleEditor = inject(RuleEditor);
-  private readonly me = inject(Me);
+  private readonly access = inject(Access);
 
   readonly dtos = computed(() => this.state().workspace?.workflows.map((w) => w.dto) ?? []);
   /** The open look, with only workflows this workspace has. */
@@ -59,7 +59,8 @@ export class LookPanelBloc extends Bloc<LookPanelEvent, LookPanelState> {
 
   /** The question can become a rule: one kind of data, with times, and someone who may add rules. */
   readonly canRule = computed(
-    () => this.me.canChangeWorkflows() && this.dated() && this.look()?.workflows.length === 1,
+    () =>
+      this.access.may('workflows.manage') && this.dated() && this.look()?.workflows.length === 1,
   );
 
   readonly picked = computed(() => this.look()?.workflows.join(',') ?? '');

@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { Router } from '@angular/router';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { WorkflowGroupStore } from '../core/workflow-group-store';
 import { WorkflowViews } from '../core/workflow-views';
 import { DashboardStore } from '../dashboards/dashboard-store';
@@ -136,14 +136,11 @@ describe('pin button', () => {
 describe('save-view button', () => {
   it('saves the one chart at once, and shows why a save failed', async () => {
     const change = vi.fn(async (): Promise<number> => {
-      throw new Error('Saving views needs the operator role.');
+      throw new Error('Only admins can save views.');
     });
     const { el, click } = await open(
       SaveView,
-      [
-        { provide: WorkflowViews, useValue: { change } },
-        { provide: Me, useValue: { canChangeWorkflows: () => true } },
-      ],
+      [{ provide: WorkflowViews, useValue: { change } }, accessOf('admin')],
       {
         options: [
           { label: 'Rows', spec: { kind: 'query', title: 'Rows', workflow: 'a', chart: 'bar' } },
@@ -152,7 +149,7 @@ describe('save-view button', () => {
     );
     await click('Save to workflow');
     expect(change).toHaveBeenCalledOnce();
-    expect(el.textContent).toContain('operator role');
+    expect(el.textContent).toContain('Only admins can save views');
   });
 });
 
@@ -167,7 +164,9 @@ describe('license banner', () => {
     };
     const { fixture, el } = await open(LicenseBanner, [
       { provide: LicenseService, useValue: licenses },
+      accessOf('operator'),
     ]);
+    expect(el.querySelector('a')).toBeNull();
     el.querySelector<HTMLButtonElement>('button')!.click();
     await settle(fixture);
     expect(el.querySelector('button')).toBeNull();
@@ -180,7 +179,7 @@ describe('license banner', () => {
 describe('workspace switcher', () => {
   it('opens its menu and goes to the picked workspace', async () => {
     const workspace = { slug: 'atm', title: 'ATM', preset: 'monitoring', workflows: [] };
-    const { fixture, el } = await open(WorkspaceSwitcher, [], {
+    const { fixture, el } = await open(WorkspaceSwitcher, [accessOf('viewer')], {
       workspaces: [workspace],
       activeSlug: null,
     });

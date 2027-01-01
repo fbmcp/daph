@@ -7,7 +7,7 @@ import { DEFAULT_DETECTION, detectionOf, thresholdsIn } from '../overview/detect
 import { AuthState } from './auth';
 
 /**
- * The portal-wide detection settings every page reads: fbmcp-c's defaults with what operators changed on top. Until they
+ * The portal-wide detection settings every page reads: fbmcp-c's defaults with what admins changed on top. Until they
  * arrive (or when they cannot be read) the pages use the built-in defaults, which are fbmcp-c's.
  */
 @Injectable({ providedIn: 'root' })

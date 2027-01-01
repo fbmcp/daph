@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, effect, inject, Injectable } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import { Access } from '../core/access';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
-import { seesInstallation } from '../core/me';
 import { LicenseService } from './license.service';
 import { licenseWarnings } from './status';
 
@@ -25,9 +25,11 @@ export class LicenseBannerBloc extends Bloc<BannerEvent, BannerState> {
 
   readonly dismissed = computed(() => this.state().dismissed);
   /** A customer of the installation has no licence of their own to look after. */
-  private readonly shown = seesInstallation();
+  private readonly access = inject(Access);
+  /** Only admins can change a licence; everyone else is only told. */
+  readonly manages = computed(() => this.access.opens('/administration/licenses'));
   readonly lines = computed(() => {
-    if (!this.shown()) return [];
+    if (!this.access.may('operations.read')) return [];
     const d = this.licenses.daph()?.check;
     return licenseWarnings(
       d
@@ -45,7 +47,9 @@ export class LicenseBannerBloc extends Bloc<BannerEvent, BannerState> {
   constructor() {
     super({ dismissed: readDismissed() });
     void this.licenses.ensureDaph();
-    void this.licenses.loadServer();
+    effect(() => {
+      if (this.access.may('operations.read')) void this.licenses.loadServer();
+    });
   }
 
   protected reduce(state: BannerState, _event: BannerEvent): BannerState {

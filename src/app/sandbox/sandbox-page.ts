@@ -45,9 +45,7 @@ import { cap, WORDS } from '../core/words';
       </div>
     </div>
 
-    @if (sandbox.permitted() === false) {
-      <div class="error-box note">This is for operators. Your role cannot run it.</div>
-    } @else if (sandbox.statusFailed()) {
+    @if (sandbox.statusFailed()) {
       <div class="error-box note">The server did not say whether this can run.</div>
     } @else if (sandbox.status(); as st) {
       @if (!st.available) {
@@ -61,7 +59,7 @@ import { cap, WORDS } from '../core/words';
       <div class="note fade-in" [class.error-box]="m.kind === 'error'" [class.ok]="m.kind === 'ok'">
         {{ m.text }}
         @if (m.link) {
-          <a [routerLink]="m.link">Open it in Settings</a>
+          <a [routerLink]="m.link">Open it</a>
         }
       </div>
     }

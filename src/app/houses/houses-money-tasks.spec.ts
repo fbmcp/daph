@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// The Money and Tasks pages of all houses: the pure models, and the pages drawn with their real BLoCs and repository
+// The Financials and Tasks pages of all houses: the pure models, and the pages drawn with their real BLoCs and repository
 // against a fake fbmcp-crud.
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -9,15 +9,11 @@ import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
+import { parseConfig, PORTAL_CONFIG } from '../core/config';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
-import type {
-  CurrencyMoney,
-  HouseFigures,
-  LedgerEntry,
-  MaintenanceTask,
-  Tenancy,
-} from '../data/models/houses';
+import type { LedgerEntry, MaintenanceTask, Tenancy } from '../data/models/houses';
+import type { CurrencyMoney, HouseFigures } from '../data/models/portfolio';
 import { LookCloser } from '../look/look-closer';
 import { HousesMoney } from './houses-money';
 import { HousesTasks } from './houses-tasks';
@@ -46,6 +42,7 @@ const task = (over: Partial<MaintenanceTask> = {}): MaintenanceTask => ({
   recurrence: 'none',
   notes: null,
   overdue: true,
+  addedBy: null,
   createdAt: '',
   updatedAt: '',
   ...over,
@@ -147,7 +144,7 @@ describe('what Tasks says', () => {
   });
 });
 
-describe('what Money says', () => {
+describe('what Financials says', () => {
   it('has periods of whole months', () => {
     expect(periodRange('month', '2026-12-25')).toEqual({ from: '2026-12-01', to: '2027-01-01' });
     expect(periodRange('year', TODAY)).toEqual({ from: '2026-01-01', to: '2026-04-01' });
@@ -222,6 +219,7 @@ async function open<T>(page: Type<T>, answers: [unknown, Answer][], houses = [fl
     providers: [
       provideRouter([]),
       { provide: CrudApi, useValue: { invoke, configured: true } },
+      { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: '/gateway/houses' }) },
       { provide: LookCloser, useValue: { open: () => {} } },
     ],
   });
@@ -314,7 +312,7 @@ describe('the Tasks page', () => {
   });
 });
 
-describe('the Money page', () => {
+describe('the Financials page', () => {
   const answers = (): [unknown, Answer][] => [
     [crud.listAllTenancies, () => [tenancy()]],
     [

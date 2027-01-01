@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { HeadlessSettingsBloc } from './headless-settings.bloc';
 
 /**
- * Settings > Headless access (admin only): lists Keycloak service accounts from fbmcp-a and provides
+ * Administration > Headless access (admin only): lists Keycloak service accounts from fbmcp-a and provides
  * ready-to-copy snippets for headless monitoring (REST, SSE, Prometheus, and MCP).
  */
 @Component({
@@ -97,82 +97,86 @@ import { HeadlessSettingsBloc } from './headless-settings.bloc';
           <pre><code>{{ bloc.tokenCurl() }}</code></pre>
         </div>
 
-        <div class="snippet">
-          <div class="snippet-head">
-            <strong>2. Read server-evaluated Monitoring status &amp; verdict</strong>
-            <button
-              type="button"
-              class="btn ghost small"
-              (click)="bloc.copy('status', bloc.statusCurl())"
-            >
-              {{ bloc.copiedKey() === 'status' ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-          <pre><code>{{ bloc.statusCurl() }}</code></pre>
-        </div>
-
-        <div class="snippet">
-          <div class="snippet-head">
-            <strong>3. Prometheus scrape config (<code>/api/v1/monitoring/metrics</code>)</strong>
-            <button
-              type="button"
-              class="btn ghost small"
-              (click)="bloc.copy('prom', bloc.metricsSnippet())"
-            >
-              {{ bloc.copiedKey() === 'prom' ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-          <pre><code>{{ bloc.metricsSnippet() }}</code></pre>
-        </div>
-
-        <div class="kv-grid">
-          <div class="kv">
-            <span class="kv-label">Live alerts SSE stream</span>
-            <code>{{ bloc.alertsStreamUrl() }}</code>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h3>Per-vertical MCP endpoints</h3>
-      <p class="hint">
-        Dedicated Streamable HTTP MCP servers per vertical (composing analytics and
-        <code>fbmcp-crud</code> tools), authenticated with the same Keycloak bearer token.
-      </p>
-      <div class="snippets">
-        @for (v of bloc.mcpVerticals(); track v.preset) {
+        @if (bloc.monitoring) {
           <div class="snippet">
             <div class="snippet-head">
-              <div>
-                <strong>{{ v.title }} MCP</strong>
-                <span class="role-chip">{{ v.endpoint }}</span>
-                @if (v.crudEnabled) {
-                  <span class="pill ok">Analytics + CRUD</span>
-                }
-              </div>
-              <div class="copy-group">
-                <button
-                  type="button"
-                  class="btn ghost small"
-                  (click)="bloc.copy('mcp-cfg-' + v.preset, v.configJson)"
-                >
-                  {{ bloc.copiedKey() === 'mcp-cfg-' + v.preset ? 'Copied' : 'Copy config' }}
-                </button>
-                <button
-                  type="button"
-                  class="btn ghost small"
-                  (click)="bloc.copy('mcp-curl-' + v.preset, v.initCurl)"
-                >
-                  {{ bloc.copiedKey() === 'mcp-curl-' + v.preset ? 'Copied' : 'Copy curl' }}
-                </button>
-              </div>
+              <strong>2. Read server-evaluated Monitoring status &amp; verdict</strong>
+              <button
+                type="button"
+                class="btn ghost small"
+                (click)="bloc.copy('status', bloc.statusCurl())"
+              >
+                {{ bloc.copiedKey() === 'status' ? 'Copied' : 'Copy' }}
+              </button>
             </div>
-            <pre><code>{{ v.configJson }}</code></pre>
+            <pre><code>{{ bloc.statusCurl() }}</code></pre>
+          </div>
+
+          <div class="snippet">
+            <div class="snippet-head">
+              <strong>3. Prometheus scrape config (<code>/api/v1/monitoring/metrics</code>)</strong>
+              <button
+                type="button"
+                class="btn ghost small"
+                (click)="bloc.copy('prom', bloc.metricsSnippet())"
+              >
+                {{ bloc.copiedKey() === 'prom' ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+            <pre><code>{{ bloc.metricsSnippet() }}</code></pre>
+          </div>
+
+          <div class="kv-grid">
+            <div class="kv">
+              <span class="kv-label">Live alerts SSE stream</span>
+              <code>{{ bloc.alertsStreamUrl() }}</code>
+            </div>
           </div>
         }
       </div>
     </section>
+
+    @if (bloc.mcpVerticals().length) {
+      <section class="panel">
+        <h3>Per-vertical MCP endpoints</h3>
+        <p class="hint">
+          Dedicated Streamable HTTP MCP servers per vertical (composing analytics and
+          <code>fbmcp-crud</code> tools), authenticated with the same Keycloak bearer token.
+        </p>
+        <div class="snippets">
+          @for (v of bloc.mcpVerticals(); track v.preset) {
+            <div class="snippet">
+              <div class="snippet-head">
+                <div>
+                  <strong>{{ v.title }} MCP</strong>
+                  <span class="role-chip">{{ v.endpoint }}</span>
+                  @if (v.crudEnabled) {
+                    <span class="pill ok">Analytics + CRUD</span>
+                  }
+                </div>
+                <div class="copy-group">
+                  <button
+                    type="button"
+                    class="btn ghost small"
+                    (click)="bloc.copy('mcp-cfg-' + v.preset, v.configJson)"
+                  >
+                    {{ bloc.copiedKey() === 'mcp-cfg-' + v.preset ? 'Copied' : 'Copy config' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn ghost small"
+                    (click)="bloc.copy('mcp-curl-' + v.preset, v.initCurl)"
+                  >
+                    {{ bloc.copiedKey() === 'mcp-curl-' + v.preset ? 'Copied' : 'Copy curl' }}
+                  </button>
+                </div>
+              </div>
+              <pre><code>{{ v.configJson }}</code></pre>
+            </div>
+          }
+        </div>
+      </section>
+    }
   `,
   styles: `
     .head {

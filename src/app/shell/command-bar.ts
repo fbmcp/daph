@@ -10,7 +10,6 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { AssistService } from '../ai/assist';
 import { CommandBarBloc } from './command-bar.bloc';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -33,7 +32,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
       </svg>
-      <span class="label">{{ ai() ? 'Search or ask' : 'Search' }}</span>
+      <span class="label">Search</span>
       <kbd>{{ mac ? '⌘' : 'Ctrl' }} K</kbd>
     </button>
   `,
@@ -87,8 +86,6 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 })
 export class CommandTrigger {
   protected readonly bloc = inject(CommandBarBloc);
-  private readonly assist = inject(AssistService);
-  protected readonly ai = computed(() => this.assist.available());
   protected readonly mac = isMac;
 }
 
@@ -126,7 +123,7 @@ export class CommandTrigger {
             aria-controls="command-list"
             aria-expanded="true"
             [attr.aria-activedescendant]="'cmd-' + bloc.active()"
-            [placeholder]="placeholder()"
+            [placeholder]="placeholder"
             [value]="bloc.query()"
             (input)="bloc.add({ type: 'typed', query: box.value })"
             (keydown)="key($event)"
@@ -143,12 +140,11 @@ export class CommandTrigger {
               role="option"
               class="item"
               [class.on]="i === bloc.active()"
-              [class.ask]="!c.link"
               [attr.aria-selected]="i === bloc.active()"
               (mousemove)="bloc.add({ type: 'hovered', index: i })"
               (click)="bloc.add({ type: 'picked', index: i })"
             >
-              <span class="name">{{ c.link ? c.label : '“' + c.label + '”' }}</span>
+              <span class="name">{{ c.label }}</span>
               <span class="hint">{{ c.hint }}</span>
               @if (i === bloc.active()) {
                 <span class="enter" aria-hidden="true">↵</span>
@@ -245,9 +241,6 @@ export class CommandTrigger {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .item.ask .name {
-      font-weight: var(--fw-regular);
-    }
     .hint {
       margin-left: auto;
       flex: none;
@@ -265,14 +258,9 @@ export class CommandTrigger {
 })
 export class CommandBar {
   protected readonly bloc = inject(CommandBarBloc);
-  private readonly assist = inject(AssistService);
-  protected readonly placeholder = computed(() => {
-    const where = this.bloc.ownHouses
-      ? 'Find a house, a guest or a tenant'
-      : 'Go to a workspace or page';
-    return this.ai() ? `${where}, or ask a question…` : `${where}…`;
-  });
-  protected readonly ai = computed(() => this.assist.available());
+  protected readonly placeholder = this.bloc.ownHouses
+    ? 'Find a house, a guest or a tenant…'
+    : 'Go to a workspace or page…';
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
 
   constructor() {

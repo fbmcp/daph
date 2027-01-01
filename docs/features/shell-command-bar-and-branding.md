@@ -2,18 +2,17 @@
 
 ## 1. Application Shell (`src/app/app.ts`, `src/app/app.bloc.ts`)
 
-`App` (`AppBloc`) renders the sticky top header, `LicenseBanner`, `CommandBar`, `<router-outlet>`, and optional side-by-side `AiChat` (lazy-loaded via `@defer (when chatOpen())`).
-- Before authentication settles (`AuthState.signedIn() === false`), the shell hides the header and delays background services (`SandboxService.check()`, `LiveService.start()`, `ActiveRunsService.start()`, `AssistService.check()`).
-- In standard mode, the top bar displays the brand mark/logo, `WorkspaceSwitcher`, `Home` / `Boards` / `Reports` links, `CommandTrigger`, live `Ingesting` indicator, and the account menu (avatar initials, theme switcher, `Settings`, `Sign out`).
-- In own-houses mode (`crudUrl !== ''`), the top bar displays `Home` / `Houses` / `Calendar` / `Money` / `Tasks`, a separate `Market` button, `CommandTrigger`, and the `✦ Ask` toggle button.
-- Signing out clears stored chat history (`forgetChat()`) and triggers OIDC logoff (`OidcSecurityService.logoff()`).
+`App` (`AppBloc`) renders the sticky top header, `LicenseBanner`, `CommandBar`, and `<router-outlet>`.
+- Before authentication settles (`AuthState.signedIn() === false`), the shell hides the header and delays background services (`SandboxService.check()`, `ActiveRunsService.watch()`).
+- In standard mode, the top bar displays the brand mark/logo, `WorkspaceSwitcher`, `Home` / `Boards` / `Reports` links, `CommandTrigger`, live `Ingesting` indicator, and the account menu (avatar initials, theme switcher, `Settings`, `Runs` and `Administration` for those who may open them, `Sign out`).
+- In own-houses mode (`crudUrl !== ''`), the top bar displays `Home` / `Houses` / `Calendar` / `Financials` / `Tasks` / `Messages` (when `messagesUrl` is set) / `Reviews`, a separate `Market` button, and `CommandTrigger`. Whoever helps with the houses of others also gets `My work`, with the number of changes they have not seen. Somebody who does only that gets `My work` and `My own houses`, and no market, boards or reports.
+- Signing out clears stored chat history (`forgetChat()`) and ends the session at the gateway (`Session.signOut()`).
 
 ## 2. Command Bar (`src/app/shell/command-bar.ts`, `command-bar.bloc.ts`)
 
 Opened by clicking `CommandTrigger` in the top bar or pressing `Cmd+K` (macOS/iOS) / `Ctrl+K` (other platforms):
 - Rendered at the app root outside the blurred sticky header so fixed positioning works reliably.
-- Searches workspaces, custom boards, own-houses pages (when `crudUrl` is set), and role-permitted settings screens (using `settingsGroups`).
-- When `AssistService.available()` is true, displays `"Search or ask"` and allows submitting natural-language questions directly to the AI chat panel (`AskPanel`).
+- Searches workspaces, custom boards, own-houses pages (when `crudUrl` is set), and the settings and administration pages the user may open (using `mySettings` and `administrationGroups`).
 
 ## 3. Runtime Branding (`src/app/core/brand.ts`, `src/app/core/brand-title.ts`)
 

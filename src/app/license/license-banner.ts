@@ -19,7 +19,9 @@ import { LicenseBannerBloc } from './license-banner.bloc';
             <span>{{ l }}</span>
           }
         </div>
-        <a routerLink="/settings/licenses">Licenses</a>
+        @if (manages()) {
+          <a routerLink="/administration/licenses">Licenses</a>
+        }
         <button class="btn ghost small" (click)="dismiss()" aria-label="Hide the license warning">
           Hide
         </button>
@@ -59,6 +61,7 @@ import { LicenseBannerBloc } from './license-banner.bloc';
 })
 export class LicenseBanner {
   private readonly bloc = inject(LicenseBannerBloc);
+  protected readonly manages = this.bloc.manages;
 
   protected readonly dismissed = this.bloc.dismissed;
   protected readonly lines = this.bloc.lines;

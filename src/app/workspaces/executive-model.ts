@@ -48,6 +48,8 @@ export interface ExecutiveInput {
   items: readonly AttentionItem[];
   work: readonly WorkItem[];
   agents: readonly Agent[];
+  /** False: the user may not see runs and agents, so nothing is said about them. */
+  seesOperations: boolean;
   latestReport: ReportSummary | null;
   /** Epoch seconds of the newest ingested data (0 when unknown). */
   clockAt: number;
@@ -228,10 +230,10 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
       tone: opsTone,
       link:
         ops.failed > 0
-          ? { path: ['/settings/runs'] }
+          ? { path: ['/runs'] }
           : offlineAgents > 0
-            ? { path: ['/settings/agents'] }
-            : { path: ['/settings/runs'] },
+            ? { path: ['/administration/agents'] }
+            : { path: ['/runs'] },
     };
   } else if (ops.enabledAgents > 0) {
     opsKpi = {
@@ -240,7 +242,7 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
       value: `${ops.onlineAgents} / ${ops.enabledAgents}`,
       sub: offlineAgents > 0 ? `${offlineAgents} offline` : 'All agents online',
       tone: offlineAgents > 0 ? 'warn' : 'ok',
-      link: { path: ['/settings/agents'] },
+      link: { path: ['/administration/agents'] },
     };
   } else {
     opsKpi = {
@@ -249,7 +251,7 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
       value: 'Ready',
       sub: 'No recent runs recorded',
       tone: 'neutral',
-      link: { path: ['/settings/runs'] },
+      link: { path: ['/runs'] },
     };
   }
 
@@ -268,7 +270,9 @@ export function buildExecutiveKpis(input: ExecutiveInput): ExecutiveKpi[] {
     link: workspaces[0] ? { path: ['/w', workspaces[0].slug] } : null,
   };
 
-  return [healthKpi, activityKpi, opsKpi, freshnessKpi];
+  return input.seesOperations
+    ? [healthKpi, activityKpi, opsKpi, freshnessKpi]
+    : [healthKpi, activityKpi, freshnessKpi];
 }
 
 /** Deterministic quick answers for executives — always available without an LLM. */
@@ -290,14 +294,15 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
       link: top.link ?? null,
     });
   } else {
+    const runs = input.seesOperations ? ' or failed runs' : '';
     out.push({
       id: 'attention',
       question: 'What needs attention?',
       answer: 'All clear',
       detail:
         workspaces.length === 1
-          ? `No rule alerts or failed runs in ${workspaces[0]!.title}.`
-          : `No alerts or failed runs across ${workspaces.length} workspaces.`,
+          ? `No rule alerts${runs} in ${workspaces[0]!.title}.`
+          : `No alerts${runs} across ${workspaces.length} workspaces.`,
       tone: 'ok',
       link: null,
     });
@@ -363,10 +368,10 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
       tone: ops.failed > 0 ? 'danger' : offline > 0 || ops.partial > 0 ? 'warn' : 'ok',
       link:
         ops.failed > 0 || ops.partial > 0
-          ? { path: ['/settings/runs'] }
+          ? { path: ['/runs'] }
           : offline > 0
-            ? { path: ['/settings/agents'] }
-            : { path: ['/settings/runs'] },
+            ? { path: ['/administration/agents'] }
+            : { path: ['/runs'] },
     });
   }
 
@@ -389,45 +394,4 @@ export function buildQuickAnswers(input: ExecutiveInput): QuickAnswer[] {
   }
 
   return out;
-}
-
-const PRESET_EXECUTIVE_PROMPTS: Record<DashboardPreset, string> = {
-  monitoring: 'Summarize the last 24 hours of activity and any anomalies.',
-  hotels: 'Summarize occupancy, revenue highlights, and standout properties.',
-  schools: 'Which subjects or cohorts need attention right now?',
-  financial: 'Summarize the largest recent market moves and volume changes.',
-  'real-estate': 'Summarize recent transaction trends and median price shifts.',
-};
-
-/** Preset-aware 1-click executive starter prompts, merged with up to 2 saved user questions. */
-export function executivePrompts(
-  workspaces: readonly WorkspaceDef[],
-  savedQuestions: readonly string[] = [],
-): string[] {
-  const out: string[] = [];
-  const push = (q: string) => {
-    const trimmed = q.trim();
-    if (trimmed && !out.includes(trimmed)) out.push(trimmed);
-  };
-
-  if (workspaces.length > 1) {
-    push('Give me a 3-bullet executive summary across all workspaces.');
-  }
-  const seenPresets = new Set<DashboardPreset>();
-  for (const ws of workspaces) {
-    if (seenPresets.has(ws.preset)) continue;
-    seenPresets.add(ws.preset);
-    push(PRESET_EXECUTIVE_PROMPTS[ws.preset]);
-    if (out.length >= 3) break;
-  }
-  if (out.length < 3) {
-    push('What changed most recently and what should I check first?');
-  }
-  if (out.length < 4) {
-    push('Are there any emerging risks or rule failures?');
-  }
-  for (const q of savedQuestions.slice(0, 2)) {
-    push(q);
-  }
-  return out.slice(0, 6);
 }

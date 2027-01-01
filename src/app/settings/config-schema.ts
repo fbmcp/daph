@@ -39,6 +39,7 @@ function pointer(root: Schema, ref: string): Schema | undefined {
   let cur: unknown = root;
   for (const part of ref.slice(2).split('/')) {
     if (cur === null || typeof cur !== 'object') return undefined;
+    // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop -- it only reads
     cur = (cur as Record<string, unknown>)[part.replace(/~1/g, '/').replace(/~0/g, '~')];
   }
   return cur as Schema | undefined;
@@ -80,6 +81,7 @@ export function getAt(value: unknown, path: Path): unknown {
   let cur = value;
   for (const key of path) {
     if (cur === null || typeof cur !== 'object') return undefined;
+    // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop -- it only reads
     cur = (cur as Record<string | number, unknown>)[key];
   }
   return cur;

@@ -8,14 +8,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistService } from '../ai/assist';
-import { ChatBloc } from '../ai/chat.bloc';
-import { writeSaved } from '../ai/saved-questions';
+import { AssignedStore } from '../assigned/assigned-store';
 import { parseConfig, PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
+import { accessOf, Kind } from '../testing/access';
 import { HousesRepository } from '../data/houses.repository';
 import { SandboxService } from '../sandbox/sandbox-service';
 import { WorkspaceStore } from '../workspaces/shared/workspace-store';
-import { CommandBar, CommandTrigger } from './command-bar';
+import { CommandBar } from './command-bar';
 import { matches } from './people';
 
 @Component({ template: '' })
@@ -43,15 +42,12 @@ function person(
   return { id, kind, houseId, name, from, to: null, cancelled };
 }
 
-function setUp(ai: boolean, crudUrl = '', houses: object = mine) {
-  const asked = vi.fn();
+function setUp(crudUrl = '', houses: object = mine, kind: Kind = 'operator') {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
-      {
-        provide: Me,
-        useValue: { isAdmin: signal(false), canChangeWorkflows: signal(true) },
-      },
+      accessOf(kind),
+      { provide: AssignedStore, useValue: { helps: signal(kind === 'member') } },
       {
         provide: WorkspaceStore,
         useValue: {
@@ -63,16 +59,14 @@ function setUp(ai: boolean, crudUrl = '', houses: object = mine) {
       { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl }) },
       {
         provide: AssistService,
-        useValue: { available: signal(ai), houses: signal(ai), configured: ai },
+        useValue: { configured: true },
       },
       { provide: HousesRepository, useValue: houses },
-      { provide: ChatBloc, useValue: { add: asked } },
       { provide: SandboxService, useValue: { visible: signal(false) } },
     ],
   });
   const fixture = TestBed.createComponent(CommandBar);
-  const trigger = TestBed.createComponent(CommandTrigger);
-  return { fixture, el: fixture.nativeElement as HTMLElement, trigger, asked };
+  return { fixture, el: fixture.nativeElement as HTMLElement };
 }
 
 const press = (target: EventTarget, key: string, mod = false) =>
@@ -85,15 +79,15 @@ describe('command bar', () => {
   });
 
   it('opens with Cmd-K, filters as you type and goes to the picked page', async () => {
-    const { fixture, el } = setUp(false);
+    const { fixture, el } = setUp();
     await fixture.whenStable();
     press(document, 'k', true);
     await fixture.whenStable();
     const box = el.querySelector<HTMLInputElement>('.dialog input')!;
     expect(box).not.toBeNull();
-    expect(el.textContent).toContain('Set up data ingestion');
-    expect(el.textContent).not.toContain('Audit trail');
-    expect(el.textContent).not.toContain('Sandbox');
+    expect(el.textContent).toContain('Runs');
+    for (const adminOnly of ['Administration', 'Set up data ingestion', 'Audit trail'])
+      expect(el.textContent).not.toContain(adminOnly);
 
     box.value = 'atm fl';
     box.dispatchEvent(new Event('input'));
@@ -108,8 +102,18 @@ describe('command bar', () => {
     expect(el.querySelector('.dialog')).toBeNull();
   });
 
+  it('offers the administration pages to an admin', async () => {
+    const { fixture, el } = setUp('', mine, 'admin');
+    await fixture.whenStable();
+    press(document, 'k', true);
+    await fixture.whenStable();
+    for (const page of ['Administration', 'Set up data ingestion', 'Audit trail'])
+      expect(el.textContent).toContain(page);
+    expect(el.textContent).not.toContain('Sandbox');
+  });
+
   it('starts with the houses, and calls the rest the market, in a portal for own houses', async () => {
-    const { fixture, el } = setUp(false, 'https://houses.test');
+    const { fixture, el } = setUp('/gateway/houses');
     await fixture.whenStable();
     press(document, 'k', true);
     await fixture.whenStable();
@@ -121,13 +125,13 @@ describe('command bar', () => {
     expect(items[6]).toContain('Kypseli flat');
     expect(items[1]).toContain('Houses');
     expect(items[2]).toContain('Calendar');
-    expect(items[3]).toContain('Money');
+    expect(items[3]).toContain('Financials');
     expect(items[4]).toContain('Tasks');
     expect(el.querySelector('.dialog')!.textContent).not.toMatch(/workspace|workflow|ingestion/i);
   });
 
-  const search = async (ai: boolean, text: string, houses?: object) => {
-    const { fixture, el } = setUp(ai, 'https://houses.test', houses);
+  const search = async (text: string, houses?: object) => {
+    const { fixture, el } = setUp('/gateway/houses', houses);
     await fixture.whenStable();
     press(document, 'k', true);
     await fixture.whenStable();
@@ -142,77 +146,35 @@ describe('command bar', () => {
   };
 
   it('finds guests and tenants by name, with or without accents, and opens their house', async () => {
-    const { fixture, box, items } = await search(true, 'jose');
+    const { fixture, box, items } = await search('jose');
     expect(items[0]).toContain('José GarcíaGuest · Kypseli flat · 20 Dec 2026');
     expect(items[1]).toContain('Jose MartinCancelled · Marina loft · 4 Jul 2025');
-    // The question for the assistant comes after what was found.
-    expect(items[2]).toContain('Ask the assistant');
+    expect(items).toHaveLength(2);
     press(box, 'Enter');
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/houses/h1?tab=bookings');
   });
 
-  it('asks the chat about the houses, on Home when the page has none', async () => {
-    const { fixture, el, asked } = setUp(true, 'https://houses.test');
-    await TestBed.inject(Router).navigateByUrl('/settings');
-    await fixture.whenStable();
-    press(document, 'k', true);
-    await fixture.whenStable();
-    const box = el.querySelector<HTMLInputElement>('.dialog input')!;
-    box.value = 'which rents are unpaid';
-    box.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    press(box, 'Enter');
-    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
-    expect(TestBed.inject(Router).url).toBe('/home');
-    expect(asked.mock.calls[0]![0]).toEqual({
-      type: 'scoped',
-      scope: { preset: 'real-estate', domain: 'own-houses', workspace: 'Your houses' },
-    });
-  });
-
-  it('asks a saved question when it is picked', async () => {
-    writeSaved(['Which ATMs failed most?']);
-    const { fixture, el, asked } = setUp(true);
-    await fixture.whenStable();
-    press(document, 'k', true);
-    await fixture.whenStable();
-    press(el.querySelector('.dialog input')!, 'Enter');
-    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
-    expect(JSON.stringify(asked.mock.calls)).toContain('Which ATMs failed most?');
-    writeSaved([]);
-  });
-
   it('finds a house by its name or its city, before the pages', async () => {
-    expect((await search(false, 'dubai')).items).toEqual(['Marina loftDubai↵']);
+    expect((await search('dubai')).items).toEqual(['Marina loftDubai↵']);
   });
 
   it('says so when the houses cannot be searched, and still finds the pages', async () => {
     const down = { ...mine, people: async () => Promise.reject(new Error('down')) };
-    const { el, items } = await search(false, 'money', down);
-    expect(items[0]).toContain('Money');
+    const { el, items } = await search('money', down);
+    expect(items[0]).toContain('Financials');
     expect(el.textContent).toContain('could not be searched');
   });
 
-  it('offers the question to the assistant first when AI mode is on', async () => {
-    const { fixture, el, trigger, asked } = setUp(true);
+  it('offers someone who only helps their work, and no market or pages of an owner', async () => {
+    const none = { houses: async () => [], people: async () => [] };
+    const { fixture, el } = setUp('/gateway/houses', none, 'member');
     await fixture.whenStable();
-    (trigger.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.trigger')!.click();
+    press(document, 'k', true);
     await fixture.whenStable();
-    const box = el.querySelector<HTMLInputElement>('.dialog input')!;
-    box.value = 'which terminal failed most';
-    box.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    expect(el.querySelector('.item.on')!.textContent).toContain('Ask the assistant');
-
-    press(box, 'Enter');
-    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
-    await fixture.whenStable();
-    expect(asked).toHaveBeenCalledWith({
-      type: 'asked',
-      question: 'which terminal failed most',
-      dashboard: null,
-    });
-    expect(TestBed.inject(Router).url).toBe('/dashboards?ask=1');
+    const labels = el.textContent!;
+    expect(labels).toContain('My work');
+    expect(labels).toContain('Houses');
+    expect(labels).not.toMatch(/Financials|Tasks|Calendar|Reviews|Custom boards|Reports/);
   });
 });

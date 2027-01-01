@@ -60,7 +60,7 @@ export function editViews(stored: JsonObject, edit: ViewsEdit): JsonObject | str
 /** fbmcp-c's answer to a refused config, as one line. */
 function refusal(e: unknown): string {
   if (!(e instanceof HttpErrorResponse)) return 'The workflow could not be saved.';
-  if (e.status === 403) return 'Saving views needs the operator role.';
+  if (e.status === 403) return 'Only admins can save views.';
   if (e.status === 404) return 'There is no such workflow.';
   if (e.status === 400) {
     const p = e.error as { errors?: Record<string, string[]>; detail?: string } | null;

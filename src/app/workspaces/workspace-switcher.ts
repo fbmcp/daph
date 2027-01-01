@@ -3,6 +3,7 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Access } from '../core/access';
 import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
 import { WorkspaceSwitcherBloc } from './workspace-switcher.bloc';
 
@@ -66,9 +67,15 @@ import { WorkspaceSwitcherBloc } from './workspace-switcher.bloc';
           }
           <div class="divider"></div>
           <a class="action" routerLink="/home" (click)="hide()">All workspaces</a>
-          <a class="action primary-act" routerLink="/settings/workflows/new" (click)="hide()">
-            + Set up data ingestion
-          </a>
+          @if (access.opens('/administration/workflows/new')) {
+            <a
+              class="action primary-act"
+              routerLink="/administration/workflows/new"
+              (click)="hide()"
+            >
+              + Set up data ingestion
+            </a>
+          }
         </div>
       }
     </div>
@@ -201,6 +208,7 @@ import { WorkspaceSwitcherBloc } from './workspace-switcher.bloc';
 })
 export class WorkspaceSwitcher {
   private readonly bloc = inject(WorkspaceSwitcherBloc);
+  protected readonly access = inject(Access);
   readonly workspaces = input<readonly WorkspaceDef[]>([]);
   readonly activeSlug = input<string | null>(null);
 

@@ -27,6 +27,10 @@ const CLIENTS = [
     config: 'ng-openapi-gen.incidents.json',
     source: 'fbmcp-crud/monitoring/docs/api/monitoring.openapi.json',
   },
+  {
+    config: 'ng-openapi-gen.messages.json',
+    source: 'fbmcp-crud/real-estate/messages/docs/api/messages.openapi.json',
+  },
 ];
 
 function generate(config, output) {

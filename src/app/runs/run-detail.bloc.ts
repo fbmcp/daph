@@ -74,7 +74,9 @@ export class RunDetailBloc extends Bloc<RunDetailEvent, RunDetailState> {
       if (runId) untracked(() => void this.loadDetail(runId));
     });
     const timer = setInterval(() => this.add({ type: 'ticked', now: Date.now() }), 1000);
-    inject(DestroyRef).onDestroy(() => {
+    const ref = inject(DestroyRef);
+    this.live.watch(ref);
+    ref.onDestroy(() => {
       clearInterval(timer);
       this.abort?.abort();
     });
@@ -196,7 +198,7 @@ export class RunDetailBloc extends Bloc<RunDetailEvent, RunDetailState> {
     try {
       const next = await this.runs.retry(work.workId);
       this.add({ type: 'ended' });
-      void this.router.navigate(['/settings/runs', next.workId]);
+      void this.router.navigate(['/runs', next.workId]);
     } catch (e) {
       const error =
         httpStatus(e) === 403

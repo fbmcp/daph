@@ -13,7 +13,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { AssistService } from '../ai/assist';
 import { PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { TileCard } from '../dashboards/tile';
 import { TileFormDialog } from '../dashboards/tile-form';
 import type { DashboardTile } from '../data/dashboard-types';
@@ -108,7 +108,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
               {{ state().making === 'copy' ? 'Copying…' : 'Make a copy' }}
             </button>
           }
-          @if (r.automatic && canManage()) {
+          @if (r.automatic && access.may('operations.manage')) {
             <button
               class="btn"
               [class.primary]="r.automatic.newerData"
@@ -163,7 +163,7 @@ const ADD: { kind: ReportBlockType; label: string }[] = [
         @if (a.newerData) {
           <p class="auto-note warn" role="status">
             More data of these days arrived after this report was made, so its numbers are not
-            complete.{{ canManage() ? '' : ' An operator can make it again.' }}
+            complete.{{ access.may('operations.manage') ? '' : ' An operator can make it again.' }}
           </p>
         }
         @if (aiText(); as line) {
@@ -997,10 +997,11 @@ export class ReportEditor implements OnChanges {
   protected readonly busy = this.bloc.busy;
   protected readonly emptySections = this.bloc.emptySections;
   protected readonly canEdit = computed(() => this.editable() && !this.final());
-  protected readonly ai = inject(AssistService).available;
+  private readonly assist = inject(AssistService);
+  protected readonly ai = this.assist.available;
   /** Users who are strangers to each other have no one to share with. */
   protected readonly canShare = !inject(PORTAL_CONFIG, { optional: true })?.separateUsers;
-  protected readonly canManage = inject(Me).canChangeWorkflows;
+  protected readonly access = inject(Access);
   /** What to say about an automatic report's AI summary. */
   protected readonly aiText = computed(() => {
     const a = this.report()?.automatic;
@@ -1056,6 +1057,10 @@ export class ReportEditor implements OnChanges {
   private readonly tiles = new WeakMap<object, DashboardTile>();
   /** Pictures of frozen charts, by snapshot, so each is drawn once. */
   private readonly pictures = new WeakMap<object, string | null>();
+
+  constructor() {
+    void this.assist.check();
+  }
 
   ngOnChanges(): void {
     this.bloc.add({ type: 'opened', id: this.id() });

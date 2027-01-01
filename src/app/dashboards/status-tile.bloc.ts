@@ -4,6 +4,7 @@
 import { inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
+import { Access } from '../core/access';
 import { DetectionSettings } from '../core/detection-settings';
 import { AgentsRepository } from '../data/agents.repository';
 import type { TileSpec } from '../data/dashboard-types';
@@ -42,6 +43,7 @@ export interface Line {
 
 @Injectable()
 export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
+  private readonly access = inject(Access);
   private readonly agents = inject(AgentsRepository);
   private readonly runs = inject(RunsRepository);
   private readonly requestCache = inject(RequestCache);
@@ -70,6 +72,9 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
       // Agents and runs are live: the real time. Attention counts back from the newest data.
       const now = Math.floor(Date.now() / 1000);
       const at = Math.min(params.at, now);
+      const operations = await this.access.allows('operations.read');
+      if (!operations && params.kind !== 'attention')
+        return [{ text: 'Only those who run this installation see this.', side: '', tone: '' }];
       if (params.kind === 'agents') {
         const agents = await this.agents.agents();
         return agents
@@ -80,14 +85,14 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
               text: a.displayName || a.id,
               side: on ? 'online' : `seen ${ago(a.lastSeenAt, now)}`,
               tone: on ? 'ok' : 'bad',
-              path: ['/settings/agents'],
+              path: ['/administration/agents'],
             };
           })
           .sort((a, b) =>
             a.tone === b.tone ? a.text.localeCompare(b.text) : a.tone === 'bad' ? -1 : 1,
           );
       }
-      const work = (await this.runs.work(200)).filter(
+      const work = (operations ? await this.runs.work(200) : []).filter(
         (w) => !params.wfs.length || params.wfs.includes(w.workflowId),
       );
       if (params.kind === 'runs') {
@@ -101,7 +106,7 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
               text: `${w.workflowId} · ${s.label}`,
               side: ago(w.finishedAt ?? w.claimedAt ?? w.createdAt, now),
               tone: s.tone,
-              path: ['/settings/runs', w.workId],
+              path: ['/runs', w.workId],
             };
           });
       }
@@ -112,7 +117,7 @@ export class StatusTileBloc extends Bloc<StatusTileEvent, StatusTileState> {
           .then((cards) =>
             params.wfs.length > 1 ? cards.filter((c) => params.wfs.includes(c.id)) : cards,
           ),
-        this.agents.agents(),
+        operations ? this.agents.agents() : [],
       ]);
       const items = attention(
         [

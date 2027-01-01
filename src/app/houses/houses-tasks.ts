@@ -3,10 +3,14 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PORTAL_CONFIG, sharedHouses } from '../core/config';
 import type { MaintenanceTask } from '../data/models/houses';
-import { day, EDITOR_TITLES, FIELDS, label, when, wholeMoney } from './houses-model';
+import { EDITOR_TITLES, FIELDS } from './fields';
+import { day, label, when, wholeMoney } from './words';
 import { HousesTasksBloc } from './houses-tasks.bloc';
+import { HousesCleanings } from './houses-cleanings';
 import { RecordForm } from './record-form';
+import { TaskComments } from './task-comments';
 import { firstHouse, houseField, tasksVerdict } from './tasks';
 
 /** The maintenance of all houses, by when it is due. */
@@ -14,7 +18,7 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
   selector: 'app-houses-tasks',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HousesTasksBloc],
-  imports: [RouterLink, RecordForm],
+  imports: [RouterLink, HousesCleanings, RecordForm, TaskComments],
   template: `
     <div class="dash">
       <header class="head">
@@ -102,7 +106,26 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
                     >
                       Edit
                     </button>
+                    @if (shared) {
+                      <button
+                        type="button"
+                        class="btn ghost small"
+                        [attr.aria-label]="'Comments: ' + t.title"
+                        [attr.aria-expanded]="bloc.state().comments === t.id"
+                        (click)="bloc.add({ type: 'commentsToggled', taskId: t.id })"
+                      >
+                        Comments
+                      </button>
+                    }
                   </span>
+                  @if (bloc.state().comments === t.id) {
+                    <app-task-comments
+                      class="comments"
+                      side="owner"
+                      [houseId]="t.houseId"
+                      [taskId]="t.id"
+                    />
+                  }
                 </li>
               }
             </ul>
@@ -110,6 +133,10 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
         }
       } @else {
         <div class="skeleton" style="height: 280px"></div>
+      }
+
+      @if (shared && houses().length) {
+        <app-houses-cleanings [houses]="bloc.houses()" />
       }
     </div>
 
@@ -153,7 +180,7 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
     }
     li {
       display: grid;
-      grid-template-columns: 8px minmax(0, 1fr) 120px 170px;
+      grid-template-columns: 8px minmax(0, 1fr) 120px auto;
       align-items: center;
       gap: var(--sp-3);
       padding: var(--sp-3) 0;
@@ -161,6 +188,9 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
     }
     li:last-child {
       border-bottom: 0;
+    }
+    .comments {
+      grid-column: 2 / -1;
     }
     .dot {
       width: 8px;
@@ -219,6 +249,8 @@ import { firstHouse, houseField, tasksVerdict } from './tasks';
 export class HousesTasks {
   protected readonly bloc = inject(HousesTasksBloc);
 
+  /** Others can help with the houses: they add tasks and comments, and clean. */
+  protected readonly shared = sharedHouses(inject(PORTAL_CONFIG));
   protected readonly houses = computed(() => [...this.bloc.houses().values()]);
   protected readonly newFields = computed(() => [houseField(this.houses()), ...FIELDS.task]);
 
@@ -243,6 +275,7 @@ export class HousesTasks {
     return [
       '',
       t.vendor,
+      t.addedBy ? 'added by ' + t.addedBy : '',
       t.status === 'in-progress' ? 'in progress' : '',
       t.recurrence === 'none' ? '' : label(t.recurrence).toLowerCase(),
       cost

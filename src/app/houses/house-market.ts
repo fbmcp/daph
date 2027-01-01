@@ -11,7 +11,7 @@ import type {
   HomeToCompare,
   SimilarHomes,
 } from '../data/models/homes';
-import { money, squareMetres, versus } from './houses-model';
+import { money, squareMetres, versus } from './words';
 
 /** What the registers call the house: null when they have no word for it. */
 export function homeKind(h: House): HomeKind | null {

@@ -5,14 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { HomeComparison, SimilarHomes } from '../data/models/homes';
 import type { House } from '../data/models/houses';
 import { against, houseMarket, marketHint, toCompare } from './house-market';
-import {
-  draftProblem,
-  findPlace,
-  houseDraft,
-  houseInput,
-  placePicked,
-  type PlaceOption,
-} from './houses-model';
+import { draftProblem, houseDraft } from './drafts';
+import { findPlace, placePicked, type PlaceOption } from './fields';
+import { houseInput } from './inputs';
 
 const house = (over: Partial<House> = {}): House => ({
   id: 'h1',

@@ -8,6 +8,7 @@ import { AuthState } from '../../core/auth';
 import type { Workflow } from '../../data/models/workflows';
 import { RequestCache } from '../../data/request-cache';
 import { WorkflowsRepository } from '../../data/workflows.repository';
+import { accessOf } from '../../testing/access';
 import { WorkspaceStore } from './workspace-store';
 
 const wf = (id: string) => ({ id, dataset: {} }) as unknown as Workflow;
@@ -18,6 +19,7 @@ describe('WorkspaceStore', () => {
     const answers: ((list: Workflow[]) => void)[] = [];
     TestBed.configureTestingModule({
       providers: [
+        accessOf('viewer'),
         { provide: AuthState, useValue: { signedIn: signal(true) } },
         { provide: RequestCache, useValue: { version } },
         {

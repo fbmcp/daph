@@ -3,7 +3,7 @@
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Me, seesInstallation } from '../core/me';
+import { Access } from '../core/access';
 import type { ReportSummary } from '../data/models/reports';
 import { relativeTime } from '../settings/format';
 import { PRESET_META } from '../workspaces/shared/workspace-resolver';
@@ -43,8 +43,8 @@ import { ReportsPageBloc } from './reports-page.bloc';
       <section class="section">
         <div class="section-head">
           <h3>Automatic</h3>
-          @if (schedules()) {
-            <a class="faint" routerLink="/settings/reports">Schedules</a>
+          @if (access.opens('/administration/reports')) {
+            <a class="faint" routerLink="/administration/reports">Schedules</a>
           }
         </div>
         <div class="groups">
@@ -73,7 +73,7 @@ import { ReportsPageBloc } from './reports-page.bloc';
                         }
                       </span>
                     </a>
-                    @if (canManage()) {
+                    @if (access.may('operations.manage')) {
                       <button
                         class="icon-btn"
                         aria-label="Delete the report"
@@ -281,8 +281,7 @@ import { ReportsPageBloc } from './reports-page.bloc';
 })
 export class ReportsPage {
   protected readonly bloc = inject(ReportsPageBloc);
-  protected readonly canManage = inject(Me).canChangeWorkflows;
-  protected readonly schedules = seesInstallation();
+  protected readonly access = inject(Access);
   /** How many automatic reports of a workspace are listed at first. */
   protected readonly few = 4;
 

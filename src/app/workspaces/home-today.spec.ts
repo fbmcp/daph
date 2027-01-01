@@ -6,11 +6,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { AssistService } from '../ai/assist';
-import { AskPanel } from '../ai/ask-panel';
 import { DataClock } from '../core/data-clock';
 import { DetectionSettings } from '../core/detection-settings';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
 import type { SummaryTotal } from '../data/models/analytics';
@@ -53,9 +51,7 @@ async function open(
         provide: DetectionSettings,
         useValue: { values: () => ({ overviewMaxItems: 5 }) },
       },
-      { provide: Me, useValue: { userName: () => null, canChangeWorkflows: () => false } },
-      { provide: AssistService, useValue: { available: () => false } },
-      { provide: AskPanel, useValue: {} },
+      accessOf('viewer', null),
     ],
   });
   const fixture = TestBed.createComponent(WorkspaceHub);

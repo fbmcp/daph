@@ -16,8 +16,8 @@ const listFile = join(root, 'scripts', 'architecture-exceptions.json');
 
 /** Where the generated clients live, and where they may be used besides there. */
 const GENERATED =
-  /^(api\/generated|auth-api\/generated|crud-api\/generated|incidents-api\/generated)\//;
-const SERVICES = /^(data|api|auth-api|crud-api|incidents-api)\//;
+  /^(api\/generated|auth-api\/generated|crud-api\/generated|incidents-api\/generated|messages-api\/generated)\//;
+const SERVICES = /^(data|api|auth-api|crud-api|incidents-api|messages-api)\//;
 /** Wires the generated client's base URL at start-up. */
 const WIRING = new Set(['app.config.ts']);
 
@@ -34,7 +34,8 @@ const typesOnly = ({ typeKeyword, names, path }) =>
 const callsBackend = (i) =>
   i.path === 'auth-api/auth-api' ||
   i.path === 'crud-api/crud-api' ||
-  i.path === 'incidents-api/incidents-api'
+  i.path === 'incidents-api/incidents-api' ||
+  i.path === 'messages-api/messages-api'
     ? !typesOnly(i)
     : GENERATED.test(i.path + '/') && !typesOnly(i);
 
@@ -61,6 +62,12 @@ const RULES = {
       !file.startsWith('data/') &&
       source.includes('@Component(') &&
       imports.some((i) => REPOSITORY.test(i.path)),
+  },
+  'one-access-object': {
+    says: "only core/access.ts knows the user's roles and permissions: ask Access.may() or Access.opens()",
+    breaks: (file, imports) =>
+      !/^(core\/access\.ts|data\/)/.test(file) &&
+      imports.some((i) => i.path === 'data/session.repository'),
   },
 };
 

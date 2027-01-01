@@ -6,6 +6,7 @@ export interface TenancyDto {
   createdAt: string;
   deposit: (number | null);
   endsOn: (string | null);
+  forgotten: boolean;
   houseId: string;
   id: string;
   monthlyRent: number;

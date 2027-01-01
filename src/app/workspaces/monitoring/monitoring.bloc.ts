@@ -1,14 +1,13 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { AskPanel, explainQuestion } from '../../ai/ask-panel';
 import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Bloc } from '../../core/bloc/bloc';
 import { History, historyOf, record, redo, undo } from '../../core/bloc/history';
 import { DataClock } from '../../core/data-clock';
 import { DetectionSettings } from '../../core/detection-settings';
-import { Me } from '../../core/me';
+import { Access } from '../../core/access';
 import { thresholdsIn } from '../../overview/detection';
 import { AnalyticsRepository } from '../../data/analytics.repository';
 import { ChangesRepository } from '../../data/changes.repository';
@@ -101,8 +100,6 @@ interface Range {
 
 export type MonitoringEvent =
   | { type: 'opened'; workspace: WorkspaceDef; config: Partial<MonitoringConfig> }
-  /** Asks the assistant what is behind the verdict; the workspace's chat opens with the answer. */
-  | { type: 'explainPressed' }
   /** Opens the create-incident dialog pre-filled from the current monitoring verdict and scope. */
   | { type: 'openIncidentPressed' }
   | { type: 'fleetIncidentOpened'; card: FleetTerminalCard }
@@ -143,7 +140,6 @@ export type MonitoringEvent =
     }
   | { type: 'changeRemoved'; id: string }
   | { type: 'powerQuerySubmitted'; raw: string }
-  | { type: 'powerQueryNlAsked'; question: string }
   | { type: 'patternPicked'; cluster: LogPatternCluster };
 
 const NO_WORKSPACE: WorkspaceDef = {
@@ -161,14 +157,13 @@ const NO_WORKSPACE: WorkspaceDef = {
 @Injectable()
 export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly analytics = inject(AnalyticsRepository);
-  private readonly askPanel = inject(AskPanel);
   private readonly cache = inject(RequestCache);
   private readonly clock = inject(DataClock);
   private readonly detection = inject(DetectionSettings);
   private readonly drill = inject(DrillContext);
   private readonly ml = inject(MlRepository);
   private readonly runs = inject(RunsRepository);
-  private readonly me = inject(Me, { optional: true });
+  private readonly access = inject(Access);
   private readonly router = inject(Router, { optional: true });
   private readonly incidentsRepo = inject(IncidentsRepository, { optional: true });
   private readonly changesRepo = inject(ChangesRepository, { optional: true });
@@ -179,7 +174,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   readonly markFormOpen = signal(false);
   readonly markSaving = signal(false);
   readonly markError = signal<string | null>(null);
-  readonly canMarkChange = computed(() => this.me?.canChangeWorkflows() ?? false);
+  readonly canMarkChange = computed(() => this.access.may('operations.manage'));
 
   private readonly changesVersion = signal(0);
   private readonly changeEvents = resource({
@@ -312,7 +307,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   });
 
   readonly canOpenIncident = computed(
-    () => this.incidentsEnabled() && (this.me?.canChangeWorkflows() ?? false),
+    () => this.incidentsEnabled() && this.access.may('operations.manage'),
   );
 
   /** Active open incident for the currently drilled-in entity (if any). */
@@ -323,7 +318,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   });
 
   readonly workspace = computed(() => this.state().workspace);
-  /** The built-in values, then the portal-wide settings (Settings › Detection), then what the dashboard is given. */
+  /** The built-in values, then the portal-wide settings (Administration › Detection), then what the dashboard is given. */
   private readonly config = computed(() => {
     const d = this.detection.values();
     return {
@@ -447,7 +442,7 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
   private readonly recentRuns = resource({
     params: () => ({ v: this.cache.version(), ids: this.workflowIds() }),
     loader: async ({ params }) => {
-      if (!params.ids.length) return [];
+      if (!params.ids.length || !(await this.access.allows('operations.read'))) return [];
       try {
         return (await this.runs.history(1, 50)).items;
       } catch {
@@ -750,11 +745,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
       this.parts[event.list].more(event.how);
       return;
     }
-    if (event.type === 'explainPressed') {
-      const v = this.verdict();
-      void this.askPanel.ask(explainQuestion(v.headline, v.sub));
-      return;
-    }
     if (event.type === 'openIncidentPressed') {
       const ws = this.workspace();
       const v = this.verdict();
@@ -970,9 +960,6 @@ export class MonitoringBloc extends Bloc<MonitoringEvent, MonitoringState> {
         });
         break;
       }
-      case 'powerQueryNlAsked':
-        void this.askPanel.ask(event.question);
-        break;
       case 'patternPicked': {
         // Pick the longest literal segment (between <...> wildcards) to filter matching raw lines.
         const literals = event.cluster.template

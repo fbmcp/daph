@@ -12,21 +12,17 @@ import {
 import { RouterLink } from '@angular/router';
 import { SegPill } from '../ui/seg-pill';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
+import { EDITOR_TITLES, FIELDS } from './fields';
 import {
-  EDITOR_TITLES,
-  FIELDS,
   firstTab,
   houseState,
-  label,
   lateRents,
-  money,
-  percent,
   roiLabel,
   summaryKpis,
   upcomingText,
   verdict,
-  when,
-} from './houses-model';
+} from './summary';
+import { label, money, percent, when } from './words';
 import { MoneyChart } from './money-chart';
 import { MyHousesBloc } from './my-houses.bloc';
 import { RecordForm } from './record-form';
@@ -96,7 +92,7 @@ import { UpcomingList } from './upcoming-list';
             <section class="block">
               <div class="block-head">
                 <div>
-                  <span class="eyebrow">01 · Money</span>
+                  <span class="eyebrow">01 · Financials</span>
                   <h2>The last 12 months</h2>
                   <p class="sub faint">Confirmed bookings and other income, against costs.</p>
                 </div>

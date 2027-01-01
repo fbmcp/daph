@@ -4,9 +4,12 @@
 import { computed, inject, Injectable, linkedSignal, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
-import type { CurrencyMoney, LedgerEntry } from '../data/models/houses';
+import type { LedgerEntry } from '../data/models/houses';
+import type { CurrencyMoney } from '../data/models/portfolio';
 import { Editor, EditorEvent, isEditorEvent, reduceEditor } from './editor';
-import { day, draftProblem, entryDraft, entryInput } from './houses-model';
+import { draftProblem, entryDraft } from './drafts';
+import { entryInput } from './inputs';
+import { day } from './words';
 import { MoneyPeriod, OpenRent, openRents, periodRange } from './money';
 
 export interface HousesMoneyState {

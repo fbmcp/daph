@@ -5,7 +5,7 @@ import { Injectable, signal } from '@angular/core';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-const KEY = 'daph.theme';
+export const THEME_KEY = 'daph.theme';
 
 /** Light, dark, or the system's choice. Remembered per browser; the page applies it before the first paint. */
 @Injectable({ providedIn: 'root' })
@@ -29,8 +29,8 @@ export class ThemeService {
       document.documentElement.dataset['theme'] = choice;
     }
     try {
-      if (choice === 'system') localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, choice);
+      if (choice === 'system') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, choice);
     } catch {
       // Storage can be blocked; the choice still holds for this visit.
     }
@@ -40,7 +40,7 @@ export class ThemeService {
 
 function read(): ThemeChoice {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = localStorage.getItem(THEME_KEY);
     return v === 'light' || v === 'dark' ? v : 'system';
   } catch {
     return 'system';

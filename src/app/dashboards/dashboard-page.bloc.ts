@@ -3,13 +3,14 @@
 
 import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { DashboardContext } from '../ai/assist';
+import { AssistService, DashboardContext } from '../ai/assist';
 import { dashboardScope } from '../ai/scope';
 import { Bloc } from '../core/bloc/bloc';
 import { DataClock } from '../core/data-clock';
 import { addView, asView, WorkflowViews } from '../core/workflow-views';
 import type { DashboardTile, TileSpec } from '../data/dashboard-types';
 import { RequestCache } from '../data/request-cache';
+import { WorkspaceStore } from '../workspaces/shared/workspace-store';
 import { canEdit, DashboardStore } from './dashboard-store';
 import { folderNames, groupByFolder } from './folders';
 import { applyFilters, DashboardFilters, filtersFromSaved, hasFilters, savedFilters } from './spec';
@@ -81,6 +82,7 @@ export class DashboardPageBloc extends Bloc<DashboardPageEvent, DashboardPageSta
   private readonly requestCache = inject(RequestCache);
   private readonly clock = inject(DataClock);
   private readonly workflowViews = inject(WorkflowViews);
+  private readonly workspaces = inject(WorkspaceStore).workspaces;
 
   private loaded = false;
   private undoTimer?: ReturnType<typeof setTimeout>;
@@ -143,7 +145,14 @@ export class DashboardPageBloc extends Bloc<DashboardPageEvent, DashboardPageSta
       : null;
   });
   /** The filter bar's time window and filters, anchored to DataClock, for the assistant. */
-  readonly scope = computed(() => dashboardScope(this.filters(), this.clock.at()));
+  readonly scope = computed(() => {
+    const presets = new Set(this.workspaces().map((w) => w.preset));
+    return dashboardScope(
+      this.filters(),
+      this.clock.at(),
+      presets.size === 1 ? [...presets][0]! : null,
+    );
+  });
   /** Where the tiles' numbers end: now, or the newest data when that is older (with its year then). */
   readonly stamp = computed(() => {
     this.requestCache.version();
@@ -167,6 +176,7 @@ export class DashboardPageBloc extends Bloc<DashboardPageEvent, DashboardPageSta
   });
 
   constructor() {
+    void inject(AssistService).check();
     const prefs = readPrefs();
     super({
       urlFilters: {},

@@ -3,7 +3,7 @@
 
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { AiUsageBloc } from './ai-usage.bloc';
+import { AiUsageBloc, MAX_BUDGET } from './ai-usage.bloc';
 
 /** The assistant's use per user: questions and tokens, and each user's daily limit when one is set. */
 @Component({
@@ -36,6 +36,50 @@ import { AiUsageBloc } from './ai-usage.bloc';
             Each user may use {{ limit | number }} tokens a day.
           }
         </p>
+        @if (bloc.budget.error()) {
+          <div class="error-box">The monthly budget could not be read.</div>
+        } @else if (bloc.budget.hasValue()) {
+          @let b = bloc.budget.value();
+          <form
+            class="budget"
+            (submit)="
+              $event.preventDefault();
+              bloc.add({ type: 'budgetSaved', tokens: tokens.value === '' ? -1 : +tokens.value })
+            "
+          >
+            <span>
+              This month everyone together used {{ b.usedTokens | number }} of
+              {{ b.monthlyTokens | number }} tokens.
+              @if (b.reservedTokens > 0) {
+                {{ b.reservedTokens | number }} more are set aside.
+              }
+              @if (b.monthlyTokens === 0) {
+                <strong class="bad">The assistant is paused until the budget is raised.</strong>
+              } @else if (b.usedTokens + b.reservedTokens >= b.monthlyTokens) {
+                <strong class="bad">
+                  The budget is used up. The assistant is paused until next month, or until the
+                  budget is raised.
+                </strong>
+              }
+            </span>
+            <label>
+              Monthly budget
+              <input
+                #tokens
+                class="input mono"
+                type="number"
+                min="0"
+                [max]="max"
+                step="1"
+                [value]="b.monthlyTokens"
+              />
+            </label>
+            <button class="btn small" type="submit" [disabled]="bloc.state().saving">Save</button>
+            @if (bloc.state().message; as m) {
+              <span [class]="m.ok ? 'muted' : 'bad'" role="status">{{ m.text }}</span>
+            }
+          </form>
+        }
         @if (bloc.rows.error()) {
           <div class="error-box">The assistant's usage could not be read.</div>
         } @else if (!bloc.rows.hasValue()) {
@@ -83,12 +127,29 @@ import { AiUsageBloc } from './ai-usage.bloc';
     h3 {
       margin: 0;
     }
+    .budget,
+    .budget label {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+    }
+    .budget {
+      margin: 0 0 12px;
+    }
+    .budget input {
+      width: 16ch;
+    }
     .num {
       text-align: right;
+    }
+    .bad {
+      color: var(--danger);
     }
   `,
 })
 export class AiUsage {
   protected readonly bloc = inject(AiUsageBloc);
+  protected readonly max = MAX_BUDGET;
   protected readonly days = [7, 30, 90] as const;
 }

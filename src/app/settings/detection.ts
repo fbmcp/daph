@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Me } from '../core/me';
 import { DETECTION_GROUPS, Detection } from '../overview/detection';
 import { DetectionBloc } from './detection.bloc';
 import { WORDS } from '../core/words';
@@ -23,9 +22,6 @@ import { WORDS } from '../core/words';
         A {{ words.workflow }}'s own limits, set on its page, win over these.
       </p>
     </div>
-    @if (!canChange()) {
-      <p class="muted">Only operators and admins can change these.</p>
-    }
     <form class="form" (submit)="$event.preventDefault(); save()">
       @for (g of groups; track g.id) {
         <section class="panel">
@@ -46,7 +42,6 @@ import { WORDS } from '../core/words';
                     [step]="f.whole ? 1 : 'any'"
                     [placeholder]="defaults()[f.key]"
                     [value]="draft()[f.key] ?? ''"
-                    [disabled]="!canChange()"
                     (input)="set(f.key, $any($event.target).value)"
                   />
                   @if (f.unit) {
@@ -63,13 +58,8 @@ import { WORDS } from '../core/words';
         <div [class]="m.kind === 'ok' ? 'muted' : 'error-box'" role="status">{{ m.text }}</div>
       }
       <div class="row">
-        <button class="btn" type="submit" [disabled]="!canChange() || saving()">Save</button>
-        <button
-          class="btn ghost"
-          type="button"
-          [disabled]="!canChange() || saving()"
-          (click)="reset()"
-        >
+        <button class="btn" type="submit" [disabled]="saving()">Save</button>
+        <button class="btn ghost" type="button" [disabled]="saving()" (click)="reset()">
           Use defaults
         </button>
       </div>
@@ -130,7 +120,6 @@ export class DetectionSettingsPage {
   protected readonly words = inject(WORDS);
   private readonly bloc = inject(DetectionBloc);
   protected readonly groups = DETECTION_GROUPS;
-  protected readonly canChange = inject(Me).canChangeWorkflows;
   protected readonly defaults = computed(() => this.bloc.state().defaults);
   protected readonly draft = computed(() => this.bloc.state().draft);
   protected readonly saving = computed(() => this.bloc.state().saving);

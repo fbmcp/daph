@@ -11,16 +11,18 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { Access } from '../core/access';
 import { PORTAL_CONFIG } from '../core/config';
 import { buildAlertsCurl } from '../core/headless-snippets';
 import { AlertsListBloc } from './alerts-list.bloc';
+import { Silences } from './silences';
 
 /** Monitoring workspace Alerts sector (`/w/:workspace/alerts`). */
 @Component({
   selector: 'app-alerts-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [AlertsListBloc],
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, Silences],
   template: `
     <section class="alerts-page">
       <header class="head">
@@ -29,10 +31,16 @@ import { AlertsListBloc } from './alerts-list.bloc';
           <h2>Alerts</h2>
         </div>
         <div class="actions">
-          <button type="button" class="btn ghost small" (click)="copyApi()">
-            {{ copied() ? 'Copied curl' : 'Copy API curl' }}
-          </button>
-          <a class="btn ghost small" routerLink="/settings/alerting">Channels &amp; routing</a>
+          @if (config.publicApiUrl) {
+            <button type="button" class="btn ghost small" (click)="copyApi()">
+              {{ copied() ? 'Copied curl' : 'Copy API curl' }}
+            </button>
+          }
+          @if (access.opens('/administration/alerting')) {
+            <a class="btn ghost small" routerLink="/administration/alerting"
+              >Channels &amp; routing</a
+            >
+          }
           <button type="button" class="btn small" (click)="bloc.add({ type: 'refreshed' })">
             Refresh
           </button>
@@ -188,6 +196,8 @@ import { AlertsListBloc } from './alerts-list.bloc';
           </table>
         </div>
       }
+
+      <app-silences [workspace]="workspace()" />
     </section>
   `,
   styles: `
@@ -310,7 +320,8 @@ import { AlertsListBloc } from './alerts-list.bloc';
 })
 export class AlertsList implements OnChanges {
   protected readonly bloc = inject(AlertsListBloc);
-  private readonly config = inject(PORTAL_CONFIG);
+  protected readonly access = inject(Access);
+  protected readonly config = inject(PORTAL_CONFIG);
   readonly workspace = input.required<string>();
   protected readonly copied = signal(false);
 
@@ -320,7 +331,7 @@ export class AlertsList implements OnChanges {
 
   protected async copyApi(): Promise<void> {
     const s = this.bloc.state();
-    const cmd = buildAlertsCurl(this.config.apiUrl, {
+    const cmd = buildAlertsCurl(this.config.publicApiUrl, {
       workspace: this.workspace(),
       state: s.stateFilter,
       severity: s.severityFilter,

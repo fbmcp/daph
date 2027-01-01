@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
+import type { RentalMode } from '../data/models/houses';
 import type {
   DeclineReason,
   PlatformAccount,
   PlatformRequest,
   PlatformStatus,
-  RentalMode,
-} from '../data/models/houses';
-import { day, exactMoney } from './houses-model';
+} from '../data/models/platforms';
+import { day, exactMoney } from './words';
 
 export const DECLINE_REASONS: { id: DeclineReason; label: string }[] = [
   { id: 'dates-not-available', label: 'The dates are not available' },

@@ -30,6 +30,6 @@ export class WorkflowsBloc extends Bloc<WorkflowsEvent, object> {
   }
 
   protected override handle(event: WorkflowsEvent): void {
-    void this.router.navigate(['/settings/workflows', event.id]);
+    void this.router.navigate(['/administration/workflows', event.id]);
   }
 }

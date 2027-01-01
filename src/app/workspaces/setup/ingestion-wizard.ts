@@ -11,7 +11,7 @@ import { SlotMapper } from './slot-mapper';
 import { cap, WORDS } from '../../core/words';
 
 /**
- * 5-step Guided Ingestion Setup Wizard (`/settings/workflows/new`):
+ * 5-step Guided Ingestion Setup Wizard (`/administration/workflows/new`):
  * Presets the dedicated dashboard configuration (`dataset.dashboard`) before data is ingested.
  */
 @Component({
@@ -20,7 +20,7 @@ import { cap, WORDS } from '../../core/words';
   providers: [IngestionWizardBloc],
   imports: [RouterLink, SlotMapper, UploadDialog],
   template: `
-    <a routerLink="/settings/workflows" class="back muted">← {{ cap(words.workflows) }}</a>
+    <a routerLink="/administration/workflows" class="back muted">← {{ cap(words.workflows) }}</a>
     <header class="head">
       <div>
         <h2>{{ words.addSource }}</h2>
@@ -532,7 +532,7 @@ import { cap, WORDS } from '../../core/words';
                   </button>
                 }
                 <a class="btn" [routerLink]="['/w', workspaceSlug()]">Open the dashboard ›</a>
-                <a class="btn ghost" [routerLink]="['/settings/workflows', workflowId()]">
+                <a class="btn ghost" [routerLink]="['/administration/workflows', workflowId()]">
                   Edit full JSON
                 </a>
               </div>

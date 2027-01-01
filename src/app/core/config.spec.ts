@@ -2,28 +2,40 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { parseConfig } from './config';
+import { guestMessages, parseConfig } from './config';
 
 describe('parseConfig', () => {
   it('trims trailing slashes and fills the defaults', () => {
     const c = parseConfig({
-      apiUrl: 'https://api.example.com/',
-      assistUrl: '',
-      authApiUrl: 'https://auth.example.com/',
-      crudUrl: 'https://houses.example.com//',
+      crudUrl: '/gateway/houses/',
       mcpUrl: 'https://mcp.example.com/',
-      auth: { authority: 'https://kc', clientId: '' },
+      signInUrl: 'https://kc/realms/fbmcp/',
     });
-    expect(c.apiUrl).toBe('https://api.example.com');
-    expect(c.authApiUrl).toBe('https://auth.example.com');
-    expect(c.crudUrl).toBe('https://houses.example.com');
+    expect(c.apiUrl).toBe('/gateway/core');
+    expect(c.authApiUrl).toBe('/gateway/auth');
+    expect(c.crudUrl).toBe('/gateway/houses');
     expect(c.mcpUrl).toBe('https://mcp.example.com');
     expect(parseConfig({}).crudUrl).toBe('');
     expect(parseConfig({}).mcpUrl).toBe('');
-    expect(c.auth.authority).toBe('https://kc');
+    expect(c.signInUrl).toBe('https://kc/realms/fbmcp');
+    expect(c.publicApiUrl).toBe('');
     expect(c.separateUsers).toBe(false);
     expect(parseConfig({ separateUsers: true }).separateUsers).toBe(true);
-    expect(parseConfig({}).auth.clientId).toBe('fbmcp-portal');
+    const both = { crudUrl: '/gateway/houses', messagesUrl: '/gateway/messages/' };
+    expect(parseConfig(both).messagesUrl).toBe('/gateway/messages');
+    expect(guestMessages(parseConfig(both))).toBe(true);
+    expect(guestMessages(parseConfig({ ...both, crudUrl: '' }))).toBe(false);
+    expect(guestMessages(parseConfig({ crudUrl: '/gateway/houses' }))).toBe(false);
+  });
+
+  it('takes no service that is not behind the gateway', () => {
+    for (const crudUrl of [
+      'https://houses.example.com',
+      '//houses.example.com',
+      '/houses',
+      '/gateway/../x',
+    ])
+      expect(() => parseConfig({ crudUrl })).toThrow('not a path of the gateway');
   });
 
   it('has no mock mode: an old config.json with mock is read as a normal one', () => {

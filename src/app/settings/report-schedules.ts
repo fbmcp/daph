@@ -3,7 +3,6 @@
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Me } from '../core/me';
 import type { ReportSchedule } from '../data/models/reports';
 import { CADENCES } from '../reports/automatic';
 import { ReportSchedulesBloc, scheduleKey } from './report-schedules.bloc';
@@ -25,9 +24,6 @@ import { WORDS } from '../core/words';
         from the report's own text, so with a cloud model that text goes to the model's provider.
       </p>
     </div>
-    @if (!canChange()) {
-      <p class="muted">Only operators and admins can change these.</p>
-    }
     @if (bloc.state().message; as m) {
       <div [class]="m.kind === 'ok' ? 'muted' : 'error-box'" role="status">{{ m.text }}</div>
     }
@@ -61,7 +57,7 @@ import { WORDS } from '../core/words';
                       <input
                         type="checkbox"
                         [checked]="s.enabled"
-                        [disabled]="!canChange() || !!bloc.state().busy"
+                        [disabled]="!!bloc.state().busy"
                         (change)="change(s, { enabled: $any($event.target).checked })"
                       />
                       {{ label(s) }}
@@ -73,7 +69,7 @@ import { WORDS } from '../core/words';
                       class="input"
                       [attr.aria-label]="'AI summary of the ' + s.cadence + ' report'"
                       [value]="s.useAi ? 'auto' : 'never'"
-                      [disabled]="!canChange() || !!bloc.state().busy"
+                      [disabled]="!!bloc.state().busy"
                       (change)="change(s, { useAi: $any($event.target).value === 'auto' })"
                     >
                       <option value="auto">When AI is available</option>
@@ -88,12 +84,12 @@ import { WORDS } from '../core/words';
                         type="date"
                         [attr.aria-label]="'A day of the ' + s.cadence + ' period (UTC)'"
                         title="Any day of the period. Empty: the last period with data"
-                        [disabled]="!canChange() || !!bloc.state().busy"
+                        [disabled]="!!bloc.state().busy"
                       />
                       <button
                         type="button"
                         class="btn small"
-                        [disabled]="!canChange() || !!bloc.state().busy || !w.newestData"
+                        [disabled]="!!bloc.state().busy || !w.newestData"
                         (click)="produce(s, day.value)"
                       >
                         {{ saving ? 'Working…' : 'Make it' }}
@@ -153,7 +149,6 @@ import { WORDS } from '../core/words';
 export class ReportSchedulesSettings {
   protected readonly words = inject(WORDS);
   protected readonly bloc = inject(ReportSchedulesBloc);
-  protected readonly canChange = inject(Me).canChangeWorkflows;
   protected readonly key = scheduleKey;
 
   protected label(s: ReportSchedule): string {

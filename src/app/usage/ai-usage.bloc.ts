@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, inject, Injectable, resource } from '@angular/core';
+import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import type { AiUsageRow } from '../ai/assist';
 import { Bloc } from '../core/bloc/bloc';
 import { AssistRepository } from '../data/assist.repository';
+import { AssistantRepository } from '../data/assistant.repository';
 
 /** One user's assistant use over the shown days. */
 export interface AiUserUsage {
@@ -17,9 +18,18 @@ export interface AiUserUsage {
 
 export interface AiUsageState {
   days: 7 | 30 | 90;
+  saving: boolean;
+  /** How saving the budget went. */
+  message: { ok: boolean; text: string } | null;
 }
 
-export type AiUsageEvent = { type: 'daysPicked'; days: 7 | 30 | 90 };
+export type AiUsageEvent =
+  | { type: 'daysPicked'; days: 7 | 30 | 90 }
+  | { type: 'budgetSaved'; tokens: number }
+  | { type: 'answered'; message: AiUsageState['message'] };
+
+/** The largest budget fbmcp-c takes. */
+export const MAX_BUDGET = 1_000_000_000_000;
 
 /** Sums the rows per user, most tokens first. */
 export function perUser(rows: readonly AiUsageRow[], today: string): AiUserUsage[] {
@@ -46,6 +56,8 @@ export function perUser(rows: readonly AiUsageRow[], today: string): AiUserUsage
 @Injectable()
 export class AiUsageBloc extends Bloc<AiUsageEvent, AiUsageState> {
   private readonly assist = inject(AssistRepository);
+  private readonly settings = inject(AssistantRepository);
+  private readonly saves = signal(0);
   readonly configured = this.assist.configured;
 
   readonly rows = resource({
@@ -56,16 +68,49 @@ export class AiUsageBloc extends Bloc<AiUsageEvent, AiUsageState> {
     params: () => (this.configured ? {} : undefined),
     loader: () => this.assist.info(),
   });
+  /** The month's budget of the whole installation. */
+  readonly budget = resource({
+    params: () => (this.configured ? { saves: this.saves() } : undefined),
+    loader: () => this.settings.budget(),
+  });
   readonly users = computed(() =>
     this.rows.hasValue() ? perUser(this.rows.value(), new Date().toISOString().slice(0, 10)) : [],
   );
   readonly total = computed(() => this.users().reduce((s, u) => s + u.tokens, 0));
 
   constructor() {
-    super({ days: 30 });
+    super({ days: 30, saving: false, message: null });
   }
 
   protected reduce(state: AiUsageState, event: AiUsageEvent): AiUsageState {
-    return { ...state, days: event.days };
+    switch (event.type) {
+      case 'daysPicked':
+        return { ...state, days: event.days };
+      case 'budgetSaved':
+        return { ...state, saving: true, message: null };
+      case 'answered':
+        return { ...state, saving: false, message: event.message };
+    }
+  }
+
+  protected override handle(event: AiUsageEvent): void {
+    if (event.type === 'budgetSaved') void this.save(event.tokens);
+  }
+
+  private async save(tokens: number): Promise<void> {
+    if (!Number.isInteger(tokens) || tokens < 0 || tokens > MAX_BUDGET) {
+      const text = 'Enter a whole number of tokens, 0 or more.';
+      this.add({ type: 'answered', message: { ok: false, text } });
+      return;
+    }
+    try {
+      await this.settings.storeBudget(tokens);
+      this.saves.update((v) => v + 1);
+      const text = tokens === 0 ? 'Saved. The assistant is paused.' : 'Saved.';
+      this.add({ type: 'answered', message: { ok: true, text } });
+    } catch {
+      const text = 'The budget could not be saved. Please try again.';
+      this.add({ type: 'answered', message: { ok: false, text } });
+    }
   }
 }

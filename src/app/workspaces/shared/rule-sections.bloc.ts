@@ -3,7 +3,7 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../../core/bloc/bloc';
-import { Me } from '../../core/me';
+import { Access } from '../../core/access';
 import type { Rule } from '../../data/models/rules';
 import { RequestCache } from '../../data/request-cache';
 import { RulesRepository } from '../../data/rules.repository';
@@ -27,8 +27,9 @@ export class RuleSectionsBloc extends Bloc<RuleSectionsEvent, RuleSectionsState>
   private readonly cache = inject(RequestCache);
   private readonly editor = inject(RuleEditor);
 
-  /** Operators and admins add and change rules. */
-  readonly canChange = inject(Me).canChangeWorkflows;
+  private readonly access = inject(Access);
+  /** A rule is part of a workflow, so only admins add and change rules. */
+  readonly canChange = computed(() => this.access.may('workflows.manage'));
 
   private readonly workflowIds = computed(
     () => {

@@ -2,15 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { AlertingSettingsBloc, AlertingTab } from './alerting-settings.bloc';
 
-/** Settings > Alerting & notifications (`/settings/alerting`). */
+/** Administration > Alerting & notifications (`/administration/alerting`). */
 @Component({
   selector: 'app-alerting-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [AlertingSettingsBloc],
-  imports: [DatePipe],
   template: `
     <section class="page">
       <header class="head">
@@ -60,26 +58,24 @@ import { AlertingSettingsBloc, AlertingTab } from './alerting-settings.bloc';
                         <span class="mono muted">{{ ch.secretHint }}</span>
                       }
                     </div>
-                    @if (bloc.isAdmin()) {
-                      <div class="row-actions">
-                        <button
-                          type="button"
-                          class="btn ghost small"
-                          [disabled]="bloc.state().saving"
-                          (click)="bloc.add({ type: 'channelTested', id: ch.id })"
-                        >
-                          Test
-                        </button>
-                        <button
-                          type="button"
-                          class="btn ghost small"
-                          [disabled]="bloc.state().saving"
-                          (click)="bloc.add({ type: 'channelDeleted', id: ch.id })"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    }
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class="btn ghost small"
+                        [disabled]="bloc.state().saving"
+                        (click)="bloc.add({ type: 'channelTested', id: ch.id })"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        class="btn ghost small"
+                        [disabled]="bloc.state().saving"
+                        (click)="bloc.add({ type: 'channelDeleted', id: ch.id })"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </li>
                 }
               </ul>
@@ -95,38 +91,36 @@ import { AlertingSettingsBloc, AlertingTab } from './alerting-settings.bloc';
               </p>
             }
 
-            @if (bloc.isAdmin()) {
-              <form
-                class="form-row"
-                (submit)="
-                  $event.preventDefault();
-                  addChannel(chName.value, chKind.value, chUrl.value, chSecret.value);
-                  chName.value = '';
-                  chUrl.value = '';
-                  chSecret.value = ''
-                "
-              >
-                <input #chName class="input" type="text" placeholder="Channel name" required />
-                <select #chKind class="input" aria-label="Channel kind">
-                  <option value="slack">Slack</option>
-                  <option value="teams">Microsoft Teams</option>
-                  <option value="pagerduty">PagerDuty</option>
-                  <option value="opsgenie">Opsgenie</option>
-                  <option value="webhook">Webhook (HMAC)</option>
-                  <option value="email">Email (SMTP)</option>
-                </select>
-                <input #chUrl class="input" type="text" placeholder="Endpoint URL or SMTP host" />
-                <input
-                  #chSecret
-                  class="input"
-                  type="password"
-                  placeholder="Webhook URL / API key / secret"
-                />
-                <button type="submit" class="btn primary small" [disabled]="bloc.state().saving">
-                  Add channel
-                </button>
-              </form>
-            }
+            <form
+              class="form-row"
+              (submit)="
+                $event.preventDefault();
+                addChannel(chName.value, chKind.value, chUrl.value, chSecret.value);
+                chName.value = '';
+                chUrl.value = '';
+                chSecret.value = ''
+              "
+            >
+              <input #chName class="input" type="text" placeholder="Channel name" required />
+              <select #chKind class="input" aria-label="Channel kind">
+                <option value="slack">Slack</option>
+                <option value="teams">Microsoft Teams</option>
+                <option value="pagerduty">PagerDuty</option>
+                <option value="opsgenie">Opsgenie</option>
+                <option value="webhook">Webhook (HMAC)</option>
+                <option value="email">Email (SMTP)</option>
+              </select>
+              <input #chUrl class="input" type="text" placeholder="Endpoint URL or SMTP host" />
+              <input
+                #chSecret
+                class="input"
+                type="password"
+                placeholder="Webhook URL / API key / secret"
+              />
+              <button type="submit" class="btn primary small" [disabled]="bloc.state().saving">
+                Add channel
+              </button>
+            </form>
           </div>
         }
 
@@ -153,131 +147,60 @@ import { AlertingSettingsBloc, AlertingTab } from './alerting-settings.bloc';
                         <span class="pill">Auto-incident</span>
                       }
                     </div>
-                    @if (bloc.isAdmin()) {
-                      <button
-                        type="button"
-                        class="btn ghost small"
-                        [disabled]="bloc.state().saving"
-                        (click)="removeRoute(r.id)"
-                      >
-                        Remove
-                      </button>
-                    }
+                    <button
+                      type="button"
+                      class="btn ghost small"
+                      [disabled]="bloc.state().saving"
+                      (click)="removeRoute(r.id)"
+                    >
+                      Remove
+                    </button>
                   </li>
                 }
               </ul>
             }
 
-            @if (bloc.isAdmin()) {
-              <form
-                class="form-row"
-                (submit)="
-                  $event.preventDefault();
-                  addRoute(
-                    rtName.value,
-                    rtWs.value,
-                    rtSev.value,
-                    rtCh.value,
-                    rtAutoInc.checked,
-                    rtAutoRes.checked
-                  );
-                  rtName.value = '';
-                  rtWs.value = ''
-                "
-              >
-                <input #rtName class="input" type="text" placeholder="Route name" required />
-                <input #rtWs class="input" type="text" placeholder="Workspace (blank = all)" />
-                <select #rtSev class="input" aria-label="Severity">
-                  <option value="">All severities</option>
-                  <option value="critical">Critical only</option>
-                  <option value="warning">Warning only</option>
-                </select>
-                <select #rtCh class="input" aria-label="Channel">
-                  <option value="">No channel</option>
-                  @for (ch of bloc.channels(); track ch.id) {
-                    <option [value]="ch.id">{{ ch.name }}</option>
-                  }
-                </select>
-                <label class="check">
-                  <input #rtAutoInc type="checkbox" />
-                  <span>Auto-create incident</span>
-                </label>
-                <label class="check">
-                  <input #rtAutoRes type="checkbox" />
-                  <span>Auto-resolve</span>
-                </label>
-                <button type="submit" class="btn primary small" [disabled]="bloc.state().saving">
-                  Add route
-                </button>
-              </form>
-            }
-          </div>
-        }
-
-        @case ('silences') {
-          <div class="panel card">
-            <h2>Active &amp; scheduled silences</h2>
-            @if (!bloc.silences().length) {
-              <p class="muted">No active maintenance windows or silences.</p>
-            } @else {
-              <ul class="list">
-                @for (s of bloc.silences(); track s.id) {
-                  <li>
-                    <div>
-                      <strong>{{ s.comment }}</strong>
-                      <div class="muted sub mono">
-                        {{ s.startsAt | date: 'short' : 'UTC' }} →
-                        {{ s.endsAt | date: 'short' : 'UTC' }} ·
-                        {{ s.workspace || 'All workspaces' }}
-                      </div>
-                    </div>
-                    @if (bloc.canOperate()) {
-                      <button
-                        type="button"
-                        class="btn ghost small"
-                        [disabled]="bloc.state().saving"
-                        (click)="bloc.add({ type: 'silenceDeleted', id: s.id })"
-                      >
-                        End now
-                      </button>
-                    }
-                  </li>
+            <form
+              class="form-row"
+              (submit)="
+                $event.preventDefault();
+                addRoute(
+                  rtName.value,
+                  rtWs.value,
+                  rtSev.value,
+                  rtCh.value,
+                  rtAutoInc.checked,
+                  rtAutoRes.checked
+                );
+                rtName.value = '';
+                rtWs.value = ''
+              "
+            >
+              <input #rtName class="input" type="text" placeholder="Route name" required />
+              <input #rtWs class="input" type="text" placeholder="Workspace (blank = all)" />
+              <select #rtSev class="input" aria-label="Severity">
+                <option value="">All severities</option>
+                <option value="critical">Critical only</option>
+                <option value="warning">Warning only</option>
+              </select>
+              <select #rtCh class="input" aria-label="Channel">
+                <option value="">No channel</option>
+                @for (ch of bloc.channels(); track ch.id) {
+                  <option [value]="ch.id">{{ ch.name }}</option>
                 }
-              </ul>
-            }
-
-            @if (bloc.canOperate()) {
-              <form
-                class="form-row"
-                (submit)="
-                  $event.preventDefault();
-                  addSilence(silComment.value, silWs.value, silHours.value);
-                  silComment.value = '';
-                  silWs.value = ''
-                "
-              >
-                <input
-                  #silComment
-                  class="input"
-                  type="text"
-                  placeholder="Reason (e.g. Planned DB upgrade)"
-                  required
-                />
-                <input #silWs class="input" type="text" placeholder="Workspace (blank = all)" />
-                <input
-                  #silHours
-                  class="input"
-                  type="number"
-                  min="1"
-                  max="168"
-                  value="2"
-                  aria-label="Duration hours"
-                />
-                <button type="submit" class="btn primary small" [disabled]="bloc.state().saving">
-                  Create silence
-                </button>
-              </form>
-            }
+              </select>
+              <label class="check">
+                <input #rtAutoInc type="checkbox" />
+                <span>Auto-create incident</span>
+              </label>
+              <label class="check">
+                <input #rtAutoRes type="checkbox" />
+                <span>Auto-resolve</span>
+              </label>
+              <button type="submit" class="btn primary small" [disabled]="bloc.state().saving">
+                Add route
+              </button>
+            </form>
           </div>
         }
       }
@@ -367,7 +290,6 @@ export class AlertingSettings {
   protected readonly tabs: { id: AlertingTab; label: string }[] = [
     { id: 'channels', label: 'Channels' },
     { id: 'routes', label: 'Routing rules' },
-    { id: 'silences', label: 'Silences' },
   ];
 
   protected addChannel(name: string, kind: string, url: string, secret: string): void {
@@ -416,21 +338,5 @@ export class AlertingSettings {
       .filter((r) => r.id !== id)
       .map((r) => ({ ...r }));
     this.bloc.add({ type: 'routesSaved', routes: next });
-  }
-
-  protected addSilence(comment: string, workspace: string, hoursRaw: string): void {
-    if (!comment.trim()) return;
-    const hours = Math.max(1, Number(hoursRaw) || 2);
-    const now = new Date();
-    const ends = new Date(now.getTime() + hours * 3_600_000);
-    this.bloc.add({
-      type: 'silenceCreated',
-      input: {
-        comment: comment.trim(),
-        workspace: workspace.trim() || null,
-        startsAt: now.toISOString(),
-        endsAt: ends.toISOString(),
-      },
-    });
   }
 }

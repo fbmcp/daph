@@ -1,13 +1,13 @@
 {
-  "apiUrl": "",
+  "apiUrl": "/gateway/core",
   "assistUrl": "",
-  "authApiUrl": "",
+  "authApiUrl": "/gateway/auth",
   "crudUrl": "",
   "incidentsUrl": "",
+  "messagesUrl": "",
+  "accountsUrl": "",
   "separateUsers": false,
+  "publicApiUrl": "",
   "mcpUrl": "",
-  "auth": {
-    "authority": "https://keycloak.example/realms/fbmcp",
-    "clientId": "fbmcp-portal"
-  }
+  "signInUrl": ""
 }

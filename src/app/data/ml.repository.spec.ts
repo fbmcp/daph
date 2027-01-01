@@ -7,7 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { parseConfig, PORTAL_CONFIG } from '../core/config';
 import { MlRepository } from './ml.repository';
 
-const testConfig = parseConfig({ apiUrl: 'https://fbmcp-c.test' });
+const testConfig = parseConfig({ apiUrl: '/gateway/core' });
 
 describe('MlRepository', () => {
   let repo: MlRepository;
@@ -30,7 +30,7 @@ describe('MlRepository', () => {
   it('caches /api/v1/ml/status and degrades cleanly when unreachable', async () => {
     const p1 = repo.status();
     const p2 = repo.status();
-    const req = http.expectOne('https://fbmcp-c.test/api/v1/ml/status');
+    const req = http.expectOne('/gateway/core/api/v1/ml/status');
     expect(req.request.method).toBe('GET');
     req.flush({ configured: true, reachable: true, version: '0.1.0' });
 
@@ -38,7 +38,7 @@ describe('MlRepository', () => {
     expect(await p2).toEqual({ configured: true, reachable: true, version: '0.1.0' });
 
     const pForce = repo.status(true);
-    http.expectOne('https://fbmcp-c.test/api/v1/ml/status').error(new ProgressEvent('error'));
+    http.expectOne('/gateway/core/api/v1/ml/status').error(new ProgressEvent('error'));
     expect(await pForce).toEqual({ configured: false, reachable: false, version: null });
   });
 
@@ -47,7 +47,7 @@ describe('MlRepository', () => {
       baseline: [{ dimensions: { group: 'A' }, value: 10 }],
       current: [{ dimensions: { group: 'A' }, value: 50 }],
     });
-    const attrReq = http.expectOne('https://fbmcp-c.test/api/v1/ml/attribution/explain');
+    const attrReq = http.expectOne('/gateway/core/api/v1/ml/attribution/explain');
     expect(attrReq.request.method).toBe('POST');
     attrReq.flush({
       status: 'ok',
@@ -66,7 +66,7 @@ describe('MlRepository', () => {
       2,
     );
     const scoreReq = http.expectOne(
-      'https://fbmcp-c.test/api/v1/ml/models/hotels.booking-cancel/score?version=2',
+      '/gateway/core/api/v1/ml/models/hotels.booking-cancel/score?version=2',
     );
     expect(scoreReq.request.method).toBe('POST');
     scoreReq.flush({

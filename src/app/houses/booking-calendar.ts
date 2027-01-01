@@ -3,17 +3,9 @@
 
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { Night } from '../data/models/houses';
-import {
-  day,
-  exactMoney,
-  label,
-  money,
-  monthGrid,
-  monthTitle,
-  nightText,
-  shiftMonth,
-  Stay,
-} from './houses-model';
+import { monthGrid, Stay } from './month-grid';
+import { nightText } from './record-facts';
+import { day, exactMoney, label, money, monthTitle, shiftMonth } from './words';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

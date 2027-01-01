@@ -4,7 +4,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
 import type { ModelProfile } from '../ai/assist';
 import { AiModelBloc, Place, PRESETS } from './ai-model.bloc';
 
@@ -76,13 +75,11 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
         <p class="muted">
           @if (s.on) {
             Everyone can ask questions and keep the answers as tiles.
-          } @else if (isAdmin()) {
-            Nobody can ask questions. Choose a model below and save it to switch AI mode on.
           } @else {
-            Nobody can ask questions. An admin can switch AI mode on here.
+            Nobody can ask questions. Choose a model below and save it to switch AI mode on.
           }
         </p>
-        @if (s.on && isAdmin()) {
+        @if (s.on) {
           <button type="button" class="btn danger" [disabled]="busy()" (click)="switchOff()">
             {{ busy() === 'off' ? 'Switching off…' : 'Switch AI mode off' }}
           </button>
@@ -90,22 +87,8 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
       </section>
     }
 
-    @if (!me.known() || (isAdmin() && loading())) {
+    @if (loading()) {
       <div class="skeleton" style="height: 220px"></div>
-    } @else if (!isAdmin()) {
-      <section class="panel pad">
-        @if (info.value(); as i) {
-          @if (i.enabled !== false) {
-            <dl>
-              <dt class="muted">Model</dt>
-              <dd class="mono">{{ i.model }}</dd>
-              <dt class="muted">Runs</dt>
-              <dd>{{ i.cloud ? 'Outside this installation' : 'In this installation' }}</dd>
-            </dl>
-          }
-        }
-        <p class="muted">Only admins can change the AI model.</p>
-      </section>
     } @else if (loadError(); as e) {
       <div class="error-box">{{ e }}</div>
     } @else {
@@ -440,11 +423,8 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
 export class AiModelSettings {
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   private readonly bloc = inject(AiModelBloc);
-  protected readonly me = inject(Me);
-  protected readonly isAdmin = this.me.isAdmin;
 
   protected readonly places = PLACES;
-  protected readonly info = this.bloc.info;
   protected readonly status = this.bloc.status;
   protected readonly current = computed(() => this.bloc.state().current);
   protected readonly loading = computed(() => this.bloc.state().loading);

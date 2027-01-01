@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import type { MonthFigures } from '../data/models/houses';
-import { money, monthLabel, percent } from './houses-model';
+import type { MonthFigures } from '../data/models/portfolio';
+import { money, monthLabel, percent } from './words';
 
 /**
  * Months of income and costs, side by side, with the net under each month. Plain bars on one shared scale:

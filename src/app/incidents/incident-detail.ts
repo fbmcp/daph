@@ -383,7 +383,7 @@ import {
               }
             </dl>
 
-            @if (bloc.isAdmin()) {
+            @if (bloc.canDelete()) {
               <div class="danger-zone">
                 <button
                   type="button"

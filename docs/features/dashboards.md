@@ -14,7 +14,7 @@ Custom Boards allow users to assemble, filter, share, and display collections of
 | `dashboard-store.ts` | Coordinates board list, active board selection, and mutations through `DashboardsRepository`. |
 | `tile.ts` / `tile.bloc.ts` / `tile-loader.ts` / `tile-data.ts` | Loads and renders individual tiles (KPI figures, time-series charts, bar/grid/shape/candlestick/cohort/waterfall/duration charts via `tile-charts.ts` and `tile-measures.ts`). |
 | `tile-form.ts` / `tile-form.bloc.ts` | Modal editor for adding or modifying a tile's workflow, metric, aggregation, grouping dimensions, time range, and visualization spec (`spec.ts`). |
-| `status-tile.ts` / `status-tile.bloc.ts` | Dedicated status tile displaying health/verdict state. |
+| `status-tile.ts` / `status-tile.bloc.ts` | Status tiles: attention, runs, agents and a note. Without `operations.read` nothing is asked about runs and agents, and the tile form does not offer them. |
 | `filter-bar.ts` / `filter-bar.bloc.ts` | Board-wide interactive filter bar applied across tiles. |
 | `folders.ts` | Organizes boards into folders in the switcher. |
 | `template-chooser.ts` / `template-chooser.bloc.ts` | Starts a new board from built-in templates. |

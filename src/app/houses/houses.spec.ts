@@ -10,40 +10,31 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
+import { accessOf } from '../testing/access';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
 import { HomesRepository } from '../data/homes.repository';
-import type {
-  Booking,
-  MaintenanceTask,
-  PortfolioSummary,
-  RoiFigures,
-  Tenancy,
-} from '../data/models/houses';
+import type { Booking, HouseFact, MaintenanceTask, Tenancy } from '../data/models/houses';
+import type { PortfolioSummary, RoiFigures } from '../data/models/portfolio';
 import { reduceEditor } from './editor';
 import { HouseDetail } from './house-detail';
 import { HouseDetailBloc } from './house-detail.bloc';
 import {
-  addDays,
-  bookingInput,
-  change,
-  doneInput,
+  bookingDraft,
   draftProblem,
+  entryDraft,
+  factDraft,
   houseDraft,
-  houseInput,
-  houseLocation,
-  houseSize,
-  gridRange,
-  monthGrid,
-  nightText,
-  rentText,
-  shiftMonth,
-  staysOf,
-  summaryKpis,
-  upcomingText,
-  versus,
-  when,
-} from './houses-model';
+  pricesDraft,
+  taskDraft,
+  tenancyDraft,
+} from './drafts';
+import { Draft, EditorKind, FIELDS } from './fields';
+import { bookingInput, doneInput, houseInput } from './inputs';
+import { gridRange, monthGrid, staysOf } from './month-grid';
+import { byTopic, nightText, rentText } from './record-facts';
+import { change, summaryKpis, upcomingText } from './summary';
+import { addDays, houseLocation, houseSize, shiftMonth, versus, when } from './words';
 import { LookCloser } from '../look/look-closer';
 import { MyHouses } from './my-houses';
 
@@ -176,12 +167,14 @@ const task: MaintenanceTask = {
   recurrence: 'yearly',
   notes: null,
   overdue: true,
+  addedBy: null,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
 // Saturday 14 March to Tuesday 17 March 2026: three nights over a week's end.
 const booking: Booking = {
+  forgotten: false,
   id: 'b1',
   houseId: 'h1',
   guestName: 'Ada Lovelace',
@@ -205,6 +198,7 @@ const booking: Booking = {
 
 // In the house since autumn, with no end; March is owed on the data clock's 15 March 2026.
 const tenancy: Tenancy = {
+  forgotten: false,
   id: 'n1',
   houseId: 'h1',
   tenantName: 'Grace Hopper',
@@ -259,7 +253,8 @@ async function open<T>(
         provide: HomesRepository,
         useValue: homes,
       },
-      { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: 'https://houses.test' }) },
+      { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: '/gateway/houses' }) },
+      accessOf('customer'),
       { provide: LookCloser, useValue: { open: () => {} } },
     ],
   });
@@ -351,6 +346,20 @@ describe('houses model', () => {
         notes: '',
       }),
     ).toMatchObject({ grossAmount: 250.5, fees: 0, guests: null, notes: null });
+  });
+
+  it('has a value for every field of a new record’s form, or the field would not show', () => {
+    const drafts: Record<EditorKind, Draft> = {
+      house: houseDraft(null),
+      booking: bookingDraft(null, '2026-03-15'),
+      tenancy: tenancyDraft(null, '2026-03-15'),
+      prices: pricesDraft('2026-03-15'),
+      task: taskDraft(null, '2026-03-15'),
+      entry: entryDraft(null, '2026-03-15'),
+      fact: factDraft(null),
+    };
+    for (const kind of Object.keys(drafts) as EditorKind[])
+      expect(FIELDS[kind].filter((f) => !(f.key in drafts[kind])).map((f) => f.key)).toEqual([]);
   });
 
   it('marks a task done today and keeps the rest', () => {
@@ -761,7 +770,14 @@ describe('a booking from a platform', () => {
         [crud.listLedger, () => listed()],
         [
           crud.getBookingContact,
-          () => ({ email: 'g@guest.test', phone: '+30 21 0', message: 'Late arrival' }),
+          () => ({
+            code: 'K7MD-2RXP',
+            email: 'g@guest.test',
+            phone: '+30 21 0',
+            message: 'Late arrival',
+            otherStays: [],
+            maybeSame: [],
+          }),
         ],
         [crud.updateBooking, () => sold],
       ],
@@ -959,6 +975,38 @@ describe('tenants and prices', () => {
     }
   });
 
+  it('reads a tenant’s contact when the form opens from the list, and saves a change to it', async () => {
+    const { el, calls, fixture } = await open(
+      HouseDetail,
+      page([
+        [
+          crud.getTenancyContact,
+          () => ({
+            code: 'T7MD-2RXP',
+            email: null,
+            phone: '+44 7700 900123',
+            message: null,
+            otherStays: [],
+            maybeSame: [],
+          }),
+        ],
+        [crud.updateTenancy, () => tenancy],
+      ]),
+      { houseId: 'h1', tab: 'bookings' },
+    );
+    expect(calls.some((c) => c.fn === crud.getTenancyContact)).toBe(false);
+    [...el.querySelectorAll<HTMLButtonElement>('.tenants button')]
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
+    await settle(fixture);
+    set(el, 'Email', 'grace@example.test');
+    await submit(el, fixture);
+    expect(calls.find((c) => c.fn === crud.updateTenancy)!.params).toMatchObject({
+      id: 'n1',
+      body: { contact: { phone: '+44 7700 900123', email: 'grace@example.test' } },
+    });
+  });
+
   it('adds a tenant from a free day of a long let', async () => {
     const { el, button, fixture } = await open(
       HouseDetail,
@@ -969,7 +1017,7 @@ describe('tenants and prices', () => {
     await settle(fixture);
     expect(el.querySelector('form h2')!.textContent).toContain('Add a tenant');
     const values = [...el.querySelectorAll<HTMLInputElement>('form input')].map((i) => i.value);
-    expect(values).toEqual(['', '2026-03-10', '', '950', '1', '']);
+    expect(values).toEqual(['', '', '', '2026-03-10', '', '950', '1', '']);
   });
 
   it('says on My houses that a rent is overdue', async () => {
@@ -992,6 +1040,146 @@ describe('tenants and prices', () => {
     );
     expect(el.querySelector('.verdict')!.textContent).toContain('1 overdue rent.');
     expect(el.querySelector('.card .state')!.textContent).toContain('1 overdue');
+  });
+});
+
+describe('what guests and tenants should know', () => {
+  const fact = (over: Partial<HouseFact> = {}): HouseFact => ({
+    id: 'f1',
+    houseId: 'h1',
+    text: 'One space in the garage.',
+    question: 'Is there parking?',
+    caveat: 'Vans do not fit.',
+    topic: 'Parking',
+    audience: 'anyone',
+    createdAt: '2026-03-01T00:00:00Z',
+    updatedAt: '2026-03-01T00:00:00Z',
+    ...over,
+  });
+  const page = (items: HouseFact[], over: [unknown, Answer][] = []): [unknown, Answer][] => [
+    [crud.getHouse, () => house],
+    [crud.getHouseSummary, () => summary()],
+    [crud.listBookings, () => listed()],
+    [crud.listTenancies, () => []],
+    [crud.listMaintenance, () => listed()],
+    [crud.listLedger, () => listed()],
+    [crud.listFacts, () => ({ items, used: 1200, limit: 5000 })],
+    ...over,
+  ];
+  const type = (el: HTMLElement, label: string, value: string) => {
+    const field = [...el.querySelectorAll('form label.field')].find((l) =>
+      l.textContent!.includes(label),
+    )!;
+    const input = field.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  const submit = async (el: HTMLElement, fixture: ComponentFixture<unknown>) => {
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settle(fixture);
+  };
+
+  it('puts the entries of a topic together, however it is written, and those without one first', () => {
+    const groups = byTopic([
+      fact(),
+      fact({ id: 'f2', topic: null }),
+      fact({ id: 'f3', topic: 'parking' }),
+    ]);
+    expect(groups.map((g) => [g.topic, g.facts.map((f) => f.id)])).toEqual([
+      ['', ['f2']],
+      ['Parking', ['f1', 'f3']],
+    ]);
+  });
+
+  it('is on the overview, with no tab of its own', async () => {
+    const { el } = await open(HouseDetail, page([fact()]), { houseId: 'h1' });
+    const section = el.querySelector('app-good-to-know')!;
+    expect(section.textContent).toContain('Is there parking?');
+    expect(section.textContent).toContain('Vans do not fit.');
+    expect(section.textContent).toContain('Anyone who asks');
+    expect(section.textContent).toContain('1,200 of 5,000 characters');
+    expect(el.querySelector('.tabs')!.textContent).not.toContain('Good to know');
+  });
+
+  it('starts empty, and a fact alone is enough, kept to confirmed guests and tenants', async () => {
+    const { el, calls, button, fixture } = await open(
+      HouseDetail,
+      page([], [[crud.createFact, () => fact()]]),
+      { houseId: 'h1' },
+    );
+    const section = el.querySelector('app-good-to-know')!;
+    expect(section.textContent).toContain('Add what guests and tenants often ask');
+    expect(section.textContent).not.toContain('characters');
+    button('+ Add').click();
+    await settle(fixture);
+    await submit(el, fixture);
+    expect(el.querySelector('.problem')!.textContent).toContain('is required');
+    type(el, 'What people should know', 'The lift is small.');
+    await settle(fixture);
+    await submit(el, fixture);
+    expect(calls.find((c) => c.fn === crud.createFact)!.params).toEqual({
+      houseId: 'h1',
+      body: {
+        text: 'The lift is small.',
+        question: null,
+        caveat: null,
+        topic: null,
+        audience: 'booked',
+      },
+    });
+    expect(calls.filter((c) => c.fn === crud.listFacts).length).toBe(2);
+    // It moves no figure.
+    expect(calls.filter((c) => c.fn === crud.getHouseSummary).length).toBe(1);
+  });
+
+  it('says why an entry does not fit, and keeps what was typed', async () => {
+    const problem = 'This is 12 characters too long.';
+    const refuse = () => {
+      throw new HttpErrorResponse({ status: 409, error: problem });
+    };
+    const { el, button, fixture } = await open(
+      HouseDetail,
+      page([fact()], [[crud.updateFact, refuse]]),
+      { houseId: 'h1' },
+    );
+    el.querySelector<HTMLButtonElement>('app-good-to-know li button')!.click();
+    await settle(fixture);
+    type(el, 'What people should know', 'Long');
+    await settle(fixture);
+    await submit(el, fixture);
+    expect(el.querySelector('.problem')!.textContent).toBe(problem);
+    expect(el.querySelector('form textarea')).toHaveProperty('value', 'Long');
+    expect(button('Delete')).toBeDefined();
+  });
+
+  it('shows the first five, and all on request', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => fact({ id: 'f' + i, text: 'Fact ' + i }));
+    const { el, button, fixture } = await open(HouseDetail, page(many), { houseId: 'h1' });
+    const rows = () => el.querySelectorAll('app-good-to-know li').length;
+    expect(rows()).toBe(5);
+    button('Show all 7').click();
+    await settle(fixture);
+    expect(rows()).toBe(7);
+    button('Show fewer').click();
+    await settle(fixture);
+    expect(rows()).toBe(5);
+  });
+
+  it('can be read again when it failed, and the rest of the page still draws', async () => {
+    let fail = true;
+    const answer = () => {
+      if (fail) throw new HttpErrorResponse({ status: 500 });
+      return { items: [fact()], used: 60, limit: 5000 };
+    };
+    const { el, button, fixture } = await open(HouseDetail, page([], [[crud.listFacts, answer]]), {
+      houseId: 'h1',
+    });
+    expect(el.querySelector('app-good-to-know')!.textContent).toContain('could not be loaded');
+    expect(el.querySelector('app-money-chart')).not.toBeNull();
+    fail = false;
+    button('Try again').click();
+    await settle(fixture);
+    expect(el.querySelector('app-good-to-know')!.textContent).toContain('Is there parking?');
   });
 });
 

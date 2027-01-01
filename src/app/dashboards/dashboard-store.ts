@@ -15,6 +15,7 @@ import type {
 } from '../data/dashboard-types';
 import { cleanFolder } from './folders';
 import { newTileId } from './spec';
+import { tooMuch } from '../data/problem';
 
 /** What one save changes: the title and tiles, and the filters when given (else they stay). */
 interface Save {
@@ -301,6 +302,8 @@ export class DashboardStore {
 }
 
 function message(e: unknown): string {
+  const wait = tooMuch(e);
+  if (wait) return wait;
   if (e instanceof HttpErrorResponse) {
     if (e.status === 409) return 'You have the most dashboards allowed. Delete one first.';
     if (e.status === 403)

@@ -296,6 +296,8 @@ export class ChatBloc extends Bloc<ChatEvent, ChatState> {
             proposals: [...(t.proposals ?? []), e.proposal],
           }));
         if (e.type === 'error') return editLast(state, (t) => ({ ...t, error: e.message }));
+        if (e.type === 'done' && e.notice)
+          return editLast(state, (t) => ({ ...t, notice: e.notice }));
         return state;
       }
       case 'ended': {

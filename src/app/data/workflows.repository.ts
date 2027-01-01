@@ -59,7 +59,7 @@ export class WorkflowsRepository {
     return this.api.invoke(diffWorkflowRevisions, { workflowId, from, to });
   }
 
-  /** Where the reads of a source workflow stand; null before its first read. Operators only. */
+  /** Where the reads of a source workflow stand; null before its first read. Admins only. */
   async sourceState(workflowId: string): Promise<SourceReadState | null> {
     try {
       return await this.api.invoke(getWorkflowSource, { workflowId });

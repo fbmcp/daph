@@ -3,19 +3,15 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Router } from '@angular/router';
+import { Access } from '../core/access';
 import { Bloc } from '../core/bloc/bloc';
 import { HomesRepository } from '../data/homes.repository';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
 import { Editor, EditorEvent, isEditorEvent, reduceEditor } from './editor';
 import { houseMarket, marketHint, toCompare } from './house-market';
-import {
-  draftProblem,
-  houseDraft,
-  houseInput,
-  PlaceOption,
-  placeOptions,
-  placePicked,
-} from './houses-model';
+import { draftProblem, houseDraft } from './drafts';
+import { PlaceOption, placeOptions, placePicked } from './fields';
+import { houseInput } from './inputs';
 
 export interface MyHousesState {
   /** The currency the money figures are in; null: the one of most houses. */
@@ -39,6 +35,7 @@ export type MyHousesEvent =
 export class MyHousesBloc extends Bloc<MyHousesEvent, MyHousesState> {
   private readonly repo = inject(HousesRepository);
   private readonly router = inject(Router);
+  private readonly access = inject(Access);
 
   private readonly homes = inject(HomesRepository);
 
@@ -48,7 +45,11 @@ export class MyHousesBloc extends Bloc<MyHousesEvent, MyHousesState> {
   });
   readonly archived = resource({ loader: () => this.repo.houses(true) });
 
-  private readonly cities = resource({ loader: () => this.homes.cities() });
+  private readonly cities = resource({
+    // Someone who only helps with the houses of others sees no market until they have a house of their own.
+    params: () => this.access.may('data.read') || undefined,
+    loader: () => this.homes.cities(),
+  });
   /** The areas a house can be in; empty when no city's sales or rents are read. */
   readonly places = computed(() => placeOptions(this.cities.hasValue() ? this.cities.value() : []));
 
@@ -143,6 +144,8 @@ export class MyHousesBloc extends Bloc<MyHousesEvent, MyHousesState> {
     this.add({ type: 'saveStarted' });
     try {
       const house = await this.repo.saveHouse(null, houseInput(ed.draft, this.places()));
+      // The first house makes its owner a full user. If that does not show now, it does at the next sign-in.
+      if (!this.access.may('data.read')) await this.access.renew().catch(() => undefined);
       this.add({ type: 'editorClosed' });
       void this.router.navigate(['/houses', house.id]);
     } catch (e) {

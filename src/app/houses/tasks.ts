@@ -3,8 +3,9 @@
 
 // What the Tasks page says, as pure functions over fbmcp-crud's answers.
 
-import type { HouseFigures, MaintenanceTask } from '../data/models/houses';
-import { addDays, FieldSpec } from './houses-model';
+import type { MaintenanceTask } from '../data/models/houses';
+import { FieldSpec } from './fields';
+import { addDays } from './words';
 
 /** How far back the page lists what was done. */
 export const DONE_DAYS = 30;

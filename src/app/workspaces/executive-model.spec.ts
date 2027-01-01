@@ -11,7 +11,6 @@ import {
   buildExecutiveKpis,
   buildQuickAnswers,
   ExecutiveInput,
-  executivePrompts,
   formatFreshness,
   latestAutomaticReport,
 } from './executive-model';
@@ -56,6 +55,7 @@ const baseInput = (overrides: Partial<ExecutiveInput> = {}): ExecutiveInput => (
   items: [],
   work: [workItem('finished', 'succeeded'), workItem('finished', 'succeeded')],
   agents: [agent('a1', true), agent('a2', true)],
+  seesOperations: true,
   latestReport: null,
   clockAt: 1_700_000_000,
   now: 1_700_000_240,
@@ -119,6 +119,12 @@ describe('buildExecutiveKpis', () => {
     expect(kpis[3]).toMatchObject({ id: 'freshness', value: '4 min ago', tone: 'ok' });
   });
 
+  it('says nothing about runs and agents to those who may not see them', () => {
+    const input = baseInput({ work: [], agents: [], seesOperations: false });
+    expect(buildExecutiveKpis(input).map((k) => k.id)).toEqual(['health', 'activity', 'freshness']);
+    expect(JSON.stringify(buildQuickAnswers(input))).not.toMatch(/runs|agents|pipelines/i);
+  });
+
   it('aggregates 24h events and sparkline for monitoring workspaces', () => {
     const mon = ws('atm', 'ATM Fleet', 'monitoring');
     const kpis = buildExecutiveKpis(
@@ -157,7 +163,7 @@ describe('buildExecutiveKpis', () => {
       value: '50%',
       sub: '1/2 runs ok · 1/2 agents online',
       tone: 'danger',
-      link: { path: ['/settings/runs'] },
+      link: { path: ['/runs'] },
     });
   });
 });
@@ -210,21 +216,5 @@ describe('buildQuickAnswers', () => {
       answer: 'Weekly ATM Summary',
       link: { path: ['/reports', 'rep-1'] },
     });
-  });
-});
-
-describe('executivePrompts', () => {
-  it('creates preset-aware prompts and appends saved questions without duplicates', () => {
-    const prompts = executivePrompts(
-      [ws('atm', 'ATM', 'monitoring'), ws('hotels', 'Hotels', 'hotels')],
-      [
-        'How did weekend revenue compare?',
-        'Summarize occupancy, revenue highlights, and standout properties.',
-      ],
-    );
-    expect(prompts[0]).toContain('across all workspaces');
-    expect(prompts).toContain('Summarize the last 24 hours of activity and any anomalies.');
-    expect(prompts).toContain('How did weekend revenue compare?');
-    expect(new Set(prompts).size).toBe(prompts.length);
   });
 });

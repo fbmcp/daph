@@ -27,7 +27,7 @@ const numberFormat = new Intl.NumberFormat();
   providers: [RunDetailBloc],
   imports: [RouterLink, WorkStatus, Sparkline],
   template: `
-    <a routerLink="/settings/runs" class="back muted">← {{ cap(words.runs) }}</a>
+    <a routerLink="/runs" class="back muted">← {{ cap(words.runs) }}</a>
     @if (error(); as e) {
       <div class="error-box">{{ e }}</div>
     }

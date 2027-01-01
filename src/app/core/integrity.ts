@@ -34,13 +34,20 @@ const PROTECTED_ROUTES = [
   'houses',
   'houses/:houseId',
   'calendar',
-  'money',
+  'financials',
   'tasks',
   'reviews',
+  'messages',
+  'assigned',
+  'market',
+  'reports',
   'w/:workspace',
   'dashboards',
   'dashboards/:dashboardId',
+  'runs',
+  'runs/:workId',
   'settings',
+  'administration',
 ] as const;
 
 const SELF_TEST_KID = 'test-01';

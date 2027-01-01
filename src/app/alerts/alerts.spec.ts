@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { AlertsListBloc } from './alerts-list.bloc';
 import { AlertsRepository } from '../data/alerts.repository';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 
 describe('AlertsListBloc', () => {
   it('loads workspace alerts and updates filter state', async () => {
@@ -46,7 +46,7 @@ describe('AlertsListBloc', () => {
       providers: [
         AlertsListBloc,
         { provide: AlertsRepository, useValue: repo },
-        { provide: Me, useValue: { canChangeWorkflows: () => true } },
+        accessOf('operator'),
       ],
     });
 

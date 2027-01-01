@@ -2,17 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { ViewportScroller } from '@angular/common';
-import {
-  provideHttpClient,
-  withFetch,
-  withInterceptors,
-  HttpInterceptorFn,
-} from '@angular/common/http';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
-  EnvironmentProviders,
   inject,
-  Provider,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideEnvironmentInitializer,
 } from '@angular/core';
@@ -23,47 +17,14 @@ import {
   TitleStrategy,
   withComponentInputBinding,
 } from '@angular/router';
-import {
-  authInterceptor,
-  LogLevel,
-  provideAuth,
-  withAppInitializerAuthCheck,
-} from 'angular-auth-oidc-client';
 import { provideApiConfiguration } from './api/generated/api-configuration';
 import { routes } from './app.routes';
 import { BrandTitleStrategy } from './core/brand-title';
 import { PORTAL_CONFIG, PortalConfig } from './core/config';
+import { Session, sessionInterceptor } from './core/session';
 import { licenseInterceptor } from './license/license-guard';
 
 export function appConfig(config: PortalConfig): ApplicationConfig {
-  // licenseInterceptor first: it sees fbmcp-c's 402.
-  const interceptors: HttpInterceptorFn[] = [licenseInterceptor, authInterceptor()];
-  const auth: (Provider | EnvironmentProviders)[] = [
-    provideAuth(
-      {
-        config: {
-          authority: config.auth.authority,
-          clientId: config.auth.clientId,
-          redirectUrl: window.location.origin,
-          postLogoutRedirectUri: window.location.origin,
-          scope: 'openid profile',
-          responseType: 'code',
-          silentRenew: true,
-          useRefreshToken: true,
-          // The token goes only to fbmcp-c's operator API, fbmcp-a and fbmcp-crud's APIs, never anywhere else.
-          secureRoutes: [
-            (config.apiUrl || window.location.origin) + '/api/',
-            ...(config.authApiUrl ? [config.authApiUrl + '/v1/'] : []),
-            ...(config.crudUrl ? [config.crudUrl + '/api/'] : []),
-            ...(config.incidentsUrl ? [config.incidentsUrl + '/api/'] : []),
-          ],
-          logLevel: LogLevel.Warn,
-        },
-      },
-      withAppInitializerAuthCheck(),
-    ),
-  ];
-
   return {
     providers: [
       provideBrowserGlobalErrorListeners(),
@@ -81,10 +42,12 @@ export function appConfig(config: PortalConfig): ApplicationConfig {
           lastPath = path;
         });
       }),
-      provideHttpClient(withFetch(), withInterceptors(interceptors)),
+      // licenseInterceptor first: it sees fbmcp-c's 402.
+      provideHttpClient(withFetch(), withInterceptors([licenseInterceptor, sessionInterceptor])),
       { provide: PORTAL_CONFIG, useValue: config },
       provideApiConfiguration(config.apiUrl),
-      ...auth,
+      // Whether there is a session is known before the first page.
+      provideAppInitializer(() => inject(Session).begin()),
     ],
   };
 }

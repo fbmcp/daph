@@ -2,5 +2,6 @@
   "generated-client": [],
   "generated-types": [],
   "presentational-ui": [],
-  "view-through-bloc": []
+  "view-through-bloc": [],
+  "one-access-object": []
 }

@@ -12,7 +12,8 @@ Monitoring workspaces expose the Alerts sector inside `WorkspaceShell` (`src/app
 - Summary KPI strip showing counts of `firingCritical`, `firingWarning`, `acknowledged`, `pending`, and `silenced` alerts.
 - Filtering by state (`firing`, `acknowledged`, `pending`, `resolved`), severity (`critical`, `warning`, `info`), and text search.
 - `Copy API curl` button generating a `curl` command via `buildAlertsCurl` (`src/app/core/headless-snippets.ts`).
-- Direct link to `/settings/alerting` for notification channels and routing rules.
+- Direct link to `/administration/alerting` for notification channels and routing rules, shown to admins.
+- `Silences` (`silences.ts`, `silences.bloc.ts`): lists the current silences under the alerts. Users with `operations.manage` create one for this workspace or for all of them, and end one early.
 - Alert detail view with timeline, metadata, acknowledge/silence/resolve actions, and incident creation link when `incidentsUrl` is configured.
 
 ## Data Layer

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import { detectionStub } from '../../testing/detection-stub';
-import { AssistService } from '../../ai/assist';
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -16,7 +15,7 @@ import { RecordsRepository } from '../../data/records.repository';
 import { RulesRepository } from '../../data/rules.repository';
 import { RunsRepository } from '../../data/runs.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from '../shared/drill-context';
-import { Me } from '../../core/me';
+import { accessOf } from '../../testing/access';
 import type { AnalyticsQuery } from '../../data/query';
 import { resolveWorkspaces } from '../shared/workspace-resolver';
 
@@ -67,8 +66,7 @@ describe('MonitoringDashboard', () => {
       providers: [
         provideRouter([]),
         { provide: DrillContext, useValue: drill },
-        { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
-        { provide: AssistService, useValue: { available: signal(false) } },
+        accessOf('viewer'),
         { provide: DataClock, useValue: { at: () => 1_800_000_000 } },
         detectionStub,
         {

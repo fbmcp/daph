@@ -11,6 +11,7 @@ export interface BookingDto {
   currency: (string | null);
   doubleBooked: boolean;
   fees: number;
+  forgotten: boolean;
   grossAmount: number;
   guestName: string;
   guests: (number | null);

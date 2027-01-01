@@ -62,9 +62,11 @@ import { LookPanelBloc } from './look-panel.bloc';
                 </select>
               </label>
             }
-            <button type="button" class="btn ghost small" (click)="copyApi()">
-              {{ copied() ? 'Copied curl' : 'Copy API curl' }}
-            </button>
+            @if (config.publicApiUrl) {
+              <button type="button" class="btn ghost small" (click)="copyApi()">
+                {{ copied() ? 'Copied curl' : 'Copy API curl' }}
+              </button>
+            }
             <button
               type="button"
               class="btn ghost"
@@ -245,7 +247,7 @@ import { LookPanelBloc } from './look-panel.bloc';
 export class LookPanel implements OnChanges {
   protected readonly bloc = inject(LookPanelBloc);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly config = inject(PORTAL_CONFIG);
+  protected readonly config = inject(PORTAL_CONFIG);
 
   private readonly editor = inject(RuleEditor);
 
@@ -260,7 +262,7 @@ export class LookPanel implements OnChanges {
     const look = this.bloc.look();
     if (!look) return;
     const b = this.bloc.bounds();
-    const cmd = buildQueryCurl(this.config.apiUrl, {
+    const cmd = buildQueryCurl(this.config.publicApiUrl, {
       workflows: look.workflows,
       from: b.fromIso,
       to: b.toIso,

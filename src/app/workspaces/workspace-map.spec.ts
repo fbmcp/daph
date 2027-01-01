@@ -16,6 +16,7 @@ import { routes } from '../app.routes';
 import { AuthApi } from '../auth-api/auth-api';
 import { AuthState } from '../core/auth';
 import { parseConfig, PORTAL_CONFIG } from '../core/config';
+import { accessOf } from '../testing/access';
 
 vi.hoisted(() => {
   window.matchMedia ??= () =>
@@ -90,6 +91,7 @@ async function open(url: string, slots: object, role?: string, crudUrl = '') {
       provideRouter(bare, withComponentInputBinding()),
       { provide: Api, useValue: { invoke, rootUrl: '' } },
       { provide: AuthApi, useValue: { invoke } },
+      accessOf('viewer'),
       { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl }) },
       {
         provide: AuthState,
@@ -140,7 +142,7 @@ describe('the map in the workspace', () => {
       '/w/real-estate',
       { city: 'dubai', region: 'Dubai' },
       'listings',
-      'https://houses.test',
+      '/gateway/houses',
     );
     expect(el.querySelector('app-market-homes')).not.toBeNull();
     expect(el.querySelector('app-real-estate-dashboard')).toBeNull();

@@ -286,6 +286,31 @@ describe('ReportEditorBloc', () => {
     expect(bloc.state().draft.phase).toBe('idle');
   });
 
+  it('says why the assistant stopped at the daily limit, and warns near it', async () => {
+    const limit = "You've reached today's limit. You can ask again tomorrow.";
+    let n = 0;
+    const { bloc } = setup(
+      doc({ blocks: [heading('One'), paragraph(''), heading('Two'), paragraph('')] }),
+      () =>
+        n++
+          ? [{ type: 'error', message: limit }]
+          : [
+              { type: 'text', delta: 'Fine.' },
+              { type: 'section', text: 'Fine.', tiles: [], sources: [] },
+              { type: 'done', notice: 'Close to it.' },
+            ],
+    );
+    bloc.add({ type: 'opened', id: 'r1' });
+    await vi.runAllTimersAsync();
+    bloc.add({ type: 'emptySectionsDrafted' });
+    await vi.runAllTimersAsync();
+    expect(bloc.state().notice).toBe(`These sections could not be written: Two. ${limit}`);
+    n = 0;
+    bloc.add({ type: 'rewriteRequested', id: bloc.report()!.blocks[1].id, how: 'shorter' });
+    await vi.runAllTimersAsync();
+    expect(bloc.state().notice).toBe('Close to it.');
+  });
+
   it('freezes the numbers on finalise and marks assistant text when they are read again', async () => {
     const chart = { id: 'c', type: 'chart' as const, spec: { kind: 'total', title: 'T' } as never };
     const ai = { ...paragraph('Up 5%', true), id: 'p' };

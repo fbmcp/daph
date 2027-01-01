@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-// Which settings pages exist for whom: the settings page's menu and the command bar both list these.
+// The pages of the two areas with a menu. The settings page's menu and the command bar both list these.
 
 import { cap, Words } from '../core/words';
 
-/** One link of the settings menu. */
+export type SettingsArea = 'settings' | 'administration';
+
+/** One link of the menu. */
 export interface SettingsLink {
   path: string;
   label: string;
@@ -17,75 +19,86 @@ export interface SettingsGroup {
   links: SettingsLink[];
 }
 
-/** What each role may see decides which links exist. */
-export interface SettingsAccess {
+/** The user's own settings. `people`: they own houses here and can ask others to help. */
+export const mySettings = (people: boolean): SettingsLink[] => [
+  { path: 'account', label: 'Profile and security' },
+  ...(people ? [{ path: 'people', label: 'People and access' }] : []),
+  { path: 'privacy', label: 'Privacy and data' },
+  { path: 'appearance', label: 'Appearance' },
+];
+
+/** What this installation has, and which pages the user may open. */
+export interface AdministrationAccess {
+  opens(path: string): boolean;
   sandbox: boolean;
-  admin: boolean;
   ai: boolean;
-  incidents?: boolean;
-  /** Operators and admins. */
-  operator: boolean;
-  /** A portal for own houses: how data gets in is only for those who look after it. */
-  ownHouses: boolean;
-  /** The users are strangers to each other: everything about the installation is for its operators. */
-  separateUsers?: boolean;
+  /** Guests' reviews and messages arrive here. */
+  guests: boolean;
+  incidents: boolean;
+  /** Users have accounts of their own, with emails (fbmcp-accounts). */
+  accounts: boolean;
 }
 
-/** The menu: related pages under one title. A group with no link left for this user is not listed. */
-export function settingsGroups(a: SettingsAccess, words: Words): SettingsGroup[] {
-  const appearance = { path: 'appearance', label: 'Appearance' };
-  if (a.separateUsers && !a.operator) return [{ title: 'My settings', links: [appearance] }];
-  const data = [
-    { path: 'workflows', label: cap(words.workflows) },
-    { path: 'groups', label: 'Groups' },
-    { path: 'runs', label: cap(words.runs) },
-    ...(a.operator ? [{ path: 'hygiene', label: 'Data hygiene' }] : []),
-    ...(a.sandbox ? [{ path: 'sandbox', label: cap(words.sandbox) }] : []),
+/** The administration area: related pages under one title. A group with no link left for this user is not listed. */
+export function administrationGroups(a: AdministrationAccess, words: Words): SettingsGroup[] {
+  const groups: SettingsGroup[] = [
+    {
+      title: 'Data',
+      links: [
+        { path: 'workflows', label: cap(words.workflows) },
+        { path: 'groups', label: 'Groups' },
+        { path: 'hygiene', label: 'Data retention' },
+        ...(a.sandbox ? [{ path: 'sandbox', label: cap(words.sandbox) }] : []),
+      ],
+    },
+    {
+      title: 'Detection',
+      links: [
+        { path: 'detection', label: 'Attention and limits' },
+        { path: 'alerting', label: 'Alerting & notifications' },
+        ...(a.incidents ? [{ path: 'incidents', label: 'Incident management' }] : []),
+      ],
+    },
+    { title: 'Reports', links: [{ path: 'reports', label: 'Automatic reports' }] },
+    {
+      title: 'Fleet',
+      links: [
+        { path: 'agents', label: cap(words.agents) },
+        { path: 'licenses', label: 'Licenses' },
+        { path: 'headless', label: 'Headless access' },
+      ],
+    },
+    {
+      title: 'Users',
+      links: a.accounts
+        ? [
+            { path: 'recoveries', label: 'Lost second steps' },
+            { path: 'departures', label: 'Deleted accounts' },
+          ]
+        : [],
+    },
+    {
+      title: 'AI',
+      links: [
+        ...(a.ai
+          ? [
+              { path: 'ai-model', label: 'AI model' },
+              { path: 'ai-prompts', label: 'AI prompts' },
+            ]
+          : []),
+        ...(a.guests ? [{ path: 'guest-ai', label: 'AI for guests' }] : []),
+      ],
+    },
+    {
+      title: 'Oversight',
+      links: [
+        { path: 'activity', label: 'Activity' },
+        { path: 'audit', label: 'Audit trail' },
+        { path: 'usage', label: 'Usage' },
+      ],
+    },
   ];
-  const detection = [
-    { path: 'detection', label: 'Attention and limits' },
-    ...(a.operator ? [{ path: 'alerting', label: 'Alerting & notifications' }] : []),
-    ...(a.incidents && a.admin ? [{ path: 'incidents', label: 'Incident management' }] : []),
-  ];
-  const reports = [{ path: 'reports', label: 'Automatic reports' }];
-  const fleet = [
-    { path: 'agents', label: cap(words.agents) },
-    { path: 'licenses', label: 'Licenses' },
-    ...(a.admin ? [{ path: 'headless', label: 'Headless access' }] : []),
-  ];
-  const assistant = a.ai
-    ? [
-        { path: 'ai-model', label: 'AI model' },
-        { path: 'ai-prompts', label: 'AI prompts' },
-      ]
-    : [];
-  const oversight = [
-    { path: 'activity', label: 'Activity' },
-    ...(a.admin
-      ? [
-          { path: 'audit', label: 'Audit trail' },
-          { path: 'usage', label: 'Usage' },
-        ]
-      : []),
-  ];
-  const groups: SettingsGroup[] = a.ownHouses
-    ? [
-        { title: 'My settings', links: [appearance] },
-        {
-          title: 'Administration',
-          links: a.operator
-            ? [...data, ...fleet, ...reports, ...assistant, ...detection, ...oversight]
-            : [],
-        },
-      ]
-    : [
-        { title: 'Data', links: data },
-        { title: 'Detection', links: detection },
-        { title: 'Reports', links: reports },
-        { title: 'Fleet', links: fleet },
-        { title: 'Assistant', links: assistant },
-        { title: 'Oversight', links: oversight },
-        { title: 'Personal', links: [appearance] },
-      ];
-  return groups.filter((g) => g.links.length > 0);
+  return groups
+    .map((g) => ({ ...g, links: g.links.filter((l) => a.opens('/administration/' + l.path)) }))
+    .filter((g) => g.links.length > 0);
 }

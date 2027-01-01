@@ -12,9 +12,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { AssistService } from '../ai/assist';
 import { Api } from '../api/generated/api';
 import * as api from '../api/generated/functions';
-import { AuthApi } from '../auth-api/auth-api';
 import { AuthState } from '../core/auth';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
+import { accessOf } from '../testing/access';
 import { LiveService } from '../core/live';
 
 vi.hoisted(() => {
@@ -70,7 +70,7 @@ async function open<T>(
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
       { provide: Api, useValue: { invoke, rootUrl: '' } },
-      { provide: AuthApi, useValue: { invoke: async () => ({ roles: ['admin'] }) } },
+      accessOf('admin'),
       { provide: AuthState, useValue: { signedIn: signal(true) } },
       { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
       {
@@ -78,7 +78,7 @@ async function open<T>(
         useValue: {
           state: signal('live'),
           work: signal(null),
-          finished: signal(0),
+          watch: () => {},
           runEvents: async () => {},
         },
       },
@@ -484,15 +484,11 @@ describe('settings, runs and license pages', () => {
 
   it('lists the runs an agent started by itself in the queue while they go on', async () => {
     const { RunsPage } = await import('../runs/runs-page');
-    const { ActiveRunsService } = await import('../core/active-runs');
     const run = { runId: '01RUNNING', workflowId: 'atm', agentId: 'agent-1', rowCount: 1200 };
     const { fixture, el, button, sent } = await open(RunsPage, [
       [api.listWork, () => ({ total: 0, items: [] })],
       [api.listRuns, () => ({ total: 1, items: [{ ...run, createdAt: '2026-01-01T00:00:00Z' }] })],
     ]);
-    expect(el.textContent).toContain('No runs yet.');
-    TestBed.inject(ActiveRunsService).start();
-    await settle(fixture);
     expect(el.textContent).toContain('1,200 rows');
     expect(el.textContent).not.toContain('No runs yet.');
     expect(sent(api.listRuns)[0]).toEqual({ Active: true, PageSize: 100 });

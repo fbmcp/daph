@@ -10,7 +10,7 @@ import { AnalyticsRepository } from '../data/analytics.repository';
 import { AnalyticsQuery, toQueryRequest } from '../data/query';
 import { RecordsRepository } from '../data/records.repository';
 import { DrillContext, DrillState, INITIAL_DRILL_STATE } from './shared/drill-context';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { RulesRepository } from '../data/rules.repository';
 import { resolveWorkspaces } from './shared/workspace-resolver';
 
@@ -97,7 +97,7 @@ async function open<T>(
     providers: [
       provideRouter([]),
       { provide: DrillContext, useValue: drill },
-      { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
+      accessOf('viewer'),
       { provide: AnalyticsRepository, useValue: analytics },
       { provide: RulesRepository, useValue: { rules: async () => [] } },
       { provide: RecordsRepository, useValue: { rows: async (p: object) => rows(p) } },

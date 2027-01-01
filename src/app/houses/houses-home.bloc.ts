@@ -3,10 +3,12 @@
 
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
+import { guestMessages, PORTAL_CONFIG } from '../core/config';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
+import { MessagesRepository } from '../data/messages.repository';
 import { ALL_ROWS } from '../data/pages';
 import { homeRents, HouseNow, houseNow, Need } from './home';
-import { addDays } from './houses-model';
+import { addDays } from './words';
 import { reviewTask, SAFETY } from './reviews-model';
 
 /** How far ahead a card looks for who comes next. */
@@ -26,10 +28,26 @@ export type HousesHomeEvent =
   | { type: 'taskPressed'; need: Need }
   | { type: 'taskDone'; ok: boolean; text: string };
 
-/** Home of a portal for the user's own houses. It reads only fbmcp-crud. */
+/** Home of a portal for the user's own houses. It reads fbmcp-crud, and fbmcp-messages where there is one. */
 @Injectable()
 export class HousesHomeBloc extends Bloc<HousesHomeEvent, HousesHomeState> {
   private readonly repo = inject(HousesRepository);
+
+  private readonly config = inject(PORTAL_CONFIG, { optional: true });
+  private readonly messages =
+    this.config && guestMessages(this.config) ? inject(MessagesRepository) : null;
+
+  /** How many guests wait for an answer. Read apart: Home is there without it. */
+  private readonly waiting = resource({
+    loader: async () => (await this.messages?.summary().catch(() => null)) ?? null,
+  });
+  readonly waitingGuests = computed(() =>
+    this.waiting.hasValue() ? (this.waiting.value()?.waiting ?? 0) : 0,
+  );
+  /** How many of them write about a danger. */
+  readonly urgentGuests = computed(() =>
+    this.waiting.hasValue() ? (this.waiting.value()?.urgent ?? 0) : 0,
+  );
 
   /** The figures once per currency, the one of most houses first. */
   readonly summaries = resource({
@@ -107,7 +125,10 @@ export class HousesHomeBloc extends Bloc<HousesHomeEvent, HousesHomeState> {
   }
 
   protected override handle(event: HousesHomeEvent): void {
-    if (event.type === 'refreshPressed') this.summaries.reload();
+    if (event.type === 'refreshPressed') {
+      this.summaries.reload();
+      this.waiting.reload();
+    }
     if (event.type === 'taskPressed') void this.makeTask(event.need);
     if (event.type === 'taskDone') this.summaries.reload();
   }

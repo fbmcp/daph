@@ -3,7 +3,7 @@
 
 // The installation's instructions for the assistant and the ratings of its answers, as fbmcp-c keeps them.
 
-/** The verticals the assistant has a prompt for, in the order Settings > AI prompts lists them. */
+/** The verticals the assistant has a prompt for, in the order Administration > AI prompts lists them. */
 export const ASSISTANT_PRESETS = [
   'monitoring',
   'schools',
@@ -14,8 +14,17 @@ export const ASSISTANT_PRESETS = [
 ] as const;
 export type AssistantPreset = (typeof ASSISTANT_PRESETS)[number];
 
+/** The tokens the assistant may use in a UTC month, all users together, and those used so far. */
+export interface AssistantBudget {
+  monthlyTokens: number;
+  usedTokens: number;
+  /** Set aside for answers that are being written. They count too. */
+  reservedTokens: number;
+  updatedBy: string;
+}
+
 /** Sub-domain within the unified real-estate vertical MCP (`fbmcp-mcp-real-estate`). */
-export type RealEstateDomain = 'own-houses' | 'market';
+export type RealEstateDomain = 'market';
 
 /** One tool exposed by a vertical's dedicated MCP server. */
 export interface VerticalToolInfo {
@@ -32,7 +41,6 @@ export interface VerticalAssistantInfo {
   mcpConnected: boolean;
   crudEnabled: boolean;
   canWrite: boolean;
-  mcpEndpoint?: string;
   tools: VerticalToolInfo[];
 }
 

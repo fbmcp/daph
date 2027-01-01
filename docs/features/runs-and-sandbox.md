@@ -5,12 +5,11 @@ Operators trigger and observe live ingestion runs and test workflow configuratio
 ## 1. Ingestion Runs (`src/app/runs/`)
 
 - **Routes**:
-  - `/settings/runs` (`RunsPage`, `runs-page.ts`, `runs-page.bloc.ts`)
-  - `/settings/runs/:workId` (`RunDetail`, `run-detail.ts`, `run-detail.bloc.ts`)
+  - `/runs` (`RunsPage`, `runs-page.ts`, `runs-page.bloc.ts`)
+  - `/runs/:workId` (`RunDetail`, `run-detail.ts`, `run-detail.bloc.ts`)
 - **Live Streaming**:
-  - `LiveService` (`src/app/core/live.ts`) holds an app-wide SSE connection to `/api/v1/stream/work` with exponential backoff (up to 30 s) and `Last-Event-ID` resumption.
-  - `ActiveRunsService` (`src/app/core/active-runs.ts`) tracks in-progress runs so `App` displays a pulsing `Ingesting` pill in the header linking to `/settings/runs`.
-  - When a run finishes, `LiveService.finished` increments so cached analytics invalidate.
+  - `LiveService` (`src/app/core/live.ts`) holds one SSE connection to `/api/v1/stream/work` while `RunsPage` or `RunDetail` is open and the tab is visible, with exponential backoff (up to 30 s) and `Last-Event-ID` resumption.
+  - `ActiveRunsService` (`src/app/core/active-runs.ts`) asks for in-progress runs every 4 s while a page watches it and the tab is visible, so `App` displays a pulsing `Ingesting` pill in the header linking to `/runs`. In own-houses mode the header has no pill, so only `RunsPage` watches it.
   - `RunDetail` opens a per-run SSE stream to `/api/v1/stream/runs/{runId}` (starting from `afterSeq`) and streams `run-event` messages until `run.result` arrives.
 - **Capabilities**:
   - Filter work items by status: `All`, `Waiting` (`pending`), `Running` (`claimed`), `Finished`, `Cancelled`, `Abandoned`.
@@ -21,9 +20,9 @@ Operators trigger and observe live ingestion runs and test workflow configuratio
 
 ## 2. Workflow Sandbox (`src/app/sandbox/`)
 
-- **Route**: `/settings/sandbox` (`SandboxPage`, `sandbox-page.ts`, `sandbox-page.bloc.ts`), protected by `canDeactivate: [sandboxLeaveGuard]` (`sandbox-service.ts`) and `window:beforeunload` when edits are dirty.
+- **Route**: `/administration/sandbox` (`SandboxPage`, `sandbox-page.ts`, `sandbox-page.bloc.ts`), protected by `canDeactivate: [sandboxLeaveGuard]` (`sandbox-service.ts`) and `window:beforeunload` when edits are dirty.
 - **Capabilities**:
-  - `SandboxService.check()` queries `fbmcp-c` after login to determine whether the embedded `fbmcp-w` sandbox is available and permitted for the user's role (operators and admins).
+  - `SandboxService.check()` asks `fbmcp-c` after login whether the embedded `fbmcp-w` sandbox is available, only for users with the `workflows.manage` permission (admins).
   - Embeds `ConfigEditor` (`src/app/settings/config-editor.ts`, synced Form + CodeMirror JSON editor) to author or tweak a workflow config.
   - Runs the config on pasted sample text or an uploaded sample file through `fbmcp-w`'s real pipeline on `fbmcp-c`; nothing is written to the database.
   - Displays extracted records in `RowsTable` + `RowDrawer`, rule match outcomes, and diagnostic explanations (`sandbox-model.ts`: `VERDICT_TEXT`, `whyNot`, `suggestedDecimal`, `withDecimal`) showing why individual lines failed to match.

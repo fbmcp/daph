@@ -11,7 +11,7 @@ import { AnalyticsRepository } from '../data/analytics.repository';
 const DAY = 86_400;
 
 /**
- * Data whose newest event is at most this old (by default; Settings › Detection) counts as live: the pages keep using the real time. Older data
+ * Data whose newest event is at most this old (by default; Administration › Detection) counts as live: the pages keep using the real time. Older data
  * (a feed that stopped, an archive of last year's logs) moves the pages' "now" to the end of that data.
  */
 export const LIVE_SLACK = 3600;

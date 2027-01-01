@@ -5,23 +5,23 @@ Workspaces group ingested workflows into domain-specific analytical views under 
 ## Routes and Entry Points
 
 - `/home` (`WorkspaceHub`, `src/app/workspaces/workspace-hub.ts`): Default landing page when `crudUrl` is empty. Protected by `signedIn`, `licensed`, and resolved with `dataClockReady`.
-- `/w/:workspace` (`WorkspaceShell`, `src/app/workspaces/workspace-shell.ts`, `data: { mode: 'dashboard' }`): Hosts the active workspace dashboard, sub-sector navigation tabs, Look Closer overlay, rule creation form, upload dialog, and workspace-scoped AI chat.
+- `/w/:workspace` (`WorkspaceShell`, `src/app/workspaces/workspace-shell.ts`, `data: { mode: 'dashboard' }`): Hosts the active workspace dashboard, sub-sector navigation tabs, Look Closer overlay, rule creation form, and upload dialog.
 - `/market` (`MarketPage`, `src/app/workspaces/market-page.ts`): Entry point for market workspaces when `daph` runs in own-houses mode (`crudUrl !== ''`).
-- `/settings/workflows/new` (`IngestionWizard`, `src/app/workspaces/setup/ingestion-wizard.ts`): Guided 5-step wizard to configure a workflow's dashboard preset before data ingestion.
+- `/administration/workflows/new` (`IngestionWizard`, `src/app/workspaces/setup/ingestion-wizard.ts`): Guided 5-step wizard to configure a workflow's dashboard preset before data ingestion.
 
 ## Workspace Hub and Executive Overview
 
 `WorkspaceHub` (`WorkspaceHubBloc`) renders:
 - Greeting and daily summary headline anchored to `DataClock`.
-- `ExecutiveOverview` (`src/app/workspaces/executive-overview.ts`): Cross-workspace KPIs, quick answers, suggested executive prompts, and inline AI Q&A when `AssistService` is available.
+- `ExecutiveOverview` (`src/app/workspaces/executive-overview.ts`): Cross-workspace KPIs and quick answers.
 - **Needs a look**: Surfaces urgent incidents (when `incidentsUrl` is configured) and spike/anomaly attention items (`src/app/overview/attention.ts`) across workflows, rules, runs, and agents.
-- **Workspace cards**: One card per workspace with its preset badge, headline metric, and `Sparkline`. When no workspaces exist, displays starter cards for each of the five presets linking to `/settings/workflows/new?preset=<preset>`.
+- **Workspace cards**: One card per workspace with its preset badge, headline metric, and `Sparkline`. When no workspaces exist, displays to admins starter cards for each of the five presets linking to `/administration/workflows/new?preset=<preset>`.
 
 `WorkspaceSwitcher` (`src/app/workspaces/workspace-switcher.ts`) in the top bar lists all resolved workspaces and highlights `activeWorkspaceSlug`.
 
 ## Domain Presets
 
-`workspace-resolver.ts` resolves workflows into `WorkspaceDef` objects using either an explicit `dataset.dashboard` preset or heuristic inference (`inferred: true`, with a direct link to lock the preset in `/settings/workflows/:workflowId`). Five presets are implemented:
+`workspace-resolver.ts` resolves workflows into `WorkspaceDef` objects using either an explicit `dataset.dashboard` preset or heuristic inference (`inferred: true`, with a direct link to lock the preset in `/administration/workflows/:workflowId`). Five presets are implemented:
 
 | Preset | Label | Default Entity | Default Range | Dashboard Component |
 | --- | --- | --- | --- | --- |
@@ -39,4 +39,4 @@ Workflows that only execute rules (no extracted rows) are separated into `ruleSe
 - **Power Query Bar**: `PowerQueryBar` (`src/app/ui/widgets/power-query-bar.ts`) and `power-query.ts` parse structured filter expressions on workspace data.
 - **Lists shown in part (`src/app/workspaces/shared/query-read.ts`)**: `queryRead` gives a BLoC the groups read so far, `total`, and `more`. Breakdown panels, the price and candle charts, the symbol list, the student directory, the watchlist and a student's records say how many there are and load more on request. A search in a list first loads all of it.
 - **ML Insight Widgets**: Presentational widgets in `src/app/ui/widgets/` (`ml-attribution-card.ts`, `ml-risk-table.ts`, `ml-timeline-insights.ts`, `log-patterns-panel.ts`, `fleet-grid.ts`, `facet-panel.ts`, `kpi-ribbon.ts`, `verdict-banner.ts`) render classical ML outputs from `MlRepository` (`src/app/data/ml.repository.ts`) and log/fleet summaries.
-- **Guided Ingestion Wizard**: `IngestionWizard` (`ingestion-wizard.bloc.ts`, `preset-blueprints.ts`, `slot-mapper.ts`) walks operators through picking a preset, naming the workspace/workflow and role, mapping fields to preset slots, configuring source settings, and optionally uploading sample files via `UploadDialog`.
+- **Guided Ingestion Wizard**: `IngestionWizard` (`ingestion-wizard.bloc.ts`, `preset-blueprints.ts`, `slot-mapper.ts`) walks admins through picking a preset, naming the workspace/workflow and role, mapping fields to preset slots, configuring source settings, and optionally uploading sample files via `UploadDialog`.

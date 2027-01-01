@@ -23,17 +23,3 @@ export function writeChat(text: string, vertical?: string | null): void {
     // Storage full or blocked: the chat works, it just does not survive a reload.
   }
 }
-
-/** Forgets every saved vertical conversation, for sign-out. */
-export function forgetChat(): void {
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i);
-      if (k === CHAT_KEY || k?.startsWith(`${CHAT_KEY}.`)) keys.push(k);
-    }
-    for (const k of keys) sessionStorage.removeItem(k);
-  } catch {
-    // Nothing to forget.
-  }
-}

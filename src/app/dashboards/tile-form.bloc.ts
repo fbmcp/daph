@@ -4,6 +4,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Bloc } from '../core/bloc/bloc';
+import { Access } from '../core/access';
 import { DataClock } from '../core/data-clock';
 import { datasetOf, withRows } from '../core/dataset';
 import { AnalyticsRepository } from '../data/analytics.repository';
@@ -32,6 +33,7 @@ import {
   pickedFields,
   specToForm,
   splitChoices,
+  TILE_GROUPS,
   TILE_KINDS,
   TileForm,
   takesWorkflowSet,
@@ -118,6 +120,7 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
   private readonly analyticsRepo = inject(AnalyticsRepository);
   private readonly rulesRepo = inject(RulesRepository);
   private readonly records = inject(RecordsRepository);
+  private readonly access = inject(Access);
   private readonly dashboards = inject(DashboardStore);
   private readonly clock = inject(DataClock);
 
@@ -131,6 +134,15 @@ export class TileFormBloc extends Bloc<TileFormEvent, TileFormState> {
 
   readonly editing = computed(() => !!this.state().tile);
   readonly heading = computed(() => (this.editing() ? 'Edit tile' : 'Add a tile'));
+  /** What a tile may show. Runs and agents only for those who may see them. */
+  readonly groups = computed(() =>
+    this.access.may('operations.read')
+      ? TILE_GROUPS
+      : TILE_GROUPS.map((g) => ({
+          ...g,
+          kinds: g.kinds.filter((k) => k.kind !== 'runs' && k.kind !== 'agents'),
+        })).filter((g) => g.kinds.length > 0),
+  );
   readonly kindHint = computed(
     () => TILE_KINDS.find((k) => k.kind === this.form().kind)?.hint ?? '',
   );

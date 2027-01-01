@@ -179,9 +179,7 @@ import { cap, WORDS } from '../core/words';
                 <a class="btn primary small" [routerLink]="workspaceLink()" (click)="close()">
                   Open dashboard ›
                 </a>
-                <a class="btn small" routerLink="/settings/runs" (click)="close()"
-                  >See {{ words.runs }}</a
-                >
+                <a class="btn small" routerLink="/runs" (click)="close()">See {{ words.runs }}</a>
               </div>
             }
           </div>

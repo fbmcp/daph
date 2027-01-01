@@ -4,16 +4,14 @@
 import { computed, inject, Injectable, Injector, resource } from '@angular/core';
 import { Router } from '@angular/router';
 import { AssistService } from '../ai/assist';
-import { AskPanel } from '../ai/ask-panel';
-import { HouseQuestions } from '../ai/house-questions';
-import { readSaved } from '../ai/saved-questions';
+import { AssignedStore } from '../assigned/assigned-store';
 import { Bloc } from '../core/bloc/bloc';
-import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
-import { WORDS } from '../core/words';
+import { guestMessages, ownHousesPortal, PORTAL_CONFIG, sharedHouses } from '../core/config';
+import { Access } from '../core/access';
+import { cap, WORDS } from '../core/words';
 import { HousesRepository } from '../data/houses.repository';
 import { SandboxService } from '../sandbox/sandbox-service';
-import { settingsGroups } from '../settings/settings-menu';
+import { administrationGroups, mySettings } from '../settings/settings-menu';
 import { marketLink } from '../workspaces/shared/market';
 import { PRESET_META } from '../workspaces/shared/workspace-resolver';
 import { WorkspaceStore } from '../workspaces/shared/workspace-store';
@@ -22,24 +20,24 @@ import { houseHint, houseText, matches, personHint } from './people';
 /** How many houses, and how many guests and tenants, one search lists. */
 const MOST = 8;
 
-/** One line of the command bar: a place to go, or a question for the assistant. */
+/** One line of the command bar: a place to go. */
 export interface Command {
   readonly id: string;
   /** The group it is listed under. */
   readonly group:
-    | 'Ask'
     | 'Houses'
     | 'Guests and tenants'
     | 'Pages'
     | 'Market'
     | 'Workspaces'
     | 'Go to'
-    | 'Settings';
+    | 'Settings'
+    | 'Administration';
   readonly label: string;
   /** A short grey note after the label. */
   readonly hint: string;
-  /** Where it goes; null for a question. */
-  readonly link: readonly string[] | null;
+  /** Where it goes. */
+  readonly link: readonly string[];
   readonly query?: Record<string, string>;
 }
 
@@ -61,9 +59,6 @@ export type CommandBarEvent =
   | { type: 'hovered'; index: number }
   | { type: 'picked'; index?: number };
 
-/** The pages whose questions are about the market. */
-const MARKET = /^\/(market|w|dashboards|reports)([/?#]|$)/;
-
 const opened = (s: CommandBarState): CommandBarState => ({
   open: true,
   opens: s.opens + 1,
@@ -72,7 +67,7 @@ const opened = (s: CommandBarState): CommandBarState => ({
 });
 
 /**
- * The command bar (Cmd-K): one box to jump to any workspace, board or settings page, or to ask the assistant.
+ * The command bar (Cmd-K): one box to jump to any workspace, board or settings page.
  * Root-provided, so the top bar's button and the global shortcut open the same bar.
  */
 @Injectable({ providedIn: 'root' })
@@ -80,15 +75,16 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly assist = inject(AssistService);
-  private readonly me = inject(Me);
-  private readonly houseQuestions = inject(HouseQuestions);
+  private readonly access = inject(Access);
   private readonly words = inject(WORDS);
   private readonly sandbox = inject(SandboxService);
   private readonly workspaces = inject(WorkspaceStore).workspaces;
+  private readonly helps = inject(AssignedStore).helps;
 
   /** The user's houses come first, and the workspaces are the market. */
   private readonly config = inject(PORTAL_CONFIG);
   readonly ownHouses = ownHousesPortal(this.config);
+  private readonly hasMessages = guestMessages(this.config);
 
   /** The user's houses, guests and tenants: read each time the bar opens, so a new booking is found. */
   private readonly mine = resource({
@@ -118,14 +114,18 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint,
         link: ['/' + id],
       });
-      list.push(
+      const pages = [
         page('home', 'Home', 'What needs you'),
         page('houses', 'Houses', 'Guests, tenants and figures'),
         page('calendar', 'Calendar', 'All houses'),
-        page('money', 'Money', 'Rents, income and costs'),
+        page('financials', 'Financials', 'Your money: rents, income and costs'),
         page('tasks', 'Tasks', 'Repairs, checks and cleaning'),
+        ...(this.hasMessages ? [page('messages', 'Messages', 'What guests write to you')] : []),
         page('reviews', 'Reviews', 'What guests say'),
-      );
+      ];
+      list.push(...pages.filter((p) => this.access.opens(p.link)));
+      if (this.helps())
+        list.push(page('assigned', 'My work', 'At the houses of others that you help with'));
     }
     for (const ws of this.workspaces()) {
       const preset = PRESET_META[ws.preset]?.label ?? ws.preset;
@@ -145,7 +145,7 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint: 'All workspaces',
         link: ['/home'],
       });
-    list.push(
+    const market: Command[] = [
       {
         id: 'boards',
         group: this.ownHouses ? 'Market' : 'Go to',
@@ -160,35 +160,51 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint: 'PDF and Word reports',
         link: ['/reports'],
       },
-    );
-    if (this.me.canChangeWorkflows()) {
+    ];
+    list.push(...market.filter((m) => this.access.opens(m.link)));
+    if (this.access.opens('/runs'))
+      list.push({
+        id: 'runs',
+        group: this.ownHouses ? 'Market' : 'Go to',
+        label: cap(this.words.runs),
+        hint: 'What was read, and when',
+        link: ['/runs'],
+      });
+    if (this.access.opens('/administration/workflows/new'))
       list.push({
         id: 'ingest',
-        group: this.ownHouses ? 'Settings' : 'Go to',
+        group: this.ownHouses ? 'Administration' : 'Go to',
         label: this.words.addSource,
         hint: 'New ' + this.words.workflow,
-        link: ['/settings/workflows/new'],
+        link: ['/administration/workflows/new'],
       });
-    }
-    const pages = settingsGroups(
-      {
-        sandbox: this.sandbox.visible(),
-        admin: this.me.isAdmin(),
-        operator: this.me.canChangeWorkflows(),
-        ai: this.assist.configured,
-        incidents: this.config.incidentsUrl !== '',
-        ownHouses: this.ownHouses,
-        separateUsers: this.config.separateUsers,
-      },
-      this.words,
-    ).flatMap((g) => g.links);
-    for (const s of pages)
+    const people = sharedHouses(this.config) && this.access.opens('/settings/people');
+    for (const s of mySettings(people))
       list.push({
         id: 'settings:' + s.path,
         group: 'Settings',
         label: s.label,
         hint: 'Settings',
         link: ['/settings', s.path],
+      });
+    const administration = administrationGroups(
+      {
+        opens: (path) => this.access.opens(path),
+        sandbox: this.sandbox.visible(),
+        ai: this.assist.configured,
+        guests: ownHousesPortal(this.config),
+        incidents: this.config.incidentsUrl !== '',
+        accounts: this.config.accountsUrl !== '',
+      },
+      this.words,
+    ).flatMap((g) => g.links);
+    for (const s of administration)
+      list.push({
+        id: 'administration:' + s.path,
+        group: 'Administration',
+        label: s.label,
+        hint: 'Administration',
+        link: ['/administration', s.path],
       });
     return list;
   });
@@ -228,36 +244,18 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
   });
 
   /**
-   * What the bar lists for the current query: the user's houses, guests and tenants, then the question when the
-   * assistant is on, then the pages. With nothing typed, the pages of the houses come before the houses.
+   * What the bar lists for the current query: the user's houses, guests and tenants, then the pages. With nothing
+   * typed, the pages of the houses come before the houses.
    */
   readonly commands = computed<Command[]>(() => {
     const q = this.state().query.trim();
     const found = q
       ? this.places().filter((c) => matches(c.label + ' ' + c.hint + ' ' + c.group, q))
       : this.places();
-    const ask: Command[] =
-      q && this.assist.available()
-        ? [{ id: 'ask', group: 'Ask', label: q, hint: 'Ask the assistant', link: null }]
-        : [];
-    // The questions the user saved in the chat, read when the bar opens.
-    const saved: Command[] =
-      this.assist.available() && this.state().opens
-        ? readSaved()
-            .filter((s) => !q || matches(s, q))
-            .slice(0, 5)
-            .map((s, i) => ({
-              id: 'saved-' + i,
-              group: 'Ask',
-              label: s,
-              hint: 'Saved question',
-              link: null,
-            }))
-        : [];
     const pages = found.slice(0, 40);
-    if (q) return [...this.houses(), ...this.people(), ...ask, ...saved, ...pages];
+    if (q) return [...this.houses(), ...this.people(), ...pages];
     const first = pages.filter((c) => c.group === 'Pages');
-    return [...saved, ...first, ...this.houses(), ...pages.filter((c) => c.group !== 'Pages')];
+    return [...first, ...this.houses(), ...pages.filter((c) => c.group !== 'Pages')];
   });
 
   constructor() {
@@ -289,21 +287,9 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
     if (event.type !== 'picked') return;
     const cmd = this.commands()[event.index ?? state.active];
     if (!cmd) return;
-    if (cmd.link) {
-      void this.router.navigate(
-        cmd.link as string[],
-        cmd.query ? { queryParams: cmd.query } : undefined,
-      );
-      return;
-    }
-    // A question about the houses goes to their chat, unless a page of the market is showing.
-    if (this.houseQuestions.possible() && !MARKET.test(this.router.url)) {
-      void this.houseQuestions.ask(cmd.label);
-      return;
-    }
-    // A question: in a workspace, its own chat answers it, in the page's scope. Anywhere else, the chat beside the
-    // custom boards does. The chat's code loads only now, so it stays out of the first download.
-    const panel = this.injector.get(AskPanel);
-    void (this.router.url.startsWith('/w/') ? panel.ask(cmd.label) : panel.askOnBoards(cmd.label));
+    void this.router.navigate(
+      cmd.link as string[],
+      cmd.query ? { queryParams: cmd.query } : undefined,
+    );
   }
 }

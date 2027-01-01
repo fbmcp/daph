@@ -162,7 +162,7 @@ export class EditorBloc extends Bloc<EditorEvent, EditorState> {
       text,
       savedText: saved,
     });
-    void this.router.navigate(['/settings/sandbox']);
+    void this.router.navigate(['/administration/sandbox']);
   }
 
   private async save({ workflowId, current, text }: EditorState): Promise<void> {
@@ -180,7 +180,7 @@ export class EditorBloc extends Bloc<EditorEvent, EditorState> {
             : status === 400
               ? 'The config was refused: ' + problemText(e)
               : status === 403
-                ? 'Your role cannot change workflows (operator needed).'
+                ? 'Only admins can change this.'
                 : 'The config could not be saved.',
       });
     }

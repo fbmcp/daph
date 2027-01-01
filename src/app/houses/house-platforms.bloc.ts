@@ -4,7 +4,7 @@
 import { computed, inject, Injectable, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
-import type { DeclineReason, PlatformAnswer, PlatformRequest } from '../data/models/houses';
+import type { DeclineReason, PlatformAnswer, PlatformRequest } from '../data/models/platforms';
 import { accountPageUrl } from './platforms-model';
 
 export interface HousePlatformsState {

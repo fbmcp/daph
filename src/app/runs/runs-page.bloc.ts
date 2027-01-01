@@ -174,7 +174,10 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
       seen = now;
     });
     const timer = setInterval(() => this.add({ type: 'ticked', now: Date.now() }), 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    const ref = inject(DestroyRef);
+    ref.onDestroy(() => clearInterval(timer));
+    this.live.watch(ref);
+    this.active.watch(ref);
   }
 
   protected reduce(state: RunsState, event: RunsEvent): RunsState {
@@ -231,7 +234,7 @@ export class RunsBloc extends Bloc<RunsEvent, RunsState> {
         void this.router.navigate([], { queryParams: { status: event.status || null } });
         break;
       case 'runPicked':
-        void this.router.navigate(['/settings/runs', event.workId]);
+        void this.router.navigate(['/runs', event.workId]);
         break;
       case 'submitted':
         if (!state.starting) void this.start(event.draft, state);

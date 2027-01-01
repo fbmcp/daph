@@ -11,7 +11,7 @@ import {
   output,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import type { PlatformRequest } from '../data/models/houses';
+import type { PlatformRequest } from '../data/models/platforms';
 import { HousePlatformsBloc } from './house-platforms.bloc';
 import {
   accountText,

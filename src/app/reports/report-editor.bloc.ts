@@ -79,6 +79,8 @@ export type EditorEvent =
   | { type: 'saved'; report: ReportDocument }
   | { type: 'saveFailed'; message: string; conflict: boolean }
   | { type: 'noticeDismissed' }
+  /** The assistant says that the user is near their daily limit. */
+  | { type: 'limitNoticed'; message: string }
   | { type: 'draftRequested'; brief: string }
   | { type: 'outlined'; outline: ReportOutline }
   | { type: 'outlineEdited'; outline: ReportOutline }
@@ -298,6 +300,8 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
           notice: event.message,
           conflict: event.conflict,
         };
+      case 'limitNoticed':
+        return { ...state, notice: event.message };
       case 'noticeDismissed':
         return { ...state, notice: null };
       case 'draftRequested':
@@ -560,6 +564,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     let outline: ReportOutline | null = null;
     let section: { text: string; tiles: string[]; sources: string[] } | null = null;
     let error: string | null = null;
+    let notice: string | undefined;
     const tiles: DashboardTile[] = [];
     const conversation = crypto.randomUUID();
     for await (const ev of this.assist.chat(
@@ -574,7 +579,9 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
       else if (ev.type === 'outline') outline = ev.outline;
       else if (ev.type === 'section') section = ev;
       else if (ev.type === 'error') error = ev.message;
+      else if (ev.type === 'done') notice = ev.notice;
     }
+    if (notice) this.add({ type: 'limitNoticed', message: notice });
     return { text, outline, section, tiles, error };
   }
 
@@ -621,6 +628,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     this.abort = new AbortController();
     const signal = this.abort.signal;
     this.add({ type: 'writingStarted', total: todo.length });
+    let why = '"Draft empty sections" tries them again.';
     for (const s of todo) {
       if (signal.aborted) break;
       this.add({ type: 'sectionStarted', heading: s.heading });
@@ -640,6 +648,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
           signal,
         );
         if (!got.section) {
+          why = got.error ?? why;
           this.add({ type: 'sectionFailed', heading: s.heading });
           continue;
         }
@@ -665,7 +674,7 @@ export class ReportEditorBloc extends Bloc<EditorEvent, EditorState> {
     if (d.failed.length) {
       this.add({
         type: 'draftFailed',
-        message: `These sections could not be written: ${d.failed.join(', ')}. "Draft empty sections" tries them again.`,
+        message: `These sections could not be written: ${d.failed.join(', ')}. ${why}`,
       });
     } else {
       this.add({ type: 'draftStopped' });

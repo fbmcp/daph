@@ -29,7 +29,7 @@ export function workState(w: WorkItem): {
   }
 }
 
-/** An unfinished run that sent nothing for this long is not going on. The default of Settings › Detection, which fbmcp-c's `active=true` uses too. */
+/** An unfinished run that sent nothing for this long is not going on. The default of Administration › Detection, which fbmcp-c's `active=true` uses too. */
 const RUN_SILENCE_MS = 10 * 60_000;
 
 /** True while a run is ingesting: not finished, and heard from lately. */

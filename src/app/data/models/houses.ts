@@ -7,17 +7,28 @@
 
 export type PropertyType =
   'detached' | 'semi-detached' | 'terraced' | 'townhouse' | 'villa' | 'flat' | 'other';
+
 export type SizeUnit = 'square-feet' | 'square-metres';
+
 export type Tenure = 'freehold' | 'leasehold';
+
 export type RentalMode = 'short-let' | 'long-let' | 'own-use';
+
 export type BookingChannel = 'direct' | 'airbnb' | 'booking' | 'vrbo' | 'other';
+
 export type BookingStatus = 'tentative' | 'confirmed' | 'cancelled';
+
 export type MaintenanceCategory =
   'repair' | 'inspection' | 'cleaning' | 'garden' | 'safety' | 'renovation' | 'other';
+
 export type MaintenancePriority = 'low' | 'normal' | 'high' | 'urgent';
+
 export type MaintenanceStatus = 'planned' | 'in-progress' | 'done' | 'cancelled';
+
 export type Recurrence = 'none' | 'monthly' | 'quarterly' | 'yearly';
+
 export type LedgerKind = 'income' | 'expense';
+
 export type LedgerCategory =
   | 'rent'
   | 'mortgage'
@@ -28,8 +39,7 @@ export type LedgerCategory =
   | 'management'
   | 'furnishing'
   | 'other';
-export type UpcomingKind =
-  'check-in' | 'check-out' | 'maintenance' | 'move-in' | 'move-out' | 'rent';
+
 /** Which nights of a range a price is for: the weekend's are Friday's and Saturday's. */
 export type NightsOfWeek = 'all' | 'weekend' | 'weekdays';
 
@@ -84,6 +94,13 @@ export interface House extends HouseInput {
   updatedAt: string;
 }
 
+/** How to reach a guest or a tenant. It replaces what was there. */
+export interface StayContactInput {
+  email: string | null;
+  /** With its country code: only then is the person recognised by it. */
+  phone: string | null;
+}
+
 export interface BookingInput {
   guestName: string;
   checkIn: string;
@@ -94,9 +111,11 @@ export interface BookingInput {
   fees: number;
   status: BookingStatus;
   notes: string | null;
+  /** Null: the contact details stay as they are. */
+  contact: StayContactInput | null;
 }
 
-export interface Booking extends BookingInput {
+export interface Booking extends Omit<BookingInput, 'contact'> {
   id: string;
   houseId: string;
   nights: number;
@@ -109,16 +128,83 @@ export interface Booking extends BookingInput {
   currency: string | null;
   /** It shares a night with another booking or a tenancy. */
   doubleBooked: boolean;
+  /** The guest's details were deleted. */
+  forgotten: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-/** How to reach a platform's guest. */
-export interface BookingContact {
+/** Everything that is kept about one guest or tenant, for the person themselves. */
+export interface GuestCopy {
+  /** The latest first. */
+  stays: GuestStay[];
+}
+
+export interface GuestStay {
+  id: string;
+  kind: 'booking' | 'tenancy';
+  house: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  from: string;
+  to: string | null;
+  guests: number | null;
+  status: string | null;
+  platform: string | null;
+  reservationCode: string | null;
+  /** What the guest or the platform wrote with the booking. */
+  platformNotes: string | null;
+  notes: string | null;
+  /** The price of the stay, or the monthly rent. */
+  amount: number;
+  deposit: number | null;
+  currency: string;
+  addedAt: string;
+  reviews: GuestStayReview[];
+  /** The rents that were paid. */
+  payments: GuestPayment[];
+}
+
+export interface GuestStayReview {
+  platform: string;
+  name: string | null;
+  text: string | null;
+  score: number | null;
+  writtenAt: string;
+  reply: string | null;
+}
+
+export interface GuestPayment {
+  date: string;
+  amount: number;
+  description: string | null;
+}
+
+/** Who stays: how to reach them, and their other stays with the same owner. */
+export interface StayContact {
+  /** What the guest or tenant can give to say which stay is theirs. */
+  code: string;
   email: string | null;
   phone: string | null;
   /** What the guest or the platform wrote with the booking. */
   message: string | null;
+  /** The latest first. */
+  otherStays: OtherStay[];
+  /** The latest stay of others with the same phone, email or full name: the owner says whether it is the same person. */
+  maybeSame: OtherStay[];
+}
+
+export interface OtherStay {
+  id: string;
+  kind: 'booking' | 'tenancy';
+  houseId: string;
+  houseName: string;
+  name: string;
+  from: string;
+  /** Null: no end is agreed. */
+  to: string | null;
+  cancelled: boolean;
 }
 
 export interface TenancyInput {
@@ -131,6 +217,8 @@ export interface TenancyInput {
   /** The day of the month the rent is due; in a shorter month, its last day. */
   rentDay: number;
   notes: string | null;
+  /** Null: the contact details stay as they are. */
+  contact: StayContactInput | null;
 }
 
 /** One month's rent of a tenancy. */
@@ -144,11 +232,13 @@ export interface Rent {
 }
 
 /** A long let. It holds the house's nights as a booking does. */
-export interface Tenancy extends TenancyInput {
+export interface Tenancy extends Omit<TenancyInput, 'contact'> {
   id: string;
   houseId: string;
   /** Oldest first, up to the first one that is still to come and not paid. */
   rents: Rent[];
+  /** The tenant's details were deleted. */
+  forgotten: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -195,6 +285,8 @@ export interface MaintenanceTask extends MaintenanceInput {
   houseId: string;
   /** Still open and due before today. */
   overdue: boolean;
+  /** Who of the people who help added it; null: the owner, or someone who does not help any more. */
+  addedBy: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -224,276 +316,31 @@ export interface LedgerEntry extends LedgerInput {
   updatedAt: string;
 }
 
-export interface UpcomingItem {
-  date: string;
-  kind: UpcomingKind;
-  houseId: string;
-  houseName: string;
-  itemId: string;
-  title: string;
-  overdue: boolean;
+/** Who may be told: only confirmed guests and tenants, or anyone who asks. */
+export type FactAudience = 'booked' | 'anyone';
+
+/** Something guests and tenants should know about a house, in the owner's words. */
+export interface FactInput {
+  /** The fact, or the answer to the question. */
+  text: string;
+  question: string | null;
+  caveat: string | null;
+  topic: string | null;
+  audience: FactAudience;
 }
 
-export interface MonthFigures {
-  /** yyyy-mm */
-  month: string;
-  income: number;
-  costs: number;
-  net: number;
-  occupancy: number | null;
-}
-
-/**
- * What a purchase earned over the last 12 full months, before the mortgage. There is none when the owner has not
- * entered enough for one; the pages then leave it out and say nothing.
- */
-export interface RoiFigures {
-  income: number;
-  /** All costs but the mortgage. */
-  costs: number;
-  net: number;
-  purchasePrice: number;
-  /** Net over the purchase price. */
-  rate: number;
-  mortgage: number;
-  /** How many houses these figures are of. */
-  houses: number;
-}
-
-export interface HouseFigures {
-  id: string;
-  name: string;
-  postcode: string | null;
-  placeId: string | null;
-  currency: string;
-  rentalMode: RentalMode;
-  archived: boolean;
-  occupancyMonth: number | null;
-  incomeMonth: number;
-  incomeYtd: number;
-  netYtd: number;
-  net12m: number;
-  roi: RoiFigures | null;
-  openTasks: number;
-  overdueTasks: number;
-  /** Guests at the platforms who wait for an answer. */
-  requests: number;
-  /** How many of its bookings, now or to come, share a night with another one or a tenancy. */
-  doubleBookings: number;
-  /** Something with the platforms needs the owner, or keeps failing. */
-  channelProblem: boolean;
-  /** Reviews that tell of a danger the owner has not dealt with. */
-  urgentReviews: number;
-  /** What guests keep complaining about, without what a task is open for. */
-  reviewProblems: string[];
-  /** Replies to reviews that wait to be read and posted. */
-  repliesReady: number;
-  next: UpcomingItem | null;
-}
-
-/** 'keeps-coming-up': 3 complaints or more. 'goes-well': 3 or more praise it, and they are 8 in 10. */
-export type ReviewLabel = 'none' | 'goes-well' | 'goes-wrong' | 'keeps-coming-up';
-/** 'sent': the platform has it but does not show it yet. */
-export type ReplyState = 'none' | 'ready' | 'sending' | 'sent' | 'posted' | 'discarded';
-
-export interface ReviewTopic {
-  topic: string;
-  good: boolean;
-  /** The guest's words; null when the owner added the subject. */
-  quote: string | null;
-}
-
-export interface ReviewReply {
-  state: ReplyState;
-  /** While it is not posted. */
-  text: string | null;
-  /** Null while it is not translated, and when it is in English. */
-  english: string | null;
-  /** The owner wrote or changed it. */
-  edited: boolean;
-  /** The guest changed the review after that. */
-  outdated: boolean;
-  /** Why it could not be posted. */
-  error: string | null;
-  at: string | null;
-  /** The platform still takes a reply. */
-  canPost: boolean;
-}
-
-export interface Review {
+export interface HouseFact extends FactInput {
   id: string;
   houseId: string;
-  houseName: string;
-  checkIn: string | null;
-  checkOut: string | null;
-  platform: string;
-  guestName: string | null;
-  /** Null when the guest gave only a score, or the review is hidden. */
-  text: string | null;
-  english: string | null;
-  language: string | null;
-  /** Out of 10. */
-  score: number | null;
-  /** Hidden until the owner has reviewed the guest too. */
-  hidden: boolean;
-  writtenAt: string;
-  /** Its subjects were looked for. */
-  sorted: boolean;
-  urgent: boolean;
-  topics: ReviewTopic[];
-  reply: ReviewReply;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface ReviewTopicCount {
-  /** Null: of all houses together, which has no label. */
-  houseId: string | null;
-  houseName: string | null;
-  topic: string;
-  praise: number;
-  complaints: number;
-  label: ReviewLabel;
-  hasTask: boolean;
-}
-
-/** The last 12 months, without the hidden reviews. */
-export interface ReviewSummary {
-  /** This portal reads reviews. */
-  available: boolean;
-  count: number;
-  /** With a text, but not sorted yet: the figures will still change. */
-  unsorted: number;
-  urgent: number;
-  repliesReady: number;
-  platforms: { platform: string; count: number; score: number | null }[];
-  /** The most complaints first. */
-  topics: ReviewTopicCount[];
-  /** What keeps coming up, house by house. */
-  problems: ReviewTopicCount[];
-}
-
-export interface ReviewFilter {
-  houseId?: string;
-  topic?: string;
-  good?: boolean;
-  urgent?: boolean;
-  replyReady?: boolean;
-}
-
-/**
- * The figures of all of a user's active houses, or of one house. Income is confirmed bookings (net, spread over their
- * nights) plus ledger income; costs are ledger expenses. Money is never added across currencies: it is of the houses in
- * `currency`, while the counts, the occupancy and the timeline are of all of them. `months` runs oldest first and ends with this month.
- */
-export interface PortfolioSummary {
-  asOf: string;
-  currency: string | null;
-  /** Every currency the houses are in, the one of most houses first. */
-  currencies: string[];
-  houseCount: number;
-  occupancyMonth: number | null;
-  occupancy12m: number | null;
-  incomeMonth: number;
-  incomeLastMonth: number;
-  incomeYtd: number;
-  costsMonth: number;
-  costsYtd: number;
-  netYtd: number;
-  overdueTasks: number;
-  dueSoonTasks: number;
-  checkInsWeek: number;
-  months: MonthFigures[];
-  upcoming: UpcomingItem[];
-  houses: HouseFigures[];
-  /** Of the houses in `currency` that have one. */
-  roi: RoiFigures | null;
-}
-
-/** The money of a period, of the houses in one currency. It counts as in `PortfolioSummary`. */
-export interface CurrencyMoney {
-  currency: string;
-  income: number;
-  costs: number;
-  net: number;
-  months: MonthFigures[];
-  /** What the income and the costs are made of, the largest first. */
-  incomeParts: MoneyPart[];
-  costParts: MoneyPart[];
-  houses: HouseMoney[];
-}
-
-export interface MoneyPart {
-  /** Null: bookings. */
-  category: LedgerCategory | null;
-  amount: number;
-}
-
-export interface HouseMoney {
-  id: string;
-  name: string;
-  income: number;
-  costs: number;
-  net: number;
-}
-
-/** What an account on a platform does for a house; "reading": the bookings it already had are on their way. */
-export type PlatformAccountState = 'off' | 'wrong-amount' | 'reading' | 'selling';
-
-export interface PlatformAccount {
-  id: string;
-  /** Such as Airbnb. */
-  platform: string;
-  state: PlatformAccountState;
-  error: string | null;
-}
-
-/** A guest on a platform who waits for an answer. */
-export interface PlatformRequest {
-  id: string;
-  /** A stay, a change to one they have, or a question. */
-  kind: 'booking' | 'change' | 'inquiry';
-  guestName: string;
-  /** Null: the platform's dates could not be read. */
-  checkIn: string | null;
-  checkOut: string | null;
-  guests: number | null;
-  amount: number | null;
-  currency: string | null;
-  /** When the platform stops waiting; null: it does not say. */
-  answerBy: string | null;
-  /** Why it cannot be accepted. */
-  clash: string | null;
-}
-
-/** How a house stands on the platforms. */
-export interface PlatformStatus {
-  /** Whether this installation can sell on platforms at all. */
-  available: boolean;
-  /** Null: the house was never put on them. */
-  state: 'open' | 'closed' | null;
-  /** An account can be linked now. */
-  ready: boolean;
-  /** Its free nights are open there. */
-  live: boolean;
-  /** Changes are on their way. */
-  waiting: boolean;
-  lastSentAt: string | null;
-  lastReceivedAt: string | null;
-  lastCheckedAt: string | null;
-  error: string | null;
-  /** The details the platforms need and the house does not have. */
-  missing: { field: string; text: string }[];
-  accounts: PlatformAccount[];
-  requests: PlatformRequest[];
-}
-
-export type DeclineReason =
-  'dates-not-available' | 'not-a-good-fit' | 'waiting-for-better-reservation' | 'not-comfortable';
-
-export interface PlatformAnswer {
-  accept: boolean;
-  reason?: DeclineReason;
-  /** What the guest reads with a no. */
-  message?: string;
+/** All of a house's entries, and how many characters they have and may have together. */
+export interface HouseFacts {
+  items: HouseFact[];
+  used: number;
+  limit: number;
 }
 
 /** A booking or a tenancy in the calendar of all houses. */

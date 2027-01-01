@@ -3,10 +3,11 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { firstName, greeting } from '../workspaces/home-model';
-import { homeFigures, needLink, needQuery, needs, nextWeek } from './home';
-import { firstTab, houseState, label, lateRents, verdict, wholeMoney } from './houses-model';
+import { homeFigures, messagesNeed, needLink, needQuery, needs, nextWeek } from './home';
+import { firstTab, houseState, lateRents, verdict } from './summary';
+import { label, wholeMoney } from './words';
 import { HousesHomeBloc } from './houses-home.bloc';
 import { UpcomingList } from './upcoming-list';
 
@@ -374,7 +375,7 @@ const FIRST_NEEDS = 5;
 })
 export class HousesHome {
   protected readonly bloc = inject(HousesHomeBloc);
-  private readonly me = inject(Me);
+  private readonly access = inject(Access);
 
   protected readonly today = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
@@ -382,7 +383,7 @@ export class HousesHome {
     month: 'long',
   });
   protected readonly hello = computed(() => {
-    const name = firstName(this.me.userName());
+    const name = firstName(this.access.userName());
     const hello = greeting(new Date().getHours());
     return name ? `${hello}, ${name}` : hello;
   });
@@ -390,7 +391,8 @@ export class HousesHome {
   protected readonly summary = this.bloc.summary;
   protected readonly needs = computed(() => {
     const s = this.summary();
-    return s ? needs(s) : [];
+    const guests = messagesNeed(this.bloc.waitingGuests(), this.bloc.urgentGuests());
+    return s ? [...(guests ? [guests] : []), ...needs(s)] : [];
   });
   /** One more than the first few is shown at once: a button for a single line would be as long as the line. */
   protected readonly shownNeeds = computed(() =>

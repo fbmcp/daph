@@ -10,7 +10,7 @@ import { AssistService } from '../ai/assist';
 import { parseConfig, PORTAL_CONFIG, PortalConfig } from '../core/config';
 import { DataClock } from '../core/data-clock';
 import { Kiosk } from '../core/kiosk';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { WorkflowViews } from '../core/workflow-views';
 import { AgentsRepository } from '../data/agents.repository';
 import { AnalyticsRepository } from '../data/analytics.repository';
@@ -20,6 +20,7 @@ import { RecordsRepository } from '../data/records.repository';
 import { RulesRepository } from '../data/rules.repository';
 import { WorkflowGroupStore } from '../core/workflow-group-store';
 import { WorkflowsRepository } from '../data/workflows.repository';
+import { WorkspaceStore } from '../workspaces/shared/workspace-store';
 
 // The charts read the colour scheme as they load, and tiles watch their size; jsdom has neither.
 vi.hoisted(() => {
@@ -61,10 +62,11 @@ async function open(config: Partial<PortalConfig> = {}) {
         provide: DashboardsRepository,
         useValue: { list: async () => [dashboard], update, checkTile },
       },
+      { provide: WorkspaceStore, useValue: { workspaces: signal([]) } },
       { provide: PORTAL_CONFIG, useValue: parseConfig(config) },
-      { provide: AssistService, useValue: { available: signal(false) } },
+      { provide: AssistService, useValue: { available: signal(false), check: async () => false } },
       { provide: Kiosk, useValue: { active: signal(false), rotate: signal(0) } },
-      { provide: Me, useValue: { canChangeWorkflows: signal(false) } },
+      accessOf('viewer'),
       { provide: DataClock, useValue: { at: (now = 1_800_000_000) => now } },
       detectionStub,
       { provide: WorkflowViews, useValue: {} },

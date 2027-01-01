@@ -5,11 +5,14 @@ import { inject, Injectable } from '@angular/core';
 import { Api } from '../api/generated/api';
 import {
   addAssistantFeedback,
+  getAssistantBudget,
   listAssistantFeedback,
   listAssistantPrompts,
+  storeAssistantBudget,
   storeAssistantPrompt,
 } from '../api/generated/functions';
 import type {
+  AssistantBudget,
   AssistantFeedback,
   AssistantFeedbackPage,
   AssistantPreset,
@@ -37,6 +40,16 @@ export class AssistantRepository {
       'If-Match': eTag,
       body: { instructions, starters },
     })) as AssistantPrompt;
+  }
+
+  budget(): Promise<AssistantBudget> {
+    return this.api.invoke(getAssistantBudget) as Promise<AssistantBudget>;
+  }
+
+  storeBudget(monthlyTokens: number): Promise<AssistantBudget> {
+    return this.api.invoke(storeAssistantBudget, {
+      body: { monthlyTokens },
+    }) as Promise<AssistantBudget>;
   }
 
   async rate(feedback: AssistantFeedback): Promise<void> {

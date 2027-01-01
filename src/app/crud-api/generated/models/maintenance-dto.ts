@@ -7,6 +7,7 @@ import { MaintenanceStatus } from '../models/maintenance-status';
 import { Recurrence } from '../models/recurrence';
 export interface MaintenanceDto {
   actualCost: (number | null);
+  addedBy: (string | null);
   category: MaintenanceCategory;
   completedOn: (string | null);
   createdAt: string;

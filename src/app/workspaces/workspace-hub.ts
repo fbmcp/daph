@@ -1,11 +1,10 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { AssistService } from '../ai/assist';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { compact } from '../charts/format';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { AttentionItem } from '../overview/attention';
 import { Sparkline } from '../ui/sparkline';
 import { PRESET_META, WorkspaceDef } from './shared/workspace-resolver';
@@ -32,8 +31,8 @@ import { ExecutiveOverview } from './executive-overview';
           <div class="skeleton lead-skeleton"></div>
         }
       </div>
-      @if (me.canChangeWorkflows()) {
-        <a class="btn" routerLink="/settings/workflows/new">+ Set up data ingestion</a>
+      @if (access.opens('/administration/workflows/new')) {
+        <a class="btn" routerLink="/administration/workflows/new">+ Set up data ingestion</a>
       }
     </header>
 
@@ -46,39 +45,35 @@ import { ExecutiveOverview } from './executive-overview';
         }
       </div>
     } @else if (workspaces().length === 0) {
-      <section class="section">
-        <span class="eyebrow">Get started</span>
-        <h2 class="section-title">Pick what your data looks like</h2>
-        <p class="muted">
-          The preset decides the dashboard you get. You can change it later in the workflow.
-        </p>
-        <div class="preset-row">
-          @for (p of presetList; track p.preset) {
-            <a
-              class="preset-card"
-              routerLink="/settings/workflows/new"
-              [queryParams]="{ preset: p.preset }"
-            >
-              <span class="dot" [style.background]="'var(' + p.badgeToken + ')'"></span>
-              <strong>{{ p.label }}</strong>
-              <span class="muted desc">{{ p.tagline }}</span>
-            </a>
-          }
-        </div>
-      </section>
+      @if (access.opens('/administration/workflows/new')) {
+        <section class="section">
+          <span class="eyebrow">Get started</span>
+          <h2 class="section-title">Pick what your data looks like</h2>
+          <p class="muted">
+            The preset decides the dashboard you get. You can change it later in the workflow.
+          </p>
+          <div class="preset-row">
+            @for (p of presetList; track p.preset) {
+              <a
+                class="preset-card"
+                routerLink="/administration/workflows/new"
+                [queryParams]="{ preset: p.preset }"
+              >
+                <span class="dot" [style.background]="'var(' + p.badgeToken + ')'"></span>
+                <strong>{{ p.label }}</strong>
+                <span class="muted desc">{{ p.tagline }}</span>
+              </a>
+            }
+          </div>
+        </section>
+      } @else {
+        <p class="muted">There is no data yet. An admin sets up what is read.</p>
+      }
     } @else {
       <app-executive-overview
         [kpis]="bloc.executiveKpis()"
         [answers]="bloc.quickAnswers()"
-        [prompts]="bloc.executivePrompts()"
-        [aiEnabled]="ai()"
-        [aiInfo]="bloc.aiInfo()"
-        [inlineAnswer]="bloc.inlineAnswer()"
         [loading]="bloc.loading()"
-        (asked)="bloc.add({ type: 'asked', question: $event })"
-        (stopped)="bloc.add({ type: 'askStopped' })"
-        (cleared)="bloc.add({ type: 'askCleared' })"
-        (openedInChat)="bloc.add({ type: 'askOpenedInChat', question: $event })"
       />
 
       @if (bloc.showToday()) {
@@ -157,16 +152,6 @@ import { ExecutiveOverview } from './executive-overview';
                         <span class="arrow" aria-hidden="true">→</span>
                       }
                     </a>
-                    @if (ai()) {
-                      <button
-                        type="button"
-                        class="btn ghost small explain"
-                        title="Ask the assistant what is behind this"
-                        (click)="bloc.add({ type: 'explained', item })"
-                      >
-                        ✦ Explain
-                      </button>
-                    }
                   </li>
                 }
               </ul>
@@ -331,10 +316,6 @@ import { ExecutiveOverview } from './executive-overview';
     .look li .look-row {
       flex: 1;
       min-width: 0;
-    }
-    .explain {
-      flex: none;
-      margin-right: 10px;
     }
     .look-row {
       display: flex;
@@ -527,14 +508,13 @@ import { ExecutiveOverview } from './executive-overview';
 })
 export class WorkspaceHub {
   protected readonly bloc = inject(WorkspaceHubBloc);
-  protected readonly me = inject(Me);
+  protected readonly access = inject(Access);
 
   protected readonly presetList = Object.values(PRESET_META);
   protected readonly workflows = this.bloc.workflows;
   protected readonly workspaces = this.bloc.workspaces;
   protected readonly compact = compact;
   /** Whether the assistant can be asked: then each finding has "Explain". */
-  protected readonly ai = inject(AssistService).available;
 
   protected meta(ws: WorkspaceDef) {
     return PRESET_META[ws.preset];

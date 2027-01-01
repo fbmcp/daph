@@ -171,7 +171,7 @@ const FILTERS = [
                 @let ms = runMs(r);
                 <tr
                   [class.clickable]="!!r.workId"
-                  [routerLink]="r.workId ? ['/settings/runs', r.workId] : null"
+                  [routerLink]="r.workId ? ['/runs', r.workId] : null"
                 >
                   <td [attr.data-label]="cap(words.run)" class="mono">{{ r.runId.slice(-8) }}</td>
                   <td [attr.data-label]="cap(words.workflow)" class="mono">{{ r.workflowId }}</td>
@@ -262,7 +262,7 @@ const FILTERS = [
               @for (w of items(); track w.workId) {
                 <tr
                   class="clickable"
-                  [routerLink]="['/settings/runs', w.workId]"
+                  [routerLink]="['/runs', w.workId]"
                   tabindex="0"
                   (keydown.enter)="open(w.workId)"
                 >

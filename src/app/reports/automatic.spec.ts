@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistService } from '../ai/assist';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { DataClock } from '../core/data-clock';
-import { Me } from '../core/me';
+import { accessOf } from '../testing/access';
 import { TileLoader } from '../dashboards/tile-loader';
 import { AssistRepository } from '../data/assist.repository';
 import type {
@@ -137,15 +137,15 @@ function setup(operator: boolean, report = doc(), list: ReportSummary[] = []) {
       { provide: ReportDocumentsRepository, useValue: docs },
       { provide: ReportSchedulesRepository, useValue: schedules },
       { provide: AssistRepository, useValue: { info: async () => null } },
-      { provide: AssistService, useValue: { available: signal(false), configured: false } },
+      {
+        provide: AssistService,
+        useValue: { available: signal(false), configured: false, check: async () => false },
+      },
       { provide: TileLoader, useValue: { load: vi.fn() } },
       { provide: DataClock, useValue: { at: () => 1747303200, anchored: () => true } },
       { provide: WorkspaceStore, useValue: { workspaces: signal([]), refresh: () => undefined } },
       { provide: PORTAL_CONFIG, useValue: parseConfig({}) },
-      {
-        provide: Me,
-        useValue: { canChangeWorkflows: computed(() => operator), isAdmin: signal(false) },
-      },
+      accessOf(operator ? 'operator' : 'viewer'),
     ],
   });
   return { docs, schedules };
@@ -289,7 +289,7 @@ describe('automatic reports', () => {
     ai.dispatchEvent(new Event('change'));
     await settle();
     expect(ai.value).toBe('auto');
-    expect(el.textContent).toContain('Only operators and admins');
+    expect(el.textContent).toContain('Only admins');
   });
 
   it('names a workspace as fbmcp-c does, so its latest report is found', () => {
@@ -314,14 +314,6 @@ describe('automatic reports', () => {
     );
     expect(spaces).toHaveLength(4);
     for (const w of spaces) expect(latestAutomatic(made, w.preset, w.title)?.id).toBe(w.title);
-  });
-
-  it('shows the schedules to everyone, and lets only operators change them', async () => {
-    setup(false);
-    const { el } = await draw(ReportSchedulesSettings);
-    const controls = [...el.querySelectorAll<HTMLInputElement>('input, select, button')];
-    expect(controls.length).toBeGreaterThan(0);
-    expect(controls.every((c) => c.disabled)).toBe(true);
   });
 });
 

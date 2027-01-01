@@ -6,7 +6,9 @@ import { Bloc } from '../core/bloc/bloc';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
 import type { MaintenanceTask } from '../data/models/houses';
 import { Editor, EditorEvent, isEditorEvent, reduceEditor } from './editor';
-import { addDays, day, doneInput, draftProblem, taskDraft, taskInput } from './houses-model';
+import { draftProblem, taskDraft } from './drafts';
+import { doneInput, taskInput } from './inputs';
+import { addDays, day } from './words';
 import { DONE_DAYS, taskGroups } from './tasks';
 
 export interface HousesTasksState {
@@ -14,6 +16,8 @@ export interface HousesTasksState {
   editor: Editor | null;
   /** The last thing done, or why it failed. */
   message: { ok: boolean; text: string } | null;
+  /** The task whose comments are open. */
+  comments: string | null;
 }
 
 export type HousesTasksEvent =
@@ -22,6 +26,7 @@ export type HousesTasksEvent =
   | { type: 'savePressed' }
   | { type: 'deletePressed'; houseId: string; id: string }
   | { type: 'markDonePressed'; task: MaintenanceTask }
+  | { type: 'commentsToggled'; taskId: string }
   | { type: 'refreshPressed' }
   | { type: 'written'; ok: boolean; text: string }
   | EditorEvent;
@@ -49,7 +54,7 @@ export class HousesTasksBloc extends Bloc<HousesTasksEvent, HousesTasksState> {
   );
 
   constructor() {
-    super({ editor: null, message: null });
+    super({ editor: null, message: null, comments: null });
   }
 
   protected reduce(state: HousesTasksState, event: HousesTasksEvent): HousesTasksState {
@@ -63,6 +68,7 @@ export class HousesTasksBloc extends Bloc<HousesTasksEvent, HousesTasksState> {
         const task = event.type === 'editPressed' ? event.task : null;
         const house = event.type === 'editPressed' ? event.task.houseId : event.houseId;
         return {
+          ...state,
           message: null,
           editor: {
             kind: 'task',
@@ -75,6 +81,8 @@ export class HousesTasksBloc extends Bloc<HousesTasksEvent, HousesTasksState> {
       }
       case 'deletePressed':
         return { ...state, editor: null };
+      case 'commentsToggled':
+        return { ...state, comments: state.comments === event.taskId ? null : event.taskId };
       case 'written':
         return { ...state, message: { ok: event.ok, text: event.text } };
       default:

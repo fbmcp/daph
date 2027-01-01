@@ -47,7 +47,7 @@ import { RuleFormBloc } from './rule-form.bloc';
           <p>
             Saved. This rule is checked while files are read, so it shows results after the next
             files arrive. To cover the past, start a run of this workflow over the earlier files in
-            Settings, Runs.
+            Runs.
           </p>
           @if (!bloc.fields()?.dataset?.dedupe) {
             <p class="muted">

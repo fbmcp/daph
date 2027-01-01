@@ -13,6 +13,8 @@ export interface Turn {
   /** Proposed CRUD actions awaiting or completed via human confirmation. */
   proposals?: ActionProposal[];
   error: string | null;
+  /** What the assistant says about the user's daily limit, when they are near it. */
+  notice?: string;
   done: boolean;
   /** How the user rated the answer, once they did. */
   rating?: 'up' | 'down' | null;

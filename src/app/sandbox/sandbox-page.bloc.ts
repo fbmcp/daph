@@ -303,7 +303,7 @@ export class SandboxPageBloc extends Bloc<SandboxEvent, SandboxState> {
       case 'saved': {
         const b = event.base;
         const text = `Saved as revision ${b.revision} of ${b.workflowId}. Agents pick it up on their next sync.`;
-        const link = ['/settings/workflows', b.workflowId];
+        const link = ['/administration/workflows', b.workflowId];
         return {
           ...state,
           base: b,
@@ -394,7 +394,7 @@ export class SandboxPageBloc extends Bloc<SandboxEvent, SandboxState> {
             : status === 400
               ? 'The config was refused: ' + problemText(e)
               : status === 403
-                ? 'Your role cannot change workflows (operator needed).'
+                ? 'Only admins can change this.'
                 : 'The config could not be saved.',
       });
     }
@@ -407,7 +407,7 @@ function runError(e: unknown): string {
     case 400:
       return 'The request was refused: ' + problemText(e);
     case 403:
-      return 'The sandbox is for operators. Your role cannot run it.';
+      return 'Only admins can run the sandbox.';
     case 413:
       return detail ? `Too large: ${detail}.` : 'The input is too large.';
     case 429:

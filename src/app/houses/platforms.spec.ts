@@ -11,11 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PORTAL_CONFIG, parseConfig } from '../core/config';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
-import type { CalendarHouse, PlatformRequest, PlatformStatus } from '../data/models/houses';
+import type { CalendarHouse, OtherStay, StayContact } from '../data/models/houses';
+import type { PlatformRequest, PlatformStatus } from '../data/models/platforms';
 import { HousePlatforms } from './house-platforms';
 import { HousePlatformsBloc } from './house-platforms.bloc';
 import { HousesCalendar } from './houses-calendar';
-import { barsBetween } from './houses-model';
+import { barsBetween } from './month-grid';
 import { dayRow } from './stay';
 import {
   accountPageUrl,
@@ -78,6 +79,7 @@ async function draw<T>(
   component: Type<T>,
   answers: [unknown, (p: Record<string, unknown>) => unknown][],
   inputs: Record<string, unknown> = {},
+  messagesUrl = '',
 ) {
   const table = new Map(answers);
   const calls: { fn: unknown; params: Record<string, unknown> }[] = [];
@@ -91,7 +93,10 @@ async function draw<T>(
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
       { provide: CrudApi, useValue: { invoke, configured: true } },
-      { provide: PORTAL_CONFIG, useValue: parseConfig({ crudUrl: 'https://houses.test' }) },
+      {
+        provide: PORTAL_CONFIG,
+        useValue: parseConfig({ crudUrl: '/gateway/houses', messagesUrl }),
+      },
     ],
   });
   const fixture = TestBed.createComponent(component);
@@ -371,19 +376,43 @@ describe('the calendar of all houses', () => {
     notes: null,
     rents: [{ dueOn: '2026-03-01', amount: 900, paidOn: null, overdue: true }],
   };
+  const contact: StayContact = {
+    code: 'K7MD-2RXP',
+    email: null,
+    phone: '+44 7700 900123',
+    message: null,
+    otherStays: [],
+    maybeSame: [],
+  };
+  const otherStay: OtherStay = {
+    id: 'b9',
+    kind: 'booking',
+    houseId: 'h2',
+    houseName: 'Villa',
+    name: 'Ada L',
+    from: '2025-07-01',
+    to: '2025-07-05',
+    cancelled: false,
+  };
   type Answers = Parameters<typeof draw>[1];
-  const open = async (over: Answers = []) => {
-    const page = await draw(HousesCalendar, [
+  const open = async (over: Answers = [], messagesUrl = '') => {
+    const page = await draw(
+      HousesCalendar,
       [
-        crud.getPortfolioSummary,
-        () => ({ asOf: '2026-03-15', houses: [{ id: 'h1', currency: 'EUR' }] }),
+        [
+          crud.getPortfolioSummary,
+          () => ({ asOf: '2026-03-15', houses: [{ id: 'h1', currency: 'EUR' }] }),
+        ],
+        [crud.getCalendar, () => houses],
+        [crud.listBookings, () => listed(booking)],
+        [crud.listTenancies, () => [tenancy]],
+        [crud.getBookingContact, () => contact],
+        [crud.getHouse, () => ({ id: 'h2', monthlyRent: 950 })],
+        ...over,
       ],
-      [crud.getCalendar, () => houses],
-      [crud.listBookings, () => listed(booking)],
-      [crud.listTenancies, () => [tenancy]],
-      [crud.getHouse, () => ({ id: 'h2', monthlyRent: 950 })],
-      ...over,
-    ]);
+      {},
+      messagesUrl,
+    );
     const { el, settle } = page;
     const click = async (selector: string) => {
       el.querySelector<HTMLElement>(selector)!.click();
@@ -449,7 +478,8 @@ describe('the calendar of all houses', () => {
     expect(card.textContent).toContain('Late arrival');
     expect(card.querySelector('.clash')!.textContent).toContain('Ben');
     expect(card.querySelector('.to-house')!.getAttribute('href')).toBe('/houses/h1?tab=bookings');
-    expect(of(crud.getBookingContact)).toHaveLength(0);
+    expect(card.textContent).toMatch(/Phone\s*\+44 7700 900123/);
+    expect(card.textContent).toMatch(/Code\s*K7MD-2RXP/);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await click('h1');
     expect(el.querySelector('[role="dialog"]')).toBeNull();
@@ -478,19 +508,108 @@ describe('the calendar of all houses', () => {
     expect(of(crud.getCalendar)).toHaveLength(2);
   });
 
+  it('fills in the contact when it comes, and never saves over one that was not read', async () => {
+    let answer = () => {};
+    const { el, click, press, type, submit, of } = await open([
+      [
+        crud.getBookingContact,
+        () => new Promise<StayContact>((done) => (answer = () => done(contact))),
+      ],
+      [crud.updateBooking, () => booking],
+    ]);
+    const field = (label: string) =>
+      [...el.querySelectorAll('label.field')]
+        .find((l) => l.textContent!.includes(label))
+        ?.querySelector('input');
+    await click('button.stay');
+    await press('Edit');
+    expect(field('Phone')).toBeUndefined();
+    await submit();
+    expect(of(crud.updateBooking)[0]!.params).toMatchObject({ body: { contact: null } });
+
+    await click('button.stay');
+    await press('Edit');
+    await type('Guest', 'Ada L');
+    answer();
+    await click('form h2');
+    expect(field('Phone')!.value).toBe('+44 7700 900123');
+    expect(field('Guest')!.value).toBe('Ada L');
+    await type('Phone', '07700 900123');
+    await submit();
+    expect(el.querySelector('.problem')!.textContent).toContain('country code');
+    await type('Phone', '');
+    await type('Email', 'ada at home');
+    await submit();
+    expect(el.querySelector('.problem')!.textContent).toContain('name@example.com');
+    await type('Email', 'ada@example.test');
+    await submit();
+    expect(of(crud.updateBooking)[1]!.params).toMatchObject({
+      body: { guestName: 'Ada L', contact: { phone: null, email: 'ada@example.test' } },
+    });
+  });
+
+  it('asks whether someone is the same person, and takes it back', async () => {
+    const { el, click, press, of } = await open([
+      [crud.getBookingContact, () => ({ ...contact, maybeSame: [otherStay] })],
+      [crud.setBookingSamePerson, () => ({ ...contact, otherStays: [otherStay] })],
+      [crud.setBookingOtherPerson, () => ({ ...contact, maybeSame: [otherStay] })],
+    ]);
+    await click('button.stay');
+    const card = () => el.querySelector('app-stay-details')!.textContent!;
+    expect(card()).toContain('Is this the same person?');
+    expect(card()).toContain('Ada L · Villa');
+    await press('Same person');
+    expect(of(crud.setBookingSamePerson)[0]!.params).toEqual({
+      houseId: 'h1',
+      id: 'b1',
+      body: { stayId: 'b9' },
+    });
+    expect(card()).toContain('Other stays of this guest');
+    expect(card()).not.toContain('Is this the same person?');
+    await press('Not the same person');
+    expect(card()).toContain('Is this the same person?');
+    expect(of(crud.getBookingContact)).toHaveLength(1);
+  });
+
+  it('says when the contact details could not be read', async () => {
+    const { el, click } = await open([
+      [
+        crud.getBookingContact,
+        () => {
+          throw new Error('offline');
+        },
+      ],
+    ]);
+    await click('button.stay');
+    expect(el.querySelector('app-stay-details')!.textContent).toContain(
+      'The contact details could not be read.',
+    );
+  });
+
+  it('leads from a platform booking to its messages, where they can be read', async () => {
+    const { el, click } = await open(
+      [[crud.listBookings, () => listed({ ...booking, channel: 'airbnb', source: 'Airbnb' })]],
+      '/gateway/messages',
+    );
+    await click('button.stay');
+    expect(el.querySelector('app-stay-details a[href="/messages?booking=b1"]')).not.toBeNull();
+  });
+
   it('lets only the notes of a platform booking change', async () => {
     const { el, click, press, of } = await open([
       [
         crud.listBookings,
         () => listed({ ...booking, channel: 'airbnb', source: 'Airbnb', reservationCode: 'HM5' }),
       ],
-      [crud.getBookingContact, () => ({ email: null, phone: '+30 21 0', message: null })],
+      [crud.getBookingContact, () => ({ ...contact, phone: '+30 21 0' })],
     ]);
     await click('button.stay');
     const card = el.querySelector('app-stay-details')!;
     expect(card.querySelector('a[href="tel:+30210"]')).not.toBeNull();
     expect(card.querySelector('a[href$="/details/HM5"]')!.textContent).toContain('Open Airbnb');
-    expect(card.textContent).not.toContain('Delete');
+    expect(card.querySelector('footer')!.textContent).not.toContain('Delete');
+    // Without fbmcp-messages there is nothing to link to.
+    expect(card.querySelector('a[href^="/messages"]')).toBeNull();
     await press('Edit notes');
     expect(el.querySelectorAll('form input, form select')).toHaveLength(0);
     expect(el.querySelector('form .danger')).toBeNull();
@@ -520,13 +639,13 @@ describe('the calendar of all houses', () => {
   });
 
   it('deletes a booking after asking', async () => {
-    const { el, click, press, of } = await open([[crud.deleteBooking, () => undefined]]);
+    const { el, click, of } = await open([[crud.deleteBooking, () => undefined]]);
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await click('button.stay');
-    await press('Delete');
+    await click('app-stay-details footer .bad');
     expect(of(crud.deleteBooking)).toHaveLength(0);
     ask.mockReturnValue(true);
-    await press('Delete');
+    await click('app-stay-details footer .bad');
     expect(of(crud.deleteBooking)[0]!.params).toMatchObject({ houseId: 'h1', id: 'b1' });
     expect(el.querySelector('app-stay-details')).toBeNull();
   });
@@ -553,7 +672,7 @@ describe('the calendar of all houses', () => {
     await click('[data-day="2026-03-18"]');
     expect(el.querySelector('form h2')!.textContent).toContain('Add a booking');
     expect(el.querySelector('form select')).toHaveProperty('value', 'h1');
-    expect(values().slice(1, 3)).toEqual(['2026-03-18', '2026-03-20']);
+    expect(values().slice(3, 5)).toEqual(['2026-03-18', '2026-03-20']);
     await press('Cancel');
 
     await press('+ Add a tenant');
@@ -569,12 +688,12 @@ describe('the calendar of all houses', () => {
     ]);
     await press('+ Add a tenant');
     await type('House', 'h2', 'change');
-    expect(values()[3]).toBe('950');
+    expect(values()[5]).toBe('950');
     await type('House', 'h1', 'change');
-    expect(values()[3]).toBe('700');
+    expect(values()[5]).toBe('700');
     rents['h2'] = null;
     await type('House', 'h2', 'change');
-    expect(values()[3]).toBe('');
+    expect(values()[5]).toBe('');
     await type('Monthly rent', '800');
     await type('House', 'h1', 'change');
     expect(values()).toContain('800');

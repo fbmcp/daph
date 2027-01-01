@@ -1,45 +1,61 @@
 # System Architecture (`fbmcp-suite` Integration)
 
-`daph` is the browser-facing portal in Layer 5 of `fbmcp-suite`. It contains no server-side application logic of its own: it is a static Angular bundle served by unprivileged `nginx` that talks directly from the browser to the suite's HTTP APIs and identity provider.
+`daph` is the browser-facing portal in Layer 5 of `fbmcp-suite`. It contains no server-side application logic of its own: it is a static Angular bundle served by unprivileged `nginx`. In the browser it calls only the address it came from. `fbmcp-gateway` behind that address passes the calls on.
 
 ## 1. Position in the Suite Topology
 
 ```
 Browser
   │
-  ├── HTTPS (443) ──► Caddy reverse proxy (proxy: edge network 172.30.80.10)
-  │                     ├── {$DAPH_URL}            ──► daph:8080 (nginx, host 4200)
-  │                     ├── {$KEYCLOAK_URL}        ──► KEYCLOAK_UPSTREAM (realms/fbmcp)
-  │                     ├── {$FBMCP_AUTH_URL}      ──► FBMCP_AUTH_UPSTREAM (fbmcp-a:5120)
-  │                     ├── {$FBMCPC_URL}          ──► fbmcp-c:5080
-  │                     ├── {$FBMCP_ASSIST_URL}    ──► fbmcp-assist:5100
-  │                     ├── {$FBMCP_CRUD_URL}      ──► fbmcp-crud-real-estate:5130
-  │                     └── {$FBMCP_INCIDENTS_URL} ──► fbmcp-crud-monitoring:5130
+  ├── HTTPS (443) ──► Caddy (proxy)
+  │                     ├── {$DAPH_URL}/gateway/* ──► fbmcp-gateway:5170
+  │                     │                               ├── core      ──► fbmcp-c:5081
+  │                     │                               ├── auth      ──► fbmcp-a:5120
+  │                     │                               ├── assist    ──► fbmcp-assist:5100
+  │                     │                               ├── houses    ──► fbmcp-crud-real-estate:5130
+  │                     │                               ├── messages  ──► fbmcp-messages:5160
+  │                     │                               └── incidents ──► fbmcp-crud-monitoring:5130
+  │                     ├── {$DAPH_URL}           ──► daph:8443 (nginx)
+  │                     └── {$KEYCLOAK_URL}       ──► Keycloak (the sign-in page)
   │
   └── Optional iframe ──► Channex (CHANNEX_URL, when linking real-estate booking platforms)
 ```
 
 In `fbmcp-docker/docker-compose.yml`:
-- `daph` runs on the `edge` network (`nginx` listening on container port `8080`, mapped to host port `4200` on loopback in local/proxied deployments).
-- Under `--profile proxy`, Caddy 2.10 (`proxy/Caddyfile`) terminates TLS and proxies `{$DAPH_URL}` to `daph:8080` with HSTS and a 1 MB request body limit.
-- `daph` never connects to the internal `app` or `data` networks; all backend calls originate from the user's browser to the public URLs configured in `/config.json`.
+- `daph` runs on the `edge` network and publishes no port. nginx answers only the certificate of the proxy.
+- Caddy (`proxy/`) ends the browser's TLS. It sends `/gateway/*` to the gateway and everything else to `daph`.
+- `daph` never connects to the `app` or `data` networks.
 
-## 2. Authentication and Identity (`Keycloak` + `fbmcp-a`)
+## 2. Authentication and Identity (`fbmcp-gateway`, `Keycloak`, `fbmcp-a`)
 
-1. **OIDC Login (`Keycloak`)**: `daph` is registered as public OIDC client `fbmcp-portal` in Keycloak realm `realms/fbmcp` (configured via `KEYCLOAK_AUTHORITY` and `KEYCLOAK_CLIENT_ID`). Unauthenticated navigation triggers authorization code flow with PKCE. Silent token renewal uses a hidden iframe to Keycloak, permitted by `daph`'s `frame-src` CSP directive.
-2. **User and Role Resolution (`fbmcp-a`)**: Once signed in, `daph` sends the user's bearer token to `AUTH_URL` (`fbmcp-a` `/v1/`) to retrieve the signed-in user's name and Keycloak client roles (`admin`, `operator`) and to list realm users when sharing dashboards.
+1. **Sign-in**: `daph` asks the gateway to start a sign-in and opens the address it gets, which is Keycloak's page. The gateway takes the answer, keeps the tokens encrypted in its database, and sets the cookie `__Host-fbmcp-session`. `daph` sees no token.
+1. **Every request** carries the cookie and a signature made with a key that only this browser has. A copied cookie alone opens nothing. The gateway asks `fbmcp-a` each time whether the user may still come in, and passes the request on with a token for that one service.
+1. **User and permissions (`fbmcp-a`)**: `daph` reads the user's name and permissions through `/gateway/auth/v1/me`, and the users of the realm when sharing dashboards.
+1. **Sessions**: `/settings/account` lists where the user is signed in and signs out any of these places.
 
 ## 3. Backend Service Integrations
 
-| Config Key | Env Var (`entrypoint.sh`) | Target Service | Purpose in `daph` |
+| Config Key | Set by (`entrypoint.sh`) | Target Service | Purpose in `daph` |
 | --- | --- | --- | --- |
-| `apiUrl` | `API_URL` | `fbmcp-c` (port `5080`) | Primary operator API (`/api/v1/*`): workflows, groups, runs, SSE work/run streams, analytics queries, records, rules, alerts, ML endpoints, dashboards, reports, schedules, detection/hygiene/alerting settings, agents, audit trail, usage, licenses, multipart file uploads, and workflow sandbox execution. |
-| `authApiUrl` | `AUTH_URL` | `fbmcp-a` (port `5120`) | Authenticated user profile/roles (`/v1/me`) and user directory for dashboard sharing. |
-| `assistUrl` | `ASSIST_URL` | `fbmcp-assist` (port `5100`) | Optional AI chat (`/v1/chat`), assistant metadata and per-vertical MCP capabilities (`/v1/info`), confirmed CRUD action execution (`/v1/actions/:id/{confirm,cancel}`), model configuration and diagnostics (`/v1/settings`), vertical prompt modules, and AI usage metrics. `fbmcp-assist` routes each vertical to its dedicated unified MCP server (`fbmcp-mcp-<vertical>`, composing analytics and `fbmcp-crud-<vertical>`). |
-| `crudUrl` | `CRUD_URL` | `fbmcp-crud-real-estate` (port `5130`) | Optional own-houses CRUD API (`/api/*`): properties, stays, bookings, calendar, money/expenses, tasks, guests' reviews, and Channex booking platform synchronization. Setting `CRUD_URL` switches `daph` into own-houses portal mode and allows `CHANNEX_URL` in `frame-src`. |
-| `incidentsUrl` | `INCIDENTS_URL` | `fbmcp-crud-monitoring` (port `5130` / host `5131`) | Optional incident management API (`/api/*`): unified native and bridged incidents (Jira, webhooks), timelines, and bridge configuration. |
+| `apiUrl` | always `/gateway/core` | `fbmcp-c` (port `5081`) | Primary operator API (`/api/v1/*`): workflows, groups, runs, SSE work/run streams, analytics queries, records, rules, alerts, ML endpoints, dashboards, reports, schedules, detection/retention/alerting settings, agents, audit trail, usage, licenses, multipart file uploads, and workflow sandbox execution. |
+| `authApiUrl` | always `/gateway/auth` | `fbmcp-a` (port `5120`) | Authenticated user profile and permissions (`/v1/me`) and user directory for dashboard sharing. |
+| `assistUrl` | always `/gateway/assist` | `fbmcp-assist` (port `5100`) | Optional AI chat (`/v1/chat`), assistant metadata and per-vertical MCP capabilities (`/v1/info`), confirmed CRUD action execution (`/v1/actions/:id/{confirm,cancel}`), model configuration and diagnostics (`/v1/settings`), vertical prompt modules, and AI usage metrics. `fbmcp-assist` routes each vertical to its dedicated unified MCP server (`fbmcp-mcp-<vertical>`, composing analytics and `fbmcp-crud-<vertical>`). |
+| `crudUrl` | `HOUSES=true` | `fbmcp-crud-real-estate` (port `5130`) | Optional own-houses CRUD API (`/api/*`): properties, stays, bookings, calendar, money/expenses, tasks, guests' reviews, and Channex booking platform synchronization. `HOUSES=true` switches `daph` into own-houses portal mode and allows `CHANNEX_URL` in `frame-src`. |
+| `incidentsUrl` | `INCIDENTS=true` | `fbmcp-crud-monitoring` (port `5130`) | Optional incident management API (`/api/*`): unified native and bridged incidents (Jira, webhooks), timelines, and bridge configuration. |
+| `messagesUrl` | `MESSAGES=true` | `fbmcp-messages` (port `5160`) | Optional conversations with guests (`/api/*`): list, messages, files, and the owner's answers. Used only together with `crudUrl`. |
+| `accountsUrl` | `ACCOUNTS=true` | `fbmcp-accounts` (port `5180`) | Sign-up, and recoveries of a lost second step ([features/sign-up.md](./features/sign-up.md)), the copy of a user's data and the deletion of an account ([features/privacy.md](./features/privacy.md)). Invitations need its emails, so the pages for people who help with houses are there only with it ([features/team.md](./features/team.md)). |
 | `separateUsers` | `SEPARATE_USERS` | — | `true` hides sharing and the pages about the installation from customers. `fbmcp-c` and `fbmcp-a` refuse the same calls themselves. |
-| `mcpUrl` | `MCP_URL` | Caddy `/mcp/<vertical>` | Optional public base URL for per-vertical Streamable HTTP MCP endpoints surfaced in `Settings > Headless access` (falls back to `assistUrl` or portal origin when empty). |
+| `publicApiUrl` | `PROGRAMS_URL` | `fbmcp-c`, through the proxy | Address for programs with a token of their own, shown in `Administration > Headless access`. |
+| `signInUrl` | `SIGN_IN_URL` | Keycloak | Link to the page where users change their name or password. |
+| `mcpUrl` | `MCP_URL` | Caddy `/mcp/<vertical>` | Address of `fbmcp-query` for tools outside the installation, shown in `Administration > Headless access`. Empty in the real-estate cloud, where the MCP servers have no such address; the page then leaves the section out. |
+
+### Key Service
+
+`daph` does not talk to the key service (OpenBao, `docker-compose.keys.yml` in `fbmcp-docker`), but what it shows depends on it:
+
+- `fbmcp-crud-real-estate` and `fbmcp-messages` encrypt guests' and tenants' names, contacts, notes, messages and door codes, with a key for each owner. The database holds only the encrypted texts. The services open them before they answer `daph`.
+- `fbmcp-assist` keeps the settings of `/administration/ai-model`, with the provider's API key, in the key service.
+- When a key is needed and the key service is away, these services answer `503`.
 
 ## 4. Licensing and Integrity (`fbmcp-l`)
 
@@ -53,4 +69,4 @@ Static and animated visual identity assets from `fbm-brand` are mounted into the
 
 ## 6. Headless Mode Exclusion
 
-In `fbmcp-docker/docker-compose.headless.yml`, `fbmcp-c` runs with `Monitoring__Headless=true` (configured with `HEADLESS_PORTAL_URL`, `HEADLESS_ALERT_LINK_TEMPLATE`, and `OEM_CORS_ORIGIN`) and `daph` is moved behind `--profile headed`. In headless deployments, `daph` does not start and no `daph.lic` is required. When `daph` is running in a headed deployment, admins can still view `/settings/headless` to inspect headless API endpoints and copy curl/webhook snippets.
+In `fbmcp-docker/docker-compose.headless.yml`, `fbmcp-c` runs with `Monitoring__Headless=true` (configured with `HEADLESS_PORTAL_URL` and `HEADLESS_ALERT_LINK_TEMPLATE`) and `daph` is moved behind `--profile headed`. In headless deployments, `daph` does not start and no `daph.lic` is required. When `daph` is running in a headed deployment, admins can still view `/administration/headless` to inspect headless API endpoints and copy curl/webhook snippets.

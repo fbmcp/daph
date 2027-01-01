@@ -5,7 +5,7 @@ import { computed, inject, Injectable, linkedSignal, resource } from '@angular/c
 import { Bloc } from '../core/bloc/bloc';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
 import type { Page } from '../data/pages';
-import type { Review, ReviewFilter } from '../data/models/houses';
+import type { Review, ReviewFilter } from '../data/models/reviews';
 import { reviewTask, SAFETY } from './reviews-model';
 
 /** How many reviews are read at first, and how many more each time. */

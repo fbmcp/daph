@@ -3,18 +3,19 @@
 
 import { computed, inject, Injectable, linkedSignal, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
-import { houseProblem, HousesRepository } from '../data/houses.repository';
-import type { CalendarHouse, CalendarStay, Rent, Tenancy } from '../data/models/houses';
+import { houseProblem, HousesRepository, StayRef } from '../data/houses.repository';
+import type {
+  CalendarHouse,
+  CalendarStay,
+  Rent,
+  StayContact,
+  Tenancy,
+} from '../data/models/houses';
 import { Editor, EditorEvent, isEditorEvent, reduceEditor } from './editor';
-import {
-  addDays,
-  bookingDraft,
-  bookingInput,
-  day,
-  draftProblem,
-  tenancyDraft,
-  tenancyInput,
-} from './houses-model';
+import { bookingDraft, contactDraft, draftProblem, tenancyDraft } from './drafts';
+import { Draft } from './fields';
+import { bookingInput, tenancyInput } from './inputs';
+import { addDays, day } from './words';
 import { StayRecord } from './stay';
 
 export type CalendarSpan = 'weeks' | 'month';
@@ -54,6 +55,9 @@ export type HousesCalendarEvent =
   | { type: 'savePressed' }
   | { type: 'deletePressed'; houseId: string; record: StayRecord }
   | { type: 'rentPaidPressed'; tenancy: Tenancy; rent: Rent }
+  | { type: 'samePersonPressed'; stayId: string }
+  | { type: 'otherPersonPressed' }
+  | { type: 'personDeleted' }
   | { type: 'usualRentRead'; houseId: string; rent: string }
   | { type: 'written'; ok: boolean; text: string }
   | EditorEvent;
@@ -114,18 +118,21 @@ export class HousesCalendarBloc extends Bloc<HousesCalendarEvent, HousesCalendar
       return booking ? { kind: 'booking', booking } : null;
     },
   });
-  private readonly platformBookingId = computed(() => {
-    const r = this.details.hasValue() ? this.details.value() : null;
-    return r?.kind === 'booking' && r.booking.source ? r.booking.id : undefined;
-  });
-  /** Read only for a platform's booking that is open. */
-  readonly contact = resource({
-    params: () => {
-      const id = this.platformBookingId();
-      const houseId = this.picked()?.houseId;
-      return id && houseId ? { houseId, id } : undefined;
+  /** The stay whose details or form are open. */
+  private readonly openStay = computed<StayRef | undefined>(
+    () => {
+      const p = this.picked();
+      return p && { kind: p.stay.kind, houseId: p.houseId, id: p.stay.id };
     },
-    loader: ({ params: { houseId, id } }) => this.repo.bookingContact(houseId, id),
+    { equal: (a, b) => a?.id === b?.id },
+  );
+  readonly contact = resource({
+    params: () => this.openStay(),
+    loader: async ({ params }): Promise<StayContact & { id: string }> => {
+      const contact = await this.repo.contact(params);
+      this.add({ type: 'contactRead', id: params.id, contact });
+      return { ...contact, id: params.id };
+    },
   });
 
   constructor() {
@@ -205,7 +212,7 @@ export class HousesCalendarBloc extends Bloc<HousesCalendarEvent, HousesCalendar
           editor: {
             kind: r.kind,
             id,
-            draft: { ...draft, house: event.houseId },
+            draft: { ...draft, ...this.knownContact(id), house: event.houseId },
             problem: null,
             saving: false,
           },
@@ -272,11 +279,39 @@ export class HousesCalendarBloc extends Bloc<HousesCalendarEvent, HousesCalendar
         });
         break;
       }
+      case 'samePersonPressed':
+        void this.person((stay) => this.repo.samePerson(stay, event.stayId));
+        break;
+      case 'otherPersonPressed':
+        void this.person((stay) => this.repo.otherPerson(stay));
+        break;
+      case 'personDeleted':
+        this.add({ type: 'stayClosed' });
+        this.add({ type: 'written', ok: true, text: 'Their details are deleted.' });
+        break;
       case 'written':
         if (!event.ok) break;
         this.houses.reload();
         if (state.stay) this.details.reload();
         break;
+    }
+  }
+
+  /** The contact fields of a stay's form, when they are read already. */
+  private knownContact(id: string | undefined): Draft {
+    const c = this.contact.hasValue() ? this.contact.value() : null;
+    return contactDraft(c && c.id === id ? c : null);
+  }
+
+  /** The answer has the other stays as they are now. */
+  private async person(call: (stay: StayRef) => Promise<StayContact>): Promise<void> {
+    const stay = this.openStay();
+    if (!stay) return;
+    try {
+      const contact = await call(stay);
+      if (this.openStay()?.id === stay.id) this.contact.set({ ...contact, id: stay.id });
+    } catch (e) {
+      this.add({ type: 'written', ok: false, text: houseProblem(e, 'It could not be saved') });
     }
   }
 

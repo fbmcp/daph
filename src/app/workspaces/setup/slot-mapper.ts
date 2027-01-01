@@ -7,7 +7,7 @@ import { PRESET_SLOT_DEFS, SlotFieldDef } from './preset-blueprints';
 
 /**
  * Reusable preset slot mapper: binds dataset columns into a dedicated dashboard's semantic slots.
- * Used inside both the Guided Ingestion Setup Wizard and Settings > Workflows.
+ * Used inside both the Guided Ingestion Setup Wizard and Administration > Workflows.
  */
 @Component({
   selector: 'app-slot-mapper',

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { computed, inject, Injectable, resource } from '@angular/core';
+import { computed, inject, Injectable } from '@angular/core';
 import {
   ModelCheck,
   ModelProfile,
@@ -11,7 +11,6 @@ import {
 } from '../ai/assist';
 import { AssistRepository } from '../data/assist.repository';
 import { Bloc } from '../core/bloc/bloc';
-import { Me } from '../core/me';
 
 /** Where the model runs. Each is one provider, with or without "questions leave this installation". */
 export type Place = 'local' | 'cloud' | 'claude';
@@ -33,7 +32,7 @@ export const PRESETS: Record<Place, { label: string; url: string }[]> = {
 };
 
 export interface AiModelState {
-  /** The saved settings (admins only); null until read. */
+  /** The saved settings; null until read. */
   current: ModelSettings | null;
   loading: boolean;
   loadError: string | null;
@@ -91,18 +90,11 @@ const untouched = { dirty: true, result: null, error: null, fields: {}, check: n
 @Injectable()
 export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
   private readonly assist = inject(AssistRepository);
-  private readonly me = inject(Me);
 
-  /** What non-admins see: the model in use. */
-  readonly info = resource({ loader: () => this.assist.info() });
-
-  /** Whether AI mode is on: from the settings for admins, from /v1/info for everyone else. */
+  /** Whether AI mode is on: null until the settings came. */
   readonly status = computed(() => {
     const current = this.state().current;
-    if (current) return { on: current.enabled };
-    if (this.me.known() && !this.me.isAdmin() && this.info.hasValue())
-      return { on: this.info.value().enabled !== false };
-    return null;
+    return current ? { on: current.enabled } : null;
   });
 
   constructor() {

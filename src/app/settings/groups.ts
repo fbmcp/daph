@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Me } from '../core/me';
 import { MAX_SHARED_GROUP_NAME, SharedGroup, workflowGroup } from '../core/shared-groups';
 import { GroupsBloc } from './groups.bloc';
 import { cap, WORDS } from '../core/words';
 
 /**
- * Settings > Groups: the shared `dataset.group` labels on workflows. A group is a filter on the dashboards, not a
+ * Administration > Groups: the shared `dataset.group` labels on workflows. A group is a filter on the dashboards, not a
  * workspace. Saving a group writes a new revision of every workflow it changes, through fbmcp-c's existing config
  * endpoint.
  */
@@ -25,19 +24,13 @@ import { cap, WORDS } from '../core/words';
           {{ words.workflows }} it changes.
         </p>
       </div>
-      @if (me.canChangeWorkflows()) {
-        <button type="button" class="btn primary small" (click)="startNew()">+ New group</button>
-      }
+      <button type="button" class="btn primary small" (click)="startNew()">+ New group</button>
     </div>
 
     @if (message(); as m) {
       <div class="note" [class.error-box]="m.kind === 'error'" [class.ok]="m.kind === 'ok'">
         {{ m.text }}
       </div>
-    }
-
-    @if (!me.canChangeWorkflows()) {
-      <div class="note">You can see the groups. Only operators and admins can change them.</div>
     }
 
     @if (draft(); as d) {
@@ -110,12 +103,10 @@ import { cap, WORDS } from '../core/words';
                 <td>{{ g.name }}</td>
                 <td class="mono muted">{{ g.workflows.join(', ') }}</td>
                 <td class="row-actions">
-                  @if (me.canChangeWorkflows()) {
-                    <button type="button" class="btn ghost small" (click)="edit(g)">Edit</button>
-                    <button type="button" class="btn ghost small danger" (click)="remove(g)">
-                      Delete
-                    </button>
-                  }
+                  <button type="button" class="btn ghost small" (click)="edit(g)">Edit</button>
+                  <button type="button" class="btn ghost small danger" (click)="remove(g)">
+                    Delete
+                  </button>
                 </td>
               </tr>
             } @empty {
@@ -212,7 +203,6 @@ export class GroupsSettings {
   protected readonly words = inject(WORDS);
   protected readonly cap = cap;
   private readonly bloc = inject(GroupsBloc);
-  protected readonly me = inject(Me);
   protected readonly maxName = MAX_SHARED_GROUP_NAME;
   protected readonly workflowGroup = workflowGroup;
 
@@ -225,7 +215,7 @@ export class GroupsSettings {
   protected readonly message = computed(() => this.bloc.state().message);
 
   protected startNew(): void {
-    if (this.me.canChangeWorkflows()) this.bloc.add({ type: 'draftOpened', group: null });
+    this.bloc.add({ type: 'draftOpened', group: null });
   }
 
   protected edit(group: SharedGroup): void {

@@ -3,7 +3,7 @@
 
 import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
-import { Me } from '../core/me';
+import { Access } from '../core/access';
 import { AlertsRepository } from '../data/alerts.repository';
 import type { AlertDetail } from '../data/models/alerts';
 
@@ -23,10 +23,10 @@ export type AlertDetailEvent =
 @Injectable()
 export class AlertDetailBloc extends Bloc<AlertDetailEvent, AlertDetailState> {
   private readonly repo = inject(AlertsRepository);
-  private readonly me = inject(Me, { optional: true });
+  private readonly access = inject(Access);
   private readonly rev = signal(0);
 
-  readonly canAct = computed(() => this.me?.canChangeWorkflows() ?? false);
+  readonly canAct = computed(() => this.access.may('operations.manage'));
 
   private readonly detailRes = resource({
     params: () => {

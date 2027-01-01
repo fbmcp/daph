@@ -18,18 +18,23 @@ describe('placeOf', () => {
     });
     expect(placeOf('/explore?tab=rows')).toEqual({ page: 'explore', section: 'events-lines' });
     expect(placeOf('/explore?tab=rows&rule=a:b')).toEqual({ page: 'explore', section: 'flows' });
+    expect(placeOf('/administration/sandbox')).toEqual({
+      page: 'administration',
+      section: 'sandbox',
+    });
+    expect(placeOf('/administration/usage')).toEqual({ page: 'administration', section: 'usage' });
     expect(placeOf('/runs/abc-123')).toEqual({ page: 'runs', section: 'detail' });
-    expect(placeOf('/settings/runs/abc-123')).toEqual({ page: 'runs', section: 'detail' });
-    expect(placeOf('/settings/sandbox')).toEqual({ page: 'settings', section: 'sandbox' });
-    expect(placeOf('/settings/usage')).toEqual({ page: 'usage', section: '' });
     expect(placeOf('/dashboards/9f1c')).toEqual({ page: 'dashboards', section: '' });
-    expect(placeOf('/settings/agents')).toEqual({ page: 'settings', section: 'agents' });
-    expect(placeOf('/settings/workflows/pay-1')).toEqual({
-      page: 'settings',
+    expect(placeOf('/administration/agents')).toEqual({
+      page: 'administration',
+      section: 'agents',
+    });
+    expect(placeOf('/administration/workflows/pay-1')).toEqual({
+      page: 'administration',
       section: 'workflows',
     });
-    expect(placeOf('/settings')).toEqual({ page: 'settings', section: 'workflows' });
-    expect(placeOf('/usage#x')).toEqual({ page: 'usage', section: '' });
+    expect(placeOf('/administration')).toEqual({ page: 'administration', section: 'workflows' });
+    expect(placeOf('/settings')).toEqual({ page: 'settings', section: 'account' });
     expect(placeOf('/nonsense/1')).toEqual({ page: 'other', section: '' });
   });
 });
@@ -37,13 +42,10 @@ describe('placeOf', () => {
 describe('actionsBetween', () => {
   it('records opening a run, a dashboard or a workflow', () => {
     expect(actionsBetween('/runs', '/runs/w-1')).toEqual([{ name: 'run.opened', target: 'w-1' }]);
-    expect(actionsBetween('/settings/runs', '/settings/runs/w-1')).toEqual([
-      { name: 'run.opened', target: 'w-1' },
-    ]);
     expect(actionsBetween(null, '/dashboards/d1')).toEqual([
       { name: 'dashboard.opened', target: 'd1' },
     ]);
-    expect(actionsBetween('/settings/workflows', '/settings/workflows/pay')).toEqual([
+    expect(actionsBetween('/administration/workflows', '/administration/workflows/pay')).toEqual([
       { name: 'workflow.opened', target: 'pay' },
     ]);
     expect(actionsBetween('/overview', '/runs')).toEqual([]);

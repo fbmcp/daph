@@ -17,7 +17,6 @@ import {
   EVERY_ROW_RANGE,
   LIMITS,
   MAX_DAYS,
-  TILE_GROUPS,
   thresholdFields,
   TILE_RANGES,
   TileForm,
@@ -48,7 +47,7 @@ import { TileFormBloc } from './tile-form.bloc';
         <label class="field">
           <span>What to show</span>
           <select class="input" (change)="setKind($any($event.target).value)">
-            @for (g of groups; track g.group) {
+            @for (g of bloc.groups(); track g.group) {
               <optgroup [label]="g.group">
                 @for (k of g.kinds; track k.kind) {
                   <option [value]="k.kind" [selected]="form().kind === k.kind">
@@ -619,7 +618,6 @@ export class TileFormDialog implements OnChanges {
   readonly added = outputFromObservable(this.bloc.added);
   readonly closed = output<void>();
 
-  protected readonly groups = TILE_GROUPS;
   protected readonly limits = LIMITS;
   protected readonly tops = [3, 5, 10, 20, 50] as const;
   protected readonly ranges = TILE_RANGES;

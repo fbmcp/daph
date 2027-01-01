@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { inject, Injectable, Injector, signal } from '@angular/core';
-import { OidcSecurityService } from 'angular-auth-oidc-client';
+import { inject, Injectable, signal } from '@angular/core';
 import { filter, firstValueFrom } from 'rxjs';
 import type { DashboardTile } from '../data/dashboard-types';
 import type {
@@ -13,6 +12,7 @@ import type {
   VerticalAssistantInfo,
 } from '../data/models/assistant';
 import { PORTAL_CONFIG } from '../core/config';
+import { Session } from '../core/session';
 import { SseParser } from '../core/sse';
 
 /** Where answers come from: fbmcp-assist's GET /v1/info. */
@@ -33,12 +33,8 @@ export interface AssistInfo {
   profile?: ModelProfile;
   /** Each user's daily token limit; 0 for none. */
   dailyTokens?: number;
-  /** Deprecated: use `assistants` for per-vertical MCP capabilities. Kept for older fbmcp-assist versions. */
-  houses?: boolean;
   /** Per-vertical dedicated MCP assistants and their analytics/CRUD capabilities. */
   assistants?: VerticalAssistantInfo[];
-  /** Optional public base URL for `/mcp/<vertical>` endpoints. */
-  mcpBaseUrl?: string;
 }
 
 /** How much the model is given at once: small local models get short rules, few tools and one call at a time. */
@@ -52,7 +48,7 @@ export interface Vertical {
   starters: string[];
 }
 
-/** One step of a model check (Settings > AI model). */
+/** One step of a model check (Administration > AI model). */
 export interface ModelCheckStep {
   id: string;
   label: string;
@@ -85,7 +81,7 @@ export interface AiUsageRow {
  */
 export interface ScopeContext {
   preset?: string;
-  /** Explicit sub-domain within a unified vertical MCP (e.g. `own-houses` vs `market` for `real-estate`). */
+  /** The part of a vertical: the assistant reads the property market, never the user's own houses. */
   domain?: RealEstateDomain;
   workspace?: string;
   workflows?: string[];
@@ -95,8 +91,6 @@ export interface ScopeContext {
   /** The page's filters in words, for example "school = A; grade 5–10". */
   filters?: string;
   entity?: string;
-  /** Active incident ID when chatting from a monitoring incident detail page. */
-  incidentId?: string;
 }
 
 /** What /v1/chat is asked for: an answer (chat), a report outline, one report section, or a rewritten paragraph. */
@@ -187,7 +181,7 @@ export type AssistEvent =
   | { type: 'outline'; outline: ReportOutline }
   | { type: 'section'; text: string; tiles: string[]; sources: string[] }
   | { type: 'error'; message: string }
-  | { type: 'done'; inputTokens?: number; outputTokens?: number };
+  | { type: 'done'; inputTokens?: number; outputTokens?: number; notice?: string };
 
 /**
  * daph's client of fbmcp-assist. Without `assistUrl` there is no AI mode. With it, AI mode is on only while
@@ -196,38 +190,16 @@ export type AssistEvent =
 @Injectable({ providedIn: 'root' })
 export class AssistService {
   private readonly config = inject(PORTAL_CONFIG);
-  private readonly injector = inject(Injector);
+  private readonly session = inject(Session);
 
   /** Whether daph has an assistant service at all: then admins can set up a model and switch AI mode on. */
   readonly configured = this.config.assistUrl !== '';
 
   private readonly on = signal(false);
-  private readonly housesOn = signal(false);
-  private readonly verticalList = signal<VerticalAssistantInfo[]>([]);
-
-  /** Whether AI mode is on and can read the user's own houses (via real-estate MCP or legacy houses flag). */
-  readonly houses = this.housesOn.asReadonly();
-
-  /** Per-vertical dedicated MCP assistant capabilities reported by fbmcp-assist. */
-  readonly assistants = this.verticalList.asReadonly();
-
-  /** Capability metadata for one vertical, or null when not reported by the server. */
-  assistantFor(preset: AssistantPreset | string | undefined): VerticalAssistantInfo | null {
-    if (!preset) return null;
-    return this.verticalList().find((a) => a.preset === preset) ?? null;
-  }
-
-  /** Whether a vertical's CRUD toolset is enabled on its dedicated MCP server. */
-  hasCrud(preset: AssistantPreset): boolean {
-    const found = this.assistantFor(preset);
-    if (found) return this.on() && found.mcpConnected && found.crudEnabled;
-    if (preset === 'real-estate') return this.housesOn();
-    return false;
-  }
 
   private checking: Promise<boolean> | null = null;
 
-  /** Whether AI mode is on: Ask, the chat and "Ask about this tile" show only then. Off until `check()` says so. */
+  /** Whether AI mode is on. The boards and the reports, its only places, ask with `check()`; off until then. */
   readonly available = this.on.asReadonly();
 
   /** Asks fbmcp-assist, once per page load, whether AI mode is on, and updates `available`. */
@@ -240,29 +212,18 @@ export class AssistService {
     try {
       const info = await this.info();
       const on = info.enabled !== false;
-      const assistants = info.assistants ?? [];
-      const realEstateCrud = assistants.some(
-        (a) => a.preset === 'real-estate' && a.mcpConnected && a.crudEnabled,
-      );
       this.on.set(on);
-      this.verticalList.set(on ? assistants : []);
-      this.housesOn.set(on && (realEstateCrud || info.houses === true));
       return on;
     } catch {
       // Not reachable: no AI mode now, ask again next time.
       this.on.set(false);
-      this.verticalList.set([]);
-      this.housesOn.set(false);
       this.checking = null;
       return false;
     }
   }
 
   async info(): Promise<AssistInfo> {
-    const res = await fetch(`${this.config.assistUrl}/v1/info`, {
-      headers: { Authorization: `Bearer ${await this.token()}` },
-      cache: 'no-store',
-    });
+    const res = await this.send('GET', '/v1/info');
     if (!res.ok) throw new Error(`The assistant is not reachable (HTTP ${res.status}).`);
     return (await res.json()) as AssistInfo;
   }
@@ -284,16 +245,14 @@ export class AssistService {
       ...(extras.mode && extras.mode !== 'chat' ? { mode: extras.mode } : {}),
       ...(extras.section ? { section: extras.section } : {}),
     };
-    const res = await fetch(`${this.config.assistUrl}/v1/chat`, {
+    const res = await this.session.fetch(`${this.config.assistUrl}/v1/chat`, {
       method: 'POST',
       headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${await this.token()}`,
       },
       body: JSON.stringify(body),
       signal,
-      cache: 'no-store',
     });
     if (!res.ok || !res.body) {
       yield { type: 'error', message: await problem(res) };
@@ -405,22 +364,12 @@ export class AssistService {
   }
 
   private async send(method: string, path: string, body?: unknown): Promise<Response> {
-    return fetch(`${this.config.assistUrl}${path}`, {
+    return this.session.fetch(`${this.config.assistUrl}${path}`, {
       method,
-      headers: {
-        Authorization: `Bearer ${await this.token()}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store',
+      ...(body === undefined
+        ? {}
+        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
-  }
-
-  /** The user's access token, once signed in. */
-  private async token(): Promise<string> {
-    const oidc = this.injector.get(OidcSecurityService);
-    await firstValueFrom(oidc.isAuthenticated$.pipe(filter((a) => a.isAuthenticated)));
-    return firstValueFrom(oidc.getAccessToken());
   }
 }
 
@@ -493,6 +442,7 @@ export function toEvent(event: string, data: string): AssistEvent | null {
         type: 'done',
         inputTokens: Number(usage['inputTokens'] ?? 0),
         outputTokens: Number(usage['outputTokens'] ?? 0),
+        ...(d['notice'] ? { notice: String(d['notice']) } : {}),
       };
     }
     default:
@@ -533,9 +483,14 @@ async function problem(res: Response): Promise<string> {
     return 'Too many questions at once. Wait a minute and ask again.';
   }
   try {
-    const p = (await res.json()) as { title?: string; errors?: Record<string, string[]> };
+    const p = (await res.json()) as {
+      title?: string;
+      detail?: string;
+      errors?: Record<string, string[]>;
+    };
     const first = Object.values(p.errors ?? {})[0]?.[0];
     if (first) return first;
+    if (p.detail) return p.detail;
     if (p.title) return p.title;
   } catch {
     // Not JSON: fall through.

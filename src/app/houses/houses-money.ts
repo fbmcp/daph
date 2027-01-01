@@ -5,7 +5,8 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { SegPill } from '../ui/seg-pill';
 import { KpiRibbon } from '../ui/widgets/kpi-ribbon';
-import { day, EDITOR_TITLES, exactMoney, FIELDS, label, when, wholeMoney } from './houses-model';
+import { EDITOR_TITLES, FIELDS } from './fields';
+import { day, exactMoney, label, when, wholeMoney } from './words';
 import { HousesMoneyBloc } from './houses-money.bloc';
 import { MONEY_PERIODS, moneyFigures, partLines, rangeText, rentsVerdict } from './money';
 import { MoneyChart } from './money-chart';
@@ -25,7 +26,7 @@ const FIRST_ENTRIES = 12;
     <div class="dash">
       <header class="head">
         <div>
-          <h1>Money</h1>
+          <h1>Financials</h1>
           @if (rentsSay(); as says) {
             <p class="page-lead">{{ says }}</p>
           }
@@ -164,7 +165,7 @@ const FIRST_ENTRIES = 12;
               </div>
               @if (m.houses.length > 1) {
                 <div class="panel">
-                  <table class="table" aria-label="Money of each house">
+                  <table class="table" aria-label="Financials of each house">
                     <thead>
                       <tr>
                         <th>House</th>
@@ -177,9 +178,11 @@ const FIRST_ENTRIES = 12;
                       @for (h of byProfit(); track h.id) {
                         <tr>
                           <td>
-                            <a [routerLink]="['/houses', h.id]" [queryParams]="{ tab: 'money' }">{{
-                              h.name
-                            }}</a>
+                            <a
+                              [routerLink]="['/houses', h.id]"
+                              [queryParams]="{ tab: 'financials' }"
+                              >{{ h.name }}</a
+                            >
                           </td>
                           <td class="num">{{ wholeMoney(h.income, m.currency) }}</td>
                           <td class="num">{{ wholeMoney(h.costs, m.currency) }}</td>

@@ -3,7 +3,6 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Me } from '../core/me';
 import type { AssistantPreset } from '../data/models/assistant';
 import {
   AiPromptsBloc,
@@ -72,11 +71,6 @@ const LABELS: Record<AssistantPreset, string> = {
               {{ a.canWrite ? 'Confirmed writes' : 'Read-only' }}
             </span>
           </div>
-          @if (a.mcpEndpoint) {
-            <p class="faint">
-              Endpoint: <code>{{ a.mcpEndpoint }}</code>
-            </p>
-          }
           @if (a.tools.length) {
             <details class="tools-disclosure">
               <summary>
@@ -120,7 +114,6 @@ const LABELS: Record<AssistantPreset, string> = {
             class="input notes"
             rows="8"
             [maxLength]="max"
-            [readOnly]="!bloc.canEdit()"
             [value]="state().instructions"
             placeholder="For example: Our financial year starts in April. Call guests 'members'. A good occupancy is above 80%."
             (input)="bloc.add({ type: 'edited', instructions: text($event) })"
@@ -133,7 +126,6 @@ const LABELS: Record<AssistantPreset, string> = {
             <input
               type="checkbox"
               [checked]="state().ownStarters"
-              [disabled]="!bloc.canEdit()"
               (change)="bloc.add({ type: 'edited', ownStarters: checked($event) })"
             />
             Use our own starter questions
@@ -141,7 +133,7 @@ const LABELS: Record<AssistantPreset, string> = {
           <textarea
             class="input"
             rows="4"
-            [readOnly]="!bloc.canEdit() || !state().ownStarters"
+            [readOnly]="!state().ownStarters"
             [value]="state().starters"
             (input)="bloc.add({ type: 'edited', starters: text($event) })"
           ></textarea>
@@ -160,37 +152,33 @@ const LABELS: Record<AssistantPreset, string> = {
           <div class="ok" role="status">{{ m }}</div>
         }
 
-        @if (bloc.canEdit()) {
-          <div class="actions">
-            <button
-              type="submit"
-              class="btn primary"
-              [disabled]="state().saving || !state().dirty || !!bloc.startersError()"
-            >
-              {{ state().saving ? 'Saving…' : 'Save' }}
-            </button>
-            <button
-              type="button"
-              class="btn ghost"
-              [disabled]="state().saving"
-              (click)="bloc.add({ type: 'reset' })"
-            >
-              Reset to the shipped ones
-            </button>
-            @if (bloc.current(); as c) {
-              @if (c.version > 0) {
-                <span class="faint"
-                  >Last saved by {{ c.updatedBy }}, {{ c.updatedAt | date: 'medium' }}.</span
-                >
-              }
+        <div class="actions">
+          <button
+            type="submit"
+            class="btn primary"
+            [disabled]="state().saving || !state().dirty || !!bloc.startersError()"
+          >
+            {{ state().saving ? 'Saving…' : 'Save' }}
+          </button>
+          <button
+            type="button"
+            class="btn ghost"
+            [disabled]="state().saving"
+            (click)="bloc.add({ type: 'reset' })"
+          >
+            Reset to the shipped ones
+          </button>
+          @if (bloc.current(); as c) {
+            @if (c.version > 0) {
+              <span class="faint"
+                >Last saved by {{ c.updatedBy }}, {{ c.updatedAt | date: 'medium' }}.</span
+              >
             }
-          </div>
-        } @else {
-          <p class="faint">Only operators and admins can change the prompts.</p>
-        }
+          }
+        </div>
       </form>
 
-      @if (isAdmin() && state().ratings; as r) {
+      @if (state().ratings; as r) {
         <section class="panel pad">
           <div class="ratings-head">
             <h3>How answers were rated</h3>
@@ -402,7 +390,6 @@ const LABELS: Record<AssistantPreset, string> = {
 export class AiPromptsSettings {
   protected readonly bloc = inject(AiPromptsBloc);
   protected readonly state = this.bloc.state;
-  protected readonly isAdmin = inject(Me).isAdmin;
   protected readonly presets = ASSISTANT_PRESETS;
   protected readonly max = MAX_INSTRUCTIONS;
   protected readonly maxStarters = MAX_STARTERS;

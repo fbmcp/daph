@@ -7,7 +7,6 @@ import { LicenseUpload } from '../license/license-upload';
 import { expiryText, LicenseStatePill } from '../license/status';
 import { portalName } from '../core/brand';
 import { PORTAL_CONFIG } from '../core/config';
-import { Me } from '../core/me';
 import { cap, WORDS } from '../core/words';
 
 /** Every license of the installation: daph and fbmcp-c here, fbmcp-w and its libraries on each agent. */
@@ -104,16 +103,14 @@ import { cap, WORDS } from '../core/words';
       </table>
     </section>
 
-    @if (isAdmin()) {
-      <section class="panel pad">
-        <h3>Upload a license</h3>
-        <p class="muted">
-          For fbmcp-c and {{ portal }}. Those of the {{ words.agents }} are files on their machines
-          (license.dir in fbmcp.json).
-        </p>
-        <app-license-upload />
-      </section>
-    }
+    <section class="panel pad">
+      <h3>Upload a license</h3>
+      <p class="muted">
+        For fbmcp-c and {{ portal }}. Those of the {{ words.agents }} are files on their machines
+        (license.dir in fbmcp.json).
+      </p>
+      <app-license-upload />
+    </section>
   `,
   styles: `
     :host {
@@ -145,7 +142,6 @@ export class LicensesSettings {
   protected readonly cap = cap;
   protected readonly portal = portalName(inject(PORTAL_CONFIG).brand);
   protected readonly licenses = inject(LicenseService);
-  protected readonly isAdmin = inject(Me).isAdmin;
 
   protected readonly agents = computed(() =>
     (this.licenses.server()?.agents ?? []).map((a) => {

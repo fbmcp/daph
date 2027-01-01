@@ -15,7 +15,7 @@ export interface RuleTask {
 }
 
 const REASONS = {
-  403: 'Only operators and admins can change rules.',
+  403: 'Only admins can change rules.',
   404: 'There is no such workflow any more.',
   412: 'Someone else kept changing this workflow while it was being saved. Try again.',
 };

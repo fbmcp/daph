@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 
 /**
- * Pure presentational Power Query Bar with field autocomplete and optional AI NL-to-Query trigger.
+ * Pure presentational Power Query Bar with field autocomplete.
  * Syncs bidirectionally with DrillContext via `value` input and `submitted` output.
  */
 @Component({
@@ -36,16 +36,6 @@ import {
         />
         @if (draft()) {
           <button type="button" class="btn ghost small" (click)="clear()">Clear</button>
-        }
-        @if (aiEnabled() && draft().trim()) {
-          <button
-            type="button"
-            class="btn ghost small"
-            title="Ask the assistant about this query"
-            (click)="nlAsk.emit(draft().trim())"
-          >
-            ✦ Ask AI
-          </button>
         }
         <button type="submit" class="btn small">Apply</button>
       </form>
@@ -125,11 +115,9 @@ import {
 export class PowerQueryBar {
   readonly value = input('');
   readonly fields = input<readonly string[]>([]);
-  readonly aiEnabled = input(false);
   readonly placeholder = input('Filter logs: source:term-04 level:error duration:>500 "timeout"');
 
   readonly submitted = output<string>();
-  readonly nlAsk = output<string>();
 
   protected readonly draft = signal('');
   protected readonly open = signal(false);

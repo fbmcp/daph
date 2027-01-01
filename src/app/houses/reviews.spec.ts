@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CrudApi } from '../crud-api/crud-api';
 import * as crud from '../crud-api/generated/functions';
-import type { Review, ReviewSummary, ReviewTopicCount } from '../data/models/houses';
+import type { Review, ReviewSummary, ReviewTopicCount } from '../data/models/reviews';
 import { HousesReviews } from './houses-reviews';
 import { Reviews } from './reviews';
 import { filterText, reviewFilter, reviewsVerdict, reviewTask } from './reviews-model';

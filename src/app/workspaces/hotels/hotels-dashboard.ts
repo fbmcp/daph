@@ -12,7 +12,6 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AssistService } from '../../ai/assist';
 import { GridChart } from '../../charts/grid-chart';
 import { TimeChart } from '../../charts/time-chart';
 import { WaterfallChart } from '../../charts/waterfall-chart';
@@ -105,16 +104,6 @@ import { HotelsBloc } from './hotels.bloc';
           [headline]="bloc.verdict().headline"
           [sub]="bloc.verdict().sub"
         />
-        @if (ai()) {
-          <button
-            type="button"
-            class="btn ghost small explain-verdict"
-            title="Ask the assistant what is behind these numbers"
-            (click)="bloc.add({ type: 'explainPressed' })"
-          >
-            ✦ Explain this
-          </button>
-        }
       </div>
 
       @if (bloc.whatChanged().length) {
@@ -936,9 +925,6 @@ import { HotelsBloc } from './hotels.bloc';
     .verdict-row app-verdict-banner {
       flex: 1 1 320px;
     }
-    .explain-verdict {
-      flex-shrink: 0;
-    }
     .changes-strip {
       display: flex;
       align-items: center;
@@ -1305,7 +1291,6 @@ import { HotelsBloc } from './hotels.bloc';
 })
 export class HotelsDashboard implements OnChanges {
   protected readonly bloc = inject(HotelsBloc);
-  protected readonly ai = inject(AssistService, { optional: true })?.available ?? signal(false);
   protected readonly ledgerLabel = ledgerLabel;
   protected readonly plural = plural;
   protected readonly Math = Math;
