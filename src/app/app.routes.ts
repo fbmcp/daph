@@ -232,6 +232,20 @@ export const routes: Routes = [
         loadComponent: () => import('./team/people-page').then((m) => m.PeoplePage),
       },
       {
+        path: 'support',
+        canMatch: [shared],
+        canActivate: [needs('records.share')],
+        title: 'Help from support · daph',
+        loadComponent: () => import('./support/support-page').then((m) => m.SupportPage),
+      },
+      {
+        path: 'support-desk',
+        canMatch: [shared],
+        canActivate: [needs('support.use')],
+        title: 'Support desk · daph',
+        loadComponent: () => import('./support/support-desk').then((m) => m.SupportDesk),
+      },
+      {
         path: 'privacy',
         title: 'Privacy and data · daph',
         loadComponent: () => import('./privacy/privacy-page').then((m) => m.PrivacyPage),

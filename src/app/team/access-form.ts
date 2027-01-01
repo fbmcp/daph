@@ -1,11 +1,17 @@
 // Copyright (c) 2026 Ioannis Brant-Ioannidis
 // SPDX-License-Identifier: MIT
 
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { HouseRole } from '../data/models/team';
 import { AccessDraft, PeopleEvent } from './people.bloc';
 
-export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
+interface Role {
+  id: HouseRole;
+  name: string;
+  text: string;
+}
+
+const ROLES: readonly Role[] = [
   {
     id: 'cleaner',
     name: 'Cleaner',
@@ -17,6 +23,24 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
     text: 'Also sees who stays and when, and works on tasks. Changes no bookings, prices or money.',
   },
 ];
+
+/** What someone can be invited as. */
+export const INVITED_AS: readonly Role[] = [
+  ...ROLES,
+  {
+    id: 'co-owner',
+    name: 'Owner, together with you',
+    text: 'Sees and changes everything, as you do: bookings, guests, money, codes and messages.',
+  },
+];
+
+/** A house as the form needs it. */
+export interface FormHouse {
+  id: string;
+  name: string;
+  ownership: string | null;
+  manages: boolean;
+}
 
 /** Who may see what: for an invitation the same at all its houses, and later house by house. */
 @Component({
@@ -40,23 +64,25 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
             />
           </label>
         }
-        <label class="field">
-          <span class="faint">What you call them (optional)</span>
-          <input
-            class="input"
-            name="name"
-            autocomplete="off"
-            maxlength="100"
-            [value]="draft().name"
-            (input)="changed.emit({ type: 'nameTyped', name: $any($event.target).value })"
-          />
-        </label>
+        @if (!shares()) {
+          <label class="field">
+            <span class="faint">What you call them (optional)</span>
+            <input
+              class="input"
+              name="name"
+              autocomplete="off"
+              maxlength="100"
+              [value]="draft().name"
+              (input)="changed.emit({ type: 'nameTyped', name: $any($event.target).value })"
+            />
+          </label>
+        }
       </div>
 
       @if (!draft().id) {
         <fieldset>
           <legend>What they do</legend>
-          @for (r of roles; track r.id) {
+          @for (r of invitedAs; track r.id) {
             <label class="check">
               <input
                 type="radio"
@@ -72,44 +98,69 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
             </label>
           }
         </fieldset>
-        <fieldset>
-          <legend>They may also see</legend>
-          @if (draft().usual.role === 'coordinator') {
+        @if (shares()) {
+          <div class="note">
+            <strong>What changes when they accept</strong>
+            <ul>
+              <li>The houses you pick belong to both of you, with everything in them.</li>
+              <li>
+                Only you can delete these houses, and add or remove owners. When you stop owning
+                them, this goes to whoever has owned them the longest.
+              </li>
+              <li>
+                A house on booking platforms has to be taken off them first. Afterwards you connect
+                it again.
+              </li>
+            </ul>
+          </div>
+        } @else {
+          <fieldset>
+            <legend>They may also see</legend>
+            @if (draft().usual.role === 'coordinator') {
+              <label class="check">
+                <input
+                  type="checkbox"
+                  name="contacts"
+                  [checked]="draft().usual.seesContacts"
+                  (change)="changed.emit({ type: 'usualRightToggled', right: 'seesContacts' })"
+                />
+                <span>Phone and email of guests and tenants</span>
+              </label>
+            }
             <label class="check">
               <input
                 type="checkbox"
-                name="contacts"
-                [checked]="draft().usual.seesContacts"
-                (change)="changed.emit({ type: 'usualRightToggled', right: 'seesContacts' })"
+                name="codes"
+                [checked]="draft().usual.seesCodes"
+                (change)="changed.emit({ type: 'usualRightToggled', right: 'seesCodes' })"
               />
-              <span>Phone and email of guests and tenants</span>
+              <span>Codes of doors and lockers. You see each time they look.</span>
             </label>
-          }
-          <label class="check">
-            <input
-              type="checkbox"
-              name="codes"
-              [checked]="draft().usual.seesCodes"
-              (change)="changed.emit({ type: 'usualRightToggled', right: 'seesCodes' })"
-            />
-            <span>Codes of doors and lockers. You see each time they look.</span>
-          </label>
-        </fieldset>
+          </fieldset>
+        }
         <fieldset>
           <legend>At these houses</legend>
           <div class="houses">
-            @for (h of houses(); track h.id) {
+            @for (h of shown(); track h.id) {
               <label class="check">
                 <input
                   type="checkbox"
                   name="house"
                   [checked]="draft().houses.has(h.id)"
+                  [disabled]="h.ownership !== (picked() ? picked()!.ownership : h.ownership)"
                   (change)="changed.emit({ type: 'houseToggled', houseId: h.id })"
                 />
                 <span>{{ h.name }}</span>
               </label>
+            } @empty {
+              <p class="muted">None of your houses can be shared by you.</p>
             }
           </div>
+          @if (mixed()) {
+            <p class="faint">
+              Houses with different owners need an invitation each, so the others cannot be picked.
+            </p>
+          }
         </fieldset>
       } @else {
         <div class="wide">
@@ -123,7 +174,7 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
               </tr>
             </thead>
             <tbody>
-              @for (h of houses(); track h.id) {
+              @for (h of shown(); track h.id) {
                 <tr>
                   <td>{{ h.name }}</td>
                   <td>
@@ -232,6 +283,10 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
       flex: none;
       margin-top: 4px;
     }
+    .note ul {
+      margin: 4px 0 0;
+      padding-left: 20px;
+    }
     .houses {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
@@ -251,10 +306,30 @@ export const ROLES: readonly { id: HouseRole; name: string; text: string }[] = [
 })
 export class AccessForm {
   readonly draft = input.required<AccessDraft>();
-  readonly houses = input.required<readonly { id: string; name: string }[]>();
+  readonly houses = input.required<readonly FormHouse[]>();
   readonly saving = input(false);
   readonly problem = input<string | null>(null);
   readonly changed = output<PeopleEvent>();
 
   protected readonly roles = ROLES;
+  protected readonly invitedAs = INVITED_AS;
+
+  /** They would own the houses too, and not only help. */
+  protected readonly shares = computed(
+    () => !this.draft().id && this.draft().usual.role === 'co-owner',
+  );
+  /** Those that this is about: for someone who helps already, the houses of the same owners. */
+  protected readonly shown = computed(() => {
+    const d = this.draft();
+    if (d.id) return this.houses().filter((h) => h.ownership === d.ownership);
+    return this.shares() ? this.houses().filter((h) => h.manages) : this.houses();
+  });
+  /** The first house that is picked: all others need the same owners. */
+  protected readonly picked = computed(() =>
+    this.shown().find((h) => this.draft().houses.has(h.id)),
+  );
+  protected readonly mixed = computed(() => {
+    const first = this.picked();
+    return !!first && this.shown().some((h) => h.ownership !== first.ownership);
+  });
 }

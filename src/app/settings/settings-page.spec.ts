@@ -122,8 +122,15 @@ describe('the settings page', () => {
         (a) => a.textContent,
       );
     };
-    expect(labels('customer')).toContain('People and access');
-    expect(labels('member')).not.toContain('People and access');
+    expect(labels('customer')).toEqual([
+      'Profile and security',
+      'People and access',
+      'Help from support',
+      'Privacy and data',
+      'Appearance',
+    ]);
+    expect(labels('member')).toEqual(['Profile and security', 'Privacy and data', 'Appearance']);
+    expect(labels('operator')).toContain('Support desk');
   });
 
   it('is the administration area with its own menu', () => {

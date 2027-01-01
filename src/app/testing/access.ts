@@ -13,7 +13,7 @@ const CUSTOMER: Permission[] = [
   'assistant.use',
 ];
 const VIEWER: Permission[] = [...CUSTOMER, 'operations.read', 'users.search'];
-const OPERATOR: Permission[] = [...VIEWER, 'operations.manage'];
+const OPERATOR: Permission[] = [...VIEWER, 'operations.manage', 'support.use'];
 
 /** What fbmcp-a answers for each kind of user. A customer is a viewer where the users are strangers to each other. */
 export const PERMISSIONS = {

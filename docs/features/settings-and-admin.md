@@ -13,7 +13,9 @@ The portal keeps three places apart: `/settings` for the user's own things, `/ru
 | Route | Description |
 |---|---|
 | `/settings/account` | `AccountSettings` (`account.ts`): the user's name, a link to the account page of the sign-in server (password, second factor), a list of where the user is signed in with a Sign out button for each, and Sign out. `/settings` leads here. |
-| `/settings/people` | `PeoplePage`: who helps with the user's houses and what each of them sees. Only for owners, where people can be invited ([team.md](./team.md)). |
+| `/settings/people` | `PeoplePage`: who owns houses with the user, who helps, and what each of them sees. Only for owners, where people can be invited ([team.md](./team.md)). |
+| `/settings/support` | `SupportPage`: lets support look at houses for a short time. Only for owners, where people can be invited ([support.md](./support.md)). |
+| `/settings/support-desk` | `SupportDesk`: for staff with `support.use`, in the same installations ([support.md](./support.md)). |
 | `/settings/privacy` | `PrivacyPage`: a copy of the user's data, keeping periods, the texts, and deleting the account ([privacy.md](./privacy.md)). Without `accountsUrl` it shows the keeping periods only. |
 | `/settings/appearance` | `AppearanceSettings`: Theme selector (`system`, `light`, `dark`) persisted in `localStorage`. |
 

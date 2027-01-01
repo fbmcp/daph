@@ -3,7 +3,14 @@
 
 /** What is deleted by itself after some time. */
 export type Kept =
-  'guests' | 'tenants' | 'codeViews' | 'messages' | 'visits' | 'actions' | 'assistant';
+  | 'guests'
+  | 'tenants'
+  | 'codeViews'
+  | 'supportVisits'
+  | 'messages'
+  | 'visits'
+  | 'actions'
+  | 'assistant';
 
 export interface KeepingPeriod {
   what: string;

@@ -19,13 +19,23 @@ export interface SettingsGroup {
   links: SettingsLink[];
 }
 
-/** The user's own settings. `people`: they own houses here and can ask others to help. */
-export const mySettings = (people: boolean): SettingsLink[] => [
-  { path: 'account', label: 'Profile and security' },
-  ...(people ? [{ path: 'people', label: 'People and access' }] : []),
-  { path: 'privacy', label: 'Privacy and data' },
-  { path: 'appearance', label: 'Appearance' },
-];
+/**
+ * The user's own settings. `shared`: in this portal users own houses and can let others in. `opens`: whether the user may
+ * open a page.
+ */
+export const mySettings = (shared: boolean, opens: (path: string) => boolean): SettingsLink[] =>
+  [
+    { path: 'account', label: 'Profile and security' },
+    ...(shared
+      ? [
+          { path: 'people', label: 'People and access' },
+          { path: 'support', label: 'Help from support' },
+          { path: 'support-desk', label: 'Support desk' },
+        ]
+      : []),
+    { path: 'privacy', label: 'Privacy and data' },
+    { path: 'appearance', label: 'Appearance' },
+  ].filter((l) => opens('/settings/' + l.path));
 
 /** What this installation has, and which pages the user may open. */
 export interface AdministrationAccess {

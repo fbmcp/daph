@@ -3,8 +3,11 @@
 
 // The people who help with a user's houses, and what the owner sees of their work (fbmcp-crud's real-estate API).
 
-/** A coordinator looks after guests and tasks. A cleaner sees when to clean, and nothing about guests. */
-export type HouseRole = 'coordinator' | 'cleaner';
+/**
+ * A coordinator looks after guests and tasks. A cleaner sees when to clean, and nothing about guests. A co-owner gets the
+ * houses too, with everything in them: that is only ever said in an invitation.
+ */
+export type HouseRole = 'co-owner' | 'coordinator' | 'cleaner';
 
 /** What someone may do at one house. */
 export interface MemberHouse {
@@ -18,6 +21,8 @@ export interface MemberHouse {
 
 export interface TeamPerson {
   id: string;
+  /** The houses they help with belong to several owners together; null: to the user alone. */
+  ownership: string | null;
   name: string | null;
   email: string;
   houses: MemberHouse[];
@@ -32,6 +37,7 @@ export interface TeamPersonInput {
 /** An invitation that nobody has accepted yet. */
 export interface Invitation {
   id: string;
+  ownership: string | null;
   email: string;
   name: string | null;
   role: HouseRole;
@@ -42,11 +48,29 @@ export interface Invitation {
   expiresAt: string;
 }
 
-export type InvitationInput = Omit<Invitation, 'id' | 'createdAt' | 'expiresAt'>;
+export type InvitationInput = Omit<Invitation, 'id' | 'ownership' | 'createdAt' | 'expiresAt'>;
+
+/** Houses that the user owns together with others. */
+export interface Ownership {
+  id: string;
+  /** The user manages them: only they add and remove owners, and delete a house. */
+  manages: boolean;
+  houseIds: string[];
+  owners: CoOwner[];
+}
+
+export interface CoOwner {
+  id: string;
+  email: string;
+  you: boolean;
+  manages: boolean;
+  addedAt: string;
+}
 
 export interface Team {
   people: TeamPerson[];
   invitations: Invitation[];
+  ownerships: Ownership[];
 }
 
 export interface CodeInput {

@@ -9,6 +9,7 @@ export interface InvitationDto {
   houseIds: Array<string>;
   id: string;
   name: (string | null);
+  ownership: (string | null);
   role: HouseRole;
   seesCodes: boolean;
   seesContacts: boolean;

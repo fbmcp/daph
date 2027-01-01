@@ -383,6 +383,11 @@ export class HousesRepository {
     return this.write(() => this.api.invoke(postReviewReply, { id, body: { text } }));
   }
 
+  /** The user's houses became more or fewer in another way than by adding or deleting one. */
+  forget(): void {
+    this.cache.forgetAll(SUMMARY);
+  }
+
   private async write<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();

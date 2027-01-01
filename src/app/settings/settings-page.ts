@@ -129,7 +129,7 @@ export class SettingsPage {
       : [
           {
             title: 'My settings',
-            links: mySettings(sharedHouses(this.config) && this.access.opens('/settings/people')),
+            links: mySettings(sharedHouses(this.config), (path) => this.access.opens(path)),
           },
         ],
   );

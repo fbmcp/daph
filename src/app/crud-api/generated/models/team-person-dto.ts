@@ -8,4 +8,5 @@ export interface TeamPersonDto {
   houses: Array<MemberHouse>;
   id: string;
   name: (string | null);
+  ownership: (string | null);
 }

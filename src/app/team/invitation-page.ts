@@ -46,11 +46,12 @@ import { InvitationBloc } from './invitation.bloc';
           </div>
         }
         @default {
-          <h1>Help with somebody’s houses?</h1>
+          <h1>Accept this invitation?</h1>
           @if (bloc.signedIn()) {
             <p>
-              Somebody asked you to help with their houses at {{ portal }}. You see only what they
-              share with you, and they see that you accepted.
+              Somebody at {{ portal }} asks you to help with their houses, or to own houses together
+              with them. The email says which. You see what they share with you, and they see that
+              you accepted.
             </p>
             @if (bloc.state().step === 'failed') {
               <p class="error-box" role="alert">It did not work. Please try again in a moment.</p>
@@ -70,8 +71,9 @@ import { InvitationBloc } from './invitation.bloc';
             </div>
           } @else {
             <p>
-              Somebody asked you to help with their houses at {{ portal }}. Sign in with the email
-              address that got the invitation, or create an account for it.
+              Somebody at {{ portal }} asks you to help with their houses, or to own houses together
+              with them. Sign in with the email address that got the invitation, or create an
+              account for it.
             </p>
             <div class="actions">
               <a class="btn primary" routerLink="/sign-up">Create an account</a>

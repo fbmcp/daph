@@ -178,8 +178,7 @@ export class CommandBarBloc extends Bloc<CommandBarEvent, CommandBarState> {
         hint: 'New ' + this.words.workflow,
         link: ['/administration/workflows/new'],
       });
-    const people = sharedHouses(this.config) && this.access.opens('/settings/people');
-    for (const s of mySettings(people))
+    for (const s of mySettings(sharedHouses(this.config), (path) => this.access.opens(path)))
       list.push({
         id: 'settings:' + s.path,
         group: 'Settings',

@@ -186,6 +186,9 @@ import { keptRows, moment } from './words';
                 office may ask for your figures, get a copy of your data first.
               </li>
               <li>The people who help you lose their access to your houses.</li>
+              <li>
+                Houses that you own together with others stay with them, with everything in them.
+              </li>
             }
             <li>Houses of others that you help with are no longer shown to you.</li>
             <li>Your boards, reports and your account are deleted.</li>

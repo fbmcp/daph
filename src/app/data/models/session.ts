@@ -15,6 +15,7 @@ export type Permission =
   | 'operations.read'
   | 'users.search'
   | 'operations.manage'
+  | 'support.use'
   | 'administration.use'
   | 'workflows.manage'
   | 'agents.manage'

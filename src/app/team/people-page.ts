@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import type { TeamPerson } from '../data/models/team';
+import type { CoOwner, Ownership, TeamPerson } from '../data/models/team';
 import { MoreRows } from '../ui/more-rows';
-import { AccessForm, ROLES } from './access-form';
+import { AccessForm, INVITED_AS } from './access-form';
 import { PeopleBloc } from './people.bloc';
 
 const time = (iso: string) =>
@@ -21,8 +21,8 @@ const time = (iso: string) =>
       <div>
         <h2>People and access</h2>
         <p class="muted">
-          Ask others to help with your houses. Each of them sees only the houses you pick, and only
-          what their work needs.
+          Ask others to help with your houses, or own houses together with someone. Who helps sees
+          only the houses you pick, and only what their work needs.
         </p>
       </div>
       @if (houses().length && !state().draft) {
@@ -54,6 +54,50 @@ const time = (iso: string) =>
         </button>
       </div>
     } @else if (bloc.team.hasValue() && bloc.houses.hasValue()) {
+      @for (o of bloc.team.value().ownerships; track o.id) {
+        <section class="panel" aria-label="Houses you own with others">
+          <h3>You own {{ namesOf(o.houseIds) }} together</h3>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Owner</th>
+                <th>Since</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of o.owners; track c.id) {
+                <tr>
+                  <td>
+                    {{ c.email }}{{ c.you ? ' (you)' : '' }}
+                    @if (c.manages) {
+                      <span class="faint line"
+                        >Adds and removes owners, and can delete a house</span
+                      >
+                    }
+                  </td>
+                  <td>{{ time(c.addedAt) }}</td>
+                  <td class="acts">
+                    @if (o.owners.length > 1 && (c.you || o.manages)) {
+                      <button
+                        type="button"
+                        class="btn ghost small danger"
+                        [attr.aria-label]="
+                          c.you ? 'Stop owning ' + namesOf(o.houseIds) : 'Remove owner ' + c.email
+                        "
+                        (click)="removeOwner(o, c)"
+                      >
+                        {{ c.you ? 'Stop owning' : 'Remove' }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
+
       <section class="panel" aria-label="People who help">
         <table class="table">
           <thead>
@@ -250,7 +294,7 @@ export class PeoplePage {
   protected readonly views = this.bloc.looks;
 
   protected roleName(role: string): string {
-    return ROLES.find((r) => r.id === role)?.name ?? role;
+    return INVITED_AS.find((r) => r.id === role)?.name ?? role;
   }
 
   protected namesOf(houseIds: readonly string[]): string {
@@ -269,6 +313,14 @@ export class PeoplePage {
         .filter(Boolean)
         .join(', '),
     }));
+  }
+
+  protected removeOwner(ownership: Ownership, owner: CoOwner): void {
+    const houses = this.namesOf(ownership.houseIds);
+    const question = owner.you
+      ? `Stop owning ${houses}? You see nothing of it from then on, and only the other owners can let you in again.`
+      : `Remove ${owner.email} as an owner of ${houses}? They see nothing of it from then on. Everything in it stays with you.`;
+    if (confirm(question)) this.bloc.add({ type: 'ownerRemoved', ownership, owner });
   }
 
   protected remove(person: TeamPerson): void {

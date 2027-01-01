@@ -3288,6 +3288,63 @@
         }
       }
     },
+    "/api/v1/team/co-owners/{id}": {
+      "delete": {
+        "tags": [
+          "Team"
+        ],
+        "operationId": "removeCoOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/team/invitations": {
       "post": {
         "tags": [
@@ -3445,8 +3502,15 @@
               }
             }
           },
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found"
@@ -4870,6 +4934,324 @@
         }
       }
     },
+    "/api/v1/support/visits": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "listSupportVisits",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupportVisitDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "allowSupport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowSupportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportAllowedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/support/visits/{id}": {
+      "delete": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "endSupportVisit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/support/desk": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "listOpenSupportVisits",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenVisitDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "openSupportVisit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportCodeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenVisitDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/support/desk/{visit}/houses/{house}": {
+      "get": {
+        "tags": [
+          "Support"
+        ],
+        "operationId": "getSupportHouse",
+        "parameters": [
+          {
+            "name": "visit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "house",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportHouseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/houses/{houseId}/channel": {
       "get": {
         "tags": [
@@ -6096,6 +6478,17 @@
   },
   "components": {
     "schemas": {
+      "AcceptedDto": {
+        "required": [
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/HouseRole"
+          }
+        }
+      },
       "AcceptInput": {
         "required": [
           "token"
@@ -6153,6 +6546,26 @@
           "off",
           "local"
         ]
+      },
+      "AllowSupportInput": {
+        "required": [
+          "houseIds",
+          "hours"
+        ],
+        "type": "object",
+        "properties": {
+          "houseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "hours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "AssignedCleaningDto": {
         "required": [
@@ -7201,6 +7614,35 @@
           }
         }
       },
+      "CoOwnerDto": {
+        "required": [
+          "id",
+          "email",
+          "you",
+          "manages",
+          "addedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "you": {
+            "type": "boolean"
+          },
+          "manages": {
+            "type": "boolean"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CurrencyMoney": {
         "required": [
           "currency",
@@ -7624,7 +8066,9 @@
           "latitude",
           "longitude",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "ownership",
+          "manages"
         ],
         "type": "object",
         "properties": {
@@ -7808,6 +8252,16 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "ownership": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "manages": {
+            "type": "boolean"
           }
         }
       },
@@ -8194,7 +8648,8 @@
       "HouseRole": {
         "enum": [
           "coordinator",
-          "cleaner"
+          "cleaner",
+          "co-owner"
         ]
       },
       "HttpValidationProblemDetails": {
@@ -8245,6 +8700,7 @@
       "InvitationDto": {
         "required": [
           "id",
+          "ownership",
           "email",
           "name",
           "role",
@@ -8258,6 +8714,13 @@
         "properties": {
           "id": {
             "type": "string",
+            "format": "uuid"
+          },
+          "ownership": {
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "email": {
@@ -8877,6 +9340,46 @@
           "tomorrow"
         ]
       },
+      "OpenVisitDto": {
+        "required": [
+          "id",
+          "endsAt",
+          "houses"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "houses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenVisitHouseDto"
+            }
+          }
+        }
+      },
+      "OpenVisitHouseDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "OtherStayDto": {
         "required": [
           "id",
@@ -8920,6 +9423,37 @@
           },
           "cancelled": {
             "type": "boolean"
+          }
+        }
+      },
+      "OwnershipDto": {
+        "required": [
+          "id",
+          "manages",
+          "houseIds",
+          "owners"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manages": {
+            "type": "boolean"
+          },
+          "houseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoOwnerDto"
+            }
           }
         }
       },
@@ -9888,6 +10422,564 @@
           "tenancy"
         ]
       },
+      "SupportAccountDto": {
+        "required": [
+          "platform",
+          "active",
+          "wrongAmount",
+          "importedAt",
+          "seenAt",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "wrongAmount": {
+            "type": "boolean"
+          },
+          "importedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SupportAllowedDto": {
+        "required": [
+          "visit",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "visit": {
+            "$ref": "#/components/schemas/SupportVisitDto"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "SupportChannelDto": {
+        "required": [
+          "state",
+          "known",
+          "liveAt",
+          "nightsHeld",
+          "waiting",
+          "lastSentAt",
+          "lastReceivedAt",
+          "sendError",
+          "receiveError",
+          "attempts",
+          "retryAt"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "liveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nightsHeld": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastReceivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sendError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receiveError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportCleaningDto": {
+        "required": [
+          "leavesOn",
+          "state",
+          "doneAt"
+        ],
+        "type": "object",
+        "properties": {
+          "leavesOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "type": "string"
+          },
+          "doneAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportCodeInput": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "SupportHouseDto": {
+        "required": [
+          "id",
+          "name",
+          "city",
+          "country",
+          "type",
+          "rentalMode",
+          "bedrooms",
+          "maxGuests",
+          "nightlyRate",
+          "monthlyRent",
+          "minNights",
+          "currency",
+          "timeZone",
+          "archived",
+          "createdAt",
+          "updatedAt",
+          "hasContactEmail",
+          "hasContactPhone",
+          "stays",
+          "channel",
+          "accounts",
+          "money",
+          "tasks",
+          "cleanings",
+          "reviews"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "country": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "rentalMode": {
+            "type": "string"
+          },
+          "bedrooms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxGuests": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "nightlyRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "monthlyRent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minNights": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasContactEmail": {
+            "type": "boolean"
+          },
+          "hasContactPhone": {
+            "type": "boolean"
+          },
+          "stays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportStayDto"
+            }
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupportChannelDto"
+              }
+            ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportAccountDto"
+            }
+          },
+          "money": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportMonthDto"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportTaskDto"
+            }
+          },
+          "cleanings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportCleaningDto"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportReviewDto"
+            }
+          }
+        }
+      },
+      "SupportLookDto": {
+        "required": [
+          "houseId",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "houseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportMonthDto": {
+        "required": [
+          "month",
+          "income",
+          "expenses"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "income": {
+            "type": "number",
+            "format": "double"
+          },
+          "expenses": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SupportReviewDto": {
+        "required": [
+          "platform",
+          "score",
+          "writtenAt",
+          "replied",
+          "replyState",
+          "replyError"
+        ],
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "score": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "writtenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replied": {
+            "type": "boolean"
+          },
+          "replyState": {
+            "type": "string"
+          },
+          "replyError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SupportStayDto": {
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "status",
+          "platform",
+          "amount",
+          "fees",
+          "fromPlatform",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StayKind"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "platform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "fees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fromPlatform": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportTaskDto": {
+        "required": [
+          "category",
+          "priority",
+          "dueDate",
+          "status",
+          "completedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "completedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SupportVisitDto": {
+        "required": [
+          "id",
+          "ownership",
+          "houseIds",
+          "createdAt",
+          "endsAt",
+          "endedAt",
+          "codeUsed",
+          "looks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownership": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "houseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "codeUsed": {
+            "type": "boolean"
+          },
+          "looks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportLookDto"
+            }
+          }
+        }
+      },
       "TaskNoteDto": {
         "required": [
           "id",
@@ -9934,7 +11026,8 @@
       "TeamDto": {
         "required": [
           "people",
-          "invitations"
+          "invitations",
+          "ownerships"
         ],
         "type": "object",
         "properties": {
@@ -9949,12 +11042,19 @@
             "items": {
               "$ref": "#/components/schemas/InvitationDto"
             }
+          },
+          "ownerships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnershipDto"
+            }
           }
         }
       },
       "TeamPersonDto": {
         "required": [
           "id",
+          "ownership",
           "name",
           "email",
           "houses",
@@ -9964,6 +11064,13 @@
         "properties": {
           "id": {
             "type": "string",
+            "format": "uuid"
+          },
+          "ownership": {
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "name": {
@@ -10254,6 +11361,9 @@
     },
     {
       "name": "Assigned"
+    },
+    {
+      "name": "Support"
     },
     {
       "name": "Channel"

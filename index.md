@@ -16,7 +16,8 @@ Map of every documentation file in the `daph` repository.
 ## Features
 
 - [docs/features/workspaces.md](./docs/features/workspaces.md) — Workspace hub, executive overview, workspace shell, the five domain presets (`monitoring`, `real-estate`, `financial`, `hotels`, `schools`), ingestion setup wizard, and ML insight widgets.
-- [docs/features/team.md](./docs/features/team.md) — People who help with an owner's houses: invitations, People and access, My work for coordinators and cleaners, codes, cleanings, and comments on tasks.
+- [docs/features/support.md](./docs/features/support.md) — Support access: the owner's code for a short look, and the support desk.
+- [docs/features/team.md](./docs/features/team.md) — People who help with an owner's houses or own them together: invitations, People and access, My work for coordinators and cleaners, codes, cleanings, and comments on tasks.
 - [docs/features/houses.md](./docs/features/houses.md) — Own-houses portal mode (`crudUrl`): home dashboard, property management, Channex platform sync, booking calendar, financial tracking, tasks, guests' reviews and replies, asking prices, and area map.
 - [docs/features/dashboards.md](./docs/features/dashboards.md) — Custom boards (`/dashboards`): drag-and-drop tiles, filters, folders, templates, pinning, sharing, status tiles, and kiosk TV rotation mode.
 - [docs/features/query-workbench-and-graphs.md](./docs/features/query-workbench-and-graphs.md) — Query workbench, Look Closer overlay, charts, compare panel, record table and row drawer, saved views, and multipart file upload dialog.

@@ -11,6 +11,8 @@ import { houseInput } from './inputs';
 
 const house = (over: Partial<House> = {}): House => ({
   id: 'h1',
+  ownership: null,
+  manages: true,
   name: 'Marina flat',
   address: '1 Secret Street',
   postcode: null,

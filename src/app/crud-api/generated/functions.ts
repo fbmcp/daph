@@ -105,6 +105,8 @@ export type { UpdateTeamPerson$Params as UpdateTeamPerson$Params } from './fn/te
 export { updateTeamPerson as updateTeamPerson } from './fn/team/update-team-person';
 export type { RemoveTeamPerson$Params as RemoveTeamPerson$Params } from './fn/team/remove-team-person';
 export { removeTeamPerson as removeTeamPerson } from './fn/team/remove-team-person';
+export type { RemoveCoOwner$Params as RemoveCoOwner$Params } from './fn/team/remove-co-owner';
+export { removeCoOwner as removeCoOwner } from './fn/team/remove-co-owner';
 export type { InviteToTeam$Params as InviteToTeam$Params } from './fn/team/invite-to-team';
 export { inviteToTeam as inviteToTeam } from './fn/team/invite-to-team';
 export type { CancelInvitation$Params as CancelInvitation$Params } from './fn/team/cancel-invitation';
@@ -155,6 +157,18 @@ export type { ListAssignedTaskNotes$Params as ListAssignedTaskNotes$Params } fro
 export { listAssignedTaskNotes as listAssignedTaskNotes } from './fn/assigned/list-assigned-task-notes';
 export type { AddAssignedTaskNote$Params as AddAssignedTaskNote$Params } from './fn/assigned/add-assigned-task-note';
 export { addAssignedTaskNote as addAssignedTaskNote } from './fn/assigned/add-assigned-task-note';
+export type { ListSupportVisits$Params as ListSupportVisits$Params } from './fn/support/list-support-visits';
+export { listSupportVisits as listSupportVisits } from './fn/support/list-support-visits';
+export type { AllowSupport$Params as AllowSupport$Params } from './fn/support/allow-support';
+export { allowSupport as allowSupport } from './fn/support/allow-support';
+export type { EndSupportVisit$Params as EndSupportVisit$Params } from './fn/support/end-support-visit';
+export { endSupportVisit as endSupportVisit } from './fn/support/end-support-visit';
+export type { ListOpenSupportVisits$Params as ListOpenSupportVisits$Params } from './fn/support/list-open-support-visits';
+export { listOpenSupportVisits as listOpenSupportVisits } from './fn/support/list-open-support-visits';
+export type { OpenSupportVisit$Params as OpenSupportVisit$Params } from './fn/support/open-support-visit';
+export { openSupportVisit as openSupportVisit } from './fn/support/open-support-visit';
+export type { GetSupportHouse$Params as GetSupportHouse$Params } from './fn/support/get-support-house';
+export { getSupportHouse as getSupportHouse } from './fn/support/get-support-house';
 export type { GetChannel$Params as GetChannel$Params } from './fn/channel/get-channel';
 export { getChannel as getChannel } from './fn/channel/get-channel';
 export type { OpenChannel$Params as OpenChannel$Params } from './fn/channel/open-channel';

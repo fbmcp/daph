@@ -117,6 +117,8 @@ const roi: RoiFigures = {
 
 const house = {
   id: 'h1',
+  ownership: null,
+  manages: true,
   name: 'Seaside flat',
   address: '1 Shore Road',
   postcode: 'BN1 1AA',
@@ -1150,6 +1152,19 @@ describe('what guests and tenants should know', () => {
     expect(el.querySelector('.problem')!.textContent).toBe(problem);
     expect(el.querySelector('form textarea')).toHaveProperty('value', 'Long');
     expect(button('Delete')).toBeDefined();
+  });
+
+  it('offers to delete the house only to the one who manages it', async () => {
+    const actions = async (more: object) => {
+      TestBed.resetTestingModule();
+      const own = [[crud.getHouse, () => ({ ...house, ...more })]] as Parameters<typeof page>[1];
+      const { el } = await open(HouseDetail, page([], own), { houseId: 'h1' });
+      return el.querySelector('header.head')!.textContent!;
+    };
+    expect(await actions({})).toContain('Delete');
+    const shared = await actions({ ownership: 'o1', manages: false });
+    expect(shared).toContain('owned together');
+    expect(shared).not.toContain('Delete');
   });
 
   it('shows the first five, and all on request', async () => {

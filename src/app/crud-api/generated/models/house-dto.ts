@@ -20,6 +20,7 @@ export interface HouseDto {
   id: string;
   latitude: (number | null);
   longitude: (number | null);
+  manages: boolean;
   maxGuests: (number | null);
   minNights: (number | null);
   monthlyRent: (number | null);
@@ -27,6 +28,7 @@ export interface HouseDto {
   neighbourhood: (string | null);
   nightlyRate: (number | null);
   notes: (string | null);
+  ownership: (string | null);
   placeId: (string | null);
   postcode: string;
   postcodeDistrict: string;

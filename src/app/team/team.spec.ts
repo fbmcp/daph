@@ -9,6 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssignedStore } from '../assigned/assigned-store';
+import { Access } from '../core/access';
 import { AuthState } from '../core/auth';
 import { parseConfig, PORTAL_CONFIG } from '../core/config';
 import { keepInvitation, waitingInvitation } from '../core/invitation';
@@ -32,6 +33,7 @@ async function show<T>(
   const calls: { fn: unknown; params: Record<string, unknown> }[] = [];
   const session = { signIn: vi.fn(async () => {}), signOut: vi.fn(async () => true) };
   const refresh = vi.fn();
+  const renew = vi.fn(async () => {});
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
@@ -52,6 +54,7 @@ async function show<T>(
       { provide: AuthState, useValue: { signedIn: signal(signedIn) } },
       { provide: Session, useValue: session },
       { provide: AssignedStore, useValue: { refresh } },
+      { provide: Access, useValue: { may: () => false, renew } },
     ],
   });
   const fixture = TestBed.createComponent(page);
@@ -79,7 +82,7 @@ async function show<T>(
     await settle();
   };
   const sent = (fn: unknown) => calls.filter((c) => c.fn === fn).map((c) => c.params);
-  return { el, press, set, sent, session, refresh, router: TestBed.inject(Router) };
+  return { el, press, set, sent, session, refresh, renew, router: TestBed.inject(Router) };
 }
 
 const refuse =
@@ -95,7 +98,7 @@ afterEach(() => {
 
 describe('the page of an invitation', () => {
   it('keeps the secret out of the address, and asks before it accepts', async () => {
-    const p = await show(InvitationPage, [[crud.acceptInvitation, () => undefined]], {
+    const p = await show(InvitationPage, [[crud.acceptInvitation, () => ({ role: 'cleaner' })]], {
       fragment: 'secret',
     });
     expect(p.router.url).not.toContain('secret');
@@ -105,6 +108,17 @@ describe('the page of an invitation', () => {
     expect(waitingInvitation()).toBeNull();
     expect(p.refresh).toHaveBeenCalled();
     expect(p.router.url).toBe('/assigned');
+    expect(p.renew).not.toHaveBeenCalled();
+  });
+
+  it('leads a new owner to the houses, as a full user', async () => {
+    const p = await show(InvitationPage, [[crud.acceptInvitation, () => ({ role: 'co-owner' })]], {
+      fragment: 'secret',
+    });
+    expect(p.el.textContent).toContain('or to own houses together');
+    await p.press('Accept');
+    expect(p.renew).toHaveBeenCalledOnce();
+    expect(p.router.url).toBe('/houses');
   });
 
   it('waits for a visitor to sign in or to make an account', async () => {
@@ -148,6 +162,7 @@ describe('the page of an invitation', () => {
 
 const person = {
   id: 'p1',
+  ownership: null,
   name: 'Cleo',
   email: 'cleo@x.test',
   addedAt: '2026-03-01T00:00:00Z',
@@ -155,6 +170,7 @@ const person = {
 };
 const invitation = {
   id: 'i1',
+  ownership: null,
   name: null,
   email: 'carl@x.test',
   role: 'coordinator',
@@ -172,12 +188,12 @@ const view = {
   at: '2026-03-02T00:00:00Z',
 };
 const people = (...more: [unknown, Answer][]): [unknown, Answer][] => [
-  [crud.getTeam, () => ({ people: [person], invitations: [invitation] })],
+  [crud.getTeam, () => ({ people: [person], invitations: [invitation], ownerships: [] })],
   [
     crud.listHouses,
     () => [
-      { id: 'h1', name: 'Seaside flat' },
-      { id: 'h2', name: 'Villa' },
+      { id: 'h1', name: 'Seaside flat', ownership: null, manages: true },
+      { id: 'h2', name: 'Villa', ownership: null, manages: true },
     ],
   ],
   [crud.listCodeViews, () => ({ items: [view], total: 1 })],
@@ -284,5 +300,116 @@ describe('People and access', () => {
     expect(p.sent(crud.removeTeamPerson)).toEqual([{ id: 'p1' }]);
     await p.press('Take back');
     expect(p.sent(crud.cancelInvitation)).toEqual([{ id: 'i1' }]);
+  });
+
+  const OURS = [
+    { id: 'h1', name: 'Seaside flat', ownership: null, manages: true },
+    { id: 'h2', name: 'Villa', ownership: null, manages: true },
+    { id: 'h3', name: 'Barn', ownership: 'o1', manages: true },
+    { id: 'h4', name: 'Mill', ownership: 'o2', manages: false },
+  ];
+  const owner = (id: string, email: string, more = {}) => ({
+    id,
+    email,
+    you: false,
+    manages: false,
+    addedAt: '2026-03-01T00:00:00Z',
+    ...more,
+  });
+  const shared = (...more: [unknown, Answer][]) => [
+    ...people(...more),
+    [crud.listHouses, () => OURS] as [unknown, Answer],
+    [
+      crud.getTeam,
+      () => ({
+        people: [person, { ...person, id: 'p2', ownership: 'o1', houses: [] }],
+        invitations: [],
+        ownerships: [
+          {
+            id: 'o1',
+            manages: true,
+            houseIds: ['h3'],
+            owners: [
+              owner('c1', 'me@x.test', { you: true, manages: true }),
+              owner('c2', 'ben@x.test'),
+            ],
+          },
+          {
+            id: 'o2',
+            manages: false,
+            houseIds: ['h4'],
+            owners: [
+              owner('c3', 'eve@x.test', { manages: true }),
+              owner('c4', 'me@x.test', { you: true }),
+            ],
+          },
+        ],
+      }),
+    ] as [unknown, Answer],
+  ];
+  const houseBox = (el: HTMLElement, name: string) =>
+    [...el.querySelectorAll<HTMLInputElement>('input[name=house]')].find(
+      (i) => i.parentElement!.textContent!.trim() === name,
+    );
+
+  it('invites someone to own houses, only those the user manages and of the same owners', async () => {
+    const p = await show(PeoplePage, shared([crud.inviteToTeam, () => invitation]));
+    await p.press('+ Invite');
+    await p.set('input[name=codes]');
+    houseBox(p.el, 'Villa')!.dispatchEvent(new Event('change'));
+    await p.set('input[name=role][value=co-owner]');
+    expect(p.el.querySelector('input[name=codes]')).toBeNull();
+    expect(p.el.textContent).toContain('belong to both of you');
+    expect(houseBox(p.el, 'Mill')).toBeUndefined();
+    await p.set('input[name=email]', 'ben@x.test');
+    await p.press('Send the invitation');
+    // What was picked for a cleaner does not count for an owner.
+    expect(p.el.textContent).toContain('Pick at least one house');
+    await p.set('input[name=house]');
+    expect(houseBox(p.el, 'Villa')!.disabled).toBe(false);
+    expect(houseBox(p.el, 'Barn')!.disabled).toBe(true);
+    await p.press('Send the invitation');
+    expect(p.sent(crud.inviteToTeam)[0]!['body']).toMatchObject({
+      role: 'co-owner',
+      houseIds: ['h1'],
+      seesCodes: false,
+      seesContacts: false,
+    });
+    expect(p.el.textContent).toContain('Nothing changes until they accept');
+  });
+
+  it('removes another owner only where the user manages the houses, and lets them stop owning', async () => {
+    const p = await show(PeoplePage, shared([crud.removeCoOwner, () => undefined]));
+    const names = [...p.el.querySelectorAll('[aria-label="Houses you own with others"] button')];
+    expect(names.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Stop owning Barn',
+      'Remove owner ben@x.test',
+      'Stop owning Mill',
+    ]);
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    await p.press('Remove owner ben@x.test');
+    expect(p.sent(crud.removeCoOwner)).toEqual([]);
+    await p.press('Remove owner ben@x.test');
+    expect(p.el.textContent).toContain('Change the codes of doors and lockers');
+    const before = p.sent(crud.listHouses).length;
+    await p.press('Stop owning Mill');
+    expect(p.sent(crud.removeCoOwner)).toEqual([{ id: 'c2' }, { id: 'c4' }]);
+    expect(p.sent(crud.listHouses).length).toBe(before + 1);
+  });
+
+  it('changes what someone may do only at the houses of the owners they help', async () => {
+    const p = await show(PeoplePage, shared());
+    const change = [...p.el.querySelectorAll<HTMLElement>('button')].filter((b) =>
+      b.getAttribute('aria-label')?.startsWith('Change what'),
+    );
+    const offered = () =>
+      [...p.el.querySelectorAll('select')].map((s) => s.getAttribute('aria-label'));
+    change[1]!.click();
+    await p.press('Change what'); // the first one again, after the second
+    expect(offered()).toEqual(['What they do at Seaside flat', 'What they do at Villa']);
+    change[1]!.click();
+    await p.set('select');
+    expect(offered()).toEqual(['What they do at Barn']);
+    expect(p.el.querySelector('option[value=co-owner]')).toBeNull();
   });
 });

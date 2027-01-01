@@ -28,7 +28,7 @@ Mandatory rules for agents modifying or documenting `/Users/ioannis/Documents/Gi
   - `data/` — Repositories, domain models (`data/models/`), and `RequestCache`.
   - `core/` — Startup config, the session at the gateway and request signing (`session.ts`, `request-signing.ts`, `key-store.ts`), `Confirmation` (second step before a change), BLoC base classes (`core/bloc/`), `DataClock`, `LiveService` (SSE), `Integrity`, `Brand`, `ThemeService`, `Kiosk`, `Access`, `UsageTracker`, `Words`.
   - `ui/` & `charts/` — Presentational components and uPlot/Canvas/SVG charts.
-  - Feature directories: `ai/`, `alerts/`, `assigned/`, `dashboards/`, `fleet/`, `graphs/`, `homes/`, `houses/`, `incidents/`, `license/`, `look/`, `overview/`, `privacy/`, `reports/`, `rules/`, `runs/`, `sandbox/`, `settings/`, `shell/`, `sign-up/`, `team/`, `upload/`, `usage/`, `workflow-picker/`, `workspaces/`.
+  - Feature directories: `ai/`, `alerts/`, `assigned/`, `dashboards/`, `fleet/`, `graphs/`, `homes/`, `houses/`, `incidents/`, `license/`, `look/`, `overview/`, `privacy/`, `reports/`, `rules/`, `runs/`, `sandbox/`, `settings/`, `shell/`, `sign-up/`, `support/`, `team/`, `upload/`, `usage/`, `workflow-picker/`, `workspaces/`.
 
 ## Enforced Architecture Boundaries
 

@@ -4,7 +4,15 @@
 import { computed, inject, Injectable, linkedSignal, resource } from '@angular/core';
 import { Bloc } from '../core/bloc/bloc';
 import { houseProblem, HousesRepository } from '../data/houses.repository';
-import type { CodeView, HouseRole, Invitation, MemberHouse, TeamPerson } from '../data/models/team';
+import type {
+  CodeView,
+  CoOwner,
+  HouseRole,
+  Invitation,
+  MemberHouse,
+  Ownership,
+  TeamPerson,
+} from '../data/models/team';
 import type { Page } from '../data/pages';
 import { httpStatus } from '../data/problem';
 import { TeamRepository } from '../data/team.repository';
@@ -14,7 +22,8 @@ export type Right = 'seesContacts' | 'seesCodes';
 
 const withRole = (now: Access | undefined, role: HouseRole): Access => ({
   role,
-  seesCodes: now?.seesCodes ?? false,
+  // An owner sees everything, so there is nothing to give them.
+  seesCodes: role !== 'co-owner' && (now?.seesCodes ?? false),
   // Only a coordinator can have it.
   seesContacts: role === 'coordinator' && (now?.seesContacts ?? false),
 });
@@ -23,6 +32,8 @@ const withRole = (now: Access | undefined, role: HouseRole): Access => ({
 export interface AccessDraft {
   /** Null: an invitation. */
   id: string | null;
+  /** For someone who helps already: whose houses these are; null: the user's alone. */
+  ownership: string | null;
   email: string;
   name: string;
   /** What an invitation is for, at every house in it. Later it can differ from house to house. */
@@ -56,6 +67,8 @@ export type PeopleEvent =
   | { type: 'closed' }
   | { type: 'removePressed'; person: TeamPerson }
   | { type: 'cancelPressed'; invitation: Invitation }
+  /** Another owner, or the user themselves, owns these houses no more. */
+  | { type: 'ownerRemoved'; ownership: Ownership; owner: CoOwner }
   | { type: 'morePressed' }
   | { type: 'retryPressed' }
   | { type: 'refused'; problem: string }
@@ -100,16 +113,24 @@ export class PeopleBloc extends Bloc<PeopleEvent, PeopleState> {
           ...state,
           problem: null,
           message: null,
-          draft: { id: null, email: '', name: '', usual: USUAL, houses: new Map() },
+          draft: {
+            id: null,
+            ownership: null,
+            email: '',
+            name: '',
+            usual: USUAL,
+            houses: new Map(),
+          },
         };
       case 'personPressed': {
-        const { id, email, name, houses } = event.person;
+        const { id, ownership, email, name, houses } = event.person;
         return {
           ...state,
           problem: null,
           message: null,
           draft: {
             id,
+            ownership,
             email,
             name: name ?? '',
             usual: USUAL,
@@ -122,7 +143,13 @@ export class PeopleBloc extends Bloc<PeopleEvent, PeopleState> {
       case 'nameTyped':
         return change({ name: event.name });
       case 'usualRolePicked':
-        return change({ usual: withRole(draft?.usual, event.role) });
+        return change({
+          usual: withRole(draft?.usual, event.role),
+          // Houses can be shared that the user manages, and others not: they are picked anew.
+          ...((event.role === 'co-owner') !== (draft?.usual.role === 'co-owner') && {
+            houses: new Map(),
+          }),
+        });
       case 'usualRightToggled':
         return draft
           ? change({ usual: { ...draft.usual, [event.right]: !draft.usual[event.right] } })
@@ -188,6 +215,17 @@ export class PeopleBloc extends Bloc<PeopleEvent, PeopleState> {
           return `The invitation to ${event.invitation.email} does not work any more.`;
         });
         break;
+      case 'ownerRemoved':
+        void this.write(async () => {
+          const { owner } = event;
+          await this.repo.removeOwner(owner.id);
+          if (!owner.you)
+            return `${owner.email} owns these houses no more. Change the codes of doors and lockers that they know, and look below whether everyone who helps there should go on.`;
+          this.houseRepo.forget();
+          this.houses.reload();
+          return 'These houses are not yours any more.';
+        });
+        break;
       case 'retryPressed':
         this.houses.reload();
         this.team.reload();
@@ -213,7 +251,9 @@ export class PeopleBloc extends Bloc<PeopleEvent, PeopleState> {
       } else {
         const email = d.email.trim();
         await this.repo.invite({ email, name, houseIds: [...d.houses.keys()], ...d.usual });
-        const text = `The invitation is on its way to ${email}. It works once, for 7 days.`;
+        const text =
+          `The invitation is on its way to ${email}. It works once, for 7 days.` +
+          (d.usual.role === 'co-owner' ? ' Nothing changes until they accept.' : '');
         this.add({ type: 'written', ok: true, text });
       }
     } catch (e) {

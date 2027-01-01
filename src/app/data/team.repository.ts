@@ -15,6 +15,7 @@ import {
   listCodes,
   listCodeViews,
   listTaskNotes,
+  removeCoOwner,
   removeTeamPerson,
   setCleaningDone,
   updateCode,
@@ -25,6 +26,7 @@ import type {
   CodeInput,
   CodeView,
   HouseCode,
+  HouseRole,
   Invitation,
   InvitationInput,
   TaskComment,
@@ -52,9 +54,9 @@ export class TeamRepository {
     return this.api.invoke(cancelInvitation, { id });
   }
 
-  /** Accepts an invitation that somebody sent to the signed-in user. */
-  accept(token: string): Promise<void> {
-    return this.api.invoke(acceptInvitation, { body: { token } });
+  /** Accepts an invitation that somebody sent to the signed-in user, and says what they are there from now on. */
+  async accept(token: string): Promise<HouseRole> {
+    return (await this.api.invoke(acceptInvitation, { body: { token } })).role;
   }
 
   savePerson(id: string, body: TeamPersonInput): Promise<TeamPerson> {
@@ -64,6 +66,11 @@ export class TeamRepository {
   /** It counts from their next request on. */
   removePerson(id: string): Promise<void> {
     return this.api.invoke(removeTeamPerson, { id });
+  }
+
+  /** Takes houses from someone who owns them together with others; the user can do it for themselves too. */
+  removeOwner(id: string): Promise<void> {
+    return this.api.invoke(removeCoOwner, { id });
   }
 
   /** The latest `count` looks at a code. */

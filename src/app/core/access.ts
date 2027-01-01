@@ -60,7 +60,8 @@ export function pagePermission(path: PagePath): Permission | null | undefined {
     return 'operations.read';
   // Someone who only helps with the houses of others has none of this.
   if (OWN_AND_MARKET.includes(area!)) return 'data.read';
-  if (area === 'settings' && page === 'people') return 'records.share';
+  if (area === 'settings' && (page === 'people' || page === 'support')) return 'records.share';
+  if (area === 'settings' && page === 'support-desk') return 'support.use';
   if (area !== 'administration') return null;
   return page === undefined ? 'administration.use' : ADMINISTRATION[page];
 }

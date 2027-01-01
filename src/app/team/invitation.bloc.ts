@@ -4,10 +4,12 @@
 import { inject, Injectable } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AssignedStore } from '../assigned/assigned-store';
+import { Access } from '../core/access';
 import { AuthState } from '../core/auth';
 import { Bloc } from '../core/bloc/bloc';
 import { forgetInvitation, keepInvitation, waitingInvitation } from '../core/invitation';
 import { Session } from '../core/session';
+import { HousesRepository } from '../data/houses.repository';
 import { httpStatus } from '../data/problem';
 import { TeamRepository } from '../data/team.repository';
 
@@ -25,13 +27,15 @@ export type InvitationEvent =
   | { type: 'otherAccountPressed' }
   | { type: 'ended'; step: 'over' | 'refused' | 'failed'; problem?: string };
 
-/** An invitation to help with somebody's houses. The link in the email leads here, also before there is an account. */
+/** An invitation to help with somebody's houses, or to own them together. The link in the email leads here, also before there is an account. */
 @Injectable()
 export class InvitationBloc extends Bloc<InvitationEvent, InvitationState> {
   private readonly team = inject(TeamRepository);
   private readonly router = inject(Router);
   private readonly session = inject(Session);
   private readonly assigned = inject(AssignedStore);
+  private readonly access = inject(Access);
+  private readonly houses = inject(HousesRepository);
 
   readonly signedIn = inject(AuthState).signedIn;
 
@@ -79,10 +83,16 @@ export class InvitationBloc extends Bloc<InvitationEvent, InvitationState> {
     const token = waitingInvitation();
     if (!token) return this.add({ type: 'ended', step: 'over' });
     try {
-      await this.team.accept(token);
+      const role = await this.team.accept(token);
       forgetInvitation();
-      this.assigned.refresh();
-      await this.router.navigateByUrl('/assigned');
+      if (role !== 'co-owner') {
+        this.assigned.refresh();
+        return void (await this.router.navigateByUrl('/assigned'));
+      }
+      this.houses.forget();
+      // Owning a house makes a full user. If that does not show now, it does at the next sign-in.
+      if (!this.access.may('data.read')) await this.access.renew().catch(() => undefined);
+      await this.router.navigateByUrl('/houses');
     } catch (e) {
       const body = (e as { error?: unknown } | null)?.error;
       if (httpStatus(e) === 404) this.add({ type: 'ended', step: 'over' });

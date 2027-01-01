@@ -104,6 +104,9 @@ const DELETE_WHAT: Record<EditorKind, string> = {
               @if (h.archived) {
                 · archived
               }
+              @if (h.ownership) {
+                · owned together
+              }
             </span>
             <h1>{{ h.name }}</h1>
             <p class="muted addr">{{ location(h) }}</p>
@@ -117,9 +120,11 @@ const DELETE_WHAT: Record<EditorKind, string> = {
             >
               {{ h.archived ? 'Restore' : 'Archive' }}
             </button>
-            <button type="button" class="btn ghost small danger" (click)="deleteHouse(h.name)">
-              Delete
-            </button>
+            @if (h.manages) {
+              <button type="button" class="btn ghost small danger" (click)="deleteHouse(h)">
+                Delete
+              </button>
+            }
           </div>
         </header>
 
@@ -588,10 +593,12 @@ export class HouseDetail implements OnChanges {
       this.bloc.add({ type: 'deletePressed', kind, id });
   }
 
-  protected deleteHouse(name: string): void {
+  protected deleteHouse({ name, ownership }: House): void {
     if (
       confirm(
-        `Delete “${name}” with all its bookings, tenancies, prices, maintenance, money and what guests should know? This cannot be undone. Archive it instead to keep its history.`,
+        `Delete “${name}” with all its bookings, tenancies, prices, maintenance, money and what guests should know? ${
+          ownership ? 'It is gone for its other owners too. ' : ''
+        }This cannot be undone. Archive it instead to keep its history.`,
       )
     )
       this.bloc.add({ type: 'deletePressed', kind: 'house', id: this.houseId() });

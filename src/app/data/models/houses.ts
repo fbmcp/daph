@@ -87,6 +87,10 @@ export interface HouseInput {
 
 export interface House extends HouseInput {
   id: string;
+  /** It belongs to several owners together; null: to the user alone. */
+  ownership: string | null;
+  /** The user may delete it, and say who else owns it. */
+  manages: boolean;
   address: string;
   /** The outward part of the postcode (SW1A for SW1A 1AA): the key into the market data. */
   postcodeDistrict: string;

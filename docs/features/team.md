@@ -1,6 +1,6 @@
-# People Who Help with Houses
+# People Who Help with Houses, or Own Them Together
 
-Where `crudUrl` and `accountsUrl` are both set (`sharedHouses`), an owner can ask others to help with their houses. A person helps at a house as a **coordinator** or as a **cleaner**. The same user can own houses and help with others.
+Where `crudUrl` and `accountsUrl` are both set (`sharedHouses`), an owner can ask others to help with their houses. A person helps at a house as a **coordinator** or as a **cleaner**. The same user can own houses and help with others. An owner can also share houses with other owners, who then may do the same as they do.
 
 `fbmcp-crud` decides what each of them gets, and sends nothing more. `daph` only decides which pages to show: `Access` knows the permissions of the account, and `AssignedStore` (`src/app/assigned/assigned-store.ts`) the houses where the user helps.
 
@@ -11,11 +11,15 @@ Where `crudUrl` and `accountsUrl` are both set (`sharedHouses`), an owner can as
 3. Nothing is accepted before the user presses the button. Until then `/home` leads to the invitation.
 4. The page says when an invitation is over, or was sent to another address than that of the account.
 
-An account that was made only to accept an invitation has no market, boards or reports. When it adds its first own house, `MyHouses` gets a new token (`Access.renew`) and loads the portal again with all pages of an owner.
+After accepting, a helper comes to `/assigned` and a new owner to `/houses`. The page itself does not know before which of the two it is; the email says so.
+
+An account that was made only to accept an invitation has no market, boards or reports. When it adds its first own house or accepts to own one, it gets a new token (`Access.renew`) and all pages of an owner.
 
 ## People and Access (`/settings/people`, `PeoplePage`, `PeopleBloc`)
 
+- Houses that the user owns with others: a table for each group of owners, and who manages them. Whoever manages can remove the others. Everyone can stop owning, unless they are the only one.
 - The people, their houses, and their role at each. `Change` opens the form, where role and rights can differ from house to house.
+- One form is about houses with the same owners. Inviting an owner (`co-owner`) offers only houses that the user manages (`House.manages`), and no further rights to pick.
 - `Remove` takes everything away after a confirmation. It counts from the person's next request on.
 - Open invitations, which the owner can take back.
 - Who looked at which code, the latest first.
