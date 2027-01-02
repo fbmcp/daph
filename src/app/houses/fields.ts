@@ -256,7 +256,7 @@ export const FIELDS: Record<EditorKind, readonly FieldSpec[]> = {
       type: 'select',
       options: ['booked', 'anyone'],
       names: FACT_AUDIENCE,
-      hint: 'Keep passwords and door codes to confirmed guests and tenants.',
+      hint: 'Keep passwords and door codes to confirmed guests and tenants. Give such an entry a question or a topic: the AI sees only that, and suggests your answer word for word.',
     },
   ],
 };

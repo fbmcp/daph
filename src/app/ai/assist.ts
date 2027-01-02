@@ -22,13 +22,12 @@ export interface AssistInfo {
    * Missing from older fbmcp-assist versions, which are always on.
    */
   enabled?: boolean;
-  provider: string;
   model: string;
   /** True when questions, and the data the model reads, leave this installation. */
   cloud: boolean;
   maxToolRounds: number;
-  /** Where questions go, for example "opencode.ai". Missing from older fbmcp-assist versions. */
-  host?: string;
+  /** Where questions go, for example "opencode.ai". */
+  host: string;
   /** The model profile in use: small, medium or large. Missing from older versions (medium). */
   profile?: ModelProfile;
   /** Each user's daily token limit; 0 for none. */
@@ -48,7 +47,7 @@ export interface Vertical {
   starters: string[];
 }
 
-/** One step of a model check (Administration > AI model). */
+/** One step of a model check (Administration > AI models). */
 export interface ModelCheckStep {
   id: string;
   label: string;
@@ -124,7 +123,6 @@ export interface ChatExtras {
 export interface ModelSettings {
   /** False while AI mode is off. Switching off wipes the address, model and key. */
   enabled: boolean;
-  provider: 'openai' | 'anthropic';
   baseUrl: string | null;
   model: string;
   cloud: boolean;
@@ -137,20 +135,23 @@ export interface ModelSettings {
   profile?: ModelProfile | '';
   /** The profile in use. */
   resolvedProfile?: ModelProfile;
+  /** Fields that go along with each question, as JSON; '' sends none. */
+  options?: string;
 }
 
 /** A change of the model settings. `apiKey`: omitted keeps the saved key, '' removes it. */
 export interface ModelSettingsChange {
-  provider: 'openai' | 'anthropic';
   baseUrl: string;
   model: string;
   cloud: boolean;
   apiKey?: string;
   /** Omitted keeps the saved profile; '' chooses automatically. */
   profile?: ModelProfile | '';
+  /** Omitted keeps the saved fields; '' sends none. */
+  options?: string;
 }
 
-/** A refused change: a message per field (baseUrl, model, apiKey, provider). */
+/** A refused change: a message per field (baseUrl, model, apiKey, profile, options). */
 export class SettingsError extends Error {
   constructor(
     message: string,

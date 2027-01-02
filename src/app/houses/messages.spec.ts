@@ -9,6 +9,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CrudApi } from '../crud-api/crud-api';
+import type { GuestAiAgreement } from '../data/models/guest-ai';
 import type { Conversation, Draft, GuestMessage } from '../data/models/messages';
 import * as api from '../messages-api/generated/functions';
 import { MessagesApi } from '../messages-api/messages-api';
@@ -60,6 +62,14 @@ class Service {
   messages: GuestMessage[] = [said()];
   on: boolean | null = true;
   draft: Draft | null = null;
+  agreement: GuestAiAgreement = {
+    offered: false,
+    hosts: [],
+    agreed: false,
+    everywhere: false,
+    outdated: false,
+    decidedAt: null,
+  };
   write: (id: string, text: string) => GuestMessage = (id, text) => {
     const m = said({ id, text, from: 'owner', at: '2026-03-15T09:00:00Z' });
     this.messages = [...this.messages, m];
@@ -95,6 +105,9 @@ class Service {
           draft: conversation.waiting ? this.draft : null,
         };
       }
+      case api.getMessageAgreement:
+      case api.saveMessageAgreement:
+        return this.agreement;
       case api.openConversation:
         this.talks = this.talks.map((c) => (c.id === p['id'] ? { ...c, unread: false } : c));
         return undefined;
@@ -129,6 +142,7 @@ async function open(url: string, service = new Service()) {
         ],
         withComponentInputBinding(),
       ),
+      { provide: CrudApi, useValue: { configured: true } },
       { provide: MessagesApi, useValue: { invoke: service.invoke, configured: true } },
     ],
   });
@@ -348,6 +362,15 @@ describe('Messages', () => {
     warnings: ['number'],
   };
 
+  it('says when the limit of the month is used up, and offers nothing to use', async () => {
+    const service = new Service();
+    service.draft = { status: 'limit', text: null, english: null, questions: [], warnings: [] };
+    const { el, button } = await open('/messages?open=a', service);
+    expect(el.textContent).toContain('Your AI limit for this month is used up');
+    expect(el.textContent).not.toContain('You need to answer this one');
+    expect(button('Use this answer')).toBeFalsy();
+  });
+
   it('shows a suggested answer with what it is based on, and sends it only when the owner does', async () => {
     const service = new Service();
     service.draft = { status: 'writing', text: null, english: null, questions: [], warnings: [] };
@@ -407,6 +430,23 @@ describe('Messages', () => {
     expect(el.querySelector('.tag')!.textContent).toBe('Urgent');
     expect(el.textContent).toContain('1 of them writes about a danger.');
     expect(messagesNeed(3, 1)!.text).toContain('something dangerous');
+  });
+
+  it('asks the owner about the AI, and reads the list again when they agree', async () => {
+    const service = new Service();
+    const asks = { ...service.agreement, offered: true, hosts: ['models.example'] };
+    service.agreement = asks;
+    const { el, button, settle } = await open('/messages', service);
+    expect(el.textContent).toContain('models.example');
+    const before = service.of(api.getMessagesSummary).length;
+    service.agreement = { ...asks, agreed: true, everywhere: true, decidedAt: 'x' };
+    button('I agree')!.click();
+    await settle();
+    expect(service.of(api.saveMessageAgreement)).toEqual([
+      { body: { agreed: true, hosts: ['models.example'] } },
+    ]);
+    expect(service.of(api.getMessagesSummary).length).toBeGreaterThan(before);
+    expect(el.textContent).not.toContain('I agree');
   });
 
   it('takes no answer in a closed conversation', async () => {

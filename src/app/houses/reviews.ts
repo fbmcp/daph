@@ -7,6 +7,7 @@ import { MoreRows } from '../ui/more-rows';
 import { ReviewsBloc } from './reviews.bloc';
 import { filterText, reviewFilter, reviewsVerdict } from './reviews-model';
 import { ReviewsSummary } from './reviews-summary';
+import { AiAgreement } from './ai-agreement';
 import { ReviewCard } from './review-card';
 
 /**
@@ -17,7 +18,7 @@ import { ReviewCard } from './review-card';
   selector: 'app-reviews',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ReviewsBloc],
-  imports: [RouterLink, MoreRows, ReviewsSummary, ReviewCard],
+  imports: [RouterLink, MoreRows, AiAgreement, ReviewsSummary, ReviewCard],
   template: `
     @if (summary(); as s) {
       <p class="page-lead">{{ verdict(s) }}</p>
@@ -25,6 +26,13 @@ import { ReviewCard } from './review-card';
         <p class="muted small">
           {{ s.unsorted }} of them {{ s.unsorted === 1 ? 'is' : 'are' }} still being sorted, so the
           figures will change a little.
+        </p>
+      }
+      @if (s.limitReached) {
+        <p class="note" role="status">
+          Your AI limit for this month is used up. Until next month new reviews are not sorted, no
+          replies are suggested and nothing is marked as urgent, so please read new reviews
+          yourself.
         </p>
       }
     }
@@ -52,6 +60,9 @@ import { ReviewCard } from './review-card';
           <p class="muted">Reviews are not switched on for this portal.</p>
         </section>
       } @else {
+        @if (s.available) {
+          <app-ai-agreement kind="reviews" (saved)="bloc.add({ type: 'refreshPressed' })" />
+        }
         <app-reviews-summary [summary]="s" [houseId]="houseId()" />
 
         <section class="block" aria-labelledby="list-title">

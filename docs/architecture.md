@@ -45,7 +45,8 @@ Defined in `src/app/app.routes.ts` with `withComponentInputBinding()` and all ro
 - `needs(permission)` (`src/app/core/access.ts`): Opens the page only for users with the named permission, as `fbmcp-a` answered it; everyone else goes to `/home`. It protects `/runs` and the alert and incident pages with `operations.read`, `/administration` with `administration.use`, `/settings/people` with `records.share`, and the pages about own houses, the market, boards and reports with `data.read`.
 - `ownHome` (`src/app/core/access.ts`): On `/home`, leads to `/invitation` while an invitation waits, and to `/assigned` for somebody who only helps with the houses of others.
 - `ownHouses` (`CanMatchFn`): Matches own-houses routes (`/home`, `/houses`, `/houses/:houseId`, `/calendar`, `/financials`, `/tasks`, `/reviews`, `/market`) only when `config.crudUrl !== ''`. When `crudUrl` is empty, `/home` falls through to `WorkspaceHub`.
-- `assistant`: Protects `/administration/ai-model` and `/administration/ai-prompts`; requires `AssistService.configured`.
+- `assistant`: Protects `/administration/ai-prompts`; requires `AssistService.configured`.
+- `anyAi`: Matches `/administration/ai-model` where `AssistService.configured` is true or `crudUrl` is set.
 - `shared` (`CanMatchFn`): Matches `/assigned`, `/settings/people` and `/invitation` only when both `config.crudUrl` and `config.accountsUrl` are set.
 - `messages` (`CanMatchFn`): Matches `/messages` only when both `config.crudUrl` and `config.messagesUrl` are set.
 - `incidentsConfigured`: Protects `/administration/incidents`; requires `config.incidentsUrl !== ''`.

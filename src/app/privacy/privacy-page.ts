@@ -4,7 +4,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Access } from '../core/access';
-import { ownHousesPortal, PORTAL_CONFIG } from '../core/config';
+import { guestMessages, ownHousesPortal, PORTAL_CONFIG } from '../core/config';
+import { AiAgreement } from '../houses/ai-agreement';
 import { PrivacyBloc } from './privacy.bloc';
 import { keptRows, moment } from './words';
 
@@ -13,7 +14,7 @@ import { keptRows, moment } from './words';
   selector: 'app-privacy-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [PrivacyBloc],
-  imports: [RouterLink],
+  imports: [RouterLink, AiAgreement],
   template: `
     <div class="intro">
       <h2>Privacy and data</h2>
@@ -106,6 +107,13 @@ import { keptRows, moment } from './words';
         <div class="skeleton" style="height: 120px"></div>
       }
     </section>
+
+    @if (owns()) {
+      <app-ai-agreement kind="reviews" [settings]="true" />
+      @if (messages) {
+        <app-ai-agreement kind="messages" [settings]="true" />
+      }
+    }
 
     <section class="panel">
       <h3>To read</h3>
@@ -281,7 +289,9 @@ export class PrivacyPage {
   protected readonly state = this.bloc.state;
   protected readonly time = moment;
   private readonly access = inject(Access);
-  private readonly housesHere = ownHousesPortal(inject(PORTAL_CONFIG));
+  private readonly config = inject(PORTAL_CONFIG);
+  private readonly housesHere = ownHousesPortal(this.config);
+  protected readonly messages = guestMessages(this.config);
 
   /** They have houses of their own, or may. Who only helps others has none. */
   protected readonly owns = computed(() => this.housesHere && this.access.may('data.read'));

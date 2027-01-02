@@ -93,8 +93,12 @@ describe('the administration menu', () => {
       incidents: false,
       accounts: false,
     });
-    for (const gone of ['sandbox', 'ai-model', 'ai-prompts', 'guest-ai', 'incidents', 'recoveries'])
+    for (const gone of ['sandbox', 'ai-model', 'ai-prompts', 'incidents', 'recoveries'])
       expect(p).not.toContain(gone);
+    // Guests' texts have models of their own, also where there is no assistant.
+    const guests = paths('admin', { ai: false });
+    expect(guests).toContain('ai-model');
+    expect(guests).not.toContain('ai-prompts');
   });
 
   it('uses no technical names in an owners’ portal', () => {

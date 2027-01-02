@@ -54,7 +54,7 @@ In `fbmcp-docker/docker-compose.yml`:
 `daph` does not talk to the key service (OpenBao, `docker-compose.keys.yml` in `fbmcp-docker`), but what it shows depends on it:
 
 - `fbmcp-crud-real-estate` and `fbmcp-messages` encrypt guests' and tenants' names, contacts, notes, messages and door codes, with a key for each owner. The database holds only the encrypted texts. The services open them before they answer `daph`.
-- `fbmcp-assist` keeps the settings of `/administration/ai-model`, with the provider's API key, in the key service.
+- `fbmcp-assist`, `fbmcp-crud-real-estate` and `fbmcp-messages` each keep the settings of their own model from `/administration/ai-model`, with the provider's API key, in the key service.
 - When a key is needed and the key service is away, these services answer `503`.
 
 ## 4. Licensing and Integrity (`fbmcp-l`)

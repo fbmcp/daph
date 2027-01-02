@@ -199,3 +199,17 @@ export type { GetReviewAi$Params as GetReviewAi$Params } from './fn/ai/get-revie
 export { getReviewAi as getReviewAi } from './fn/ai/get-review-ai';
 export type { SaveReviewAi$Params as SaveReviewAi$Params } from './fn/ai/save-review-ai';
 export { saveReviewAi as saveReviewAi } from './fn/ai/save-review-ai';
+export type { GetReviewModel$Params as GetReviewModel$Params } from './fn/ai/get-review-model';
+export { getReviewModel as getReviewModel } from './fn/ai/get-review-model';
+export type { SaveReviewModel$Params as SaveReviewModel$Params } from './fn/ai/save-review-model';
+export { saveReviewModel as saveReviewModel } from './fn/ai/save-review-model';
+export type { RemoveReviewModel$Params as RemoveReviewModel$Params } from './fn/ai/remove-review-model';
+export { removeReviewModel as removeReviewModel } from './fn/ai/remove-review-model';
+export type { TestReviewModel$Params as TestReviewModel$Params } from './fn/ai/test-review-model';
+export { testReviewModel as testReviewModel } from './fn/ai/test-review-model';
+export type { ListReviewModels$Params as ListReviewModels$Params } from './fn/ai/list-review-models';
+export { listReviewModels as listReviewModels } from './fn/ai/list-review-models';
+export type { GetReviewAgreement$Params as GetReviewAgreement$Params } from './fn/ai/get-review-agreement';
+export { getReviewAgreement as getReviewAgreement } from './fn/ai/get-review-agreement';
+export type { SaveReviewAgreement$Params as SaveReviewAgreement$Params } from './fn/ai/save-review-agreement';
+export { saveReviewAgreement as saveReviewAgreement } from './fn/ai/save-review-agreement';

@@ -72,6 +72,8 @@ export const WARNINGS: Readonly<Record<DraftWarning, string>> = {
   money: 'It speaks about money. Is it what you want to agree to?',
   cancelling: 'It speaks about cancelling. Is it what you want to agree to?',
   code: 'It gives a code or password, or speaks about one. Should this guest have it?',
+  private:
+    'It gives something that you wrote only for guests with a booking. Should this guest have it?',
   number: 'It has a number that is not in what you wrote about the house. Is it right?',
 };
 

@@ -312,7 +312,7 @@ describe('chat', () => {
         {
           provide: AssistService,
           useValue: {
-            info: async () => ({ provider: 'openai', model: 'm', cloud: false }),
+            info: async () => ({ model: 'm', cloud: false, host: 'llm.test' }),
             chat: (_m: unknown, _d: unknown, id: string) => {
               ids.push(id);
               return answer();

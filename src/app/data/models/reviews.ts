@@ -75,6 +75,8 @@ export interface ReviewSummary {
   count: number;
   /** With a text, but not sorted yet: the figures will still change. */
   unsorted: number;
+  /** The month's AI limit is used up: nothing is sorted or suggested until the next. */
+  limitReached: boolean;
   urgent: number;
   repliesReady: number;
   platforms: { platform: string; count: number; score: number | null }[];

@@ -12,24 +12,16 @@ import {
 import { AssistRepository } from '../data/assist.repository';
 import { Bloc } from '../core/bloc/bloc';
 
-/** Where the model runs. Each is one provider, with or without "questions leave this installation". */
-export type Place = 'local' | 'cloud' | 'claude';
+/** Who runs the model: the installation itself, or a company that questions are then sent to. */
+export type Place = 'local' | 'cloud';
 export type AiAction = 'save' | 'test' | 'models' | 'off' | 'check';
 
-/** Addresses to fill in with one click. */
-export const PRESETS: Record<Place, { label: string; url: string }[]> = {
-  local: [
-    { label: 'llama-server', url: 'http://localhost:8081/v1' },
-    { label: 'Ollama', url: 'http://localhost:11434/v1' },
-    { label: 'LM Studio', url: 'http://localhost:1234/v1' },
-  ],
-  cloud: [
-    { label: 'OpenCode Go', url: 'https://opencode.ai/inference/go/openai/v1' },
-    { label: 'OpenCode', url: 'https://opencode.ai/inference/openai/v1' },
-    { label: 'OpenAI', url: 'https://api.openai.com/v1' },
-  ],
-  claude: [],
-};
+/** Providers' addresses to fill in with one click. */
+export const PRESETS: { label: string; url: string }[] = [
+  { label: 'OpenCode Go', url: 'https://opencode.ai/inference/go/openai/v1' },
+  { label: 'OpenCode', url: 'https://opencode.ai/inference/openai/v1' },
+  { label: 'OpenAI', url: 'https://api.openai.com/v1' },
+];
 
 export interface AiModelState {
   /** The saved settings; null until read. */
@@ -43,6 +35,8 @@ export interface AiModelState {
   model: string;
   /** '' chooses from where the model runs. */
   profile: ModelProfile | '';
+  /** Fields that go along with each question, as JSON. */
+  options: string;
   dirty: boolean;
   models: string[];
   modelsNote: string | null;
@@ -54,7 +48,9 @@ export interface AiModelState {
   check: ModelCheck | null;
 }
 
-type Edit = Partial<Pick<AiModelState, 'baseUrl' | 'apiKey' | 'removeKey' | 'model' | 'profile'>>;
+type Edit = Partial<
+  Pick<AiModelState, 'baseUrl' | 'apiKey' | 'removeKey' | 'model' | 'profile' | 'options'>
+>;
 
 export type AiModelEvent =
   | { type: 'opened' }
@@ -75,10 +71,11 @@ function show(state: AiModelState, s: ModelSettings): AiModelState {
   return {
     ...state,
     current: s,
-    place: s.provider === 'anthropic' ? 'claude' : s.cloud ? 'cloud' : 'local',
+    place: s.cloud ? 'cloud' : 'local',
     baseUrl: s.baseUrl ?? '',
     model: s.model,
     profile: s.profile ?? '',
+    options: s.options ?? '',
     apiKey: '',
     removeKey: false,
     dirty: false,
@@ -108,6 +105,7 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
       removeKey: false,
       model: '',
       profile: '',
+      options: '',
       dirty: false,
       models: [],
       modelsNote: null,
@@ -129,13 +127,14 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
         return { ...state, loading: false, loadError: event.error };
       case 'placePicked':
         if (event.place === state.place) return state;
-        // A new place starts from its first address; a cloud address is not a local one.
+        // A provider starts from the first address; a server of your own has one that only you know.
         return {
           ...state,
           ...untouched,
           place: event.place,
-          baseUrl: PRESETS[event.place][0]?.url ?? '',
+          baseUrl: event.place === 'cloud' ? PRESETS[0].url : '',
           model: '',
+          options: '',
           models: [],
           modelsNote: null,
         };
@@ -186,14 +185,14 @@ export class AiModelBloc extends Bloc<AiModelEvent, AiModelState> {
   }
 
   private change(): ModelSettingsChange {
-    const { place, baseUrl, model, removeKey, apiKey, profile } = this.state();
+    const { place, baseUrl, model, removeKey, apiKey, profile, options } = this.state();
     const key = apiKey.trim();
     return {
-      provider: place === 'claude' ? 'anthropic' : 'openai',
-      baseUrl: place === 'claude' ? '' : baseUrl.trim(),
+      baseUrl: baseUrl.trim(),
       model: model.trim(),
-      cloud: place !== 'local',
+      cloud: place === 'cloud',
       profile,
+      options: options.trim(),
       ...(removeKey ? { apiKey: '' } : key ? { apiKey: key } : {}),
     };
   }

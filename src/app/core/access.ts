@@ -30,7 +30,6 @@ const ADMINISTRATION: Readonly<Record<string, Permission>> = {
   departures: 'users.manage',
   'ai-model': 'ai.manage',
   'ai-prompts': 'ai.manage',
-  'guest-ai': 'ai.manage',
   activity: 'audit.read',
   audit: 'audit.read',
   usage: 'usage.read',

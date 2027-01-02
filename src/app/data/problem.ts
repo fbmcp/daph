@@ -21,6 +21,12 @@ export function problemText(e: unknown): string {
   return body?.detail ?? body?.title ?? 'invalid';
 }
 
+/** The refused fields of a form with what is wrong with each; empty when the refusal names none. */
+export function problemFields(e: unknown): Record<string, string> {
+  const errors = (e as { error?: { errors?: Record<string, string[]> } } | null)?.error?.errors;
+  return Object.fromEntries(Object.entries(errors ?? {}).map(([k, v]) => [k, v.join(' ')]));
+}
+
 /** The sentence of the gateway or the proxy when there is too much to do; null for any other error. */
 export function tooMuch(e: unknown): string | null {
   const why = e instanceof HttpErrorResponse ? e.headers.get(REFUSED_HEADER) : null;

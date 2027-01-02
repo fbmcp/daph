@@ -4,6 +4,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MessagesBloc } from './messages.bloc';
+import { AiAgreement } from './ai-agreement';
 import { ConversationList } from './conversation-list';
 import { ConversationPane } from './conversation';
 
@@ -15,7 +16,7 @@ import { ConversationPane } from './conversation';
   selector: 'app-messages',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MessagesBloc],
-  imports: [RouterLink, ConversationList, ConversationPane],
+  imports: [RouterLink, AiAgreement, ConversationList, ConversationPane],
   template: `
     <div class="dash">
       <header class="top" [class.behind]="!!open()">
@@ -48,6 +49,12 @@ import { ConversationPane } from './conversation';
           >
             Try again
           </button>
+        </div>
+      }
+
+      @if (bloc.counts()?.on) {
+        <div class="asks" [class.behind]="!!open()">
+          <app-ai-agreement kind="messages" (saved)="bloc.add({ type: 'refreshPressed' })" />
         </div>
       }
 
@@ -141,6 +148,7 @@ import { ConversationPane } from './conversation';
       }
       .panes.reading .list,
       .top.behind,
+      .asks.behind,
       .panes:not(.reading) .talk {
         display: none;
       }

@@ -12,9 +12,13 @@ import { dataClockReady } from './core/data-clock';
 import { licensed } from './license/license-guard';
 import { sandboxLeaveGuard } from './sandbox/sandbox-service';
 
-/** Administration > AI model exists when daph has an assistant service, also while AI mode is off. */
+/** Administration > AI prompts exists when daph has an assistant service, also while AI mode is off. */
 const assistant: CanActivateFn = () =>
   inject(AssistService).configured || inject(Router).createUrlTree(['/home']);
+
+/** Administration > AI models exists when daph has an assistant service, or guests' reviews and messages. */
+const anyAi: CanMatchFn = () =>
+  inject(AssistService).configured || ownHousesPortal(inject(PORTAL_CONFIG));
 
 /** Administration > Incidents exists when daph has the monitoring incidents API configured (`incidentsUrl`). */
 const incidentsConfigured: CanActivateFn = () =>
@@ -358,21 +362,15 @@ export const routes: Routes = [
       },
       {
         path: 'ai-model',
-        canActivate: [assistant],
-        title: 'AI model · daph',
-        loadComponent: () => import('./settings/ai-model').then((m) => m.AiModelSettings),
+        canMatch: [anyAi],
+        title: 'AI models · daph',
+        loadComponent: () => import('./settings/ai-models').then((m) => m.AiModelsSettings),
       },
       {
         path: 'ai-prompts',
         canActivate: [assistant],
         title: 'AI prompts · daph',
         loadComponent: () => import('./settings/ai-prompts').then((m) => m.AiPromptsSettings),
-      },
-      {
-        path: 'guest-ai',
-        canMatch: [ownHouses],
-        title: 'AI for guests · daph',
-        loadComponent: () => import('./settings/guest-ai').then((m) => m.GuestAiSettings),
       },
       {
         path: 'sandbox',

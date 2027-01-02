@@ -41,12 +41,8 @@ export interface KeepEvent {
       <div class="who">
         <span class="title">{{ assistantTitle() }}</span>
         @if (info.value(); as i) {
-          <span
-            class="where"
-            [class.cloud]="i.cloud"
-            [title]="(i.host ?? i.provider) + ' · ' + i.model"
-          >
-            {{ capabilityLabel() }} · {{ i.cloud ? 'Cloud model' : 'Local model' }} ·
+          <span class="where" [class.cloud]="i.cloud" [title]="i.host + ' · ' + i.model">
+            {{ capabilityLabel() }} · {{ i.cloud ? 'Cloud model' : 'Own model' }} ·
             <span class="mono">{{ i.model }}</span>
           </span>
         } @else if (info.error()) {
@@ -73,7 +69,7 @@ export interface KeepEvent {
     @if (info.value()?.cloud) {
       <p class="notice">
         Questions, and the numbers the model reads to answer them, are sent to
-        {{ info.value()!.host ?? info.value()!.provider }}.
+        {{ info.value()!.host }}.
       </p>
     }
 

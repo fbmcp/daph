@@ -11,40 +11,35 @@ const PROFILES: { id: ModelProfile | ''; label: string; hint: string }[] = [
   {
     id: '',
     label: 'Automatic',
-    hint: 'Large for a cloud model, medium for a local one. "Check the model" suggests the right size.',
+    hint: 'Large for a model at a provider, medium for one on your own server. "Check the model" suggests the right size.',
   },
   {
     id: 'small',
     label: 'Small',
-    hint: 'For small local models (up to about 8B): short rules, a few summary tools, one tool at a time, the last 2 answers.',
+    hint: 'For small models (up to about 8B): short rules, a few summary tools, one tool at a time, the last 2 answers.',
   },
   {
     id: 'medium',
     label: 'Medium',
-    hint: 'For capable local models: the full rules and every tool, the last 6 answers.',
+    hint: 'For capable models: the full rules and every tool, the last 6 answers.',
   },
   {
     id: 'large',
     label: 'Large',
-    hint: 'For large cloud models: everything at once, the last 20 answers, report sections drafted three at a time.',
+    hint: 'For large models: everything at once, the last 20 answers, report sections drafted three at a time.',
   },
 ];
 
 const PLACES: { id: Place; label: string; hint: string }[] = [
   {
     id: 'local',
-    label: 'Local server',
-    hint: 'A model server in this installation: llama.cpp, Ollama, vLLM or LM Studio. Questions stay here.',
+    label: 'Your own server',
+    hint: 'A server that you run yourself, with the OpenAI chat API. Questions stay with you.',
   },
   {
     id: 'cloud',
-    label: 'Cloud API',
-    hint: 'Any service with the OpenAI chat API, for example OpenCode Go, OpenCode or OpenAI. Questions, and the numbers the model reads, are sent to it.',
-  },
-  {
-    id: 'claude',
-    label: 'Claude API',
-    hint: "Anthropic's Claude API. Questions, and the numbers the model reads, are sent to Anthropic.",
+    label: 'A provider',
+    hint: 'Any company that offers the OpenAI chat API, for example OpenCode or OpenAI. Questions, and the numbers the model reads, are sent to it.',
   },
 ];
 
@@ -59,10 +54,10 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
   providers: [AiModelBloc],
   template: `
     <div class="intro">
-      <h2>AI model</h2>
+      <h3>Assistant</h3>
       <p class="muted">
-        The model that answers in AI mode. fbmcp-assist keeps this setting for everyone; the next
-        answer uses a change.
+        The model that answers questions on boards and in reports. It counts for everyone, and the
+        next answer uses a change.
       </p>
     </div>
 
@@ -111,30 +106,30 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
           <span class="faint">{{ placeHint() }}</span>
         </div>
 
-        @if (place() !== 'claude') {
-          <label class="field">
-            <span class="label">Address</span>
-            <input
-              class="input mono"
-              type="url"
-              spellcheck="false"
-              autocomplete="off"
-              [placeholder]="place() === 'local' ? 'http://localhost:8081/v1' : 'https://…/v1'"
-              [value]="baseUrl()"
-              (input)="edit({ baseUrl: text($event) })"
-            />
+        <label class="field">
+          <span class="label">Address</span>
+          <input
+            class="input mono"
+            type="url"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="https://…/v1"
+            [value]="baseUrl()"
+            (input)="edit({ baseUrl: text($event) })"
+          />
+          @if (place() === 'cloud') {
             <span class="presets">
-              @for (p of presets(); track p.url) {
+              @for (p of presets; track p.url) {
                 <button type="button" class="btn ghost small" (click)="edit({ baseUrl: p.url })">
                   {{ p.label }}
                 </button>
               }
             </span>
-            @if (fieldError('baseUrl'); as e) {
-              <span class="bad">{{ e }}</span>
-            }
-          </label>
-        }
+          }
+          @if (fieldError('baseUrl'); as e) {
+            <span class="bad">{{ e }}</span>
+          }
+        </label>
 
         <div class="field">
           <label class="label" for="ai-key">API key</label>
@@ -162,9 +157,9 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
             }
           </div>
           <span class="faint">
-            Stored only in fbmcp-assist, never shown again.
+            Kept with the keys of this installation, never shown again.
             @if (place() === 'local') {
-              Local servers usually need none.
+              Your own server may need none.
             }
           </span>
           @if (fieldError('apiKey'); as e) {
@@ -181,7 +176,7 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
               list="ai-models"
               spellcheck="false"
               autocomplete="off"
-              [placeholder]="place() === 'claude' ? 'claude-opus-5-5' : 'the name the server knows'"
+              placeholder="the name the server knows"
               [value]="model()"
               (input)="edit({ model: text($event) })"
             />
@@ -190,11 +185,9 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
                 <option [value]="m"></option>
               }
             </datalist>
-            @if (place() !== 'claude') {
-              <button type="button" class="btn small" [disabled]="busy()" (click)="loadModels()">
-                List models
-              </button>
-            }
+            <button type="button" class="btn small" [disabled]="busy()" (click)="loadModels()">
+              List models
+            </button>
           </div>
           @if (modelsNote(); as n) {
             <span class="faint">{{ n }}</span>
@@ -225,6 +218,25 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
           }
         </div>
 
+        <label class="field">
+          <span class="label">Extra fields for each question</span>
+          <input
+            class="input mono"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder='{"temperature": 0}'
+            [value]="options()"
+            (input)="edit({ options: text($event) })"
+          />
+          <span class="faint">
+            Only when the model needs them, for example to mix languages less. A server refuses
+            fields it does not know.
+          </span>
+          @if (fieldError('options'); as e) {
+            <span class="bad">{{ e }}</span>
+          }
+        </label>
+
         @if (check(); as c) {
           <div class="check-box" role="status">
             <ul>
@@ -250,9 +262,6 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
           </div>
         }
 
-        @if (fieldError('provider'); as e) {
-          <div class="error-box">{{ e }}</div>
-        }
         @if (error(); as e) {
           <div class="error-box">{{ e }}</div>
         }
@@ -289,7 +298,7 @@ const PLACES: { id: Place; label: string; hint: string }[] = [
           @if (current(); as c) {
             @if (c.enabled) {
               <span class="faint">
-                {{ c.saved ? 'Changed in ' + portal + '.' : 'From fbmcp-assist’s configuration.' }}
+                {{ c.saved ? 'Changed in ' + portal + '.' : 'From the installation’s settings.' }}
               </span>
             }
           }
@@ -443,13 +452,14 @@ export class AiModelSettings {
   protected readonly result = computed(() => this.bloc.state().result);
   protected readonly profile = computed(() => this.bloc.state().profile);
   protected readonly check = computed(() => this.bloc.state().check);
+  protected readonly options = computed(() => this.bloc.state().options);
   protected readonly profiles = PROFILES;
   protected readonly profileHint = computed(
     () => PROFILES.find((p) => p.id === this.profile())!.hint,
   );
 
   protected readonly placeHint = computed(() => PLACES.find((p) => p.id === this.place())!.hint);
-  protected readonly presets = computed(() => PRESETS[this.place()]);
+  protected readonly presets = PRESETS;
   protected readonly keyPlaceholder = computed(() => {
     const c = this.current();
     if (c?.apiKeySet) return `Saved (${c.apiKeyHint ?? 'hidden'}). Leave empty to keep it.`;
@@ -470,6 +480,7 @@ export class AiModelSettings {
     removeKey?: boolean;
     model?: string;
     profile?: ModelProfile | '';
+    options?: string;
   }) {
     this.bloc.add({ type: 'edited', edit });
   }

@@ -60,6 +60,7 @@ const summary = (over: Partial<ReviewSummary> = {}): ReviewSummary => ({
   available: true,
   count: 4,
   unsorted: 0,
+  limitReached: false,
   urgent: 0,
   repliesReady: 1,
   platforms: [{ platform: 'Airbnb', count: 4, score: 8.2 }],
@@ -82,6 +83,17 @@ async function open(
   const table = new Map<unknown, (p: Record<string, unknown>) => unknown>([
     [crud.listReviews, () => ({ items: reviews, total: reviews.length })],
     [crud.getReviewSummary, () => summary(over)],
+    [
+      crud.getReviewAgreement,
+      () => ({
+        offered: false,
+        hosts: [],
+        agreed: false,
+        everywhere: false,
+        outdated: false,
+        decidedAt: null,
+      }),
+    ],
     ...answers,
   ]);
   const calls: [unknown, Record<string, unknown>][] = [];
@@ -161,6 +173,14 @@ describe('the reviews', () => {
     const links = [...el.querySelectorAll('.topics a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/?topic=wifi&good=false', '/?topic=wifi&good=true']);
     expect(el.textContent).not.toMatch(/channex|webhook|model|\bAI\b/i);
+  });
+
+  it('says when the limit of the month is used up, and only then', async () => {
+    expect((await open([])).el.textContent).not.toContain('limit for this month');
+    TestBed.resetTestingModule();
+    const { el } = await open([], { limitReached: true });
+    expect(el.textContent).toContain('Your AI limit for this month is used up');
+    expect(el.textContent).toContain('please read new reviews yourself');
   });
 
   it('asks for exactly what the address says', async () => {

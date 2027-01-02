@@ -23,7 +23,9 @@
 ## Suggested Answers
 
 - Above the box is the answer that the AI suggests, its English translation, each question with what the owner wrote about it, and what to look at before sending.
+- It exists only for owners who agreed that the AI reads their messages. `AiAgreement` asks for it above the list ([privacy.md](./privacy.md)).
 - `Use this answer` copies it into the box. It never gets there by itself, and a later suggestion does not change the box.
+- When the owner's AI limit for the month is used up, a sentence says so instead (`status` is `limit`), and asks them to read new messages themselves.
 - When only the owner can answer, the open questions show without an answer. A danger shows a warning.
 - While it is being written the page looks again every 10 seconds. The owner can answer without it.
 

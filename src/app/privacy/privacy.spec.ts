@@ -10,6 +10,7 @@ import { Access } from '../core/access';
 import { forgetLeaver, leavesAt } from '../core/browser-data';
 import { parseConfig, PORTAL_CONFIG } from '../core/config';
 import { AccountsRepository } from '../data/accounts.repository';
+import { GuestAiRepository } from '../data/guest-ai.repository';
 import { KeepingRepository } from '../data/keeping.repository';
 import type { Departure, OwnAccount, OwnTerms } from '../data/models/accounts';
 import type { Permission } from '../data/models/session';
@@ -53,6 +54,19 @@ async function show<T>(
       {
         provide: KeepingRepository,
         useValue: { periods: async () => [{ what: 'guests', days: 1095 }] },
+      },
+      {
+        provide: GuestAiRepository,
+        useValue: {
+          agreement: async () => ({
+            offered: false,
+            hosts: [],
+            agreed: false,
+            everywhere: false,
+            outdated: false,
+            decidedAt: null,
+          }),
+        },
       },
       { provide: Access, useValue: { may: (p: Permission) => may.includes(p) } },
       {

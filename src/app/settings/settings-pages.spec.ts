@@ -89,7 +89,6 @@ async function open<T>(
           info: async () => ({ enabled: true }),
           settings: async () => ({
             enabled: false,
-            provider: 'openai',
             model: '',
             cloud: false,
             profile: '',
@@ -108,7 +107,6 @@ async function open<T>(
             assistSent.push({ fn: 'saveSettings', body });
             return {
               enabled: true,
-              provider: 'openai',
               model: 'm',
               cloud: false,
               profile: 'small',
@@ -320,9 +318,22 @@ describe('settings, runs and license pages', () => {
 
     const { AiModelSettings } = await import('./ai-model');
     const ai = await open(AiModelSettings, []);
-    ai.button('Cloud API').click();
+    const address = () => ai.el.querySelector<HTMLInputElement>('input[type=url]')!.value;
+    expect(ai.el.textContent).not.toContain('Claude');
+    ai.button('A provider').click();
     await settle(ai.fixture);
-    expect(ai.el.querySelector<HTMLInputElement>('input.mono')!.value).toContain('opencode.ai');
+    expect(address()).toContain('opencode.ai');
+    assistSent.length = 0;
+    ai.button('Check the model').click();
+    await settle(ai.fixture);
+    expect(assistSent[0].body).toMatchObject({ cloud: true });
+    // The provider's address does not stay behind for a server of one's own.
+    ai.button('Your own server').click();
+    await settle(ai.fixture);
+    expect(address()).toBe('');
+    ai.button('Check the model').click();
+    await settle(ai.fixture);
+    expect(assistSent[1].body).toMatchObject({ cloud: false, baseUrl: '' });
   });
 
   it('picks a model size, checks the model and uses the size it suggests', async () => {
@@ -338,6 +349,23 @@ describe('settings, runs and license pages', () => {
     const on = ai.el.querySelector('[role=radiogroup][aria-label="Model size"] .on')!;
     expect(on.textContent!.trim()).toBe('Small');
     expect(ai.el.textContent).toContain('one tool at a time');
+  });
+
+  it('sends the extra fields of a model, and forgets them for another place', async () => {
+    assistSent.length = 0;
+    const { AiModelSettings } = await import('./ai-model');
+    const ai = await open(AiModelSettings, []);
+    const field = () =>
+      ai.el.querySelector<HTMLInputElement>('input[placeholder=\'{"temperature": 0}\']')!;
+    field().value = ' {"temperature":0} ';
+    field().dispatchEvent(new Event('input'));
+    await settle(ai.fixture);
+    ai.button('Check the model').click();
+    await settle(ai.fixture);
+    expect(assistSent[0].body).toMatchObject({ options: '{"temperature":0}' });
+    ai.button('A provider').click();
+    await settle(ai.fixture);
+    expect(field().value).toBe('');
   });
 
   it('edits a vertical’s notes and starter questions, sending the version it read', async () => {

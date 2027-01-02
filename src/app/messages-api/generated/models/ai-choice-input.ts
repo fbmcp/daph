@@ -3,5 +3,6 @@
 
 import { AiMode } from '../models/ai-mode';
 export interface AiChoiceInput {
+  hosts?: (Array<string> | null);
   mode: AiMode;
 }

@@ -90,13 +90,8 @@ export function administrationGroups(a: AdministrationAccess, words: Words): Set
     {
       title: 'AI',
       links: [
-        ...(a.ai
-          ? [
-              { path: 'ai-model', label: 'AI model' },
-              { path: 'ai-prompts', label: 'AI prompts' },
-            ]
-          : []),
-        ...(a.guests ? [{ path: 'guest-ai', label: 'AI for guests' }] : []),
+        ...(a.ai || a.guests ? [{ path: 'ai-model', label: 'AI models' }] : []),
+        ...(a.ai ? [{ path: 'ai-prompts', label: 'AI prompts' }] : []),
       ],
     },
     {

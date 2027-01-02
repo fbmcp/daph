@@ -6,6 +6,7 @@ import { ReviewTopicCountDto } from '../models/review-topic-count-dto';
 export interface ReviewSummary {
   available: boolean;
   count: number;
+  limitReached: boolean;
   platforms: Array<ReviewPlatformDto>;
   problems: Array<ReviewTopicCountDto>;
   repliesReady: number;

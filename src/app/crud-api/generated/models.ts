@@ -3,9 +3,14 @@
 
 export type { AcceptedDto } from './models/accepted-dto';
 export type { AcceptInput } from './models/accept-input';
+export type { AiAgreementDto } from './models/ai-agreement-dto';
+export type { AiAgreementInput } from './models/ai-agreement-input';
 export type { AiChoiceDto } from './models/ai-choice-dto';
 export type { AiChoiceInput } from './models/ai-choice-input';
 export type { AiMode } from './models/ai-mode';
+export type { AiModelDto } from './models/ai-model-dto';
+export type { AiModelNames } from './models/ai-model-names';
+export type { AiModelTest } from './models/ai-model-test';
 export type { AllowSupportInput } from './models/allow-support-input';
 export type { AssignedCleaningDto } from './models/assigned-cleaning-dto';
 export type { AssignedCodeDto } from './models/assigned-code-dto';
@@ -68,6 +73,7 @@ export type { MaintenancePriority } from './models/maintenance-priority';
 export type { MaintenanceSaved } from './models/maintenance-saved';
 export type { MaintenanceStatus } from './models/maintenance-status';
 export type { MemberHouse } from './models/member-house';
+export type { ModelInput } from './models/model-input';
 export type { MoneyPart } from './models/money-part';
 export type { MonthFigures } from './models/month-figures';
 export type { NightDto } from './models/night-dto';

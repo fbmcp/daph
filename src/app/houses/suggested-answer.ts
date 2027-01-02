@@ -14,6 +14,11 @@ import { WARNINGS } from './messages-model';
     @let s = draft();
     @if (s.status === 'writing') {
       <p class="faint small">An answer is being suggested. You do not have to wait for it.</p>
+    } @else if (s.status === 'limit') {
+      <p class="muted small">
+        Your AI limit for this month is used up, so no answer is suggested and nothing is marked as
+        urgent. Please read new messages yourself until next month.
+      </p>
     } @else {
       <section class="draft" aria-label="Suggested answer">
         @if (s.text; as text) {

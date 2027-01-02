@@ -1,12 +1,12 @@
 # Privacy: Own Data, Deleting an Account, Guests
 
-`/settings/privacy` and `/cookies` exist in every installation. The rest, and the parts of `/settings/privacy` about the user's own account, exist where `accountsUrl` is set. `fbmcp-accounts` and `fbmcp-gateway` do the work. `AccountsRepository`, `HousesRepository` and `KeepingRepository` (`src/app/data/`) are the only objects that call them.
+`/settings/privacy` and `/cookies` exist in every installation. The rest, and the parts of `/settings/privacy` about the user's own account, exist where `accountsUrl` is set. `fbmcp-accounts` and `fbmcp-gateway` do the work. `AccountsRepository`, `HousesRepository`, `GuestAiRepository` and `KeepingRepository` (`src/app/data/`) are the only objects that call them.
 
 ## Routes
 
 | Route | Opens for | Page |
 |---|---|---|
-| `/settings/privacy` | signed-in users | `PrivacyPage`: download my data, how long things are kept, the texts, delete my account |
+| `/settings/privacy` | signed-in users | `PrivacyPage`: download my data, what the AI may read, how long things are kept, the texts, delete my account |
 | `/my-data` | signed-in users | `MyDataPage`: behind the link in the email, makes and saves the ZIP |
 | `/stop-deletion` | everybody | `KeepAccountPage`: behind the link in the warning, keeps the account |
 | `/cookies` | everybody | `CookiesPage`: the cookies, and what stays in the browser |
@@ -19,6 +19,14 @@
 - The links in the emails carry their secret behind the `#`, which no server sees. The page takes it out of the address at once (`secret-link.ts`). Nothing happens before the user presses the button, because mail programs open links by themselves.
 - Both the copy and the deletion ask for the second step again after 15 minutes ([sign-up.md](./sign-up.md)).
 - When the time of the deletion has come, `core/browser-data.ts` removes what this browser kept about the user, also without a sign-in.
+
+## The AI and Guests' Texts
+
+`AiAgreement` (`houses/ai-agreement.ts`, with `AiAgreementBloc`) asks an owner whether the AI may read their guests' reviews, and once more for their messages. It names the servers that the texts go to, what is taken out before, and that the last choice of any owner counts for a house with several owners.
+
+- On the Reviews and Messages pages it shows while an admin has switched the AI on and the owner has not decided, or agreed to other servers than there are now.
+- On `/settings/privacy` it always shows, for owners, with a button to agree or to stop it.
+- The decision is sent with the servers that the owner saw. When the texts go elsewhere by then, the service refuses, and the page shows where they go now.
 
 ## One Guest
 
