@@ -56,11 +56,7 @@ export class HeadlessSettingsBloc {
   readonly error = computed(() => this.accountsRes.error() != null);
 
   readonly apiBase = computed(() => this.config.publicApiUrl);
-  readonly tokenEndpoint = computed(() =>
-    this.config.signInUrl
-      ? `${this.config.signInUrl}/protocol/openid-connect/token`
-      : 'https://keycloak.example.com/realms/fbmcp/protocol/openid-connect/token',
-  );
+  readonly tokenEndpoint = computed(() => `${this.config.signInUrl}/protocol/openid-connect/token`);
 
   readonly tokenCurl = computed(
     () =>
